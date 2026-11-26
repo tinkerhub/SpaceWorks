@@ -35,26 +35,44 @@ def change_tracking_mode(product, tracking_mode):
         return locked
     blocker = _change_blocker(locked)
     if blocker:
-        raise TrackingModeChangeRefused(f"Cannot change tracking mode: {blocker}")
+        action = (
+            "Convert to individual units"
+            if tracking_mode == TrackingMode.INDIVIDUAL
+            else "Convert to quantity tracking"
+        )
+        raise TrackingModeChangeRefused(
+            f"Cannot change tracking mode: {blocker} Use \"{action}\" in the item editor instead."
+        )
     locked.tracking_mode = tracking_mode
     locked.save(update_fields=["tracking_mode", "updated_at"])
     return locked
 
 
-def _change_blocker(product):
+def open_request_holds(product_id):
+    """True while an accepted/issued/partially returned request line holds the product."""
     from apps.hardware_requests.models import HardwareRequest, HardwareRequestItem
 
-    if any(getattr(product, field) for field in _QUANTITY_FIELDS):
-        return "the product still holds stock; bring every quantity to zero first."
-    if InventoryAsset.objects.filter(product_id=product.pk).exists():
-        return "the product already has unit assets."
-    if HardwareRequestItem.objects.filter(
-        product_id=product.pk,
+    return HardwareRequestItem.objects.filter(
+        product_id=product_id,
         request__status__in=(
             HardwareRequest.Status.ACCEPTED,
             HardwareRequest.Status.ISSUED,
             HardwareRequest.Status.PARTIALLY_RETURNED,
         ),
-    ).exists():
-        return "the product is on an open request or loan."
+    ).exists()
+
+
+def _change_blocker(product):
+    # RETIRED unit rows are history (left behind by "Convert to quantity tracking" or a
+    # retired unit): they back no bucket, so they do not make a product non-empty.
+    if any(getattr(product, field) for field in _QUANTITY_FIELDS):
+        return "the item still holds stock."
+    if (
+        InventoryAsset.objects.filter(product_id=product.pk)
+        .exclude(status=InventoryAsset.Status.RETIRED)
+        .exists()
+    ):
+        return "the item already has unit assets."
+    if open_request_holds(product.pk):
+        return "the item is on an open request or loan."
     return ""

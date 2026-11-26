@@ -52,7 +52,10 @@ def release_request_reservation(request):
     # Read physical reservations independently of the accepted request ledger.
     physical = {}
     for row in (
+        # Retired units stay as history after a convert-back to quantity tracking; they
+        # back no stock, so they must not read as ambiguous unit records.
         InventoryAsset.objects.filter(product_id__in=quantities)
+        .exclude(status=InventoryAsset.Status.RETIRED)
         .values("product_id", "makerspace_id", "status").annotate(quantity=Count("pk"))
     ):
         if row["makerspace_id"] != request.makerspace_id:

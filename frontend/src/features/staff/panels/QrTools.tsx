@@ -182,6 +182,7 @@ export function QrTools({ makerspace }: { makerspace: Makerspace }) {
                     Generate missing/new unit QRs
                   </Button>
                 </div>
+                <p className="text-caption text-ink-muted">Units without a QR label, such as units just converted from quantity tracking, are labelled first; only the rest of the count creates new units.</p>
                 <div className="grid items-end gap-3 border-t border-line pt-4 sm:grid-cols-[minmax(0,1fr)_auto]">
                   <Field label="Existing unit to reprint">
                     <Dropdown value={assetId} disabled={!hasBatch || assets.isLoading} onChange={(event) => setAssetId(event.target.value)}>
@@ -199,10 +200,15 @@ export function QrTools({ makerspace }: { makerspace: Makerspace }) {
               </div>
             ) : null}
             {!selectedIsIndividual ? (
-              <div>
-                <Button startIcon={<QrIcon />} disabled={!canAddItemQr} loading={addProduct.isPending} loadingLabel="Adding…" onClick={() => addProduct.mutate()}>
-                  Add/reprint item QR
-                </Button>
+              <div className="grid gap-2">
+                <div>
+                  <Button startIcon={<QrIcon />} disabled={!canAddItemQr} loading={addProduct.isPending} loadingLabel="Adding…" onClick={() => addProduct.mutate()}>
+                    Add/reprint item QR
+                  </Button>
+                </div>
+                {selectedProduct && assetUnitsEnabled ? (
+                  <p className="text-caption text-ink-muted">To give each unit of this item its own QR, open it in Inventory and choose Convert to individual units first.</p>
+                ) : null}
               </div>
             ) : null}
             {addProduct.isError ? <ErrorText message={addProduct.error.message} /> : null}
