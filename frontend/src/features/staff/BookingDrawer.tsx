@@ -34,6 +34,8 @@ import {
   type BookingStatus,
 } from "./bookingsApi";
 import { PaymentReconcileActions } from "./PaymentReconcileActions";
+import { DeactivateSpaceDialog } from "./DeactivateSpaceDialog";
+import { SpaceApprovalMode } from "./SpaceApprovalMode";
 import { useMakerspaceCurrency } from "./paymentsApi";
 
 type PendingAction = { booking: Booking; action: BookingAction };
@@ -132,6 +134,7 @@ export function BookingDrawer({ makerspaceId, spaceId, onClose }: {
               submitLabel="Save changes"
               disabled={!space.is_active}
               currency={currency}
+              approvalControl={<SpaceApprovalMode makerspaceId={makerspaceId} space={space} />}
             />
             <section aria-labelledby="space-bookings-title" className="grid gap-3">
               <SectionHeading
@@ -218,16 +221,16 @@ export function BookingDrawer({ makerspaceId, spaceId, onClose }: {
           onError: (error) => { failed(error); setPendingAction(null); },
         })}
       />
-      <ConfirmDialog
+      <DeactivateSpaceDialog
         open={confirmDeactivate}
-        title="Deactivate space?"
-        message="The public page will hide this space and no new bookings can be submitted or approved."
-        confirmLabel="Deactivate"
-        tone="danger"
+        spaceId={spaceId}
         pending={deactivate.isPending}
         onCancel={() => setConfirmDeactivate(false)}
-        onConfirm={() => deactivate.mutate(undefined, {
-          onSuccess: () => { showToast("Space deactivated", { tone: "success" }); setConfirmDeactivate(false); },
+        onConfirm={(closeFutureBookings) => deactivate.mutate({ closeFutureBookings }, {
+          onSuccess: () => {
+            showToast(closeFutureBookings ? "Space deactivated and upcoming bookings closed" : "Space deactivated", { tone: "success" });
+            setConfirmDeactivate(false);
+          },
           onError: (error) => { failed(error); setConfirmDeactivate(false); },
         })}
       />

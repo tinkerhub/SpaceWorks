@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import { Button, Dropdown, ErrorText, Field, Input, SwitchRow, Textarea } from "../../components/ui";
 import { CustomFormBuilder } from "../forms/CustomFormBuilder";
 import type { CustomFormSchema } from "../forms/customFormTypes";
 import type { BookableSpace, BookableSpacePayload } from "./bookingsApi";
 import { withCurrency } from "./paymentsApi";
+import { APPROVAL_LABELS } from "./SpaceApprovalMode";
 
 type FormValues = BookableSpacePayload;
 
@@ -17,7 +18,6 @@ export const EMPTY_SPACE_FORM: FormValues = {
   is_public: false,
   show_public_availability: false,
   show_public_booker_names: false,
-  approval_mode: "instant",
   payment_amount: "0.00",
   custom_form: null,
   requester_notifications_enabled: null,
@@ -33,15 +33,20 @@ export function valuesForSpace(space: BookableSpace): FormValues {
     is_public: space.is_public,
     show_public_availability: space.show_public_availability,
     show_public_booker_names: space.show_public_booker_names,
-    approval_mode: space.approval_mode,
     payment_amount: space.payment_amount,
     custom_form: space.custom_form,
     requester_notifications_enabled: space.requester_notifications_enabled,
   };
 }
 
-export function BookableSpaceForm({ initialValues = EMPTY_SPACE_FORM, onSubmit, pending, error, submitLabel, disabled = false, currency = "" }: {
+export function BookableSpaceForm({ initialValues = EMPTY_SPACE_FORM, onSubmit, pending, error, submitLabel, disabled = false, currency = "", approvalControl }: {
   initialValues?: FormValues;
+  /**
+   * The existing space's approval-mode control (`SpaceApprovalMode`). Approval mode is a
+   * booking rule saved through its own endpoint, never this form's payload; omitted on
+   * create, where a new space always starts on instant confirmation.
+   */
+  approvalControl?: ReactNode;
   onSubmit: (payload: BookableSpacePayload) => void;
   pending: boolean;
   error?: string;
@@ -94,12 +99,11 @@ export function BookableSpaceForm({ initialValues = EMPTY_SPACE_FORM, onSubmit, 
         <Field label="Description" optional className="sm:col-span-2">
           <Textarea rows={3} value={values.description} onChange={(event) => set("description", event.target.value)} />
         </Field>
-        <Field label="Approval mode">
-          <Dropdown value={values.approval_mode} disabled={disabled || pending} onChange={(event) => set("approval_mode", event.target.value as FormValues["approval_mode"])}>
-            <option value="instant">Instant confirmation</option>
-            <option value="approve">Staff approval required</option>
-          </Dropdown>
-        </Field>
+        {approvalControl ?? (
+          <Field label="Approval mode" helperText="New spaces confirm bookings instantly. A space manager can require staff approval afterwards in Booking rules.">
+            <Input readOnly value={APPROVAL_LABELS.instant} />
+          </Field>
+        )}
         <Field label={withCurrency("Booking price", currency)} helperText="Use 0 for no charge.">
           <Input type="number" min="0" step="0.01" value={values.payment_amount} onChange={(event) => set("payment_amount", event.target.value)} />
         </Field>

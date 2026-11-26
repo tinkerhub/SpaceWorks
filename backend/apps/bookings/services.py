@@ -65,9 +65,10 @@ def update_space(space, *, actor, **changes):
     )
 
 
-def deactivate_space(space, *, actor):
+def deactivate_space(space, *, actor, close_future_bookings=False):
     return services_spaces.deactivate_space(
-        space, actor=actor, audit_service=audit
+        space, actor=actor, audit_service=audit,
+        close_future_bookings=close_future_bookings,
     )
 
 

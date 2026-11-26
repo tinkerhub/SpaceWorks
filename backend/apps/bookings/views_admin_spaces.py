@@ -10,9 +10,9 @@ from apps.accounts import rbac
 from apps.admin_api.permissions import IsActiveStaff
 from apps.bookings.serializers_admin import (
     BookableSpaceAdminSerializer,
+    BookableSpaceDeactivateSerializer,
     BookableSpaceListResponseSerializer,
     BookableSpaceWriteSerializer,
-    EmptyActionSerializer,
     SpaceImageFinalizeRequestSerializer,
     SpaceImagePresignRequestSerializer,
     SpaceImagePresignResponseSerializer,
@@ -165,7 +165,7 @@ class BookableSpaceDeactivateView(APIView):
     @extend_schema(
         tags=['Admin bookings'],
         summary='Deactivate a bookable space',
-        request=EmptyActionSerializer,
+        request=BookableSpaceDeactivateSerializer,
         responses={
             200: BookableSpaceAdminSerializer,
             **VALIDATED_ERROR_RESPONSES,
@@ -174,9 +174,13 @@ class BookableSpaceDeactivateView(APIView):
     )
     def post(self, request, pk, *args, **kwargs):
         space = manageable_space(request.user, pk)
-        serializer = EmptyActionSerializer(data=request.data)
+        serializer = BookableSpaceDeactivateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        space = services.deactivate_space(space, actor=request.user)
+        space = services.deactivate_space(
+            space,
+            actor=request.user,
+            close_future_bookings=serializer.validated_data['close_future_bookings'],
+        )
         return Response(BookableSpaceAdminSerializer(space).data)
 
 

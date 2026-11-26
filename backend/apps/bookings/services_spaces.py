@@ -2,13 +2,14 @@
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.bookings.exceptions import (
     BookerNamesRequiresAvailability,
     BookingInvalidTransition,
 )
-from apps.bookings.models import BookableSpace
+from apps.bookings.models import BookableSpace, Booking
 from apps.forms_schema.validation import validate_form_schema
 from apps.makerspaces.models import Makerspace
 
@@ -123,8 +124,34 @@ def update_space(space, *, actor, audit_service, **changes):
     return locked
 
 
+def future_open_bookings(space, now=None):
+    """Pending and confirmed bookings that have not started yet."""
+    return Booking.objects.filter(
+        space=space,
+        status__in=(Booking.Status.PENDING, Booking.Status.CONFIRMED),
+        starts_at__gte=now or timezone.now(),
+    )
+
+
+def _close_future_bookings(space, actor):
+    """Reject pending and cancel confirmed future bookings through the booking workflow.
+
+    Going through ``reject_booking``/``cancel_booking`` (not a bulk UPDATE) keeps each
+    booking's own audit entry, requester notification and pending-payment cancellation.
+    """
+    from apps.bookings.services_bookings import cancel_booking, reject_booking
+
+    rejected, cancelled = [], []
+    for booking in future_open_bookings(space).order_by('starts_at', 'pk'):
+        if booking.status == Booking.Status.PENDING:
+            rejected.append(reject_booking(booking, actor=actor).pk)
+        else:
+            cancelled.append(cancel_booking(booking, actor=actor).pk)
+    return rejected, cancelled
+
+
 @transaction.atomic
-def deactivate_space(space, *, actor, audit_service):
+def deactivate_space(space, *, actor, audit_service, close_future_bookings=False):
     locked = (
         BookableSpace.objects.select_for_update()
         .select_related('makerspace')
@@ -132,6 +159,9 @@ def deactivate_space(space, *, actor, audit_service):
     )
     if not locked.is_active:
         raise BookingInvalidTransition('Space is already inactive.')
+    rejected, cancelled = (
+        _close_future_bookings(locked, actor) if close_future_bookings else ([], [])
+    )
     locked.is_active = False
     locked.save(update_fields=['is_active', 'updated_at'])
     _audit(
@@ -140,7 +170,14 @@ def deactivate_space(space, *, actor, audit_service):
         'booking.space_deactivated',
         locked,
         audit_service,
-        {'old_status': 'active', 'new_status': 'inactive'},
+        {
+            'old_status': 'active',
+            'new_status': 'inactive',
+            'rejected_booking_ids': rejected,
+            'cancelled_booking_ids': cancelled,
+            # What a deactivation without the option leaves for staff to resolve.
+            'remaining_future_booking_count': future_open_bookings(locked).count(),
+        },
     )
     locked.refresh_from_db()
     return locked

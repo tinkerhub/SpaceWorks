@@ -30,11 +30,15 @@ export type BookableSpace = {
   updated_at: string;
 };
 
+// approval_mode is deliberately absent: it is a booking rule, writable only through the
+// MANAGE_MAKERSPACE booking-rules endpoint (`useUpdateApprovalMode`). The space endpoints
+// silently drop it, so sending it here would look saved and not be.
 export type BookableSpacePayload = Pick<BookableSpace,
   "name" | "kind" | "description" | "capacity" | "location" | "is_public" |
-  "show_public_availability" | "show_public_booker_names" | "approval_mode" |
+  "show_public_availability" | "show_public_booker_names" |
   "custom_form" | "requester_notifications_enabled" | "payment_amount"
 >;
+export type ApprovalMode = BookableSpace["approval_mode"];
 
 export type Booking = {
   id: number;
@@ -59,6 +63,7 @@ const SPACE_LIST_PATH: ApiPath = "/api/v1/admin/makerspaces/{makerspace_id}/spac
 const SPACE_DETAIL_PATH: ApiPath = "/api/v1/admin/spaces/{id}/";
 const SPACE_DEACTIVATE_PATH: ApiPath = "/api/v1/admin/spaces/{id}/deactivate/";
 const SPACE_BOOKINGS_PATH: ApiPath = "/api/v1/admin/spaces/{id}/bookings/";
+const SPACE_RULES_PATH: ApiPath = "/api/v1/admin/spaces/{id}/booking-rules/";
 const ACTION_PATHS = {
   approve: "/api/v1/admin/bookings/{id}/approve/",
   reject: "/api/v1/admin/bookings/{id}/reject/",
@@ -147,14 +152,66 @@ export function useUpdateBookableSpace(makerspaceId: number, spaceId: number) {
   });
 }
 
+/**
+ * Pending and confirmed bookings that have not started yet -- the set deactivation can
+ * close. Counted from the list endpoint's `count`, so only one row per status travels.
+ */
+export function useFutureOpenBookingCount(spaceId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [...bookingKeys.bookings(spaceId), "future-open"],
+    enabled,
+    staleTime: 0,
+    queryFn: async () => {
+      const now = new Date().toISOString();
+      const counts = await Promise.all((["pending", "confirmed"] as const).map((status) => {
+        const query = new URLSearchParams({ status, starts_at: now, page_size: "1" });
+        return staffRequest<Paginated<Booking>>(staffPath(SPACE_BOOKINGS_PATH, { id: spaceId }) + "?" + query);
+      }));
+      return { pending: counts[0].count, confirmed: counts[1].count };
+    },
+  });
+}
+
 export function useDeactivateBookableSpace(makerspaceId: number, spaceId: number) {
   const invalidate = useSpaceInvalidation(makerspaceId, spaceId);
   return useMutation({
-    mutationFn: () => staffRequest<BookableSpace>(
+    mutationFn: ({ closeFutureBookings }: { closeFutureBookings: boolean }) => staffRequest<BookableSpace>(
       staffPath(SPACE_DEACTIVATE_PATH, { id: spaceId }),
-      { method: "POST", body: JSON.stringify({}) },
+      { method: "POST", body: JSON.stringify({ close_future_bookings: closeFutureBookings }) },
     ),
     onSuccess: invalidate,
+  });
+}
+
+/**
+ * The space's booking rules. The endpoint is scoped to MANAGE_MAKERSPACE, so a successful
+ * read is the server's own answer to "may this person change the approval mode?" -- a
+ * 403/404 just means "no", which is why it never retries.
+ */
+export function useBookingRules(spaceId: number, enabled = true) {
+  return useQuery({
+    queryKey: [...bookingKeys.detail(spaceId), "rules"],
+    enabled,
+    retry: false,
+    queryFn: () => staffRequest<{ approval_mode: ApprovalMode }>(staffPath(SPACE_RULES_PATH, { id: spaceId })),
+  });
+}
+
+export function useUpdateApprovalMode(makerspaceId: number, spaceId: number) {
+  const invalidate = useSpaceInvalidation(makerspaceId, spaceId);
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (approvalMode: ApprovalMode) => staffRequest<{ approval_mode: ApprovalMode }>(
+      staffPath(SPACE_RULES_PATH, { id: spaceId }),
+      { method: "PATCH", body: JSON.stringify({ approval_mode: approvalMode }) },
+    ),
+    onSuccess: async () => {
+      await Promise.all([
+        invalidate(),
+        // The Booking rules settings page lists the same value.
+        queryClient.invalidateQueries({ queryKey: ["booking-rule-spaces", makerspaceId] }),
+      ]);
+    },
   });
 }
 

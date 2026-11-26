@@ -175,6 +175,26 @@ class EmptyActionSerializer(serializers.Serializer):
         return value
 
 
+class BookableSpaceDeactivateSerializer(serializers.Serializer):
+    close_future_bookings = serializers.BooleanField(
+        default=False,
+        required=False,
+        help_text=(
+            'Also reject pending and cancel confirmed bookings that have not started, '
+            'through the booking workflow (audited, requester notified, pending '
+            'payments cancelled).'
+        ),
+    )
+
+    def to_internal_value(self, data):
+        unexpected = set(data or {}) - set(self.fields)
+        if unexpected:
+            raise serializers.ValidationError(
+                {field: 'Unexpected field.' for field in sorted(unexpected)}
+            )
+        return super().to_internal_value(data)
+
+
 class BookableSpaceListResponseSerializer(serializers.Serializer):
     count = serializers.IntegerField()
     next = serializers.CharField(allow_null=True, required=False)
