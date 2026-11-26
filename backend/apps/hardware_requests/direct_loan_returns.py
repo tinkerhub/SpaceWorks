@@ -8,9 +8,12 @@ from apps.evidence import storage
 from apps.evidence.finalization import charge_storage_once, lock_evidence_for_attachment
 from apps.evidence.models import EvidencePhoto
 from apps.hardware_requests.direct_loan_audit import record_item_logs
+from apps.hardware_requests.direct_loan_settlement import (
+    flip_direct_loan_assets,
+    settle_departed_units,
+)
 from apps.hardware_requests.models import PublicToolLoan, ReturnEvent
 from apps.hardware_requests.return_helpers import (
-    OUTCOME_MAP,
     build_resolutions,
     finalize_return_status,
     remaining_quantity,
@@ -23,7 +26,7 @@ from apps.hardware_requests.workflow_errors import (
     ReturnValidationError,
 )
 from apps.inventory import availability
-from apps.inventory.models import InventoryAsset, TrackingMode
+from apps.inventory.models import TrackingMode
 
 
 def return_direct_loan(
@@ -67,6 +70,10 @@ def return_direct_loan(
             raise ReturnValidationError("Evidence already used.")
         charge_storage_once(evidence, finalized.size)
         return_qr = _return_scan_qr(locked, qr_payload)
+        # Units staff already moved out of ISSUED are settled first (assets locked before
+        # products), so the remaining count matches what the return form can resolve.
+        settle_departed_units(actor, locked)
+        event = _create_return_event(actor, locked, evidence, notes)
         outstanding = [
             item
             for item in locked.request.items.select_related("product").all()
@@ -79,14 +86,17 @@ def return_direct_loan(
             for resolution in validated:
                 item = resolution["item"]
                 if item.product.tracking_mode == TrackingMode.INDIVIDUAL:
-                    _flip_direct_loan_assets(actor, locked, item, resolution)
+                    flip_direct_loan_assets(actor, locked, item, resolution, event)
             write_accountability(actor, locked.request, evidence, validated)
-        elif resolutions:
+        elif any(
+            r.get("returned", 0) + r.get("damaged", 0) + r.get("missing", 0)
+            + len(r.get("assets") or ())
+            for r in resolutions
+        ):
             # Nothing outstanding (e.g. a container-only handout) but the caller
             # sent resolutions — reject rather than silently ignore them.
             raise ReturnValidationError("This direct loan has no outstanding units to resolve.")
-        event = _create_return_event(actor, locked, evidence, notes)
-        finalize_return_status(locked.request, actor)
+        request_action = finalize_return_status(locked.request, actor)
 
         locked.status = PublicToolLoan.Status.RETURNED
         locked.returned_at = timezone.now()
@@ -117,6 +127,17 @@ def return_direct_loan(
         )
         audit.record(
             actor,
+            request_action,
+            makerspace=locked.makerspace,
+            target=locked.request,
+            meta={
+                "loan_id": locked.pk,
+                "evidence_id": evidence.pk,
+                "return_event_id": event.pk,
+            },
+        )
+        audit.record(
+            actor,
             "evidence.attached",
             makerspace=locked.makerspace,
             target=evidence,
@@ -140,44 +161,6 @@ def _require_full_resolution(request, validated):
             raise ReturnValidationError(
                 "Direct loan returns must resolve every outstanding unit."
             )
-
-
-def _flip_direct_loan_assets(actor, locked, item, resolution):
-    asset_ids = [int(asset_id) for asset_id in (locked.asset_ids or [])]
-    assets = list(
-        InventoryAsset.objects.select_for_update()
-        .filter(
-            pk__in=asset_ids,
-            product=item.product,
-            makerspace=locked.makerspace,
-            status=InventoryAsset.Status.ISSUED,
-        )
-        .order_by("pk")
-    )
-    assets_by_id = {asset.pk: asset for asset in assets}
-    asset_outcomes = resolution["asset_outcomes"]
-    if asset_outcomes:
-        requested_ids = [asset["asset_id"] for asset in asset_outcomes]
-        if len(set(requested_ids)) != len(requested_ids) or any(
-            asset_id not in assets_by_id for asset_id in requested_ids
-        ):
-            raise ReturnValidationError(
-                "Return asset does not belong to this direct loan."
-            )
-        for asset_outcome in asset_outcomes:
-            asset = assets_by_id[asset_outcome["asset_id"]]
-            asset.status = OUTCOME_MAP[asset_outcome["outcome"]][1]
-            asset.save(update_fields=["status", "updated_at"])
-        return
-
-    quantity = resolution["returned"]
-    if quantity <= 0:
-        return
-    if len(assets) < quantity:
-        raise ReturnValidationError("Return quantity exceeds issued direct loan assets.")
-    for asset in assets[:quantity]:
-        asset.status = InventoryAsset.Status.AVAILABLE
-        asset.save(update_fields=["status", "updated_at"])
 
 
 def _create_return_event(actor, locked, evidence, notes):

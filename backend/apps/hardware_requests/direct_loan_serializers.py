@@ -1,6 +1,7 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.hardware_requests.direct_loan_settlement import departed_units
 from apps.hardware_requests.self_checkout_serializers import PublicToolLoanSerializer
 from apps.hardware_requests.serializers import ReturnItemResolutionSerializer
 from apps.inventory.models import InventoryAsset, TrackingMode
@@ -67,12 +68,20 @@ class DirectLoanReturnAssetSerializer(serializers.Serializer):
     asset_tag = serializers.CharField()
 
 
+class DirectLoanDepartedAssetSerializer(DirectLoanReturnAssetSerializer):
+    status = serializers.CharField()
+
+
 class DirectLoanReturnItemSerializer(serializers.Serializer):
     item_id = serializers.IntegerField()
     product_name = serializers.CharField()
     remaining_quantity = serializers.IntegerField()
     tracking_mode = serializers.CharField()
     assets = DirectLoanReturnAssetSerializer(many=True)
+    # Loaned units staff already moved out of "issued" (shelved, damaged, lost, ...).
+    # The return records them by that status automatically; they are not in `assets`
+    # and not counted in `remaining_quantity`.
+    departed_assets = DirectLoanDepartedAssetSerializer(many=True)
 
 
 class DirectLoanSerializer(PublicToolLoanSerializer):
@@ -117,22 +126,25 @@ class DirectLoanSerializer(PublicToolLoanSerializer):
                 obj.request.items.select_related("product").order_by("product__name")
             )
         asset_ids = [int(asset_id) for asset_id in (obj.asset_ids or [])]
+        loan_assets = list(
+            InventoryAsset.objects.filter(
+                pk__in=asset_ids, makerspace_id=obj.makerspace_id
+            ).only("id", "asset_tag", "product_id", "status")
+        ) if asset_ids else []
         assets_by_product: dict[int, list[dict[str, object]]] = {}
-        if asset_ids:
-            for asset in InventoryAsset.objects.filter(
-                pk__in=asset_ids,
-                makerspace_id=obj.makerspace_id,
-                status=InventoryAsset.Status.ISSUED,
-            ).only("id", "asset_tag", "product_id"):
+        for asset in loan_assets:
+            if asset.status == InventoryAsset.Status.ISSUED:
                 assets_by_product.setdefault(asset.product_id, []).append(
                     {"asset_id": asset.id, "asset_tag": asset.asset_tag}
                 )
+        departed = departed_units(obj, items, loan_assets)
         result = []
         for item in items:
+            gone = departed.get(item.pk, [])
             remaining = item.issued_quantity - (
                 item.returned_quantity + item.damaged_quantity + item.missing_quantity
-            )
-            if remaining <= 0:
+            ) - len(gone)
+            if remaining <= 0 and not gone:
                 continue
             is_individual = item.product.tracking_mode == TrackingMode.INDIVIDUAL
             result.append(
@@ -142,6 +154,10 @@ class DirectLoanSerializer(PublicToolLoanSerializer):
                     "remaining_quantity": remaining,
                     "tracking_mode": item.product.tracking_mode,
                     "assets": assets_by_product.get(item.product_id, []) if is_individual else [],
+                    "departed_assets": [
+                        {"asset_id": asset.id, "asset_tag": asset.asset_tag, "status": asset.status}
+                        for asset in gone
+                    ],
                 }
             )
         return result

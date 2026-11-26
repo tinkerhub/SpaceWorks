@@ -6,8 +6,8 @@ import { Button, ErrorText, Field, Input, Modal, Textarea } from "../../componen
 import QrScanner from "../../components/ui/QrScanner";
 import { useHardwareQrVisit } from "./useHardwareQrVisit";
 import { EvidenceUpload } from "./panels/EvidenceUpload";
-import type { DirectLoan, DirectLoanReturnItem } from "./DirectLoanList";
-import { DirectLoanReturnOutcomes, type AssetOutcome, type AssetState, type QtyState } from "./DirectLoanReturnOutcomes";
+import type { DirectLoan } from "./DirectLoanList";
+import { DirectLoanReturnOutcomes, type AssetOutcome, type AssetState, type QtyState, type ReturnItem } from "./DirectLoanReturnOutcomes";
 
 type QuantityResolution = { item_id: number; returned: number; damaged: number; missing: number };
 type AssetResolution = QuantityResolution & { assets: { asset_id: number; outcome: AssetOutcome }[] };
@@ -52,7 +52,10 @@ export function DirectLoanReturnModal({
   const closeScanner = () => {
     if (qr.canEdit() && qr.cameraCurrent(cameraVisit)) { qr.closeCamera(); setShowScanner(false); }
   };
-  const returnItems: DirectLoanReturnItem[] = loan?.return_items ?? [];
+  const returnItems: ReturnItem[] = loan?.return_items ?? [];
+  // Lines whose every unit was already settled (moved out of "issued" by staff) are shown
+  // for the record but resolve nothing.
+  const openItems = returnItems.filter((item) => item.remaining_quantity > 0);
 
   useEffect(() => {
     // A scanner left open when the dialog closed must not pop up over the next return.
@@ -79,7 +82,7 @@ export function DirectLoanReturnModal({
 
   const scanRequired = Boolean(loan?.return_scan_required);
   const buildResolutions = (): DirectLoanResolution[] =>
-    returnItems.map((item) => {
+    openItems.map((item) => {
       if (item.tracking_mode === "individual") {
         const outcomes = assetState[item.item_id] ?? {};
         const assets = item.assets.map((asset) => ({ asset_id: asset.asset_id, outcome: outcomes[asset.asset_id] ?? ("returned" as AssetOutcome) }));
@@ -97,7 +100,7 @@ export function DirectLoanReturnModal({
 
   // Every outstanding unit must be resolved (direct loans have no partial state).
   const resolutions = buildResolutions();
-  const fullyResolved = returnItems.every((item) => {
+  const fullyResolved = openItems.every((item) => {
     const r = resolutions.find((res) => res.item_id === item.item_id);
     return r ? r.returned + r.damaged + r.missing === item.remaining_quantity : false;
   });
