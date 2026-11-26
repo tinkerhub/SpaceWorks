@@ -33,7 +33,7 @@ class MachineSetStatusView(APIView):
         request=SetStatusSerializer,
         responses={
             200: MachineSerializer,
-            400: OpenApiResponse(description='Invalid machine status.'),
+            400: OpenApiResponse(description='Invalid machine status, or a service job is in progress on the machine.'),
         },
     )
     def post(self, request, pk, *args, **kwargs):
@@ -57,7 +57,10 @@ class MachineRetireView(APIView):
         tags=['Admin machines'],
         summary='Retire a machine',
         request=None,
-        responses={200: MachineSerializer},
+        responses={
+            200: MachineSerializer,
+            400: OpenApiResponse(description='A service job is in progress on the machine.'),
+        },
     )
     def post(self, request, pk, *args, **kwargs):
         machine = _resolved_machine(request.user, pk)
