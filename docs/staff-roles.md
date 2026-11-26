@@ -67,6 +67,10 @@ On top of the role, **a section whose module is off is not shown at all** (for e
 without `machines`, no Stocktake without `stocktake`, no Members without `membership`). Turning the
 module back on brings the section and its data back.
 
+**Email templates** lists only the messages a role may edit: hardware messages for `edit_inventory`,
+printing and maintenance messages for `manage_machines` (limited to the machine types in its scope).
+A machine role whose scope reaches none of them sees "No templates to edit".
+
 ## Cancelling an accepted hardware request
 
 Staff with `reject_request` in the request's makerspace can cancel an accepted request before any handover,
