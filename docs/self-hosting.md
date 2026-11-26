@@ -413,6 +413,13 @@ fingerprints only `.env` and the selected Compose files.
 
 ### Upgrade notes: manual steps per release
 
+**2026-11: inventory actions include viewing inventory (unreleased).** No migration and no manual
+step. `edit_inventory`, `manage_qr` and `issue_direct_loan` now each include `view_inventory`, both
+for local roles and organization grants, so a custom role holding one of them alone can open the
+sections it was already shown. Stored role grants are not rewritten. Review any custom role that
+deliberately held one of these without `view_inventory`: it can now read the inventory list. See
+[staff roles](staff-roles.md#actions-that-include-others).
+
 **2026-11: one local machine-management permission (unreleased).** Deploy the matching frontend and
 backend and run migration `machines/0026_consolidate_local_printing_roles` through the normal update
 flow. It depends on machines `0025` and makerspaces `0076`. **Manage machines** now covers selected

@@ -67,6 +67,28 @@ describe("request queue capabilities", () => {
   });
 });
 
+describe("inventory-backed tabs follow the implied view_inventory", () => {
+  // edit_inventory, manage_qr and issue_direct_loan each imply view_inventory on the server,
+  // because every tab they unlock loads a VIEW_INVENTORY endpoint first. Given UNexpanded
+  // here, so the console agrees with the server even for a list that was not expanded.
+  it.each([
+    ["edit_inventory", ["needsfix", "categories", "stocktake", "transfers"]],
+    ["manage_qr", ["qr", "scanner", "containers"]],
+  ])("%s alone opens its tabs together with Inventory", (action, tabs) => {
+    const access = getStaffAccess([action], false, false);
+    expect(access.canViewInventory).toBe(true);
+    expect(access.allowedTabs).toEqual(expect.arrayContaining([...tabs, "inventory", "ledger"]));
+  });
+
+  it("keeps a direct-loan-only role on the narrow handover console", () => {
+    const access = getStaffAccess(["issue_direct_loan"], false, false);
+    expect(access.canViewInventory).toBe(true);
+    expect(access.handoutOnly).toBe(true);
+    expect(access.allowedTabs).toContain("direct");
+    expect(access.allowedTabs).not.toContain("inventory");
+  });
+});
+
 describe("inventory edit capability", () => {
   it("separates viewing inventory from editing it", () => {
     expect(getStaffAccess(FRONT_DESK, false, false).canEditInventory).toBe(false);

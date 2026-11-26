@@ -28,11 +28,11 @@ const role: StaffRole = {
   is_protected: false, member_count: 2, created_at: "", updated_at: "",
 };
 
-function renderEditor() {
+function renderEditor(editing: StaffRole = role, catalog: Capability[] = capabilities) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <RoleEditor msId={7} role={role} capabilities={capabilities} actorActions={["manage_makerspace"]} isSuperadmin={false} onClose={vi.fn()} onSaved={vi.fn()} />
+      <RoleEditor msId={7} role={editing} capabilities={catalog} actorActions={["manage_makerspace"]} isSuperadmin={false} onClose={vi.fn()} onSaved={vi.fn()} />
     </QueryClientProvider>,
   );
 }
@@ -70,5 +70,44 @@ describe("RoleEditor sends changed fields only", () => {
     const body = patchBody();
     expect(Object.keys(body)).toEqual(["granted_actions"]);
     expect([...body.granted_actions].sort()).toEqual(["edit_inventory", "manage_makerspace", "view_inventory"]);
+  });
+});
+
+describe("RoleEditor shows implied view_inventory", () => {
+  const bare: StaffRole = { ...role, granted_actions: ["manage_makerspace"] };
+  const catalog = [
+    ...capabilities,
+    capability("manage_qr", "Manage QR"),
+    capability("issue_direct_loan", "Issue direct loan"),
+  ];
+  const view = () => screen.getByRole("checkbox", { name: /View inventory/ });
+
+  it.each([
+    ["Edit inventory"],
+    ["Manage QR"],
+    ["Issue direct loan"],
+  ])("ticks and locks it while %s is checked, without storing it", async (source) => {
+    renderEditor(bare, catalog);
+    expect(view()).toHaveAttribute("aria-checked", "false");
+    expect(view()).not.toBeDisabled();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: new RegExp(source) }));
+    expect(view()).toHaveAttribute("aria-checked", "true");
+    expect(view()).toBeDisabled();
+    expect(screen.getByText(`Included with ${source}.`)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save role" }));
+    await waitFor(() => expect(staffRequest).toHaveBeenCalledTimes(1));
+    // Implied, not granted: the server derives it from the source action.
+    expect(patchBody().granted_actions).not.toContain("view_inventory");
+  });
+
+  it("releases it when the implying action is unticked", () => {
+    renderEditor(bare, catalog);
+    const edit = screen.getByRole("checkbox", { name: /Edit inventory/ });
+    fireEvent.click(edit);
+    fireEvent.click(edit);
+    expect(view()).toHaveAttribute("aria-checked", "false");
+    expect(view()).not.toBeDisabled();
   });
 });

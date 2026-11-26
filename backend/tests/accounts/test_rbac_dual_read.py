@@ -156,7 +156,10 @@ def test_forbidden_and_malformed_assigned_role_actions_fail_closed():
         pk=membership.pk
     )
 
-    assert rbac.actions_for_membership(membership) == {rbac.Action.EDIT_INVENTORY}
+    # EDIT_INVENTORY survives the strip and brings its implied VIEW_INVENTORY with it.
+    assert rbac.actions_for_membership(membership) == {
+        rbac.Action.EDIT_INVENTORY, rbac.Action.VIEW_INVENTORY,
+    }
     assert not rbac.can(user, rbac.Action.TRANSFER_STOCK, makerspace.id)
     assert not rbac.can(user, rbac.Action.MANAGE_STAFF, makerspace.id)
     assert rbac.makerspaces_for_action(user, rbac.Action.TRANSFER_STOCK) == set()

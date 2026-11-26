@@ -26,8 +26,8 @@ from apps.makerspaces.platform import module_enabled
 ERRORS = {400: ErrorSerializer, 401: ErrorSerializer, 403: ErrorSerializer, 404: ErrorSerializer, 409: OpenApiResponse(ErrorSerializer)}
 
 _CATALOG = (
-    ("Inventory", (("view_inventory", "Inventory and outstanding-loans ledger visibility."), ("edit_inventory", "Catalog, stock, needs-fix, stocktake, asset warranty, procurement, and containers."), ("manage_qr", "QR printing, scanner, and QR management."))),
-    ("Requests / Handover", (("accept_request", "Review hardware requests."), ("reject_request", "Reject hardware requests."), ("assign_box", "Assign physical handover boxes."), ("issue_request", "Issue accepted requests."), ("issue_direct_loan", "Create direct loans."), ("return_request", "Process returns."), ("upload_evidence", "Upload required handover evidence."), ("collect_service_request", "Hand finished machine jobs to their requester, without machine management."))),
+    ("Inventory", (("view_inventory", "Inventory and outstanding-loans ledger visibility."), ("edit_inventory", "Catalog, stock, needs-fix, stocktake, asset warranty, procurement, and containers. Includes view inventory."), ("manage_qr", "QR printing, scanner, and QR management. Includes view inventory."))),
+    ("Requests / Handover", (("accept_request", "Review hardware requests."), ("reject_request", "Reject hardware requests."), ("assign_box", "Assign physical handover boxes."), ("issue_request", "Issue accepted requests."), ("issue_direct_loan", "Create direct loans. Includes view inventory."), ("return_request", "Process returns."), ("upload_evidence", "Upload required handover evidence."), ("collect_service_request", "Hand finished machine jobs to their requester, without machine management."))),
     ("Machines", (("manage_machines", "Manage selected machines and types, including printing job queues, materials, warranty, maintenance, documents, operators, usage, and reports. Printing requires its module."),)),
     ("Events", (("manage_events", "Event administration and attendance."),)),
     ("Bookings", (("manage_bookings", "Bookable-space and booking operations."),)),

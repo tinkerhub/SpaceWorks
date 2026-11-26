@@ -48,6 +48,21 @@ Every makerspace starts with four protected roles. They can be renamed and narro
 | **Machine Manager** | Manage machines (`manage_machines`), including scoped printing and job handover | Dashboard, Job handover, To Buy, Machines (including pricing and the free threshold for the machine types it manages; online payment stays with the Space Manager), Warranties, Email templates |
 | **Member** | None | None. A role with no actions is a community membership |
 
+### Actions that include others
+
+Some actions bring another with them, so a role never gets a console section it cannot open:
+
+| Ticking | Also gives | Why |
+|---|---|---|
+| `edit_inventory` | `view_inventory` | To-be-fixed, Categories, Stocktake and Transfers all list the inventory first |
+| `manage_qr` | `view_inventory` | QR tools, Scanner and Containers pick items from the inventory |
+| `issue_direct_loan` | `view_inventory` | Direct handout picks the item from the inventory |
+| `manage_machines` | job handover (`collect_service_request`) | Machine managers hand over their own finished jobs |
+
+The role editor shows the included action ticked and locked, with "Included with ...". It is not
+saved into the role: untick the action that includes it and it goes away again. A front-desk role
+holding only `issue_direct_loan` still gets the narrow handover console.
+
 On top of the role, **a section whose module is off is not shown at all** (for example no Machines
 without `machines`, no Stocktake without `stocktake`, no Members without `membership`). Turning the
 module back on brings the section and its data back.

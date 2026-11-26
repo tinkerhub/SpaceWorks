@@ -435,6 +435,17 @@ a rename or any change to its `granted_actions`, while a no-op PATCH echoing the
 Its slug is how invitations, referrals, open joins and tenant migration find the community role, and
 "grants no actions" is what makes an invitation a community one — editing either would silently turn
 every member into staff.
+**Implied actions are resolved, never stored** (`rbac_actions.IMPLIED_ACTIONS`, expanded by
+`expand_implied_actions` and reversed for JSON-containment queries by `actions_satisfying`).
+`MANAGE_MACHINES` implies `MANAGE_PRINTING` + `COLLECT_SERVICE_REQUEST`; `EDIT_INVENTORY`, `MANAGE_QR`
+and `ISSUE_DIRECT_LOAN` each imply `VIEW_INVENTORY`, because every surface they unlock (needs-fix,
+categories, stocktake, transfers, QR tools, scanner, containers, the direct-handout picker) loads a
+`VIEW_INVENTORY` endpoint first — held alone they produced tabs that 403 on open. Consequences to keep:
+the role-grant ceiling compares STORED grants against the granter's EXPANDED actions, so an implied
+action never makes a grant exceed the ceiling; `VIEW_INVENTORY` is itself in `HANDOUT_ACTIONS`, so
+`is_handout_only` is unchanged for a direct-loan desk; and the frontend mirror
+(`features/staff/impliedActions.ts`, used by `staffAccess.ts` and the role editor, which shows an
+implied action ticked-and-locked without saving it) must change in the same commit as the backend table.
 
 **`apps/makerspaces/module_registry.py` is the single source of truth for module keys.** All 31
 `ModuleDefinition`s live there (`key`, `label`, `description`, `app_label`, `enforcement`, `group`,
@@ -1410,7 +1421,9 @@ for `rbac.is_handout_only`, which decides how narrow the console is. A handout r
 requests, creates **direct handouts** (`ISSUE_DIRECT_LOAN` is in the set, pinned by
 `test_guest_admin_can_create_direct_loan`), processes scoped returns, and uploads evidence — through the
 same evidence/QR/remark/audit workflow as staff. It still cannot accept/reject requests, edit inventory,
-or manage QR unless granted those actions. **Both enum members are gone**: `makerspaces/0053` moved every
+or manage QR unless granted those actions. `ISSUE_DIRECT_LOAN` implies `VIEW_INVENTORY` (the handout
+picker lists inventory); because `VIEW_INVENTORY` is a handout action too, a role holding only direct
+loans still reads as handover-only. **Both enum members are gone**: `makerspaces/0053` moved every
 remaining `role="guest_admin"` membership onto a real role row (reusing the space's untouched handover
 role only when its actions still equal the frozen six, else creating a collision-safe "Front Desk" role)
 and `0054` dropped the choice; `accounts/0009`/`0010` did the same for `User.Role.GUEST_ADMIN`. The

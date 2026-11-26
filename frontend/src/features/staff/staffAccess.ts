@@ -1,3 +1,5 @@
+import { expandImpliedActions } from "./impliedActions";
+
 const ALL_TABS = [
   "dashboard", "notifications", "requests", "direct", "handover", "inventory", "needsfix", "categories", "machines", "events", "bookings", "members", "tobuy", "transfers",
   "stocktake", "containers", "ledger", "reports", "accountability", "warranty", "bulk", "qr", "scanner", "api", "settings", "emailtemplates", "users", "platform", "audit",
@@ -71,7 +73,11 @@ export function getStaffAccess(
   singleTenantLocked: boolean,
   isMachineOnly = false,
 ) {
-  const has = (action: string) => isSuperadmin || actions.includes(action);
+  // Expanded through the backend's implications so a tab never depends on whether the list
+  // came pre-expanded: edit_inventory, manage_qr and issue_direct_loan each carry
+  // view_inventory, which every one of their tabs loads first.
+  const effective = expandImpliedActions(actions);
+  const has = (action: string) => isSuperadmin || effective.has(action);
   const canEditInventory = has("edit_inventory");
   const canViewInventory = has("view_inventory");
   const canSeePrinting = has("manage_printing") || has("manage_machines");
