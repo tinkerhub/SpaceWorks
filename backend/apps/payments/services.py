@@ -122,6 +122,14 @@ def create_checkout_url(payment_id, *, actor=None):
         ) from None
 
 
+def _subject_closed(payment):
+    """Defensive: a charge for a cancelled event never gets a checkout link."""
+    if payment.subject_type != Payment.SubjectType.EVENT_REGISTRATION:
+        return False
+    from apps.events.service_payments import registration_event_cancelled
+    return registration_event_cancelled(payment.subject_id)
+
+
 def _create_checkout_url_atomic(payment_id, *, actor=None):
     payment_snapshot = Payment.objects.only(
         "makerspace_id", "stripe_provider"
@@ -148,6 +156,8 @@ def _create_checkout_url_atomic(payment_id, *, actor=None):
         )
         payment = Payment.objects.select_for_update().select_related("makerspace").get(pk=payment_id)
         if payment.status != Payment.Status.PENDING:
+            return ""
+        if _subject_closed(payment):
             return ""
         if payment.online_rail == Payment.OnlineRail.NATIVE_PAYMENT_INTENT:
             raise PaymentRailConflict('The payment already uses the native payment rail.')

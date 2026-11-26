@@ -7,6 +7,7 @@ from apps.events.models import (
     EventAttendanceCertificate,
     EventFeedbackSurvey,
 )
+from apps.events.service_payments import cancel_for_event
 from apps.events.services_calendar import calendar_event_changed
 from apps.events.services_certificates import revoke
 from apps.makerspaces import limits
@@ -85,9 +86,17 @@ def cancel(event, *, actor, notify=True):
     locked.status = Event.Status.CANCELLED
     locked.save(update_fields=["status", "updated_at"])
     calendar_event_changed(locked, now=now)
+    # A cancelled event must stop being payable: registrants' pending charges are
+    # cancelled in this same transaction. Paid charges are left for staff to refund.
+    cancelled_payment_ids, paid_count = cancel_for_event(locked, actor)
     services._audit(
         locked, actor, "event.cancelled", locked,
-        {"old_status": Event.Status.PUBLISHED, "new_status": Event.Status.CANCELLED},
+        {
+            "old_status": Event.Status.PUBLISHED,
+            "new_status": Event.Status.CANCELLED,
+            "cancelled_payment_ids": cancelled_payment_ids,
+            "paid_payment_count": paid_count,
+        },
     )
     if notify:
         services.notify_event_lifecycle(locked, "cancelled")

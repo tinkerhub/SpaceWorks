@@ -1,11 +1,15 @@
 """Event charging boundary; payment failures never affect registration."""
 
+import logging
+
 from django.db import IntegrityError, transaction
 
 from apps.payments.availability import online_payments_enabled
 from apps.payments.models import MakerspacePaymentSettings, Payment
 from apps.payments.reconciliation import cancel_pending
 from apps.payments.services import create_checkout, create_payment
+
+logger = logging.getLogger(__name__)
 
 
 def create_for_registered_registration(registration, actor):
@@ -84,3 +88,61 @@ def cancel_for_registration(registration, actor):
         )
     except Exception:
         return None
+
+
+PAID_STATUSES = (
+    Payment.Status.PAID_ONLINE,
+    Payment.Status.PAID_OFFLINE,
+)
+
+
+def cancel_for_event(event, actor):
+    """Cancel every registrant's pending charge when the whole event is cancelled.
+
+    Returns ``(cancelled_payment_ids, paid_count)``. Paid rows are deliberately left
+    alone (a refund is a staff decision, not an automatic side effect); the count is
+    returned so the caller can put it in the cancel audit entry. Each cancellation runs
+    in its own savepoint so one bad row cannot poison the caller's transaction, and
+    failures are logged rather than raised -- the checkout boundary independently
+    refuses to charge for a cancelled event.
+    """
+    from apps.events.models import EventRegistration
+
+    rows = Payment.objects.filter(
+        makerspace=event.makerspace,
+        subject_type=Payment.SubjectType.EVENT_REGISTRATION,
+        subject_id__in=EventRegistration.objects.filter(event=event).values("pk"),
+    )
+    cancelled = []
+    for payment in rows.filter(status=Payment.Status.PENDING).order_by("pk"):
+        try:
+            with transaction.atomic():
+                result = cancel_pending(
+                    makerspace=event.makerspace,
+                    subject_type=Payment.SubjectType.EVENT_REGISTRATION,
+                    subject_id=payment.subject_id,
+                    actor=actor,
+                )
+        except Exception:
+            logger.warning(
+                "event_cancel_payment_cancel_failed",
+                extra={"event_id": event.pk, "payment_id": payment.pk},
+                exc_info=True,
+            )
+            continue
+        if result is not None and result.status == Payment.Status.CANCELED:
+            cancelled.append(result.pk)
+    return cancelled, rows.filter(status__in=PAID_STATUSES).count()
+
+
+def registration_event_cancelled(registration_id):
+    """True when the registration's event was cancelled; checkout uses it to refuse.
+
+    Cancelling an event cancels its pending charges, but a row that escaped (a legacy
+    cancellation, a failed savepoint above) must still never become payable.
+    """
+    from apps.events.models import Event, EventRegistration
+
+    return EventRegistration.objects.filter(
+        pk=registration_id, event__status=Event.Status.CANCELLED
+    ).exists()
