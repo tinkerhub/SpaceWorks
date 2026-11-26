@@ -197,8 +197,9 @@ def return_tool(
         assets = lock_loan_assets_for_return(loan, makerspace)
 
         charge_storage_once(evidence, finalized.size, no_key=True)
-        _return_request_items(loan.request)
-        if assets:
+        # A reported problem quarantines the units on the needs-fix shelf until triage.
+        _return_request_items(loan.request, quarantine=report_problem, assets=assets)
+        if assets and not report_problem:
             InventoryAsset.objects.filter(pk__in=[asset.pk for asset in assets]).update(
                 status=InventoryAsset.Status.AVAILABLE
             )
@@ -239,7 +240,7 @@ def return_tool(
                 "public_tool.problem_reported",
                 makerspace=makerspace,
                 target=report,
-                meta={"loan_id": loan.pk, "request_id": loan.request_id},
+                meta={"loan_id": loan.pk, "request_id": loan.request_id, "quarantined": True},
             )
             emit_notification(
                 makerspace,

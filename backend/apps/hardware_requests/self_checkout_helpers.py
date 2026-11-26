@@ -237,7 +237,14 @@ def _create_issued_request(
     return request
 
 
-def _return_request_items(request):
+def _return_request_items(request, *, quarantine=False, assets=()):
+    """Return every outstanding unit; `quarantine` parks them on the needs-fix shelf.
+
+    A problem-reported return quarantines the units (issued -> needs_fix, assets ->
+    MAINTENANCE) so nobody can check a possibly broken tool out before triage. The
+    request line records them in `needs_fix_quantity`, which is what triage settles.
+    Without quarantine the caller flips the (already locked) assets to AVAILABLE.
+    """
     items = list(request.items.select_for_update())
     outstanding_items = [
         (item, item.issued_quantity - item.returned_quantity)
@@ -256,6 +263,11 @@ def _return_request_items(request):
     }
     for item, outstanding in outstanding_items:
         product = locked_products[item.product_id]
-        availability.return_to_available(product, outstanding)
+        if quarantine:
+            product_assets = [asset for asset in assets if asset.product_id == product.pk]
+            availability.quarantine_returned(product, outstanding, product_assets)
+            item.needs_fix_quantity += outstanding
+        else:
+            availability.return_to_available(product, outstanding)
         item.returned_quantity += outstanding
-        item.save(update_fields=["returned_quantity"])
+        item.save(update_fields=["returned_quantity", "needs_fix_quantity"])

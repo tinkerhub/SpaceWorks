@@ -34,7 +34,9 @@ pytestmark = pytest.mark.django_db(transaction=True)
 def test_triage_report_self_lock_then_shared_evidence_does_not_invert_maker(
     monkeypatch, settings, transport, winner,
 ):
-    lab = setup_lab(monkeypatch, settings, transport)
+    # Two units: the reported one waits on the needs-fix shelf until triage releases
+    # it, so a checkout that wins the race needs the other one.
+    lab = setup_lab(monkeypatch, settings, transport, total=2)
     qr = product_qr(lab)
     report = returned_report(lab, qr)
     old_loan = report.loan
@@ -96,6 +98,11 @@ def test_triage_report_self_lock_then_shared_evidence_does_not_invert_maker(
     assert entry.meta == {
         "outcome": "no_issue", "quantities": [], "loan_id": old_loan.pk,
         "request_id": old_request.pk, "evidence_id": shared.pk,
+        # no_issue releases the quarantined unit back to available.
+        "movements": [{
+            "item_id": old_request.items.get().pk, "product_id": lab.product.pk, "triaged": 0,
+            "from_quarantine": 0, "from_available": 0, "released_to_available": 1,
+        }],
     }
     assert not RequesterAccountability.objects.filter(makerspace=lab.space).exists()
     assert not AuditLog.objects.filter(
@@ -112,10 +119,10 @@ def test_triage_report_self_lock_then_shared_evidence_does_not_invert_maker(
     assert QrScanEvent.objects.filter(request=new.request, qr_code=qr, context="issue").count() == 1
     assert AuditLog.objects.filter(action="public_tool.checked_out", target_id=str(new.request_id)).count() == 1
     finalized(lab, shared, charged=True)
-    stock(lab, 0, 0, 1)
+    stock(lab, 1, 0, 1)
     quota(lab, 3)  # Two genuine old-loan images + one shared image, never four.
     return_public(lab, qr)
-    stock(lab, 1, 0, 0)
+    stock(lab, 2, 0, 0)
     quota(lab, 4)
 
 

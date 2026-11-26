@@ -94,6 +94,7 @@ channel only. Two architectural rules are load-bearing and easy to violate if yo
 draft → pending_approval → {rejected | accepted}
 accepted → {cancelled | issued}
 issued → {partially_returned | returned | closed_with_issue}
+returned → closed_with_issue   (problem-report triage confirms damaged/missing units)
 ```
 
 Staff holding `REJECT_REQUEST` in the request's makerspace may cancel an accepted request only before
