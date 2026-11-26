@@ -39,7 +39,7 @@ def test_inventory_create_seeds_initial_total_and_available_quantities():
             "name": "Bench Supply",
             "tracking_mode": "quantity",
             "total_quantity": 4,
-            "available_quantity": 3,
+            "available_quantity": 4,
         },
         format="json",
     )
@@ -47,7 +47,7 @@ def test_inventory_create_seeds_initial_total_and_available_quantities():
     assert response.status_code == 201
     product = InventoryProduct.objects.get(makerspace=makerspace, name="Bench Supply")
     assert product.total_quantity == 4
-    assert product.available_quantity == 3
+    assert product.available_quantity == 4
     assert product.reserved_quantity == 0
     assert product.issued_quantity == 0
 

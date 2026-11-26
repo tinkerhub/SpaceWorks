@@ -31,8 +31,8 @@ from apps.makerspaces.guards import require_module
 
 @extend_schema(tags=["Admin inventory"], summary="List or create inventory products")
 @extend_schema_view(post=extend_schema(
-    description="Individual products must start with zero total and available stock. Generate verified units in QR Tools afterwards.",
-    responses={201: InventoryProductAdminSerializer, 400: OpenApiResponse(description="Invalid product, nonzero individual initial stock, or protected quantity buckets supplied.")},
+    description="Quantity products start with every unit available: total_quantity and available_quantity must match (send either one and the other is set equal). Individual products must start with zero stock and need the asset_units module; generate verified units in QR Tools afterwards.",
+    responses={201: InventoryProductAdminSerializer, 400: OpenApiResponse(description="Invalid product, total and available that differ, nonzero individual initial stock, individual tracking without the asset_units module, or protected quantity buckets supplied.")},
 ))
 class InventoryListCreateView(generics.ListCreateAPIView):
     serializer_class = InventoryProductAdminSerializer
@@ -77,11 +77,12 @@ class InventoryListCreateView(generics.ListCreateAPIView):
     patch=extend_schema(
         responses={
             200: InventoryProductAdminSerializer,
-            400: OpenApiResponse(description="Invalid field, or a quantity bucket was sent."),
+            400: OpenApiResponse(description="Invalid field, a quantity bucket was sent, the staff_admin module is disabled, or switching to individual tracking while the asset_units module is disabled."),
             409: OpenApiResponse(
                 ErrorSerializer,
                 description="tracking_mode_locked: the tracking mode cannot change while the "
-                "product holds stock, has unit assets or is on an open request.",
+                "product holds stock, has unit assets or is on an open request; use the "
+                "convert-to-units / convert-to-quantity actions for stocked items.",
             ),
         }
     )
@@ -103,6 +104,13 @@ class InventoryDetailView(generics.RetrieveUpdateAPIView):
             else rbac.Action.VIEW_INVENTORY
         )
         return rbac.scope_by_action(self.request.user, action, InventoryProduct.objects.select_related("makerspace", "box", "category"))
+
+    def get_object(self):
+        product = super().get_object()
+        if self.request.method == "PATCH":
+            # Same gate as create and the adjust/convert actions; checked before validation.
+            require_module(product.makerspace_id, "staff_admin")
+        return product
 
     def perform_update(self, serializer):
         _assert_box_in_makerspace(

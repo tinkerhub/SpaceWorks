@@ -12,6 +12,7 @@ from apps.inventory.models import (
     TrackingMode,
 )
 from apps.makerspaces import limits
+from apps.makerspaces.guards import module_enabled
 from apps.makerspaces.models import Makerspace
 
 QUANTITY_BUCKET_FIELDS = (
@@ -28,6 +29,24 @@ CREATE_PROTECTED_BUCKET_FIELDS = (
     "damaged_quantity",
     "lost_quantity",
 )
+
+
+ASSET_UNITS_REQUIRED = (
+    "Individual tracking needs the Asset units module. Turn it on for this makerspace "
+    "first, or keep the item quantity-tracked."
+)
+
+
+def _asset_units_enabled(makerspace_id):
+    """Read the module flag under the makerspace row lock (serializes against uninstall)."""
+    locked = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace_id)
+    return module_enabled(locked, "asset_units")
+
+
+def _require_asset_units(makerspace_id):
+    # Without the module there is no way to add units, so an individual item is a dead end.
+    if not _asset_units_enabled(makerspace_id):
+        raise serializers.ValidationError({"tracking_mode": ASSET_UNITS_REQUIRED})
 
 
 class InventoryProductAdminSerializer(serializers.ModelSerializer):
@@ -115,14 +134,24 @@ class InventoryProductAdminCreateSerializer(InventoryProductAdminSerializer):
             raise serializers.ValidationError(rejected)
         total = attrs.get("total_quantity", 0)
         available = attrs.get("available_quantity", 0)
-        if attrs.get("tracking_mode") == TrackingMode.INDIVIDUAL and (total or available):
+        if attrs.get("tracking_mode") == TrackingMode.INDIVIDUAL:
+            if total or available:
+                raise serializers.ValidationError({
+                    "tracking_mode": "Create individual items with zero stock, then generate verified units in QR Tools."
+                })
+            return attrs
+        # A new quantity item starts with every unit on the shelf. Accepting total >
+        # available created stock in no bucket, and the next adjustment (which
+        # recomputes total as the bucket sum) silently shrank it.
+        if "total_quantity" in attrs and "available_quantity" not in attrs:
+            attrs["available_quantity"] = available = total
+        elif "available_quantity" in attrs and "total_quantity" not in attrs:
+            attrs["total_quantity"] = total = available
+        if available != total:
             raise serializers.ValidationError({
-                "tracking_mode": "Create individual items with zero stock, then generate verified units in QR Tools."
+                "available_quantity": "A new item starts with every unit available, so total and "
+                "available must match. Record damaged or lost units with Adjust quantities after saving."
             })
-        if available > total:
-            raise serializers.ValidationError(
-                {"available_quantity": "Available quantity cannot exceed total quantity."}
-            )
         return attrs
 
     def create(self, validated_data):
@@ -134,6 +163,8 @@ class InventoryProductAdminCreateSerializer(InventoryProductAdminSerializer):
             makerspace = Makerspace.objects.get(pk=validated_data["makerspace_id"])
         with transaction.atomic():
             limits.check_quota(makerspace, "products", adding=1)
+            if validated_data.get("tracking_mode") == TrackingMode.INDIVIDUAL:
+                _require_asset_units(makerspace.pk)
             return super().create(validated_data)
 
 
@@ -160,10 +191,20 @@ class InventoryProductAdminUpdateSerializer(InventoryProductAdminSerializer):
         # would write back stale quantity buckets over a concurrent issue/return.
         tracking_mode = validated_data.pop("tracking_mode", None)
         with transaction.atomic():
+            module_on = True
+            if tracking_mode == TrackingMode.INDIVIDUAL:
+                # Makerspace row before the product row (the module_install lock order).
+                module_on = _asset_units_enabled(instance.makerspace_id)
             locked = InventoryProduct.objects.select_for_update().get(pk=instance.pk)
             if validated_data.get("is_archived") is False and locked.is_archived:
                 limits.check_quota(locked.makerspace, "products", adding=1)
             if tracking_mode is not None:
+                if (
+                    tracking_mode == TrackingMode.INDIVIDUAL
+                    and locked.tracking_mode != TrackingMode.INDIVIDUAL
+                    and not module_on
+                ):
+                    raise serializers.ValidationError({"tracking_mode": ASSET_UNITS_REQUIRED})
                 locked = availability.change_tracking_mode(locked, tracking_mode)
             for field, value in validated_data.items():
                 setattr(locked, field, value)
