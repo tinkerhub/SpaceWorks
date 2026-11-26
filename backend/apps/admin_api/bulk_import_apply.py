@@ -5,7 +5,7 @@ from apps.object_storage_lifecycle import storage_lifecycle
 from apps.tenant_migration.gate_runtime import boundary_tenant_write
 from django.utils.text import slugify
 
-from apps.admin_api.bulk_import_preview import preview_import
+from apps.admin_api.bulk_import_preview import preview_import, shared_name_message
 from apps.admin_api.bulk_import_rows import QUANTITY_BUCKET_FIELDS, find_category
 from apps.audit import services as audit
 from apps.boxes.models import Box
@@ -81,6 +81,13 @@ def apply_import(actor, makerspace, rows, mapping, progress_callback=None, allow
                     except StorageUnavailable:
                         _record_row_error(preview, item, "Image storage is unavailable.")
                         continue
+                    except InventoryProduct.MultipleObjectsReturned:
+                        # A same-named product appeared after the preview ran.
+                        count = InventoryProduct.objects.filter(
+                            makerspace=makerspace, name=item["data"]["name"]
+                        ).count()
+                        _record_row_error(preview, item, shared_name_message(count))
+                        continue
                     if was_created:
                         created += 1
                     else:
@@ -104,6 +111,8 @@ def apply_import(actor, makerspace, rows, mapping, progress_callback=None, allow
 
 def _apply_import_row(actor, makerspace, item, mapping, prepared_size, guard):
     data = dict(item["data"])
+    # Only a mapped box_code column puts `box_id` in the row (see _normalize_row).
+    box_mapped = "box_id" in data
     box_id = data.pop("box_id", None)
     box = Box.objects.filter(makerspace=makerspace, pk=box_id).first() if box_id else None
     name = data.pop("name")
@@ -126,15 +135,18 @@ def _apply_import_row(actor, makerspace, item, mapping, prepared_size, guard):
     if was_created:
         _attach_image(makerspace, product, image_key, prepared_size, guard)
         return True
-    tracking_mode = data.pop("tracking_mode")
-    if mapping.get("tracking_mode"):
+    tracking_mode = data.pop("tracking_mode", None)
+    if mapping.get("tracking_mode") and tracking_mode is not None:
         # Only a mapped column changes the mode, and only through the Availability
-        # module's guarded path; the parser's default must never convert a product.
+        # module's guarded path.
         product = availability.change_tracking_mode(product, tracking_mode)
+    # An update writes only the mapped columns: the row carries no defaults for the
+    # unmapped ones, and stock never moves here (the preview warns that it is ignored).
     update_defaults = {
         field: value for field, value in data.items() if field not in QUANTITY_BUCKET_FIELDS
     }
-    update_defaults["box"] = box
+    if box_mapped:
+        update_defaults["box"] = box
     for field, value in update_defaults.items():
         setattr(product, field, value)
     product.save(update_fields=[*update_defaults.keys(), "updated_at"])

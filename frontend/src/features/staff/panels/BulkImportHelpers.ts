@@ -129,7 +129,8 @@ export function mapRow(row: RawRow, mapping: Mapping) {
 }
 
 export function messageFor(messages: RowMessages) {
-  return Object.entries(messages).map(([key, value]) => `${key}: ${value}`).join("; ");
+  // `__all__` is a row-level message with no field to name.
+  return Object.entries(messages).map(([key, value]) => (key === "__all__" ? String(value) : `${key}: ${value}`)).join("; ");
 }
 
 export function labelFor(field: Field) {
