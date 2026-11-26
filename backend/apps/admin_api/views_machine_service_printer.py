@@ -16,7 +16,7 @@ from apps.admin_api.serializers_machine_service_printer import (
     TypedManualUsageSerializer,
 )
 from apps.admin_api.views_machine_service import _query_int
-from apps.machines import role_scope
+from apps.machines import access, role_scope
 from apps.machines.models import (
     Machine,
     MachineConsumablePool,
@@ -47,10 +47,25 @@ def _space(actor, makerspace_id):
 def _pool(actor, pk):
     queryset = scoped_pools(
         actor,
-        MachineConsumablePool.objects.select_related("makerspace", "machine__machine_type"),
+        MachineConsumablePool.objects.select_related("makerspace", "machine__machine_type", "machine_type"),
     )
     row = get_object_or_404(queryset, pk=pk)
     require_module(row.makerspace, "machine_service")
+    return row
+
+
+def _mutable_pool(actor, pk):
+    """A pool the actor may correct, restock or re-publish -- not merely see.
+
+    A TYPE-WIDE pool is stock for every machine of that type, so changing it needs the
+    same type link that creating a machine of that type or repricing it needs
+    (`can_create_machine`). `scoped_pools` also reaches it through a link to ONE machine
+    of the type, which stays enough to read it and draw from it for that machine.
+    Machine-specific and makerspace-shared pools keep the `scoped_pools` rule.
+    """
+    row = _pool(actor, pk)
+    if row.machine_type_id is not None and not access.can_create_machine(actor, row.makerspace_id, row.machine_type):
+        raise PermissionDenied("Changing type-wide stock needs management of the whole machine type.")
     return row
 
 
@@ -144,9 +159,9 @@ class MachineServicePrinterPoolDetailView(APIView):
     def get(self, request, pk):
         return Response(PrinterPoolSerializer(_pool(request.user, pk)).data)
 
-    @extend_schema(tags=["Admin machine service"], request=PrinterPoolVisibilitySerializer, responses={200: PrinterPoolSerializer})
+    @extend_schema(tags=["Admin machine service"], request=PrinterPoolVisibilitySerializer, responses={200: PrinterPoolSerializer, 403: OpenApiResponse(description="A type-wide pool needs a link to its whole machine type.")})
     def patch(self, request, pk):
-        pool = _pool(request.user, pk)
+        pool = _mutable_pool(request.user, pk)
         serializer = PrinterPoolVisibilitySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         row = set_pool_visibility(pool, request.user, **serializer.validated_data)
@@ -156,9 +171,9 @@ class MachineServicePrinterPoolDetailView(APIView):
 class MachineServicePrinterPoolAdjustmentView(APIView):
     permission_classes = [IsActiveStaff]
 
-    @extend_schema(tags=["Admin machine service"], request=PrinterPoolCorrectionSerializer, responses={200: PrinterPoolSerializer})
+    @extend_schema(tags=["Admin machine service"], request=PrinterPoolCorrectionSerializer, responses={200: PrinterPoolSerializer, 403: OpenApiResponse(description="A type-wide pool needs a link to its whole machine type.")})
     def post(self, request, pk):
-        pool = _pool(request.user, pk)
+        pool = _mutable_pool(request.user, pk)
         serializer = PrinterPoolCorrectionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         row = correct_pool(pool, request.user, **serializer.validated_data)

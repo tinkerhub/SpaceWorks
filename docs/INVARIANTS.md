@@ -1622,6 +1622,13 @@ Moved here from "Hard Rules", where it had been appended and had grown to ~430 l
     Requests and manual usage use the id; the report keeps the slug. A test that stubs the
     transport cannot catch this — the existing report test answered regardless of query string, so
     the regression test asserts on the **request URL**.
+  - **Changing TYPE-WIDE stock needs a TYPE link; a machine link only reads it.** `scoped_pools`
+    reaches a pool scoped to a machine type through a link to *any one machine* of that type, which
+    is right for reading it and for drawing from it on that machine. Correcting/restocking it or
+    flipping its public visibility (`_mutable_pool` in `views_machine_service_printer.py`) also
+    requires `access.can_create_machine` on the pool's type — the same rule as pricing and machine
+    creation, because that stock serves every machine of the type. Machine-specific and
+    makerspace-shared pools keep the `scoped_pools` rule.
 
 **Staff Machines console has one workspace per type, with equipment and requests views.** `MachinesPanel` owns the
 machines/types queries, ONE permission-gated canonical pool query, the status filter, service drafts,
