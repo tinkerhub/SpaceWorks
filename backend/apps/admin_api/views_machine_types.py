@@ -19,7 +19,7 @@ from apps.machines.serializers import (
     MachineTypeUpdateSerializer,
 )
 from apps.machines.type_settings import effective_type_config, effective_type_configs, settings_from_config
-from apps.machines.type_settings_service import assert_settings_change_allowed, set_type_override
+from apps.machines.type_settings_service import assert_settings_change_allowed, lock_type_pools, set_type_override
 from apps.makerspaces.guards import require_module
 from apps.makerspaces.models import Makerspace
 
@@ -157,6 +157,9 @@ class MachineTypeDetailView(APIView):
             with transaction.atomic():
                 if "capability_config" in serializer.validated_data:
                     locked = MachineType.objects.select_for_update().get(pk=machine_type.pk)
+                    # Same serialization as `set_type_override`: without the pool locks a
+                    # job could reserve in the old unit between this check and the save.
+                    lock_type_pools(locked, makerspace_id)
                     assert_settings_change_allowed(
                         machine_type, makerspace_id,
                         effective_type_config(locked, makerspace_id),
