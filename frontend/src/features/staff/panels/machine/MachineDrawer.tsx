@@ -107,7 +107,7 @@ export function MachineDrawer({
                 machine={details} makerspaceId={makerspaceId}
                 canManageMachines={canManageMachines} machineServiceEnabled={machineServiceEnabled}
               /> : null}
-              <ConsumablesTab machineId={machineId} canEdit={details.can_edit} canOperate={details.can_operate} retired={!details.is_active} />
+              <ConsumablesTab machineId={machineId} makerspaceId={makerspaceId} canEdit={details.can_edit} canOperate={details.can_operate} retired={!details.is_active} />
             </TabsContent>
             <TabsContent value="documents">
               <DocumentsTab machineId={machineId} canEdit={details.can_edit} />

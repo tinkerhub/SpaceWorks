@@ -76,6 +76,29 @@ describe("BuiltinTypeRow", () => {
     });
   });
 
+  it("follows a changed server value while clean, and keeps unsaved edits when dirty", () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const row = (machineType: MachineType) => (
+      <QueryClientProvider client={client}>
+        <ul><BuiltinTypeRow makerspaceId={9} machineType={machineType} canConfigure currency="INR" /></ul>
+      </QueryClientProvider>
+    );
+    const unit = () => screen.getByRole("combobox", { name: "Metering unit" });
+    const { rerender } = render(row(laser));
+    expect(unit()).toHaveTextContent("Minutes");
+
+    // Another manager changed it to Count: a clean form follows the refetch.
+    const counted: MachineType = { ...laser, effective_config: { metering_unit: "count", requires_booking: true, uses_consumables: true, overridden: true } };
+    rerender(row(counted));
+    expect(unit()).toHaveTextContent("Count");
+
+    // A dirty form keeps what the user typed when the server value moves again.
+    fireEvent.click(unit());
+    fireEvent.click(screen.getByRole("option", { name: /Volume/ }));
+    rerender(row(laser));
+    expect(unit()).toHaveTextContent("Volume");
+  });
+
   it("hides the settings form without configure permission", () => {
     renderRow(laser, "INR", false);
     expect(screen.queryByRole("button", { name: "Save for this makerspace" })).not.toBeInTheDocument();
