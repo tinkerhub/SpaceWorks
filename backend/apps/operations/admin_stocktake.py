@@ -93,11 +93,17 @@ class StocktakeSessionAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
         success_count = 0
         for stocktake in queryset:
             try:
-                service_func(request.user, stocktake)
+                result = service_func(request.user, stocktake)
             except (DRFValidationError, DjangoValidationError, DRFPermissionDenied) as exc:
                 self.message_user(request, f"{stocktake.pk}: {exc}", level=messages.ERROR)
             else:
                 success_count += 1
+                for skipped in getattr(result, "skipped_lines", None) or []:
+                    self.message_user(
+                        request,
+                        f"{stocktake.pk}: skipped {skipped['label'] or 'line ' + str(skipped['line_id'])} - {skipped['reason']}",
+                        level=messages.WARNING,
+                    )
 
         if success_count:
             self.message_user(request, f"{success_label} {success_count} stocktake(s).", level=messages.SUCCESS)

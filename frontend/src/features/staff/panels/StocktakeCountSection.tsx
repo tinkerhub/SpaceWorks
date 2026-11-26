@@ -11,6 +11,7 @@ import { staffRequest } from "../../../lib/api";
 import { errorText, type Makerspace, useStaffGet } from "./shared";
 
 export type StocktakeRow = { id: number; status: string; notes: string; container: number | null; can_approve: boolean; can_apply: boolean };
+export type SkippedLine = { line_id: number; product_id: number | null; asset_id: number | null; label: string; reason: string };
 type StocktakeLine = {
   id: number;
   product: number | null;

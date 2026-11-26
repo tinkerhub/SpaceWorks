@@ -3,18 +3,21 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 
 import {
-  Button, DetailDrawer, Dialog, Dropdown, EmptyState, ErrorText, Field, Input, Pagination, SkeletonRows,
+  Button, Callout, DetailDrawer, Dialog, Dropdown, EmptyState, ErrorText, Field, Input, Pagination, SkeletonRows,
   Table, TBody, TD, TH, THead, TR, useToast,
 } from "../../../components/ui";
 import { staffRequest } from "../../../lib/api";
 import { usePaginatedQuery } from "../../../lib/usePaginatedQuery";
 import { errorText, Panel, StatusWord, type Makerspace, useStaffGet } from "./shared";
-import { CountSection, type ContainerOption, type StocktakeRow } from "./StocktakeCountSection";
+import { CountSection, type ContainerOption, type SkippedLine, type StocktakeRow } from "./StocktakeCountSection";
 import { invalidateInventoryViews } from "../queryInvalidation";
 
 // can_approve / can_apply are computed by the server for the signed-in user (manage_makerspace,
 // and not the person who completed the count), so the buttons match what the API accepts.
 const COLUMNS = ["ID", "Status", "Notes", "Container", ""];
+
+// Shown where Approve/Apply is missing, so a counter knows why rather than hunting for a button.
+const REVIEW_HINT = "Approval needs a Space Manager who did not complete this count";
 
 const ACTION_TOAST: Record<string, [string, string]> = {
   complete: ["Count completed", "Could not complete the count"],
@@ -29,6 +32,9 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [createNotes, setCreateNotes] = useState("Cycle count");
   const [createContainerId, setCreateContainerId] = useState("");
+  // Apply skips lines whose item changed since the count; the list only comes back on the
+  // apply response (and in the audit log), so it is kept here after the list refetches.
+  const [skipped, setSkipped] = useState<{ id: number; lines: SkippedLine[] } | null>(null);
   const stocktakes = usePaginatedQuery<StocktakeRow>({
     key: ["stocktakes", makerspace.id],
     path: `/admin/makerspace/${makerspace.id}/stocktakes`,
@@ -50,14 +56,20 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
     onError: (error) => showToast(errorText(error, "Could not start the stocktake"), { tone: "error" }),
   });
   const action = useMutation({
-    mutationFn: (path: string) => staffRequest(path, { method: "POST", body: JSON.stringify({}) }),
-    onSuccess: (_data, path) => {
+    mutationFn: (path: string) => staffRequest<StocktakeRow & { skipped_lines?: SkippedLine[] }>(path, { method: "POST", body: JSON.stringify({}) }),
+    onSuccess: (data, path) => {
       queryClient.invalidateQueries({ queryKey: ["stocktakes", makerspace.id] });
       // The detail (status, lines) changes on every transition, not just on a new count.
       queryClient.invalidateQueries({ queryKey: ["stocktake-detail"] });
       if (path.endsWith("/apply-adjustments")) {
         invalidateInventoryViews(queryClient, makerspace.id);
         queryClient.invalidateQueries({ queryKey: ["needs-fix-shelf", makerspace.id] });
+        const lines = data?.skipped_lines ?? [];
+        setSkipped(lines.length ? { id: data.id, lines } : null);
+        if (lines.length) {
+          showToast(`Adjustments applied; ${lines.length} ${lines.length === 1 ? "line was" : "lines were"} skipped`, { tone: "warning" });
+          return;
+        }
       }
       showToast(ACTION_TOAST[path.split("/").pop() ?? ""]?.[0] ?? "Stocktake updated", { tone: "success" });
     },
@@ -74,6 +86,19 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
     >
       <div className="grid gap-4">
         {actionError ? <ErrorText message={actionError} /> : null}
+        {skipped ? (
+          <Callout
+            tone="warning"
+            role="status"
+            title={`Stocktake #${skipped.id}: ${skipped.lines.length} counted ${skipped.lines.length === 1 ? "line was" : "lines were"} not applied`}
+            action={<Button size="sm" onClick={() => setSkipped(null)}>Dismiss</Button>}
+          >
+            <p>These items changed after they were counted. Everything else was applied; recount these in a new stocktake.</p>
+            <ul className="mt-1 list-disc pl-5">
+              {skipped.lines.map((line) => <li key={line.line_id}>{line.label || `Line #${line.line_id}`}: {line.reason}</li>)}
+            </ul>
+          </Callout>
+        ) : null}
         {stocktakes.error instanceof Error ? <ErrorText message={stocktakes.error.message} /> : null}
         {!stocktakes.isLoading && !stocktakes.error && !rows.length ? (
           <EmptyState
@@ -103,6 +128,7 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
                       {row.can_apply ? (
                         <Button size="sm" variant="success" disabled={action.isPending} onClick={() => action.mutate(`/admin/stocktakes/${row.id}/apply-adjustments`)}>Apply</Button>
                       ) : null}
+                      {awaitsOtherReviewer(row) ? <span className="max-w-56 text-caption text-ink-muted">{REVIEW_HINT}</span> : null}
                     </div>
                   </TD>
                 </TR>
@@ -144,6 +170,10 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
       </Dialog>
     </Panel>
   );
+}
+
+function awaitsOtherReviewer(row: StocktakeRow) {
+  return (row.status === "completed" && !row.can_approve) || (row.status === "approved" && !row.can_apply);
 }
 
 function canCount(status: string) {

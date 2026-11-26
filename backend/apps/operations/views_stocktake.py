@@ -20,6 +20,7 @@ from apps.operations.serializers import (
     StocktakeScanResultSerializer,
     StocktakeSerializer,
 )
+from apps.operations.serializers_stocktake import StocktakeApplyResultSerializer
 
 
 STOCKTAKE_ERROR_RESPONSES = {
@@ -134,11 +135,19 @@ class StocktakeApplyAdjustmentsView(APIView):
     permission_classes = [IsActiveStaff]
     serializer_class = EmptySerializer
 
-    @extend_schema(tags=["Stocktake"], summary="Apply stocktake adjustments", request=EmptySerializer, responses={200: StocktakeSerializer, **REVIEW_ERROR_RESPONSES})
+    @extend_schema(
+        tags=["Stocktake"],
+        summary="Apply stocktake adjustments",
+        description="Applies every counted line atomically, except lines whose item changed since "
+        "the count (reserved/issued unit, moved stock, unknown condition): those are skipped and "
+        "listed in `skipped_lines` with a reason. A malformed line still refuses the whole apply.",
+        request=EmptySerializer,
+        responses={200: StocktakeApplyResultSerializer, **REVIEW_ERROR_RESPONSES},
+    )
     def post(self, request, pk, *args, **kwargs):
         stocktake = _stocktake_for_action(request.user, pk, rbac.Action.VIEW_INVENTORY)
         applied = services.apply_stocktake_adjustments(request.user, stocktake)
-        return Response(StocktakeSerializer(applied, context={"request": request}).data)
+        return Response(StocktakeApplyResultSerializer(applied, context={"request": request}).data)
 
 
 def _stocktake_for_action(user, pk, action):

@@ -91,3 +91,22 @@ class StocktakeSerializer(serializers.ModelSerializer):
     def _can_review(self, obj):
         request = self.context.get("request")
         return bool(request) and can_review_stocktake(request.user, obj)
+
+
+class StocktakeSkippedLineSerializer(serializers.Serializer):
+    line_id = serializers.IntegerField()
+    product_id = serializers.IntegerField(allow_null=True)
+    asset_id = serializers.IntegerField(allow_null=True)
+    label = serializers.CharField(allow_blank=True)
+    reason = serializers.CharField()
+
+
+class StocktakeApplyResultSerializer(StocktakeSerializer):
+    """The applied stocktake plus the lines apply skipped because they changed since the count.
+
+    Skipped lines are also kept in the `stocktake.adjustments_applied` audit entry."""
+
+    skipped_lines = StocktakeSkippedLineSerializer(many=True, read_only=True)
+
+    class Meta(StocktakeSerializer.Meta):
+        fields = [*StocktakeSerializer.Meta.fields, "skipped_lines"]
