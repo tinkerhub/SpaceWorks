@@ -89,6 +89,7 @@ export const openApiPaths = [
   "/api/v1/admin/assets/{id}/fix-status",
   "/api/v1/admin/assets/{id}/qr",
   "/api/v1/admin/assets/{id}/qr-history",
+  "/api/v1/admin/assets/{id}/retire",
   "/api/v1/admin/assets/{id}/warranty",
   "/api/v1/admin/audit-logs",
   "/api/v1/admin/backups/{archive_id}/download-url",
@@ -149,6 +150,8 @@ export const openApiPaths = [
   "/api/v1/admin/inventory/{id}",
   "/api/v1/admin/inventory/{id}/adjust-quantity",
   "/api/v1/admin/inventory/{id}/chain-of-custody",
+  "/api/v1/admin/inventory/{id}/convert-to-quantity",
+  "/api/v1/admin/inventory/{id}/convert-to-units",
   "/api/v1/admin/inventory/{id}/image",
   "/api/v1/admin/inventory/{id}/lending-history",
   "/api/v1/admin/inventory/{id}/needs-fix",
@@ -1021,6 +1024,10 @@ export type BookableSpaceBookingRules = {
   "approval_mode"?: ApprovalModeEnum;
 };
 
+export type BookableSpaceDeactivate = {
+  "close_future_bookings"?: boolean;
+};
+
 export type BookableSpaceListResponse = {
   "count": number;
   "next"?: string | null;
@@ -1573,6 +1580,12 @@ export type DirectLoan = {
   "return_items": Array<DirectLoanReturnItem>;
 };
 
+export type DirectLoanDepartedAsset = {
+  "asset_id": number;
+  "asset_tag": string;
+  "status": string;
+};
+
 export type DirectLoanIssue = {
   "borrower_id": number;
   "evidence_id": number;
@@ -1613,6 +1626,7 @@ export type DirectLoanReturnItem = {
   "remaining_quantity": number;
   "tracking_mode": string;
   "assets": Array<DirectLoanReturnAsset>;
+  "departed_assets": Array<DirectLoanDepartedAsset>;
 };
 
 export type DirectLoanUserAttribution = {
@@ -1974,6 +1988,13 @@ export type EventSeriesMutationResponse = {
   "affected_count": number;
 };
 
+export type EventSeriesSchedulePreview = {
+  "recurrence_changed": boolean;
+  "cancelled_occurrence_count": number;
+  "removed_draft_count": number;
+  "affected_registration_count": number;
+};
+
 export type EventSeriesSummary = {
   "id": number;
   "public_token": string;
@@ -1992,6 +2013,8 @@ export type EventSeriesSummary = {
   "last_generation_error_code": string;
   "updated_at": string;
 };
+
+export type EventSeriesUpdateOrPreview = EventSeriesMutationResponse | EventSeriesSchedulePreview;
 
 export type EventSeriesWrite = {
   "title": string;
@@ -2511,8 +2534,9 @@ export type InvitationList = {
 };
 
 export type IssueReject = {
-  "item_id": number;
+  "item_id"?: number;
   "broken"?: number;
+  "asset_qr_payload"?: string;
   "disposition"?: DispositionEnum;
 };
 
@@ -6150,6 +6174,8 @@ export type StatusA39Enum = "pending" | "verified" | "failed";
 
 export type StatusB9dEnum = "invited" | "accepted" | "declined";
 
+export type StatusB9fEnum = "draft" | "counting" | "completed" | "approved" | "applied" | "cancelled";
+
 export type StatusE1dEnum = "pending" | "running" | "available" | "failed";
 
 export type StatusE90Enum = "published";
@@ -6162,7 +6188,7 @@ export type Stocktake = {
   "id": number;
   "makerspace": number;
   "container"?: number | null;
-  "status"?: StocktakeStatusEnum;
+  "status"?: StatusB9fEnum;
   "started_by"?: number | null;
   "completed_by"?: number | null;
   "approved_by"?: number | null;
@@ -6173,6 +6199,24 @@ export type Stocktake = {
   "lines": Array<StocktakeLine>;
   "can_approve": boolean;
   "can_apply": boolean;
+};
+
+export type StocktakeApplyResult = {
+  "id": number;
+  "makerspace": number;
+  "container"?: number | null;
+  "status"?: StatusB9fEnum;
+  "started_by"?: number | null;
+  "completed_by"?: number | null;
+  "approved_by"?: number | null;
+  "started_at": string;
+  "completed_at"?: string | null;
+  "approved_at"?: string | null;
+  "notes"?: string;
+  "lines": Array<StocktakeLine>;
+  "can_approve": boolean;
+  "can_apply": boolean;
+  "skipped_lines": Array<StocktakeSkippedLine>;
 };
 
 export type StocktakeCreate = {
@@ -6218,7 +6262,13 @@ export type StocktakeScanResult = {
   "status"?: string;
 };
 
-export type StocktakeStatusEnum = "draft" | "counting" | "completed" | "approved" | "applied" | "cancelled";
+export type StocktakeSkippedLine = {
+  "line_id": number;
+  "product_id": number | null;
+  "asset_id": number | null;
+  "label": string;
+  "reason": string;
+};
 
 export type StockTransfer = {
   "id": number;

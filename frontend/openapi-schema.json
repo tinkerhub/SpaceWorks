@@ -1085,6 +1085,55 @@
                 }
             }
         },
+        "/api/v1/admin/assets/{id}/retire": {
+            "post": {
+                "operationId": "api_v1_admin_assets_retire_create",
+                "description": "Takes the unit out of inventory for good: its status becomes retired, its active QR code is revoked and the item's total drops by one.",
+                "summary": "Retire one individual unit",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Admin inventory"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InventoryAssetAdmin"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "The asset_units or staff_admin module is disabled, or the assets quota is reached."
+                    },
+                    "403": {
+                        "description": "Active staff access and edit inventory permission required."
+                    },
+                    "404": {
+                        "description": "Not found in the accessible inventory scope."
+                    },
+                    "409": {
+                        "description": "asset_retire_refused: already retired, reserved, issued, on an open loan, or the last available unit held for an accepted request."
+                    }
+                }
+            }
+        },
         "/api/v1/admin/assets/{id}/warranty": {
             "get": {
                 "operationId": "api_v1_admin_assets_warranty_retrieve",
@@ -3286,6 +3335,14 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "preview",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "When true nothing is saved: the response counts the upcoming dates and active registrations a schedule change would cancel."
                     }
                 ],
                 "tags": [
@@ -3320,7 +3377,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/EventSeriesMutationResponse"
+                                    "$ref": "#/components/schemas/EventSeriesUpdateOrPreview"
                                 }
                             }
                         },
@@ -6607,7 +6664,7 @@
                         "description": ""
                     },
                     "400": {
-                        "description": "Invalid field, or a quantity bucket was sent."
+                        "description": "Invalid field, a quantity bucket was sent, the staff_admin module is disabled, or switching to individual tracking while the asset_units module is disabled."
                     },
                     "409": {
                         "content": {
@@ -6617,7 +6674,7 @@
                                 }
                             }
                         },
-                        "description": "tracking_mode_locked: the tracking mode cannot change while the product holds stock, has unit assets or is on an open request."
+                        "description": "tracking_mode_locked: the tracking mode cannot change while the product holds stock, has unit assets or is on an open request; use the convert-to-units / convert-to-quantity actions for stocked items."
                     }
                 }
             }
@@ -6761,6 +6818,118 @@
                             }
                         },
                         "description": "Workflow conflict."
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/inventory/{id}/convert-to-quantity": {
+            "post": {
+                "operationId": "api_v1_admin_inventory_convert_to_quantity_create",
+                "description": "Keeps the counts derived from the units, switches the item to quantity tracking, marks every unit record retired and revokes each unit's active QR code.",
+                "summary": "Convert an individual item back to quantity tracking",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Admin inventory"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InventoryProductAdmin"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "The asset_units or staff_admin module is disabled, or the assets quota is reached."
+                    },
+                    "403": {
+                        "description": "Active staff access and edit inventory permission required."
+                    },
+                    "404": {
+                        "description": "Not found in the accessible inventory scope."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "tracking_mode_locked: already quantity-tracked, a unit is reserved, issued or on an open loan, or an open request holds the item."
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/inventory/{id}/convert-to-units": {
+            "post": {
+                "operationId": "api_v1_admin_inventory_convert_to_units_create",
+                "description": "Creates one unit record per counted unit (available, damaged, lost and fix-shelf units keep their status) and switches the item to individual tracking; the total is unchanged. Units are created without QR codes: generate them in QR Tools (\"Generate missing/new unit QRs\" labels units that have none first).",
+                "summary": "Convert a quantity item to individual unit tracking",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Admin inventory"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InventoryProductAdmin"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "The asset_units or staff_admin module is disabled, or the assets quota is reached."
+                    },
+                    "403": {
+                        "description": "Active staff access and edit inventory permission required."
+                    },
+                    "404": {
+                        "description": "Not found in the accessible inventory scope."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "tracking_mode_locked: already individual, units reserved or issued, an open request holds the item, leftover unit records, counts that do not add up, or more units than one conversion may create."
                     }
                 }
             }
@@ -7502,6 +7671,9 @@
                             }
                         },
                         "description": ""
+                    },
+                    "403": {
+                        "description": "A type-wide pool needs a link to its whole machine type."
                     }
                 }
             }
@@ -7557,6 +7729,9 @@
                             }
                         },
                         "description": ""
+                    },
+                    "403": {
+                        "description": "A type-wide pool needs a link to its whole machine type."
                     }
                 }
             }
@@ -8791,7 +8966,7 @@
                         "description": ""
                     },
                     "403": {
-                        "description": "Machine operation is not permitted."
+                        "description": "Machine management is not permitted."
                     },
                     "404": {
                         "description": "Machine not found."
@@ -9822,6 +9997,9 @@
                             }
                         },
                         "description": ""
+                    },
+                    "400": {
+                        "description": "A service job is in progress on the machine."
                     }
                 }
             }
@@ -9880,7 +10058,7 @@
                         "description": ""
                     },
                     "400": {
-                        "description": "Invalid machine status."
+                        "description": "Invalid machine status, or a service job is in progress on the machine."
                     }
                 }
             }
@@ -16360,7 +16538,7 @@
             },
             "post": {
                 "operationId": "api_v1_admin_makerspace_inventory_create",
-                "description": "Individual products must start with zero total and available stock. Generate verified units in QR Tools afterwards.",
+                "description": "Quantity products start with every unit available: total_quantity and available_quantity must match (send either one and the other is set equal). Individual products must start with zero stock and need the asset_units module; generate verified units in QR Tools afterwards.",
                 "summary": "List or create inventory products",
                 "parameters": [
                     {
@@ -16412,7 +16590,7 @@
                         "description": ""
                     },
                     "400": {
-                        "description": "Invalid product, nonzero individual initial stock, or protected quantity buckets supplied."
+                        "description": "Invalid product, total and available that differ, nonzero individual initial stock, individual tracking without the asset_units module, or protected quantity buckets supplied."
                     }
                 }
             }
@@ -19170,6 +19348,7 @@
         "/api/v1/admin/makerspace/{makerspace_id}/problem-reports/{id}/resolve": {
             "post": {
                 "operationId": "api_v1_admin_makerspace_problem_reports_resolve_create",
+                "description": "Legacy shortcut for triage with outcome no_issue: quarantined units return to available stock and the report is closed. Idempotent.",
                 "summary": "Resolve a public problem report",
                 "parameters": [
                     {
@@ -31355,6 +31534,25 @@
                 "tags": [
                     "Admin bookings"
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BookableSpaceDeactivate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BookableSpaceDeactivate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BookableSpaceDeactivate"
+                            }
+                        }
+                    }
+                },
                 "security": [
                     {
                         "jwtAuth": []
@@ -31788,6 +31986,7 @@
         "/api/v1/admin/stocktakes/{id}/apply-adjustments": {
             "post": {
                 "operationId": "api_v1_admin_stocktakes_apply_adjustments_create",
+                "description": "Applies every counted line atomically, except lines whose item changed since the count (reserved/issued unit, moved stock, unknown condition): those are skipped and listed in `skipped_lines` with a reason. A malformed line still refuses the whole apply.",
                 "summary": "Apply stocktake adjustments",
                 "parameters": [
                     {
@@ -31812,7 +32011,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Stocktake"
+                                    "$ref": "#/components/schemas/StocktakeApplyResult"
                                 }
                             }
                         },
@@ -44861,6 +45060,16 @@
                     }
                 }
             },
+            "BookableSpaceDeactivate": {
+                "type": "object",
+                "properties": {
+                    "close_future_bookings": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Also reject pending and cancel confirmed bookings that have not started, through the booking workflow (audited, requester notified, pending payments cancelled)."
+                    }
+                }
+            },
             "BookableSpaceListResponse": {
                 "type": "object",
                 "properties": {
@@ -47070,6 +47279,25 @@
                     "target_type"
                 ]
             },
+            "DirectLoanDepartedAsset": {
+                "type": "object",
+                "properties": {
+                    "asset_id": {
+                        "type": "integer"
+                    },
+                    "asset_tag": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "asset_id",
+                    "asset_tag",
+                    "status"
+                ]
+            },
             "DirectLoanIssue": {
                 "type": "object",
                 "properties": {
@@ -47214,10 +47442,17 @@
                         "items": {
                             "$ref": "#/components/schemas/DirectLoanReturnAsset"
                         }
+                    },
+                    "departed_assets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DirectLoanDepartedAsset"
+                        }
                     }
                 },
                 "required": [
                     "assets",
+                    "departed_assets",
                     "item_id",
                     "product_name",
                     "remaining_quantity",
@@ -48748,6 +48983,34 @@
                     "series"
                 ]
             },
+            "EventSeriesSchedulePreview": {
+                "type": "object",
+                "description": "What a PATCH would cancel; returned instead of saving when ``?preview=true``.",
+                "properties": {
+                    "recurrence_changed": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "cancelled_occurrence_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "removed_draft_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "affected_registration_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "affected_registration_count",
+                    "cancelled_occurrence_count",
+                    "recurrence_changed",
+                    "removed_draft_count"
+                ]
+            },
             "EventSeriesSummary": {
                 "type": "object",
                 "properties": {
@@ -48844,6 +49107,16 @@
                     "status",
                     "title",
                     "updated_at"
+                ]
+            },
+            "EventSeriesUpdateOrPreview": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/EventSeriesMutationResponse"
+                    },
+                    {
+                        "$ref": "#/components/schemas/EventSeriesSchedulePreview"
+                    }
                 ]
             },
             "EventSeriesWrite": {
@@ -50844,6 +51117,10 @@
                         "minimum": 0,
                         "default": 0
                     },
+                    "asset_qr_payload": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
                     "disposition": {
                         "allOf": [
                             {
@@ -50852,10 +51129,7 @@
                         ],
                         "default": "needs_fix"
                     }
-                },
-                "required": [
-                    "item_id"
-                ]
+                }
             },
             "IssueRequest": {
                 "type": "object",
@@ -65553,6 +65827,18 @@
                 "type": "string",
                 "description": "* `invited` - Invited\n* `accepted` - Accepted\n* `declined` - Declined"
             },
+            "StatusB9fEnum": {
+                "enum": [
+                    "draft",
+                    "counting",
+                    "completed",
+                    "approved",
+                    "applied",
+                    "cancelled"
+                ],
+                "type": "string",
+                "description": "* `draft` - Draft\n* `counting` - Counting\n* `completed` - Completed\n* `approved` - Approved\n* `applied` - Applied\n* `cancelled` - Cancelled"
+            },
             "StatusE1dEnum": {
                 "enum": [
                     "pending",
@@ -65779,7 +66065,7 @@
                         "nullable": true
                     },
                     "status": {
-                        "$ref": "#/components/schemas/StocktakeStatusEnum"
+                        "$ref": "#/components/schemas/StatusB9fEnum"
                     },
                     "started_by": {
                         "type": "integer",
@@ -65833,6 +66119,87 @@
                     "id",
                     "lines",
                     "makerspace",
+                    "started_at"
+                ]
+            },
+            "StocktakeApplyResult": {
+                "type": "object",
+                "description": "The applied stocktake plus the lines apply skipped because they changed since the count.\n\nSkipped lines are also kept in the `stocktake.adjustments_applied` audit entry.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "makerspace": {
+                        "type": "integer"
+                    },
+                    "container": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/StatusB9fEnum"
+                    },
+                    "started_by": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "completed_by": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "approved_by": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "started_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "completed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "approved_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "notes": {
+                        "type": "string"
+                    },
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StocktakeLine"
+                        },
+                        "readOnly": true
+                    },
+                    "can_approve": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "can_apply": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "skipped_lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StocktakeSkippedLine"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "can_apply",
+                    "can_approve",
+                    "id",
+                    "lines",
+                    "makerspace",
+                    "skipped_lines",
                     "started_at"
                 ]
             },
@@ -65976,17 +66343,34 @@
                     "type"
                 ]
             },
-            "StocktakeStatusEnum": {
-                "enum": [
-                    "draft",
-                    "counting",
-                    "completed",
-                    "approved",
-                    "applied",
-                    "cancelled"
-                ],
-                "type": "string",
-                "description": "* `draft` - Draft\n* `counting` - Counting\n* `completed` - Completed\n* `approved` - Approved\n* `applied` - Applied\n* `cancelled` - Cancelled"
+            "StocktakeSkippedLine": {
+                "type": "object",
+                "properties": {
+                    "line_id": {
+                        "type": "integer"
+                    },
+                    "product_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "asset_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "asset_id",
+                    "label",
+                    "line_id",
+                    "product_id",
+                    "reason"
+                ]
             },
             "StrategyEnum": {
                 "enum": [

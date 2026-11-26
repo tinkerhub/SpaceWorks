@@ -4,6 +4,7 @@ from .audit_references_targets import (
     AuditReference,
     AuditReferenceDisposition,
 )
+from .audit_references_meta_lifecycle import LIFECYCLE_AUDIT_META_REFERENCES
 from .audit_references_meta_source_local import SOURCE_LOCAL_AUDIT_EDGES
 
 _SOURCE_LOCAL_EDGES = SOURCE_LOCAL_AUDIT_EDGES
@@ -284,6 +285,7 @@ AUDIT_META_REFERENCES.update(
 AUDIT_META_REFERENCES.update(
     _reference(S, "boxes.QrScanEvent", ("qr.scanned", "scan_id"))
 )
+AUDIT_META_REFERENCES.update(LIFECYCLE_AUDIT_META_REFERENCES)
 # A per-makerspace override names a GLOBAL built-in machine type, which is shared platform
 # catalog rather than tenant content, so the id is kept as a source-local snapshot.
 AUDIT_META_REFERENCES.update(
