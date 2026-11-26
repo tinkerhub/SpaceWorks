@@ -1619,10 +1619,16 @@ def test_consumable_candidates_are_minimal_and_filter_archived_and_individual():
     )
     other = enable_machines(make_space("machine-consumables-candidates-other"))
     _consumable_product(other, "Foreign", 9)
+    url = reverse("admin-machine-consumable-candidates", kwargs={"pk": machine.pk})
 
-    response = authenticated_client(operator).get(
-        reverse("admin-machine-consumable-candidates", kwargs={"pk": machine.pk})
+    # The picker only serves linking, which needs manage: an operate-level operator
+    # must not get a view of the makerspace's stock list from it.
+    assert authenticated_client(operator).get(url).status_code == 403
+
+    MachineOperator.objects.filter(machine=machine, user=operator).update(
+        access_level=MachineOperator.AccessLevel.MANAGE
     )
+    response = authenticated_client(operator).get(url)
 
     assert response.status_code == 200
     assert response.data == [

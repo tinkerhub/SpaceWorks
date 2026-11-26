@@ -1629,6 +1629,16 @@ Moved here from "Hard Rules", where it had been appended and had grown to ~430 l
     requires `access.can_create_machine` on the pool's type — the same rule as pricing and machine
     creation, because that stock serves every machine of the type. Machine-specific and
     makerspace-shared pools keep the `scoped_pools` rule.
+  - **The machine team's inventory exception: the count-consumable picker.**
+    `MachineConsumableCandidatesView` lists every non-archived quantity-tracked product in the
+    makerspace, non-public ones included, **without** `VIEW_INVENTORY` — the default Machine
+    Manager holds no inventory action, and requiring one would take linking away from the
+    machine's own team. It is bounded instead: it needs `can_manage_machine` on that machine
+    (linking needs manage, so operate-only operators get nothing from it), and it serializes only
+    `id`, `name` and `available`. Do not widen the serializer or drop back to operate. The debit
+    paths (`log_consumption`, `debit_consumptions`) re-check the linked product at use time
+    (`services_consumables.count_product_problem`): an archived or no-longer-quantity-tracked
+    product is a 400 telling staff to update the link, never an inventory-ledger 500.
 
 **Staff Machines console has one workspace per type, with equipment and requests views.** `MachinesPanel` owns the
 machines/types queries, ONE permission-gated canonical pool query, the status filter, service drafts,

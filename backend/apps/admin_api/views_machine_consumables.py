@@ -134,12 +134,18 @@ class MachineConsumableCandidatesView(APIView):
         request=None,
         responses={
             200: ConsumableCandidateSerializer(many=True),
-            403: OpenApiResponse(description="Machine operation is not permitted."),
+            403: OpenApiResponse(description="Machine management is not permitted."),
             404: OpenApiResponse(description="Machine not found."),
         },
     )
     def get(self, request, pk, *args, **kwargs):
-        machine = _machine_for(request.user, pk, access.can_operate_machine)
+        # The picker exists only to LINK a consumable, which needs machine management, so
+        # an operator gets nothing from it but a view of the whole stock list. Managers do
+        # see every non-archived quantity product (non-public included) without
+        # VIEW_INVENTORY: the default Machine Manager holds no inventory action, and
+        # requiring one would take linking away from the machine's own team. The
+        # serializer exposes only id, name and available count.
+        machine = _machine_for(request.user, pk, access.can_manage_machine)
         products = InventoryProduct.objects.filter(
             makerspace_id=machine.makerspace_id,
             tracking_mode=TrackingMode.QUANTITY,

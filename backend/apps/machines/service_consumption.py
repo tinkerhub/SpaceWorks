@@ -6,6 +6,7 @@ from apps.audit import services as audit
 from apps.inventory import availability
 from apps.inventory.availability import InsufficientStock
 from apps.machines.models import MachineConsumable, ServiceRequestConsumption
+from apps.machines.services_consumables import count_product_problem
 from apps.machines.service_errors import (
     ServiceConsumptionInvalid,
     ServiceInsufficientStock,
@@ -47,8 +48,8 @@ def debit_consumptions(service_request, actor, consumptions, *, outcome):
     for row in rows:
         quantity = quantities[row.pk]
         if row.measurement == MachineConsumable.Measurement.COUNT:
-            if row.product_id is None:
-                raise ServiceConsumptionInvalid("Count consumable has no inventory product.")
+            if problem := count_product_problem(row.product):
+                raise ServiceConsumptionInvalid(problem)
             _debit_count(service_request, actor, row, quantity)
             snapshot = ServiceRequestConsumption.objects.create(
                 service_request=service_request,
