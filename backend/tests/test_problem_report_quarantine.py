@@ -1,8 +1,10 @@
 """A problem-reported self-checkout return quarantines the units until staff triage."""
 import pytest
+from django.db import transaction
 from django.test import override_settings
 
 from apps.hardware_requests.models import PublicProblemReport
+from apps.inventory import availability
 from apps.inventory.models import InventoryAsset, TrackingMode
 from tests.return_helpers import authenticated_client, make_member
 from tests.test_public_self_checkout import (
@@ -140,3 +142,42 @@ def test_triage_settles_a_quarantined_unit(outcome, status):
     product.refresh_from_db()
     assert product.needs_fix_quantity == (1 if outcome == "needs_fix" else 0)
     assert product.available_quantity == (1 if outcome == "no_issue" else 0)
+
+
+def test_triage_after_staff_scrapped_the_quarantined_unit_leaves_healthy_stock_alone():
+    makerspace = make_space("quarantine-scrapped")
+    user = eligible_member(makerspace)
+    product = make_product(makerspace, public_self_checkout_enabled=True, total_quantity=2, available_quantity=2)
+    report = _checkout_and_report(makerspace, user, make_qr(makerspace, product))
+    with transaction.atomic():
+        availability.scrap_from_needs_fix(product, 1)
+
+    response = _triage(makerspace, report, "damaged")
+
+    assert response.status_code == 200, response.data
+    product.refresh_from_db()
+    # The broken unit already left with the scrap; the healthy one stays available.
+    assert (product.total_quantity, product.available_quantity, product.damaged_quantity) == (1, 1, 0)
+    assert report.request.items.get().damaged_quantity == 1
+
+
+def test_triage_after_staff_retired_the_quarantined_unit_still_records_the_outcome():
+    makerspace = make_space("quarantine-retired")
+    user = eligible_member(makerspace)
+    product = make_product(
+        makerspace, public_self_checkout_enabled=True, tracking_mode=TrackingMode.INDIVIDUAL,
+        total_quantity=1, available_quantity=1,
+    )
+    asset = InventoryAsset.objects.create(
+        makerspace=makerspace, product=product, asset_tag="Q-RETIRED", public_self_checkout_enabled=True,
+    )
+    report = _checkout_and_report(makerspace, user, make_asset_qr(makerspace, asset))
+    with transaction.atomic():
+        availability.retire_asset(InventoryAsset.objects.select_for_update().get(pk=asset.pk), make_member("retirer", makerspace))
+
+    response = _triage(makerspace, report, "damaged")
+
+    assert response.status_code == 200, response.data
+    asset.refresh_from_db()
+    assert asset.status == InventoryAsset.Status.RETIRED
+    assert report.request.items.get().damaged_quantity == 1

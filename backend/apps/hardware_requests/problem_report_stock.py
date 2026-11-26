@@ -36,9 +36,11 @@ def settle_report_stock(actor, report, outcome, items, triaged):
         if not quantity and not quarantined:
             continue
         if item.product.tracking_mode == TrackingMode.INDIVIDUAL:
-            from_shelf, released = _settle_assets(item, outcome, quantity, quarantined, assets)
+            from_shelf, from_available, released = _settle_assets(item, outcome, quantity, quarantined, assets)
         else:
-            from_shelf, released = _settle_quantity(actor, report, item, outcome, quantity, quarantined)
+            from_shelf, from_available, released = _settle_quantity(
+                actor, report, item, outcome, quantity, quarantined
+            )
         _update_line(item, outcome, quantity)
         movements.append(
             {
@@ -46,7 +48,7 @@ def settle_report_stock(actor, report, outcome, items, triaged):
                 "product_id": item.product_id,
                 "triaged": quantity,
                 "from_quarantine": from_shelf,
-                "from_available": quantity - from_shelf,
+                "from_available": from_available,
                 "released_to_available": released,
             }
         )
@@ -73,7 +75,10 @@ def _settle_quantity(actor, report, item, outcome, quantity, quarantined):
     # Staff may already have repaired or scrapped shelf units; never settle more than is there.
     held = min(quarantined, product.needs_fix_quantity)
     from_shelf = min(quantity, held)
-    from_available = quantity - from_shelf
+    # A quarantined report's units were on the shelf; any staff already moved off it are
+    # settled. Only a legacy report (returned straight to available) debits available --
+    # otherwise one broken tool would also take a healthy unit with it.
+    from_available = 0 if quarantined else quantity - from_shelf
     released = held - from_shelf
     bucket = _QUARANTINE_SETTLEMENT.get(outcome)
     settlement = {"release": released}
@@ -88,7 +93,7 @@ def _settle_quantity(actor, report, item, outcome, quantity, quarantined):
             reason=f"Public problem report #{report.pk}: {outcome}",
             actor=actor,
         )
-    return from_shelf, released
+    return from_shelf, from_available, released
 
 
 def _settle_assets(item, outcome, quantity, quarantined, assets):
@@ -96,7 +101,9 @@ def _settle_assets(item, outcome, quantity, quarantined, assets):
     on_shelf = [a for a in product_assets if a.status == InventoryAsset.Status.MAINTENANCE][:quarantined]
     back_in_stock = [a for a in product_assets if a.status == InventoryAsset.Status.AVAILABLE]
     chosen = (on_shelf + back_in_stock)[:quantity]
-    if len(chosen) != quantity:
+    # A quarantined unit staff already retired or lent out again has left this report's
+    # hands; the line still records the outcome. Only a legacy report must find them all.
+    if len(chosen) != quantity and not quarantined:
         raise ReturnValidationError("Triage quantity exceeds returned assets for this item.")
     target = ASSET_STATUS_OUTCOMES.get(outcome)
     for asset in chosen:
@@ -104,7 +111,8 @@ def _settle_assets(item, outcome, quantity, quarantined, assets):
     released = [asset for asset in on_shelf if asset not in chosen]
     for asset in released:
         availability.move_asset_status(asset, InventoryAsset.Status.AVAILABLE)
-    return sum(1 for asset in chosen if asset in on_shelf), len(released)
+    from_shelf = sum(1 for asset in chosen if asset in on_shelf)
+    return from_shelf, len(chosen) - from_shelf, len(released)
 
 
 def _update_line(item, outcome, quantity):
