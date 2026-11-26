@@ -1,169 +1,105 @@
-import type { ReactNode } from "react";
+import { useDeferredValue, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
-import { SectionHeading, Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui";
-import { moduleEnabled } from "../../lib/modules";
-import { ApiClientsTelegramSettings } from "./ApiClientsTelegramSettings";
+import { SearchInput, Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui";
+import { Panel, type Makerspace } from "./StaffPanels";
+import { SettingsGroupContent } from "./settings/SettingsGroupContent";
+import { SettingsSearchResults } from "./settings/SettingsSearchResults";
 import {
-  MakerspacePrintStatusSettings,
-  MakerspaceStaffNotificationSettings,
-  MakerspaceSuperadminAccessSettings,
-} from "./MakerspaceAccessSettings";
-import { MakerspaceBrandingSettings } from "./MakerspaceBrandingSettings";
-import { MakerspaceBookingRulesSettings } from "./MakerspaceBookingRulesSettings";
-import { MakerspaceBookingSettings } from "./MakerspaceBookingSettings";
-import { MakerspaceCheckinSettings } from "./MakerspaceCheckinSettings";
-import { MakerspaceCustomDomainSettings } from "./MakerspaceCustomDomainSettings";
-import { MakerspaceEmailSettings } from "./MakerspaceEmailSettings";
-import { MakerspaceFilamentSettings } from "./MakerspaceFilamentSettings";
-import { MakerspaceFeatureSettings } from "./MakerspaceFeatureSettings";
-import { MakerspaceGeofenceSettings } from "./MakerspaceGeofenceSettings";
-import { MakerspaceGeneralSettings } from "./MakerspaceGeneralSettings";
-import { MakerspaceItemCodeSettings } from "./MakerspaceItemCodeSettings";
-import { IntegrationHealthPanel } from "./IntegrationHealthPanel";
-import { MakerspaceLocationSettings } from "./MakerspaceLocationSettings";
-import { MakerspaceMembershipSettings } from "./MakerspaceMembershipSettings";
-import { MakerspacePaymentSettings } from "./MakerspacePaymentSettings";
-import { MakerspacePublicStatsSettings } from "./MakerspacePublicStatsSettings";
-import { MakerspaceSubdomainSettings } from "./MakerspaceSubdomainSettings";
-import { MakerspaceWebhookSettings } from "./MakerspaceWebhookSettings";
-import { MakerspaceArchiveRequestPanel } from "./MakerspaceArchiveRequestPanel";
-import { EvidenceRetentionPanel } from "./EvidenceRetentionPanel";
-import { NotificationDestinations } from "./NotificationDestinations";
-import { NotificationMuteMatrix } from "./NotificationMuteMatrix";
-import { NotificationRecipientPicker } from "./NotificationRecipientPicker";
-import { Panel, type Makerspace, useStaffGet } from "./StaffPanels";
+  searchSettingsEntries,
+  visibleSettingsEntries,
+  visibleSettingsGroups,
+  type SettingsEntry,
+} from "./settings/settingsRegistry";
+import { useSettingsContext } from "./settings/useSettingsContext";
+import { useSettingsUrlState } from "./settings/useSettingsUrlState";
 
 type Props = {
   makerspace: Makerspace;
   isSuperadmin: boolean;
   canManageMakerspace: boolean;
+  /** Gates the per-machine public-listing link, as the machine drawer does. */
+  canManageMachines: boolean;
+  /** The sidebar's tab list; links to other settings pages appear only when it has them. */
+  allowedTabs: readonly string[];
   /** Origin-locked site: console links drop the /m/<slug> prefix. */
   singleTenantLocked?: boolean;
 };
 
-type Section = { key: string; label: string; content: ReactNode };
+/**
+ * Every card, its group and its gate live in `settings/settingsRegistry`; this panel only
+ * lays the registry out as group tabs and searches it. A gated-off entry is filtered once,
+ * up front, so it can be neither rendered nor found.
+ */
+export function MakerspaceSettingsPanel({
+  makerspace,
+  isSuperadmin,
+  canManageMakerspace,
+  canManageMachines,
+  allowedTabs,
+  singleTenantLocked = false,
+}: Props) {
+  const ctx = useSettingsContext({
+    makerspace, isSuperadmin, canManage: canManageMakerspace, canManageMachines, singleTenantLocked, allowedTabs,
+  });
+  const entries = visibleSettingsEntries(ctx);
+  const groups = visibleSettingsGroups(entries);
+  const { group, focused, revealRequest, selectGroup, selectSection } = useSettingsUrlState(groups, entries);
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  // Typing stays responsive while the result list catches up. Clearing is NOT deferred:
+  // the tabs must be back in the same commit that asks a card to scroll into view.
+  const deferredQuery = useDeferredValue(query);
+  const searching = query.trim().length > 0 && deferredQuery.trim().length > 0;
+  const results = searching ? searchSettingsEntries(entries, deferredQuery) : [];
 
-export function MakerspaceSettingsPanel({ makerspace, isSuperadmin, canManageMakerspace, singleTenantLocked = false }: Props) {
-  const settings = useStaffGet<Makerspace>(
-    ["makerspace-settings", makerspace.id],
-    `/admin/makerspaces/${makerspace.id}`,
-  );
-  const enabledModules = settings.data?.enabled_modules ?? makerspace.enabled_modules ?? [];
-  // A card for a switched-off module is not rendered at all: its endpoints refuse, and
-  // a settings form for a feature the space does not run is noise. A tab whose cards are
-  // all switched off is not rendered either.
-  const on = (key: string) => moduleEnabled(enabledModules, key);
-  const shared = { makerspace, settings: settings.data, loading: settings.isLoading };
-
-  const sections: Section[] = [
-    {
-      key: "general",
-      label: "General",
-      content: (
-        <>
-          <MakerspaceBrandingSettings {...shared} />
-          <MakerspaceGeneralSettings {...shared} />
-          <MakerspaceItemCodeSettings {...shared} />
-          <MakerspaceLocationSettings {...shared} />
-          {on("membership") ? <MakerspaceMembershipSettings {...shared} /> : null}
-          <MakerspaceFeatureSettings {...shared} />
-          {/* Presence sessions are started by members, so the geofence only means
-              something while the membership module is on. */}
-          {on("membership") ? <MakerspaceGeofenceSettings {...shared} /> : null}
-          <MakerspacePublicStatsSettings {...shared} />
-          {/* Retention governs hardware issue/return evidence, so it lives with the
-              makerspace's own settings rather than under any optional module. */}
-          {on("evidence_uploads") && canManageMakerspace ? <EvidenceRetentionPanel makerspaceId={makerspace.id} /> : null}
-        </>
-      ),
-    },
-  ];
-  if (on("bookings")) {
-    sections.push({
-      key: "bookings",
-      label: "Bookings",
-      content: (
-        <>
-          <MakerspaceBookingSettings {...shared} />
-          <MakerspaceBookingRulesSettings makerspace={makerspace} />
-        </>
-      ),
-    });
-  }
-  if (on("printing") || on("machine_service")) {
-    sections.push({
-      key: "machines",
-      label: "Machines",
-      content: (
-        <>
-          {on("printing") ? <MakerspacePrintStatusSettings {...shared} /> : null}
-          {on("machine_service") ? <MakerspaceFilamentSettings {...shared} /> : null}
-        </>
-      ),
-    });
-  }
-  // Rooms are chat destinations, and every channel here is its own module: with none of
-  // them on (a minimal install) there is nothing to route, so the tab goes too.
-  const chatOn = ["telegram", "slack", "mattermost", "discord"].some(on);
-  if (on("email") || chatOn) sections.push({
-    key: "notifications",
-    label: "Notifications",
-    content: (
-      <>
-        {on("email") ? <MakerspaceStaffNotificationSettings {...shared} /> : null}
-        {on("email") ? <MakerspaceEmailSettings makerspace={makerspace} /> : null}
-        <section className="grid min-w-0 gap-4">
-          <SectionHeading title="Notification channels" description="Which events reach which people, and where they are delivered." />
-          <NotificationMuteMatrix makerspaceId={makerspace.id} />
-          <NotificationRecipientPicker makerspaceId={makerspace.id} machinesOn={on("machines")} />
-          {chatOn ? <NotificationDestinations availableChannels={enabledModules} makerspaceId={makerspace.id} /> : null}
-        </section>
-      </>
-    ),
-  });
-  sections.push({
-    key: "integrations",
-    label: "Integrations",
-    content: (
-      <>
-        {on("payments") ? <MakerspacePaymentSettings makerspace={settings.data ?? makerspace} /> : null}
-        <IntegrationHealthPanel makerspace={makerspace} singleTenantLocked={singleTenantLocked} />
-        {on("telegram") && canManageMakerspace ? <ApiClientsTelegramSettings makerspace={makerspace} /> : null}
-        {on("slack") || on("mattermost") || on("discord") ? <MakerspaceWebhookSettings makerspace={makerspace} /> : null}
-      </>
-    ),
-  });
-  sections.push({
-    key: "access",
-    label: "Domain & access",
-    content: (
-      <>
-        <MakerspaceSuperadminAccessSettings {...shared} isSuperadmin={isSuperadmin} />
-        <MakerspaceCheckinSettings makerspace={makerspace} canManageMakerspace={canManageMakerspace} />
-        {settings.data?.platform_hosting === true ? (
-          <MakerspaceSubdomainSettings makerspace={makerspace} settings={settings.data} />
-        ) : null}
-        <MakerspaceCustomDomainSettings {...shared} isSuperadmin={isSuperadmin} singleTenantLocked={singleTenantLocked} />
-        {/* Destructive: always last on the page (it renders the danger zone). */}
-        <MakerspaceArchiveRequestPanel makerspaceId={makerspace.id} canManageMakerspace={canManageMakerspace} />
-      </>
-    ),
-  });
+  const select = (entry: SettingsEntry) => {
+    setQuery("");
+    if (entry.kind === "link") navigate(entry.href(ctx));
+    else selectSection(entry);
+  };
 
   return (
     <Panel title="Settings" description={`How ${makerspace.name} looks, who it notifies and what it connects to.`}>
-      <Tabs defaultValue="general">
-        <TabsList aria-label="Settings sections">
-          {sections.map((section) => (
-            <TabsTrigger key={section.key} value={section.key}>{section.label}</TabsTrigger>
-          ))}
-        </TabsList>
-        {sections.map((section) => (
-          <TabsContent key={section.key} value={section.key} className="grid min-w-0 gap-6">
-            {section.content}
-          </TabsContent>
-        ))}
-      </Tabs>
+      <div className="grid min-w-0 gap-4">
+        <SearchInput
+          aria-label="Search settings"
+          placeholder="Search settings, e.g. smtp, domain, roles"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onClear={() => setQuery("")}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && results[0]) {
+              event.preventDefault();
+              select(results[0]);
+            } else if (event.key === "Escape" && query) {
+              event.preventDefault();
+              setQuery("");
+            }
+          }}
+        />
+        {searching ? (
+          <SettingsSearchResults query={deferredQuery} results={results} ctx={ctx} onSelectCard={select} />
+        ) : (
+          <Tabs value={group} onValueChange={selectGroup}>
+            <TabsList aria-label="Settings sections">
+              {groups.map((item) => (
+                <TabsTrigger key={item.id} value={item.id}>{item.label}</TabsTrigger>
+              ))}
+            </TabsList>
+            {groups.map((item) => (
+              <TabsContent key={item.id} value={item.id} className="grid min-w-0 gap-6">
+                <SettingsGroupContent
+                  entries={entries.filter((entry) => entry.group === item.id)}
+                  ctx={ctx}
+                  focused={focused}
+                  revealRequest={revealRequest}
+                />
+              </TabsContent>
+            ))}
+          </Tabs>
+        )}
+      </div>
     </Panel>
   );
 }

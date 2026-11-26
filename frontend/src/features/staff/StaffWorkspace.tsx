@@ -119,7 +119,9 @@ export function StaffWorkspace({
   const workspaceName = activeMakerspace?.name ?? "Inventory Control";
   useDocumentTitle(documentTitle(routeTabDenied ? "Access denied" : TAB_LABELS[activeTab], activeMakerspace?.name));
   if (activeTab && (!routeTabDenied || normalizeDenied) && location.pathname !== activeTabPath) {
-    return <Navigate replace to={activeTabPath} />;
+    // The query string only means something on the tab it was written for (Settings
+    // keeps its group/section there), so it survives canonicalization only to that tab.
+    return <Navigate replace to={routeTab === activeTab ? activeTabPath + location.search : activeTabPath} />;
   }
 
   const publicInventoryPath = activeMakerspace
@@ -212,6 +214,7 @@ export function StaffWorkspace({
           canSeePrinting={canSeePrinting}
           canViewAudit={canViewAudit}
           singleTenantLocked={singleTenantLocked}
+          allowedTabs={moduleAllowedTabs}
         />
       )}
     </StaffShell>

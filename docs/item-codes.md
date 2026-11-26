@@ -71,7 +71,7 @@ Example for TinkerSpace Calicut (prefix `TC`):
   "Tinkerspace Kochi" → `TK`, "Tinkerspace Calicut" → `TC`.
 - If that prefix is already taken, the first letter stays and the **second letter changes**,
   working through the rest of the name: a later "Tinkerspace Chennai" gets `TH`, then `TE`…
-- A Space Manager or superadmin can override it under **Settings → General → Item codes** (1–6
+- A Space Manager or superadmin can override it under **Settings → Profile & public page → Item codes** (1–6
   letters or digits). A prefix another makerspace holds is refused. Clearing the field goes back
   to the default.
 

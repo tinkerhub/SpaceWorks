@@ -57,7 +57,7 @@ Central multi-tenant mode is the default and needs no configuration:
 - staff console: shared `/admin`
 
 For a branded site, set the makerspace's **Custom domain** in the staff console
-(**Settings → Domain & access → Custom domain**), for example
+(**Settings → Data & domain → Custom domain**), for example
 `alphamakerspace.com`. This is the single `Makerspace.frontend_domain` field, and
 it is the only setting required. That one value:
 

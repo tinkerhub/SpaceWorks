@@ -739,7 +739,7 @@ Existing printer URLs remain available. New catalog/upload/token routes require 
 **2026-10 (0.8.5): default currency is INR.** The payment-settings default moved from `usd` to
 `inr`, and the migration flips every makerspace still set to `usd` to `inr` (any other currency is
 left alone; payments already raised keep their own currency). A makerspace that really charges in
-US dollars must set it back under Settings → Payments → Currency after upgrading.
+US dollars must set it back under Settings → Payments & integrations → Stripe payments after upgrading.
 
 **2026-10 (0.8.5): machine-type settings per makerspace.** No manual step. Built-in machine
 types are no longer fixed: a Space Manager can set a built-in type's metering unit, whether it
@@ -758,7 +758,7 @@ platform-unique item-code prefix (initials of its name, e.g. "Tinkerspace Kochi"
 old default categories (Microcontrollers → `MCU`, Sensors → `SNS`, Actuators → `ACT`, Cables → `CBL`,
 Accessories → `MOD`), adds the missing standard categories and gives every categorised item a letter.
 Nothing is renamed or deleted; the old "SBCs" and "Microprocessors" categories stay without a code for
-you to merge into `MCU`. Check or change the prefix under Settings → General → Item codes. Details:
+you to merge into `MCU`. Check or change the prefix under Settings → Profile & public page → Item codes. Details:
 [docs/item-codes.md](item-codes.md).
 
 **2026-10 (0.8.5): block public readiness at the proxy.** Add this inside the `{$PUBLIC_DOMAIN}` site
@@ -919,7 +919,7 @@ box; it stays dormant here.) End-to-end:
 
    Caddy (`deploy/Caddyfile`) terminates HTTPS and forwards both the public site and the `/admin`
    staff console to this deployment.
-3. **Set the domain in Settings.** As a **superadmin**, open the makerspace's **Settings → Domain & access → Custom
+3. **Set the domain in Settings.** As a **superadmin**, open the makerspace's **Settings → Data & domain → Custom
    domain**, enter the hostname, and Save. It shows **Active** immediately (no TXT record, no Verify
    step). Only a superadmin may set it — the staff-auth/CORS allowlist is process-global (not
    tenant-scoped), so on a multi-makerspace box an untrusted Space Manager must never be able to inject
@@ -997,7 +997,7 @@ Non-reset rollback instead requires the archive to match the installed keys.
 | `MAKERSPACE_FRONTEND_IMAGE` | no (default `ghcr.io/spaceworks-hq/spaceworks-frontend`) | Frontend image name without a tag; keep it paired with the backend image |
 | `SPACEWORKS_OCI_DIGEST` | for signed FULL backup | Actual backend repository digest, exactly `sha256:` plus 64 lowercase hex digits. Host setup/init/update provision it after pulling; manual/cloud hosts use the host helper and refresh trusted records before startup. Source builds clear it; never substitute config Id or tag. |
 | `SPACEWORKS_DEPLOY_RUNNER` | repository variable for automatic deploys | Set `true` in GitHub Actions variables after runner setup; `false` disables automatic deployment jobs. This is not a host `.env` setting |
-| `CHECKIN_API_URL` | for `checked_in` mode, unless every such makerspace sets its own roster | **Deployment default** public upstream roster URL; matching establishes presence eligibility, not identity. A makerspace can set its own roster URL in **Settings → Domain & access → Check-in** (or `set_request_access --checkin-api-url`), which overrides this for that makerspace only |
+| `CHECKIN_API_URL` | for `checked_in` mode, unless every such makerspace sets its own roster | **Deployment default** public upstream roster URL; matching establishes presence eligibility, not identity. A makerspace can set its own roster URL in **Settings → Members & access → Check-in** (or `set_request_access --checkin-api-url`), which overrides this for that makerspace only |
 | `CHECKIN_PROVIDER_NAME` | no | Default name of your check-in system shown to borrowers; empty means "TinkerHub" for a TinkerHub roster URL, otherwise neutral wording. A makerspace with its own roster URL does not inherit it. See [checkin-mode.md](checkin-mode.md) |
 | `CHECKIN_REQUIRED_PURPOSE` | no (default `Working on a project`) | Default required roster purpose; a makerspace may override it. The makerspace mode and upstream space ID are set in the console's Check-in card or with `manage.py set_request_access --mode checked_in --checkin-space-id N`. See [checkin-mode.md](checkin-mode.md) |
 | `CHECKIN_TIMEOUT`, `CHECKIN_CACHE_SECONDS` | no (`5.0`, `30`) | Roster request timeout (must be positive; checked at startup) and name-search cache, in seconds. Apply to every roster, the deployment's and each makerspace's |
@@ -1204,7 +1204,7 @@ One backend can serve **many makerspaces**. A makerspace without its own server 
 additional tenant on another makerspace's instance — each tenant gets its own makerspace record,
 public URL/slug, branding, and (optionally) its own branded domain, all isolated by makerspace
 scoping. To give a tenant its own branded site, set its **Custom domain**
-(`Makerspace.frontend_domain`) under **Settings → Domain & access**; that single field drives CORS,
+(`Makerspace.frontend_domain`) under **Settings → Data & domain**; that single field drives CORS,
 bootstrap resolution, and the staff-auth allowlist. See `docs/single-tenant-frontend.md`.
 
 Browser frontends must use publishable configuration only. Do not place HMAC secrets in JavaScript bundles.

@@ -378,6 +378,9 @@
   `useStaffSession.ts` verifies identity separately from allowed-makerspace loading;
   `StaffPlatformPage.tsx` opens global `/admin/platform` using trusted staff context,
   with shared `PlatformSettingsPanels.tsx` and API-authorized `MakerspaceChoices.tsx`.
+  `features/staff/settings/settingsRegistry.tsx` is the single list of makerspace Settings cards and links
+  (group, search keywords, gate); `MakerspaceSettingsPanel.tsx` only renders it as group tabs plus search,
+  with `?group=`/`?section=` in the URL. A new settings card is added there, gated exactly as it renders.
   `frontend/src/features/auth/` + `members/MemberAuthPanel.tsx` — provider-config-driven social/member auth.
   `frontend/src/features/account/ChangePasswordForm.tsx` — the one self-service change-password form, shared
   by the staff `ChangePasswordGate`, the staff `AccountDialog` (opened from the username in `StaffHeader`)

@@ -101,7 +101,7 @@ settings update. The wildcard DNS record and Cloudflare Origin CA certificate al
 
 ## 5. Onboard a tenant custom domain
 
-1. In the makerspace staff console, open **Settings -> Custom domain**, enter the complete hostname
+1. In the makerspace staff console, open **Settings -> Data & domain -> Custom domain**, enter the complete hostname
    (for example `tools.example.org`), and save it.
 2. Copy the displayed verification token. At the tenant DNS provider, create
    `_spaceworks-verify.tools.example.org TXT <token>`.

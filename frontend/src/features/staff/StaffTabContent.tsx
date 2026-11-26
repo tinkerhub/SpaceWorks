@@ -72,6 +72,7 @@ export function StaffTabContent({
   canSeePrinting,
   canViewAudit,
   singleTenantLocked = false,
+  allowedTabs = [],
 }: {
   activeMakerspace?: Makerspace;
   activeTab: string;
@@ -102,6 +103,8 @@ export function StaffTabContent({
   canViewAudit: boolean;
   // Machine links, and hiding platform-only (deployment, aggregate) surfaces on an origin-locked site.
   singleTenantLocked?: boolean;
+  /** The sidebar's own tab list (permissions + modules), so Settings links match it. */
+  allowedTabs?: readonly string[];
 }) {
   if (!activeMakerspace) {
     return <Panel title="No makerspace">Assign a makerspace to this account.</Panel>;
@@ -251,6 +254,8 @@ export function StaffTabContent({
           makerspace={activeMakerspace}
           isSuperadmin={isSuperadmin}
           canManageMakerspace={canManageMakerspace}
+          canManageMachines={canManageMachines}
+          allowedTabs={allowedTabs}
           singleTenantLocked={singleTenantLocked}
         />
       ) : null}

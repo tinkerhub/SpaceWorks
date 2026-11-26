@@ -82,7 +82,7 @@ roster URL, your space's number in the check-in system and the purpose. Setup wr
 purpose to `.env` and applies the mode after creating the makerspace. If any answer is invalid, or
 `membership` ends up ticked, it warns and keeps "an account is required"; read the warnings.
 
-**From the console (Space Managers and superadmins).** **Settings → Domain & access → Check-in**:
+**From the console (Space Managers and superadmins).** **Settings → Members & access → Check-in**:
 set **Who can submit borrow requests** to *Anyone checked in*, fill in the roster URL (blank uses the
 server default shown in grey), the required purpose, the check-in system name and the upstream space
 ID, press **Test connection**, then **Save check-in settings**. Saving refuses (and changes nothing)
