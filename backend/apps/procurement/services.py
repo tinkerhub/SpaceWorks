@@ -11,6 +11,14 @@ from apps.inventory.models import InventoryProduct, TrackingMode
 from apps.procurement.models import ToBuyItem
 
 
+# Procurement only receives quantity stock; the console form says the same thing.
+INDIVIDUAL_RECEIVE_MESSAGE = (
+    "Procurement receives quantity stock only. To receive into individually tracked units, "
+    "add the item as quantity and convert it to units from the inventory item "
+    "(Convert to individual units)."
+)
+
+
 class MoveMode:
     CREATE = "create"
     TOPUP = "topup"
@@ -45,7 +53,7 @@ def move_to_inventory(
 
         if mode == MoveMode.CREATE:
             if tracking_mode == TrackingMode.INDIVIDUAL:
-                raise ValidationError({"tracking_mode": "Procurement supports quantity stock only. Create an individual item with zero stock in Inventory, then generate verified units in QR Tools."})
+                raise ValidationError({"tracking_mode": INDIVIDUAL_RECEIVE_MESSAGE})
             product = _create_inventory_product(
                 locked,
                 box_id=box_id,
@@ -65,7 +73,7 @@ def move_to_inventory(
 
         product = InventoryProduct.objects.select_for_update().get(pk=product.pk)
         if product.tracking_mode == TrackingMode.INDIVIDUAL:
-            raise ValidationError({"product_id": "Individual items cannot be topped up here. Verify physical units and generate them in QR Tools."})
+            raise ValidationError({"product_id": INDIVIDUAL_RECEIVE_MESSAGE})
         try:
             product = availability.adjust_quantities(
                 product,

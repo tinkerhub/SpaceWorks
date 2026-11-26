@@ -15,7 +15,8 @@ export type HardwareForm = {
   description: string;
   category: string;
   box: string;
-  trackingMode: "quantity" | "individual";
+  // Procurement receives quantity stock only; the server refuses individual tracking.
+  trackingMode: "quantity";
   isPublic: boolean;
   publicAvailabilityMode: "exact_count" | "status_only" | "hidden";
   showPublicCount: boolean;
@@ -51,7 +52,7 @@ export function HardwareMoveForm({ form, setForm, products, categories, containe
         options={[{ value: "create", label: "Create item" }, { value: "topup", label: "Top up" }]}
         className="w-max"
       />
-      <p className="text-caption text-ink-muted">This moves quantity-tracked stock. For individual tools, create an item with zero stock in Inventory and generate verified units in QR Tools.</p>
+      <p className="text-caption text-ink-muted">This receives quantity-tracked stock. To receive into individually tracked units, add the item as quantity and convert it to units from the inventory item (Convert to individual units).</p>
       <Field label="Quantity"><Input type="number" min="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></Field>
       {form.mode === "topup" ? (
         <Field label="Existing product">
@@ -62,14 +63,7 @@ export function HardwareMoveForm({ form, setForm, products, categories, containe
         </Field>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            <Field label="Tracking mode">
-              <Dropdown value={form.trackingMode} onChange={(e) => setForm({ ...form, trackingMode: e.target.value as HardwareForm["trackingMode"] })}>
-                <option value="quantity">Quantity</option>
-              </Dropdown>
-            </Field>
-          </div>
+          <Field label="Name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="Description" optional><Textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Category">
