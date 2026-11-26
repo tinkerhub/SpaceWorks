@@ -8,10 +8,11 @@ import { isQrNotRecognised, QR_NOT_RECOGNISED } from "../evidenceUi";
 import { useHardwareQrVisit } from "../useHardwareQrVisit";
 import { EvidenceUpload } from "./EvidenceUpload";
 import { BoxCodeField, FormFooter, ShelfLine, submitForm } from "./QueuesModalShared";
-import type { AssignIssueValues, FormModalProps } from "./QueuesModalTypes";
+import type { AssignIssueValues, FormModalProps, IssueReject } from "./QueuesModalTypes";
 
-type ScannedAsset = { payload: string; label: string };
 type Disposition = "needs_fix" | "remove";
+// `reject` set: the scanned unit turned out broken and is kept back instead of issued.
+type ScannedAsset = { payload: string; label: string; reject?: Disposition };
 type RejectState = Record<number, { broken: number; disposition: Disposition }>;
 
 export function AssignIssueModal({ row, open, pending, error, onClose, onSubmit, makerspaceId, assignedContainerCode = "", canEdit = () => !pending }: FormModalProps<AssignIssueValues> & { makerspaceId: number; assignedContainerCode?: string; canEdit?: () => boolean }) {
@@ -87,7 +88,7 @@ export function AssignIssueModal({ row, open, pending, error, onClose, onSubmit,
         <Field label="Remark">
           <Textarea rows={3} value={remark} disabled={pending} onChange={(event) => { if (qr.canEdit()) setRemark(event.target.value); }} />
         </Field>
-        {requiredScans > 0 ? <AssetScanList canEdit={qr.canEdit} scanned={scanned} requiredScans={requiredScans} pending={pending} onScan={() => { if (qr.canEdit()) { qr.openCamera(); setShowScanner(true); } }} onManual={(payload) => void handleScan(payload)} onRemove={(payload) => { if (qr.canEdit()) setScanned((items) => items.filter((item) => item.payload !== payload)); }} /> : null}
+        {requiredScans > 0 ? <AssetScanList canEdit={qr.canEdit} scanned={scanned} requiredScans={requiredScans} pending={pending} onScan={() => { if (qr.canEdit()) { qr.openCamera(); setShowScanner(true); } }} onManual={(payload) => void handleScan(payload)} onRemove={(payload) => { if (qr.canEdit()) setScanned((items) => items.filter((item) => item.payload !== payload)); }} onReject={(payload, reject) => { if (qr.canEdit()) setScanned((items) => items.map((item) => (item.payload === payload ? { ...item, reject } : item))); }} /> : null}
         <IssueItems row={row} pending={pending} rejects={rejects} setBroken={setBroken} setDisposition={setDisposition} />
         {showScanner ? <QrScanner onScan={(payload) => handleScan(payload, cameraVisit)} onClose={closeScanner} /> : null}
         <ErrorText message={validationError || error} />
@@ -103,16 +104,21 @@ export function AssignIssueModal({ row, open, pending, error, onClose, onSubmit,
     const overflow = (row?.items ?? []).find((item) => (rejects[item.id]?.broken ?? 0) > item.accepted_quantity);
     if (overflow) return setValidationError(`Can't reject more than ${overflow.accepted_quantity} of ${overflow.product_name}.`);
     if (scanned.length !== requiredScans) return setValidationError(`Scan exactly ${requiredScans} asset QR code(s) for the individually-tracked items (scanned ${scanned.length}).`);
-    const rejectList = Object.entries(rejects).filter(([, value]) => value.broken > 0).map(([itemId, value]) => ({ item_id: Number(itemId), broken: value.broken, disposition: value.disposition }));
+    const issuedScans = scanned.filter((item) => !item.reject);
+    const countedLeft = (row?.items ?? []).filter((item) => !item.requires_asset_qr).reduce((sum, item) => sum + item.accepted_quantity - (rejects[item.id]?.broken ?? 0), 0);
+    if (countedLeft + issuedScans.length <= 0) return setValidationError("Every unit is marked broken, so nothing would be issued.");
+    const rejectList: IssueReject[] = Object.entries(rejects).filter(([, value]) => value.broken > 0).map(([itemId, value]) => ({ item_id: Number(itemId), broken: value.broken, disposition: value.disposition }));
+    // A broken individual unit is rejected by its own QR; the backend works out its line.
+    scanned.forEach((item) => { if (item.reject) rejectList.push({ asset_qr_payload: item.payload, disposition: item.reject }); });
     setValidationError("");
-    onSubmit({ boxCode: selectedCode, evidenceId, remark, rejects: rejectList, assetQrPayloads: scanned.map((item) => item.payload) });
+    onSubmit({ boxCode: selectedCode, evidenceId, remark, rejects: rejectList, assetQrPayloads: issuedScans.map((item) => item.payload) });
   }
 }
 
 // A handheld (keyboard-wedge) scanner types the payload into a field: the fallback for a desk
 // without a camera, as the container field and the direct-handout form already offer. It
 // resolves exactly like a camera scan.
-function AssetScanList({ scanned, requiredScans, pending, canEdit, onScan, onManual, onRemove }: { canEdit: () => boolean; scanned: ScannedAsset[]; requiredScans: number; pending: boolean; onScan: () => void; onManual: (payload: string) => void; onRemove: (payload: string) => void }) {
+function AssetScanList({ scanned, requiredScans, pending, canEdit, onScan, onManual, onRemove, onReject }: { canEdit: () => boolean; scanned: ScannedAsset[]; requiredScans: number; pending: boolean; onScan: () => void; onManual: (payload: string) => void; onRemove: (payload: string) => void; onReject: (payload: string, reject: Disposition | undefined) => void }) {
   const [manual, setManual] = useState("");
   const addManual = () => {
     if (!canEdit() || !manual.trim()) return;
@@ -124,14 +130,25 @@ function AssetScanList({ scanned, requiredScans, pending, canEdit, onScan, onMan
       <SectionHeading
         as="h3"
         title={`Asset QR codes (${scanned.length}/${requiredScans})`}
-        description="Scan each individually tracked unit you hand over."
+        description="Scan each individually tracked unit. If a unit is broken, scan it and mark it broken: it is kept back and the request is issued one short."
         action={<Button size="sm" startIcon={<QrCode />} disabled={pending} onClick={onScan}>Scan asset QR</Button>}
       />
       {scanned.length ? (
-        <ul className="flex flex-wrap gap-2">
+        <ul className="grid gap-2">
           {scanned.map((item) => (
-            <li key={item.payload} className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-canvas py-1 pl-3 pr-1 text-body-ui text-ink">
-              {item.label}
+            <li key={item.payload} className="flex flex-wrap items-center gap-2 rounded-lg border border-line-strong bg-canvas py-1.5 pl-3 pr-1 text-body-ui text-ink">
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
+              <Dropdown
+                aria-label={`Condition of ${item.label}`}
+                className="w-auto min-w-[13rem]"
+                value={item.reject ?? "issue"}
+                disabled={pending}
+                onChange={(event) => onReject(item.payload, event.target.value === "issue" ? undefined : (event.target.value as Disposition))}
+              >
+                <option value="issue">Issue this unit</option>
+                <option value="needs_fix">Broken: to-be-fixed shelf</option>
+                <option value="remove">Broken: mark damaged</option>
+              </Dropdown>
               <button
                 type="button"
                 aria-label={`Remove ${item.label}`}
@@ -170,7 +187,7 @@ function IssueItems({ row, pending, rejects, setBroken, setDisposition }: { row:
               {item.requires_asset_qr ? <Chip size="sm">Scan each unit</Chip> : null}
             </div>
             {item.requires_asset_qr ? (
-              <p className="text-caption text-ink-muted">Individually tracked - issued by the asset QR scans above.</p>
+              <p className="text-caption text-ink-muted">Individually tracked - issued by the asset QR scans above, where a broken unit can be marked.</p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-start">
                 <Field label="Reject as broken">

@@ -89,18 +89,25 @@ REJECT_NEEDS_FIX = "needs_fix"  # park on the to-be-fixed shelf (stays in total)
 REJECT_REMOVE = "remove"  # scrap it out of inventory entirely (total drops)
 
 
-def issue_items(request, rejects_by_item=None):
+def issue_items(request, rejects_by_item=None, rejected_assets_by_item=None):
     """Move each accepted item out of `reserved`.
 
     `rejects_by_item` maps HardwareRequestItem.id -> (broken, disposition) for units
     rejected as broken at handover. Broken units leave `reserved`; with disposition
     'needs_fix' they go to the needs-fix shelf (stays within total), with 'remove' they
     are scrapped (total drops). The rest of the accepted quantity is issued normally.
+
+    `rejected_assets_by_item` maps an individual-tracked item id -> [(asset, disposition,
+    ...)] for specific broken units (caller holds their locks, rows still AVAILABLE).
+    Each leaves `reserved` like a quantity reject, and its asset row moves with it:
+    'needs_fix' -> MAINTENANCE / needs_fix bucket, 'remove' -> DAMAGED / damaged bucket
+    (a serialized unit stays on record rather than vanishing from total).
     """
     if not connection.in_atomic_block:
         raise RuntimeError("issue_items must be called inside transaction.atomic().")
 
     rejects_by_item = rejects_by_item or {}
+    rejected_assets_by_item = rejected_assets_by_item or {}
     items = list(request.items.order_by("product_id"))
     product_ids = [item.product_id for item in items]
     products = {
@@ -115,8 +122,13 @@ def issue_items(request, rejects_by_item=None):
         if accepted <= 0:
             continue
 
+        unit_rejects = list(rejected_assets_by_item.get(item.id, ()))
         broken, disposition = rejects_by_item.get(item.id, (0, REJECT_NEEDS_FIX))
         broken = max(0, int(broken))
+        if unit_rejects:
+            if broken:
+                raise InsufficientStock("Reject broken units by count or by unit, not both.")
+            broken = len(unit_rejects)
         if broken > accepted:
             raise InsufficientStock(
                 f"Cannot reject {broken} as broken: only {accepted} accepted."
@@ -133,7 +145,11 @@ def issue_items(request, rejects_by_item=None):
         product.reserved_quantity -= accepted
         product.issued_quantity += issued
         update_fields = ["reserved_quantity", "issued_quantity", "updated_at"]
-        if broken and disposition == REJECT_REMOVE:
+        shelved = 0 if disposition == REJECT_REMOVE else broken
+        if unit_rejects:
+            shelved = _reject_units(product, unit_rejects)
+            update_fields += ["needs_fix_quantity", "damaged_quantity"]
+        elif broken and disposition == REJECT_REMOVE:
             product.total_quantity -= broken
             update_fields.append("total_quantity")
         elif broken:
@@ -142,8 +158,25 @@ def issue_items(request, rejects_by_item=None):
         product.save(update_fields=update_fields)
 
         item.issued_quantity = issued
-        item.needs_fix_quantity = 0 if disposition == REJECT_REMOVE else broken
+        item.needs_fix_quantity = shelved
         item.save(update_fields=["issued_quantity", "needs_fix_quantity"])
+
+
+def _reject_units(product, unit_rejects):
+    """Move specific broken (still AVAILABLE) units of `product` out of service."""
+    shelved = 0
+    for asset, disposition, *_rest in unit_rejects:
+        if asset.product_id != product.pk or asset.status != InventoryAsset.Status.AVAILABLE:
+            raise InsufficientStock("Only an available unit of this item can be rejected.")
+        if disposition == REJECT_REMOVE:
+            asset.status = InventoryAsset.Status.DAMAGED
+            product.damaged_quantity += 1
+        else:
+            asset.status = InventoryAsset.Status.MAINTENANCE
+            product.needs_fix_quantity += 1
+            shelved += 1
+        asset.save(update_fields=["status", "updated_at"])
+    return shelved
 
 
 def _require_quantity_fix_action(product):

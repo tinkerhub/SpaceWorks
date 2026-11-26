@@ -139,12 +139,28 @@ class AssignBoxSerializer(serializers.Serializer):
 
 
 class IssueRejectSerializer(serializers.Serializer):
-    item_id = serializers.IntegerField()
+    # Quantity-tracked lines: item_id + broken count. Individually tracked lines: the
+    # scanned QR of the one broken unit in asset_qr_payload (item_id/broken implied).
+    item_id = serializers.IntegerField(required=False)
     broken = serializers.IntegerField(min_value=0, default=0)
-    # "needs_fix" -> to-be-fixed shelf (default); "remove" -> scrapped out of inventory.
+    asset_qr_payload = serializers.CharField(required=False, max_length=64)
+    # "needs_fix" -> to-be-fixed shelf (default); "remove" -> scrapped out of inventory
+    # for a counted line, or marked damaged (out of service) for an individual unit.
     disposition = serializers.ChoiceField(
         choices=["needs_fix", "remove"], default="needs_fix"
     )
+
+    def validate(self, attrs):
+        if attrs.get("asset_qr_payload"):
+            if attrs.get("broken", 0) > 1:
+                raise serializers.ValidationError(
+                    {"broken": "A per-unit reject rejects exactly one unit."}
+                )
+        elif "item_id" not in attrs:
+            raise serializers.ValidationError(
+                {"item_id": "Provide item_id with a broken count, or asset_qr_payload."}
+            )
+        return attrs
 
 
 class IssueRequestSerializer(serializers.Serializer):
@@ -159,8 +175,22 @@ class IssueRequestSerializer(serializers.Serializer):
         required=False,
         default=list,
     )
-    # Per-item units rejected as broken at handover (quantity-mode items only).
+    # Units rejected as broken at handover: a count per quantity-tracked line, or one
+    # entry per broken individual unit (scanned instead of being listed for issue).
     rejects = IssueRejectSerializer(many=True, required=False, default=list)
+
+    def validate(self, attrs):
+        payloads = [
+            entry["asset_qr_payload"].strip()
+            for entry in attrs["rejects"]
+            if entry.get("asset_qr_payload")
+        ]
+        issued = {payload.strip() for payload in attrs["asset_qr_payloads"]}
+        if len(payloads) != len(set(payloads)) or issued.intersection(payloads):
+            raise serializers.ValidationError(
+                {"rejects": "Each unit may be issued or rejected once, not both."}
+            )
+        return attrs
 
 
 class ReturnDueSerializer(serializers.Serializer):

@@ -11,7 +11,9 @@ from apps.evidence.finalization import charge_storage_once, lock_evidence_for_at
 from apps.evidence.models import EvidencePhoto
 from apps.hardware_requests import notifications
 from apps.hardware_requests.handover_issue_helpers import (
+    audit_broken_rejects,
     issue_individual_assets,
+    split_broken_rejects,
     validate_broken_rejects,
 )
 from apps.hardware_requests.models import HardwareRequest
@@ -107,16 +109,7 @@ def clear_unissued_assignment(request):
 
 def issue_request(actor, request, evidence_id, remark="", asset_qr_payloads=None, rejects=None):
     asset_qr_payloads = list(asset_qr_payloads or [])
-    # rejects: [{"item_id", "broken", "disposition"}] - units rejected as broken at
-    # handover, either sent to the needs-fix shelf or scrapped out of inventory.
-    rejects_by_item = {
-        int(entry["item_id"]): (
-            max(0, int(entry.get("broken", 0))),
-            entry.get("disposition", availability.REJECT_NEEDS_FIX),
-        )
-        for entry in (rejects or [])
-        if int(entry.get("broken", 0)) > 0
-    }
+    rejects_by_item, asset_rejects = split_broken_rejects(rejects)
     evidence = EvidencePhoto.objects.filter(
         pk=evidence_id,
         makerspace_id=request.makerspace_id,
@@ -166,15 +159,16 @@ def issue_request(actor, request, evidence_id, remark="", asset_qr_payloads=None
             if _active_public_container_loan_exists(assigned_box):
                 raise BoxUnavailable("Box is already out on another loan.")
 
-        if rejects_by_item:
-            validate_broken_rejects(locked, rejects_by_item)
-
         # Lock QR -> asset -> product, matching the self-checkout/direct-loan order
         # (those lock the QrCode first, then the product). Acquiring the asset/QR
         # locks before availability.issue_items() takes the InventoryProduct lock
         # avoids a lock-order inversion / deadlock across the handout flows.
-        issue_individual_assets(actor, locked, asset_qr_payloads)
-        availability.issue_items(locked, rejects_by_item)
+        rejected_units = issue_individual_assets(
+            actor, locked, asset_qr_payloads, asset_rejects
+        )
+        if rejects_by_item or rejected_units:
+            validate_broken_rejects(locked, rejects_by_item, rejected_units)
+        availability.issue_items(locked, rejects_by_item, rejected_units)
         locked.issue_evidence = evidence
         locked.issue_remark = remark
         locked.issued_by = actor
@@ -206,12 +200,17 @@ def issue_request(actor, request, evidence_id, remark="", asset_qr_payloads=None
             target=evidence,
             meta={"request_id": locked.pk},
         )
+        rejected = audit_broken_rejects(actor, locked, rejects_by_item, rejected_units)
         audit.record(
             actor,
             "request.issued",
             makerspace=locked.makerspace,
             target=locked,
-            meta={"box_id": locked.assigned_box_id, "evidence_id": evidence.pk},
+            meta={
+                "box_id": locked.assigned_box_id,
+                "evidence_id": evidence.pk,
+                "rejects": rejected,
+            },
         )
         notifications.notify_request_issued(locked)
         return locked

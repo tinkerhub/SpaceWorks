@@ -8,11 +8,11 @@ export type RejectRequestValues = {
   reason: string;
 };
 
-export type IssueReject = {
-  item_id: number;
-  broken: number;
-  disposition: "needs_fix" | "remove";
-};
+// A counted line rejects `broken` units by item_id; an individually tracked unit is
+// rejected by its own scanned QR (asset_qr_payload), its line resolved server-side.
+export type IssueReject =
+  | { item_id: number; broken: number; disposition: "needs_fix" | "remove" }
+  | { asset_qr_payload: string; disposition: "needs_fix" | "remove" };
 
 export type AssignIssueValues = {
   boxCode: string;
