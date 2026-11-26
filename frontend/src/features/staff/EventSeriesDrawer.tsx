@@ -9,7 +9,10 @@ import {
   useEventSeries,
   useEventSeriesAction,
   useEventSeriesOccurrences,
+  usePreviewEventSeriesChange,
   useUpdateEventSeries,
+  type EventSeriesChangePreview,
+  type EventSeriesPayload,
 } from "./eventSeriesApi";
 import { eventDateTime, eventErrorText } from "./eventUi";
 
@@ -32,6 +35,8 @@ export function EventSeriesDrawer({ seriesId, makerspaceId, onClose, onSelectOcc
   const update = useUpdateEventSeries(makerspaceId, seriesId);
   const [values, setValues] = useState(emptySeriesForm);
   const [confirm, setConfirm] = useState<Action | null>(null);
+  const preview = usePreviewEventSeriesChange(seriesId);
+  const [scheduleChange, setScheduleChange] = useState<{ payload: Partial<EventSeriesPayload>; impact: EventSeriesChangePreview } | null>(null);
   const publish = useEventSeriesAction(makerspaceId, seriesId, "publish");
   const cancel = useEventSeriesAction(makerspaceId, seriesId, "cancel");
   const complete = useEventSeriesAction(makerspaceId, seriesId, "complete");
@@ -40,11 +45,21 @@ export function EventSeriesDrawer({ seriesId, makerspaceId, onClose, onSelectOcc
   useEffect(() => { if (query.data) setValues(valuesForSeries(query.data)); }, [query.data?.updated_at]);
   const series = query.data;
   const terminal = series?.status === "cancelled" || series?.status === "completed";
+  const save = (payload: Partial<EventSeriesPayload>) => update.mutate(payload, {
+    onSuccess: () => showToast("Series saved for upcoming dates", { tone: "success" }),
+    onError: (error) => showToast(eventErrorText(error), { tone: "error" }),
+    onSettled: () => setScheduleChange(null),
+  });
+  // A schedule change cancels every upcoming date and its registrations, so ask the
+  // server what this exact payload would cancel and confirm before saving it.
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const payload = seriesPayload(values);
-    update.mutate({ ...payload, ...(series?.status === "published" ? { effective_from: new Date().toISOString() } : {}) }, {
-      onSuccess: () => showToast("Series saved for upcoming dates", { tone: "success" }),
+    const payload = { ...seriesPayload(values), ...(series?.status === "published" ? { effective_from: new Date().toISOString() } : {}) };
+    preview.mutate(payload, {
+      onSuccess: (impact) => {
+        if (impact.recurrence_changed && (impact.cancelled_occurrence_count || impact.removed_draft_count)) setScheduleChange({ payload, impact });
+        else save(payload);
+      },
       onError: (error) => showToast(eventErrorText(error), { tone: "error" }),
     });
   };
@@ -77,7 +92,7 @@ export function EventSeriesDrawer({ seriesId, makerspaceId, onClose, onSelectOcc
           <SectionHeading as="h3" title="Edit upcoming dates" description="Changes apply to every date that hasn't started yet." />
           <EventSeriesFields values={values} setValues={setValues} disabled={terminal} />
           {!terminal ? (
-            <div><Button variant={series.status === "draft" ? "secondary" : "primary"} type="submit" loading={update.isPending} loadingLabel="Saving…">Save future occurrences</Button></div>
+            <div><Button variant={series.status === "draft" ? "secondary" : "primary"} type="submit" loading={update.isPending || preview.isPending} loadingLabel="Saving…">Save future occurrences</Button></div>
           ) : null}
         </form>
         {series.status === "draft" || series.status === "published" ? (
@@ -116,6 +131,17 @@ export function EventSeriesDrawer({ seriesId, makerspaceId, onClose, onSelectOcc
       </div> : null}
     </DetailDrawer>
     <ConfirmDialog
+      open={scheduleChange !== null}
+      title="Change the schedule?"
+      message={scheduleChange ? scheduleImpact(scheduleChange.impact) : undefined}
+      confirmLabel="Change schedule"
+      cancelLabel="Keep schedule"
+      tone="danger"
+      pending={update.isPending}
+      onCancel={() => setScheduleChange(null)}
+      onConfirm={() => scheduleChange && save(scheduleChange.payload)}
+    />
+    <ConfirmDialog
       open={confirm !== null}
       title={confirm ? CONFIRM[confirm].title : "Change series?"}
       message={confirm ? CONFIRM[confirm].message : undefined}
@@ -127,4 +153,17 @@ export function EventSeriesDrawer({ seriesId, makerspaceId, onClose, onSelectOcc
       onConfirm={runAction}
     />
   </>;
+}
+
+function count(value: number, word: string) {
+  return `${value} ${word}${value === 1 ? "" : "s"}`;
+}
+
+function scheduleImpact(impact: EventSeriesChangePreview) {
+  const parts: string[] = [];
+  if (impact.cancelled_occurrence_count) {
+    parts.push(`${count(impact.cancelled_occurrence_count, "upcoming date")} will be cancelled, with ${count(impact.affected_registration_count, "active registration")}. Dates with registrations send the usual cancellation notice.`);
+  }
+  if (impact.removed_draft_count) parts.push(`${count(impact.removed_draft_count, "draft date")} will be removed.`);
+  return `${parts.join(" ")} New dates are created from the new schedule; registrations do not move to them.`;
 }

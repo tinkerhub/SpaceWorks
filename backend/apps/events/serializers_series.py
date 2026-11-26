@@ -94,3 +94,12 @@ class EventSeriesListResponseSerializer(serializers.Serializer):
     next = serializers.CharField(allow_null=True)
     previous = serializers.CharField(allow_null=True)
     results = EventSeriesSummarySerializer(many=True)
+
+
+class EventSeriesSchedulePreviewSerializer(serializers.Serializer):
+    """What a PATCH would cancel; returned instead of saving when ``?preview=true``."""
+
+    recurrence_changed = serializers.BooleanField(read_only=True)
+    cancelled_occurrence_count = serializers.IntegerField(read_only=True)
+    removed_draft_count = serializers.IntegerField(read_only=True)
+    affected_registration_count = serializers.IntegerField(read_only=True)

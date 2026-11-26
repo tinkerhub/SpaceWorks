@@ -31,6 +31,13 @@ export function valuesForSeries(series: EventSeries): SeriesFormValues {
 export function seriesPayload(values: SeriesFormValues): EventSeriesPayload {
   const rule = [`FREQ=${values.frequency}`, `INTERVAL=${Math.max(1, values.interval)}`];
   if (values.frequency === "WEEKLY" && values.byday.trim()) rule.push(`BYDAY=${values.byday.trim().toUpperCase()}`);
+  // Keep the parts this form does not edit (COUNT, UNTIL, ...): dropping them would turn
+  // every save of such a series into a schedule change that cancels upcoming dates.
+  const edited = new Set(["FREQ", "INTERVAL", "BYDAY"]);
+  for (const part of (values.recurrence_rule || "").split(";")) {
+    const key = part.split("=", 1)[0]?.trim().toUpperCase();
+    if (key && part.includes("=") && !edited.has(key)) rule.push(part.trim());
+  }
   const { frequency: _frequency, interval: _interval, byday: _byday, ...payload } = values;
   return { ...payload, recurrence_rule: rule.join(";"), title: payload.title.trim(), location: payload.location.trim() };
 }

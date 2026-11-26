@@ -112,6 +112,20 @@ export function useUpdateEventSeries(makerspaceId: number, seriesId: number) {
     onSuccess: invalidate,
   });
 }
+/** What saving a payload would cancel; the server saves nothing for `?preview=true`. */
+export type EventSeriesChangePreview = {
+  recurrence_changed: boolean;
+  cancelled_occurrence_count: number;
+  removed_draft_count: number;
+  affected_registration_count: number;
+};
+export function usePreviewEventSeriesChange(seriesId: number) {
+  return useMutation({
+    mutationFn: (payload: Partial<EventSeriesPayload>) => staffRequest<EventSeriesChangePreview>(`${detail(seriesId)}?preview=true`, {
+      method: "PATCH", body: JSON.stringify(payload),
+    }),
+  });
+}
 export function useEventSeriesAction(makerspaceId: number, seriesId: number, action: "publish" | "cancel" | "complete" | "extend") {
   const invalidate = useInvalidate(makerspaceId, seriesId);
   return useMutation({
