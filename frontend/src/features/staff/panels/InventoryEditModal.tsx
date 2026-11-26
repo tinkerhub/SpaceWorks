@@ -1,0 +1,53 @@
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+
+import { useToast } from "../../../components/ui";
+import { staffRequest } from "../../../lib/api";
+import { moduleEnabled } from "../../../lib/modules";
+import { ImageUploader } from "../ImageUploader";
+import { ChainOfCustodyBlock } from "./LoanTimeline";
+import { AssetUnitsSection, LendingHistory, QrHistory } from "./InventoryAssets";
+import { ItemModal, QuantityAdjust } from "./InventoryItemModal";
+import { TrackingModeControl } from "./InventoryTrackingMode";
+import { adjustPayload, emptyAdjust, type AdjustmentForm } from "./inventoryAdjust";
+import { errorText, type Category, type Makerspace } from "./shared";
+import type { AdminProduct, ItemForm } from "./inventoryForm";
+
+// The edit modal for one existing item. It is mounted per open item, so the adjustment
+// draft and the adjust mutation's error reset whenever another item is opened.
+export function InventoryEditModal({ makerspace, product, onClose, form, setForm, categories, canEditInventory, canViewAudit, pending, error, onSubmit, refresh }: {
+  makerspace: Makerspace; product: AdminProduct; onClose: () => void; form: ItemForm; setForm: (updater: (current: ItemForm) => ItemForm) => void;
+  categories: Category[]; canEditInventory: boolean; canViewAudit: boolean; pending: boolean; error?: string; onSubmit: () => void; refresh: () => void;
+}) {
+  const { showToast } = useToast();
+  const [adjustForm, setAdjustForm] = useState<AdjustmentForm>(emptyAdjust);
+  const assetUnitsEnabled = moduleEnabled(makerspace.enabled_modules, "asset_units");
+  const containersEnabled = moduleEnabled(makerspace.enabled_modules, "containers");
+  const adjust = useMutation({
+    mutationFn: () => staffRequest(`/admin/inventory/${product.id}/adjust-quantity`, { method: "POST", body: JSON.stringify(adjustPayload(adjustForm, product)) }),
+    onSuccess: () => { showToast("Quantities adjusted", { tone: "success" }); setAdjustForm(emptyAdjust); refresh(); },
+    onError: (failure: Error) => showToast(errorText(failure, "Could not adjust quantities."), { tone: "error" }),
+  });
+  return (
+    <ItemModal
+      title={[product.item_code, product.name].filter(Boolean).join(" · ")}
+      open
+      onClose={onClose}
+      form={form}
+      setForm={setForm}
+      categories={categories}
+      readOnly={!canEditInventory}
+      pending={pending}
+      error={error}
+      onSubmit={onSubmit}
+      trackingControl={<TrackingModeControl product={product} canEdit={canEditInventory} assetUnitsEnabled={assetUnitsEnabled} onConverted={refresh} />}
+    >
+      {canEditInventory ? <div className="border-t border-line pt-5"><ImageUploader endpoint={`/admin/inventory/${product.id}/image`} currentUrl={product.image_url} label="Item photo" onChanged={refresh} /></div> : null}
+      {canEditInventory ? <QuantityAdjust product={product} form={adjustForm} setForm={setAdjustForm} pending={adjust.isPending} error={adjust.error?.message} onSubmit={() => adjust.mutate()} /> : null}
+      <div className="border-t border-line pt-5"><QrHistory title="Product QR history" queryKey={["product-qr-history", product.id]} path={`/admin/inventory/${product.id}/qr-history`} /></div>
+      {product.tracking_mode === "individual" ? <AssetUnitsSection assetUnitsEnabled={assetUnitsEnabled} productId={product.id} makerspaceId={makerspace.id} refreshInventory={refresh} canEdit={canEditInventory} containersEnabled={containersEnabled} /> : null}
+      {canViewAudit ? <LendingHistory productId={product.id} /> : null}
+      {canViewAudit ? <ChainOfCustodyBlock productId={product.id} /> : null}
+    </ItemModal>
+  );
+}

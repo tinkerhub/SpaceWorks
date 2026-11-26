@@ -1,14 +1,18 @@
 import type { ReactNode } from "react";
 
-import { Button, CheckboxField, Dropdown, ErrorText, Field, Input, Metric, Modal, SectionHeading, Textarea } from "../../../components/ui";
+import { Button, CheckboxField, Dropdown, ErrorText, Field, Input, Modal, SectionHeading, Textarea } from "../../../components/ui";
 import { StatusWord, type Category } from "./shared";
-import type { AdjustmentForm, AdminProduct, ItemForm } from "./inventoryForm";
+import type { AdminProduct, ItemForm } from "./inventoryForm";
+
+export { QuantityAdjust } from "./InventoryQuantityAdjust";
 
 // `readOnly` is for roles holding VIEW_INVENTORY without EDIT_INVENTORY: the product PATCH
 // is EDIT_INVENTORY on the server, so they see the details with no Save to fail on.
-export function ItemModal({ title, open, onClose, form, setForm, categories, includeQuantities = false, readOnly = false, pending, error, onSubmit, children }: {
+// `trackingControl` replaces the tracking-mode dropdown when editing: an existing item
+// changes mode only through the convert actions, never through a Save.
+export function ItemModal({ title, open, onClose, form, setForm, categories, includeQuantities = false, readOnly = false, pending, error, onSubmit, trackingControl, children }: {
   title: string; open: boolean; onClose: () => void; form: ItemForm; setForm: (updater: (current: ItemForm) => ItemForm) => void; categories: Category[];
-  includeQuantities?: boolean; readOnly?: boolean; pending: boolean; error?: string; onSubmit: () => void; children?: ReactNode;
+  includeQuantities?: boolean; readOnly?: boolean; pending: boolean; error?: string; onSubmit: () => void; trackingControl?: ReactNode; children?: ReactNode;
 }) {
   const set = <K extends keyof ItemForm>(key: K, value: ItemForm[K]) => setForm((current) => ({ ...current, [key]: value }));
   return (
@@ -29,12 +33,19 @@ export function ItemModal({ title, open, onClose, form, setForm, categories, inc
         <fieldset className="grid min-w-0 gap-4" disabled={readOnly}>
           <Field label="Name"><Input placeholder="e.g. Soldering iron" value={form.name} onChange={(e) => set("name", e.target.value)} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Tracking mode" helperText="Individual tracks each unit by its own tag and QR.">
-              <Dropdown value={form.tracking_mode} disabled={readOnly} onChange={(e) => set("tracking_mode", e.target.value)}>
-                <option value="quantity">Quantity</option>
-                <option value="individual">Individual</option>
-              </Dropdown>
-            </Field>
+            {trackingControl ? (
+              <div className="grid gap-1.5">
+                <p className="text-label text-ink">Tracking mode</p>
+                {trackingControl}
+              </div>
+            ) : (
+              <Field label="Tracking mode" helperText="Individual tracks each unit by its own tag and QR.">
+                <Dropdown value={form.tracking_mode} disabled={readOnly} onChange={(e) => set("tracking_mode", e.target.value)}>
+                  <option value="quantity">Quantity</option>
+                  <option value="individual">Individual</option>
+                </Dropdown>
+              </Field>
+            )}
             <Field label="Category" helperText="Classify by primary function. The Categories tab has the full guide.">
               <Dropdown value={form.category} disabled={readOnly} onChange={(e) => set("category", e.target.value)}>
                 <option value="">Uncategorized</option>
@@ -47,10 +58,9 @@ export function ItemModal({ title, open, onClose, form, setForm, categories, inc
           <Field label="Description" optional><Textarea rows={3} placeholder="Notes for staff and borrowers" value={form.description} onChange={(e) => set("description", e.target.value)} /></Field>
           <Field label="Storage location" optional helperText="Staff only. Never shown on the public page."><Input placeholder="e.g. Shelf B3" value={form.storage_location} onChange={(e) => set("storage_location", e.target.value)} /></Field>
           {includeQuantities && form.tracking_mode !== "individual" ? (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Total quantity"><Input type="number" min="0" inputMode="numeric" value={form.total_quantity} onChange={(e) => set("total_quantity", e.target.value)} /></Field>
-              <Field label="Available quantity"><Input type="number" min="0" inputMode="numeric" value={form.available_quantity} onChange={(e) => set("available_quantity", e.target.value)} /></Field>
-            </div>
+            <Field label="Quantity" helperText="Every unit starts available. Record damaged or lost units with Adjust quantities after saving.">
+              <Input type="number" min="0" inputMode="numeric" value={form.quantity} onChange={(e) => set("quantity", e.target.value)} />
+            </Field>
           ) : null}
           <div className="grid gap-3 rounded-lg border border-line p-4">
             <SectionHeading as="h3" title="Public page" description="What members see on the public inventory." />
@@ -74,35 +84,6 @@ export function ItemModal({ title, open, onClose, form, setForm, categories, inc
         {children}
       </div>
     </Modal>
-  );
-}
-
-export function QuantityAdjust({ product, form, setForm, pending, error, onSubmit }: { product: AdminProduct; form: AdjustmentForm; setForm: (updater: (current: AdjustmentForm) => AdjustmentForm) => void; pending: boolean; error?: string; onSubmit: () => void }) {
-  if (product.tracking_mode === "individual") return (
-    <section className="grid gap-3 border-t border-line pt-5">
-      <SectionHeading as="h3" title="Unit stock" description="Individual counts come from unit assets. Verify physical stock, then use QR Tools to generate units or update their status." />
-    </section>
-  );
-  const set = (key: keyof AdjustmentForm, value: string) => setForm((current) => ({ ...current, [key]: value }));
-  return (
-    <section className="grid gap-4 border-t border-line pt-5">
-      <SectionHeading as="h3" title="Adjust quantities" description="Use positive or negative numbers. Every adjustment is logged with its reason." />
-      <div className="grid gap-2 sm:grid-cols-3">
-        <Metric label="Available" value={product.available_quantity} />
-        <Metric label="Damaged" value={product.damaged_quantity} />
-        <Metric label="Lost" value={product.lost_quantity} danger={product.lost_quantity > 0} />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Change available"><Input type="number" inputMode="numeric" value={form.delta_available} onChange={(e) => set("delta_available", e.target.value)} /></Field>
-        <Field label="Change damaged"><Input type="number" inputMode="numeric" value={form.delta_damaged} onChange={(e) => set("delta_damaged", e.target.value)} /></Field>
-        <Field label="Change lost"><Input type="number" inputMode="numeric" value={form.delta_lost} onChange={(e) => set("delta_lost", e.target.value)} /></Field>
-      </div>
-      <Field label="Adjustment reason"><Input placeholder="e.g. Recount after stocktake" value={form.reason} onChange={(e) => set("reason", e.target.value)} /></Field>
-      <ErrorText message={error} />
-      <div className="flex justify-end">
-        <Button variant="secondary" loading={pending} disabled={!form.reason.trim()} onClick={onSubmit}>Apply adjustment</Button>
-      </div>
-    </section>
   );
 }
 

@@ -8,25 +8,14 @@ import { downloadStaffFile, staffRequest } from "../../../lib/api";
 import { useDebouncedValue } from "../../../lib/useDebouncedValue";
 import { moduleEnabled } from "../../../lib/modules";
 import { readStorage, writeStorage } from "../../../lib/safeStorage";
-import { ImageUploader } from "../ImageUploader";
-import { ChainOfCustodyBlock } from "./LoanTimeline";
 import { invalidateInventoryViews } from "../queryInvalidation";
 import { categoryResults, errorText, Panel, type CategoryListResponse, type Makerspace, useStaffGet } from "./shared";
-import { IndividualAssets, LendingHistory, QrHistory } from "./InventoryAssets";
+import { AssetUnitsSection } from "./InventoryAssets";
 import { inventoryColumns } from "./InventoryColumns";
 import { FixShelfDialog, ToBuyDialog } from "./InventoryDialogs";
-import { ItemModal, QuantityAdjust } from "./InventoryItemModal";
-import {
-  adjustPayload,
-  defaultToBuyQuantity,
-  emptyAdjust,
-  emptyForm,
-  formFromProduct,
-  payloadFromForm,
-  type AdjustmentForm,
-  type AdminProduct,
-  type ItemForm,
-} from "./inventoryForm";
+import { InventoryEditModal } from "./InventoryEditModal";
+import { ItemModal } from "./InventoryItemModal";
+import { defaultToBuyQuantity, emptyForm, formFromProduct, payloadFromForm, type AdminProduct, type ItemForm } from "./inventoryForm";
 
 const VIEW_OPTIONS = [{ value: "active", label: "Active" }, { value: "archived", label: "Archived" }] as const;
 
@@ -39,11 +28,11 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
   const fail = (fallback: string) => (error: Error) => showToast(errorText(error, fallback), { tone: "error" });
   const showToBuy = canUseToBuy && moduleEnabled(makerspace.enabled_modules, "procurement");
   const containersEnabled = moduleEnabled(makerspace.enabled_modules, "containers");
+  const assetUnitsEnabled = moduleEnabled(makerspace.enabled_modules, "asset_units");
   const storageKey = `inventory.view.${makerspace.id}`;
   const [search, setSearch] = useState(() => readStorage(storageKey));
   const [selectedIds, setSelectedIds] = useState<Key[]>([]);
   const [form, setForm] = useState<ItemForm>(emptyForm);
-  const [adjustForm, setAdjustForm] = useState<AdjustmentForm>(emptyAdjust);
   const [editing, setEditing] = useState<AdminProduct | null>(null);
   const [toBuyTarget, setToBuyTarget] = useState<AdminProduct | null>(null);
   const [toBuyQty, setToBuyQty] = useState("1");
@@ -59,7 +48,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
   const debouncedSearch = useDebouncedValue(search);
   useEffect(() => {
     setSearch(readStorage(`inventory.view.${makerspace.id}`));
-    setSelectedIds([]); setForm(emptyForm); setAdjustForm(emptyAdjust); setEditing(null);
+    setSelectedIds([]); setForm(emptyForm); setEditing(null);
     setToBuyTarget(null); setToBuyQty("1"); setAddOpen(false); setArchiveTarget(null);
     setFixTarget(null); setAssetFixTarget(null); setFixQty("1"); setQrConfirm(null);
     setBulkQrMessage(""); setShowArchived(false); setShowLowStock(false);
@@ -78,10 +67,8 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
   const liveEditing = editing ? rows.find((row) => row.id === editing.id) ?? editing : null;
   const openEdit = (product: AdminProduct) => {
     update.reset();
-    adjust.reset();
     setEditing(product);
     setForm(formFromProduct(product));
-    setAdjustForm(emptyAdjust);
   };
   const create = useMutation({
     mutationFn: () => staffRequest<AdminProduct>(`/admin/makerspace/${makerspace.id}/inventory`, { method: "POST", body: JSON.stringify(payloadFromForm(form, true)) }),
@@ -93,13 +80,8 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
   });
   const update = useMutation({
     mutationFn: () => editing ? staffRequest(`/admin/inventory/${editing.id}`, { method: "PATCH", body: JSON.stringify(payloadFromForm(form, false)) }) : Promise.resolve(),
-    onSuccess: () => { showToast("Changes saved", { tone: "success" }); setEditing(null); setAdjustForm(emptyAdjust); invalidate(); },
+    onSuccess: () => { showToast("Changes saved", { tone: "success" }); setEditing(null); invalidate(); },
     onError: fail("Could not save the item."),
-  });
-  const adjust = useMutation({
-    mutationFn: () => editing ? staffRequest(`/admin/inventory/${editing.id}/adjust-quantity`, { method: "POST", body: JSON.stringify(adjustPayload(adjustForm)) }) : Promise.resolve(),
-    onSuccess: () => { showToast("Quantities adjusted", { tone: "success" }); setAdjustForm(emptyAdjust); invalidate(); },
-    onError: fail("Could not adjust quantities."),
   });
   const unarchive = useMutation({
     mutationFn: (product: AdminProduct) => staffRequest(`/admin/inventory/${product.id}`, { method: "PATCH", body: JSON.stringify({ is_archived: false }) }),
@@ -270,18 +252,11 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
         {exportInventory.error ? <ErrorText message={errorText(exportInventory.error, "Could not export inventory.")} /> : null}
       </div>
       <ItemModal title="Add item" open={addOpen} onClose={() => setAddOpen(false)} form={form} setForm={setForm} categories={categoryRows} includeQuantities pending={create.isPending} error={create.error?.message} onSubmit={() => create.mutate()} />
-      <ItemModal title={liveEditing ? [liveEditing.item_code, liveEditing.name].filter(Boolean).join(" · ") : "Edit item"} open={Boolean(liveEditing)} onClose={() => setEditing(null)} form={form} setForm={setForm} categories={categoryRows} readOnly={!canEditInventory} pending={update.isPending} error={update.error?.message} onSubmit={() => update.mutate()}>
-        {liveEditing && canEditInventory ? <div className="border-t border-line pt-5"><ImageUploader endpoint={`/admin/inventory/${liveEditing.id}/image`} currentUrl={liveEditing.image_url} label="Item photo" onChanged={invalidate} /></div> : null}
-        {liveEditing && canEditInventory ? <QuantityAdjust product={liveEditing} form={adjustForm} setForm={setAdjustForm} pending={adjust.isPending} error={adjust.error?.message} onSubmit={() => adjust.mutate()} /> : null}
-        {liveEditing ? <div className="border-t border-line pt-5"><QrHistory title="Product QR history" queryKey={["product-qr-history", liveEditing.id]} path={`/admin/inventory/${liveEditing.id}/qr-history`} /></div> : null}
-        {liveEditing?.tracking_mode === "individual" ? <IndividualAssets productId={liveEditing.id} makerspaceId={makerspace.id} refreshInventory={invalidate} canEdit={canEditInventory} containersEnabled={containersEnabled} /> : null}
-        {liveEditing && canViewAudit ? <LendingHistory productId={liveEditing.id} /> : null}
-        {liveEditing && canViewAudit ? <ChainOfCustodyBlock productId={liveEditing.id} /> : null}
-      </ItemModal>
+      {liveEditing ? <InventoryEditModal key={liveEditing.id} makerspace={makerspace} product={liveEditing} onClose={() => setEditing(null)} form={form} setForm={setForm} categories={categoryRows} canEditInventory={canEditInventory} canViewAudit={canViewAudit} pending={update.isPending} error={update.error?.message} onSubmit={() => update.mutate()} refresh={invalidate} /> : null}
       {showToBuy ? <ToBuyDialog target={toBuyTarget} quantity={toBuyQty} setQuantity={setToBuyQty} pending={toBuy.isPending} error={toBuy.error?.message} onClose={() => setToBuyTarget(null)} onSubmit={() => toBuy.mutate()} /> : null}
       <FixShelfDialog target={fixTarget} quantity={fixQty} setQuantity={setFixQty} pending={moveToFix.isPending} error={moveToFix.error?.message} onClose={() => setFixTarget(null)} onSubmit={() => moveToFix.mutate()} />
       <Modal open={Boolean(assetFixTarget)} onClose={() => setAssetFixTarget(null)} size="lg" title="Choose an asset to fix" description={assetFixTarget ? `Pick the ${assetFixTarget.name} unit that needs repair.` : undefined} footer={<div className="flex justify-end"><Button onClick={() => setAssetFixTarget(null)}>Close</Button></div>}>
-        {assetFixTarget ? <IndividualAssets productId={assetFixTarget.id} makerspaceId={makerspace.id} refreshInventory={invalidate} canEdit={canEditInventory} containersEnabled={containersEnabled} /> : null}
+        {assetFixTarget ? <AssetUnitsSection assetUnitsEnabled={assetUnitsEnabled} productId={assetFixTarget.id} makerspaceId={makerspace.id} refreshInventory={invalidate} canEdit={canEditInventory} containersEnabled={containersEnabled} /> : null}
       </Modal>
       <ConfirmDialog open={Boolean(archiveTarget)} title={archiveTarget ? `Archive ${archiveTarget.name}?` : "Archive item?"} message="It disappears from active inventory and the public page. You can bring it back from Archived." confirmLabel="Archive" tone="danger" pending={archive.isPending} onCancel={() => setArchiveTarget(null)} onConfirm={() => { if (archiveTarget) archive.mutate(archiveTarget); }} />
       <ConfirmDialog open={qrConfirm !== null} title={qrConfirm ? "Turn on public QR?" : "Turn off public QR?"} message={`${qrConfirm ? "Enable" : "Disable"} public self-checkout QR for ${selectedIds.length} selected items?`} confirmLabel={qrConfirm ? "Enable" : "Disable"} pending={bulkQr.isPending} onCancel={() => setQrConfirm(null)} onConfirm={() => { if (qrConfirm !== null) bulkQr.mutate(qrConfirm); }} />
