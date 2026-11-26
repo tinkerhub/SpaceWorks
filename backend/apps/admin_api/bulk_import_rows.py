@@ -216,4 +216,11 @@ def _create_bucket_errors(normalized):
             for field in ("total_quantity", "available_quantity")
             if normalized.get(field)
         })
+    elif not errors and normalized.get("total_quantity", 0) != normalized.get("available_quantity", 0):
+        # Same rule as the create API: anything else would leave units in no bucket,
+        # which the next adjustment silently drops from the total.
+        errors["available_quantity"] = (
+            "A new item starts with every unit available, so total and available must match. "
+            "Record damaged or lost units with Adjust quantities after the import."
+        )
     return errors

@@ -157,3 +157,34 @@ def test_apply_time_duplicate_is_a_row_error(monkeypatch):
     assert response.status_code == 200
     assert response.data["partial"] is True
     assert "share this name" in response.data["errors"][0]["errors"]["__all__"]
+
+
+def test_create_row_needs_total_equal_to_available():
+    makerspace = make_space("bulk-create-uneven")
+    admin = make_member("bulk-create-uneven-admin", makerspace)
+
+    preview = _post(admin, makerspace, "preview", [{"name": "Scope", "total_quantity": "10", "available_quantity": "7"}])
+
+    assert preview.status_code == 200
+    assert "available_quantity" in preview.data["errors"][0]["errors"]
+
+
+def test_create_row_that_meets_an_item_added_since_preview_updates_only_mapped_columns():
+    from django.db import transaction
+
+    from apps.admin_api.bulk_import_apply import _apply_import_row
+    from apps.admin_api.bulk_import_preview import preview_import
+
+    makerspace = make_space("bulk-create-race")
+    admin = make_member("bulk-create-race-admin", makerspace)
+    box = make_box(makerspace)
+    rows = [{"name": "Late Lamp", "total_quantity": "1", "available_quantity": "1"}]
+    preview = preview_import(makerspace, rows, None)
+    assert preview["rows"][0]["action"] == "create"
+    product = make_product(makerspace, name="Late Lamp", is_public=False, box=box)
+
+    with transaction.atomic():
+        assert _apply_import_row(admin, makerspace, preview["rows"][0], preview["mapping"], None, None) is False
+
+    product.refresh_from_db()
+    assert (product.is_public, product.box_id) == (False, box.pk)

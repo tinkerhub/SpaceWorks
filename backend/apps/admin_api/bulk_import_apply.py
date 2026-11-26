@@ -6,7 +6,7 @@ from apps.tenant_migration.gate_runtime import boundary_tenant_write
 from django.utils.text import slugify
 
 from apps.admin_api.bulk_import_preview import preview_import, shared_name_message
-from apps.admin_api.bulk_import_rows import QUANTITY_BUCKET_FIELDS, find_category
+from apps.admin_api.bulk_import_rows import CREATE_DEFAULTS, QUANTITY_BUCKET_FIELDS, find_category
 from apps.audit import services as audit
 from apps.boxes.models import Box
 from apps.evidence.storage import StorageUnavailable
@@ -135,6 +135,13 @@ def _apply_import_row(actor, makerspace, item, mapping, prepared_size, guard):
     if was_created:
         _attach_image(makerspace, product, image_key, prepared_size, guard)
         return True
+    if item["action"] == "create":
+        # The preview saw no such item, so the row carries create defaults; one with this
+        # name appeared since. Update it like any matched row: mapped columns only.
+        for field in CREATE_DEFAULTS:
+            if not mapping.get("box_code" if field == "box_id" else field):
+                data.pop(field, None)
+        box_mapped = box_mapped and bool(mapping.get("box_code"))
     tracking_mode = data.pop("tracking_mode", None)
     if mapping.get("tracking_mode") and tracking_mode is not None:
         # Only a mapped column changes the mode, and only through the Availability
