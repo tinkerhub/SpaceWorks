@@ -83,6 +83,9 @@ function DirectLoanVisit({ makerspace }: { makerspace: Makerspace }) {
     const product = productById.get(Number(line.productId));
     return Boolean(product) && product?.tracking_mode !== "individual" && Number(line.quantity) > 0;
   });
+  // An individually tracked product picked in a manual line is never sent: its units are
+  // handed out by scanning their QR codes. Say so instead of dropping the line silently.
+  const unitTrackedLines = lineRows.filter((line) => productById.get(Number(line.productId))?.tracking_mode === "individual");
   const hasIssueContent = validManualLines.length > 0 || scanned.length > 0 || pastedQrPayloads.length > 0 || Boolean(containerId);
 
   const issue = useDirectLoanMutation(`issue:${makerspace.id}:${formKey}`, makerspace, "Handout issued.", "Could not issue the handout.", resetIssueForm);
@@ -168,6 +171,12 @@ function DirectLoanVisit({ makerspace }: { makerspace: Makerspace }) {
               <Textarea rows={3} value={issueRemark} disabled={issue.isPending} onChange={(event) => { if (issue.editable()) setIssueRemark(event.target.value); }} />
             </Field>
           </div>
+          {unitTrackedLines.length ? (
+            <p className="text-body-ui text-warning-fg" role="status">
+              {unitTrackedLines.map((line) => productById.get(Number(line.productId))?.name).join(", ")}
+              {unitTrackedLines.length === 1 ? " is" : " are"} tracked per unit and won't be issued from the item list: scan the unit's QR to add an individually tracked item.
+            </p>
+          ) : null}
           <ErrorText message={issue.error?.message} />
           <ErrorText message={products.error?.message} />
           <ErrorText message={containers.error?.message} />
