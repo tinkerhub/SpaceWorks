@@ -24,12 +24,12 @@ function fixableUnits(product: AdminProduct) {
 
 export function inventoryColumns({ canEditInventory, showToBuy, unarchivePending, onOpen, onFix, onArchive, onUnarchive, onToBuy }: ColumnOptions): DataTableColumn<AdminProduct>[] {
   return [
-    { key: "image", header: <span className="sr-only">Photo</span>, render: (product) => (
+    { key: "image", header: <span className="sr-only">Photo</span>, phone: "lead", render: (product) => (
       <div className="grid size-10 place-items-center overflow-hidden rounded-md border border-line bg-subtle text-ink-muted">
         {product.image_url ? <img src={product.image_url} alt="" className="h-full w-full object-cover" /> : <ImageIcon aria-hidden="true" className="size-4" />}
       </div>
     ) },
-    { key: "name", header: "Name", sortable: true, render: (product) => (
+    { key: "name", header: "Name", sortable: true, phone: "title", render: (product) => (
       <span className="grid justify-items-start gap-0.5">
         <button type="button" className="rounded-sm text-left font-semibold text-ink pointer-coarse:-my-3 pointer-coarse:py-3 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" onClick={() => onOpen(product)}>
           {product.name}
@@ -37,7 +37,7 @@ export function inventoryColumns({ canEditInventory, showToBuy, unarchivePending
         {product.item_code ? <CodeChip>{product.item_code}</CodeChip> : null}
       </span>
     ) },
-    { key: "tracking_mode", header: "Tracking", sortable: true, render: (product) => (
+    { key: "tracking_mode", header: "Tracking", sortable: true, phone: "status", render: (product) => (
       <span className="inline-flex flex-wrap items-center gap-1.5">
         <Chip size="sm">{product.tracking_mode === "individual" ? "Individual" : "Quantity"}</Chip>
         {product.is_archived ? <Chip size="sm" tone="outline">Archived</Chip> : null}
@@ -49,14 +49,14 @@ export function inventoryColumns({ canEditInventory, showToBuy, unarchivePending
     { key: "damaged_quantity", header: "Damaged", sortable: true, className: "tabular-nums" },
     { key: "lost_quantity", header: "Lost", sortable: true, className: "tabular-nums" },
     { key: "actions", header: <span className="sr-only">Actions</span>, render: (product) => (
-      <div className="ml-auto flex w-max flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap gap-2 sm:ml-auto sm:w-max sm:justify-end">
         <Button size="sm" onClick={() => onOpen(product)}>{canEditInventory ? "Edit" : "View"}</Button>
         {canEditInventory && !product.is_archived ? (
-          <Button size="sm" variant="warn" disabled={fixableUnits(product) <= 0} onClick={() => onFix(product)}>To Fix</Button>
+          <Button size="sm" variant="warn" disabled={fixableUnits(product) <= 0} onClick={() => onFix(product)}>Move to fix shelf</Button>
         ) : null}
         {showToBuy ? <Button size="sm" onClick={() => onToBuy(product)}>To Buy</Button> : null}
         {!canEditInventory ? null : product.is_archived ? (
-          <Button size="sm" variant="success" disabled={unarchivePending} onClick={() => onUnarchive(product)}>Back to inventory</Button>
+          <Button size="sm" variant="success" disabled={unarchivePending} onClick={() => onUnarchive(product)}>Unarchive</Button>
         ) : (
           <Button size="sm" variant="danger-quiet" onClick={() => onArchive(product)}>Archive…</Button>
         )}

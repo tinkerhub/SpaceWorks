@@ -21,6 +21,26 @@ const rows = [
   { id: 4, status: "approved", notes: "Legacy", container: null, can_approve: false, can_apply: false },
 ];
 
+const line = (id: number, extra: Record<string, unknown>) => ({
+  id, product: 11, asset: null, expected_quantity: 5, counted_quantity: 5, variance_quantity: 0, condition: "available", container: null, notes: "", ...extra,
+});
+// Two quantity lines move 3 units, one tagged unit is recounted, one unknown line is skipped,
+// and an unchanged line is not counted at all.
+const detailLines = [
+  line(1, { counted_quantity: 7, variance_quantity: 2 }),
+  line(2, { counted_quantity: 4, variance_quantity: -1, condition: "damaged" }),
+  line(3, { asset: 50, product: null, expected_quantity: 1, counted_quantity: 1 }),
+  line(4, { variance_quantity: 4, condition: "unknown" }),
+  line(5, {}),
+];
+
+async function confirmApply() {
+  fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Apply stocktake #3?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Apply adjustments" }));
+  return dialog;
+}
+
 function renderPanel(applyResult: Record<string, unknown> = {}) {
   staffRequest.mockImplementation(async (path: string) => {
     if (path.startsWith("/admin/makerspace/7/stocktakes")) {
@@ -28,6 +48,7 @@ function renderPanel(applyResult: Record<string, unknown> = {}) {
     }
     if (path.includes("/containers")) return { results: [] };
     if (path.endsWith("/apply-adjustments")) return applyResult;
+    if (path === "/admin/stocktakes/3") return { ...rows[2], lines: detailLines };
     return {};
   });
   return render(
@@ -57,7 +78,7 @@ describe("StocktakePanel review buttons", () => {
     await waitFor(() =>
       expect(staffRequest).toHaveBeenCalledWith("/admin/stocktakes/2/approve", expect.objectContaining({ method: "POST" })),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await confirmApply();
     await waitFor(() =>
       expect(staffRequest).toHaveBeenCalledWith(
         "/admin/stocktakes/3/apply-adjustments",
@@ -101,11 +122,37 @@ describe("StocktakePanel review hints and skipped lines", () => {
       skipped_lines: [{ line_id: 9, product_id: null, asset_id: 5, label: "SCOPE-1", reason: "Only available, damaged, or lost assets can be stocktaken." }],
     });
 
-    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+    await confirmApply();
 
     expect(await screen.findByText("Stocktake #3: 1 counted line was not applied")).toBeVisible();
     expect(screen.getByText(/SCOPE-1: Only available, damaged, or lost assets/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(screen.queryByText(/counted line was not applied/)).toBeNull());
+  });
+});
+
+describe("StocktakePanel apply confirmation", () => {
+  it("asks first, says how much inventory moves, and posts nothing on cancel", async () => {
+    renderPanel();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply stocktake #3?" });
+    expect(await within(dialog).findByRole("status")).toHaveTextContent(
+      "2 counted items change by 3 units in total. 1 tagged unit takes the counted status. 1 line has an unknown condition and will be skipped.",
+    );
+    expect(dialog).toHaveTextContent("Inventory changes as soon as you apply.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(staffRequest).not.toHaveBeenCalledWith("/admin/stocktakes/3/apply-adjustments", expect.anything());
+  });
+
+  it("closes the dialog once the adjustments are applied", async () => {
+    renderPanel();
+
+    await confirmApply();
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(staffRequest).toHaveBeenCalledWith("/admin/stocktakes/3/apply-adjustments", expect.objectContaining({ method: "POST" }));
   });
 });

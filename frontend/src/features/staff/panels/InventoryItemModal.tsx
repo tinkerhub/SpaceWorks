@@ -8,8 +8,9 @@ export { QuantityAdjust } from "./InventoryQuantityAdjust";
 
 // `readOnly` is for roles holding VIEW_INVENTORY without EDIT_INVENTORY: the product PATCH
 // is EDIT_INVENTORY on the server, so they see the details with no Save to fail on.
-// `trackingControl` replaces the tracking-mode dropdown when editing: an existing item
-// changes mode only through the convert actions, never through a Save.
+// `trackingControl` replaces the tracking-mode dropdown when editing with a read-only
+// display: an existing item changes mode only through the separate convert section,
+// never through Save details.
 export function ItemModal({ title, open, onClose, form, setForm, categories, includeQuantities = false, readOnly = false, pending, error, onSubmit, trackingControl, children }: {
   title: string; open: boolean; onClose: () => void; form: ItemForm; setForm: (updater: (current: ItemForm) => ItemForm) => void; categories: Category[];
   includeQuantities?: boolean; readOnly?: boolean; pending: boolean; error?: string; onSubmit: () => void; trackingControl?: ReactNode; children?: ReactNode;
@@ -25,7 +26,7 @@ export function ItemModal({ title, open, onClose, form, setForm, categories, inc
       footer={(
         <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
           <Button variant="secondary" disabled={pending} onClick={onClose}>{readOnly ? "Close" : "Cancel"}</Button>
-          {readOnly ? null : <Button variant="primary" loading={pending} disabled={!form.name.trim()} onClick={onSubmit}>Save</Button>}
+          {readOnly ? null : <Button variant="primary" loading={pending} disabled={!form.name.trim()} onClick={onSubmit}>{includeQuantities ? "Save" : "Save details"}</Button>}
         </div>
       )}
     >
@@ -64,11 +65,7 @@ export function ItemModal({ title, open, onClose, form, setForm, categories, inc
           ) : null}
           <div className="grid gap-3 rounded-lg border border-line p-4">
             <SectionHeading as="h3" title="Public page" description="What members see on the public inventory." />
-            <div className="grid gap-3 sm:grid-cols-3">
-              <CheckboxField label="Public" checked={form.is_public} disabled={readOnly} onCheckedChange={(checked) => set("is_public", checked === true)} />
-              <CheckboxField label="Self checkout" checked={form.public_self_checkout_enabled} disabled={readOnly} onCheckedChange={(checked) => set("public_self_checkout_enabled", checked === true)} />
-              <CheckboxField label="Show count" checked={form.show_public_count} disabled={readOnly} onCheckedChange={(checked) => set("show_public_count", checked === true)} />
-            </div>
+            <CheckboxField label="Public" checked={form.is_public} disabled={readOnly} onCheckedChange={(checked) => set("is_public", checked === true)} />
             <Field label="Public visibility">
               <Dropdown value={form.public_availability_mode} disabled={readOnly} onChange={(e) => set("public_availability_mode", e.target.value)}>
                 <option value="status_only">Status only</option>
@@ -76,6 +73,14 @@ export function ItemModal({ title, open, onClose, form, setForm, categories, inc
                 <option value="hidden">Hidden</option>
               </Dropdown>
             </Field>
+            {/* The count only shows in exact-count mode; elsewhere the saved value is kept untouched. */}
+            {form.public_availability_mode === "exact_count" ? (
+              <CheckboxField label="Show count" description="Without it, exact count falls back to status only." checked={form.show_public_count} disabled={readOnly} onCheckedChange={(checked) => set("show_public_count", checked === true)} />
+            ) : null}
+          </div>
+          <div className="grid gap-3 rounded-lg border border-line p-4">
+            <SectionHeading as="h3" title="Lending" description="How members can borrow this item." />
+            <CheckboxField label="Self checkout" checked={form.public_self_checkout_enabled} disabled={readOnly} onCheckedChange={(checked) => set("public_self_checkout_enabled", checked === true)} />
           </div>
         </fieldset>
         {includeQuantities && form.tracking_mode === "individual" ? <p className="text-caption text-ink-muted">Individual items start with zero stock. After saving, verify physical units and generate their tags and QR codes in QR Tools.</p> : null}

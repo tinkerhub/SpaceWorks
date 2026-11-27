@@ -112,7 +112,7 @@ export function IndividualAssets({ productId, makerspaceId, refreshInventory, ca
                     <StatusWord status={asset.status} tone={asset.status === "maintenance" ? "warning" : undefined} />
                   </p>
                   <p className="text-caption text-ink-muted">{[asset.serial_number ? `Serial ${asset.serial_number}` : "", asset.box_label ?? ""].filter(Boolean).join(" · ") || "No serial or container"}</p>
-                  <p className="truncate text-caption text-ink-muted">{asset.qr_code_id ? <span className="font-mono">QR #{asset.qr_code_id} · {asset.qr_payload ?? ""}</span> : "No QR linked"}</p>
+                  <p className="text-caption text-ink-muted [overflow-wrap:anywhere]">{asset.qr_code_id ? <span className="font-mono">QR #{asset.qr_code_id} · {asset.qr_payload ?? ""}</span> : "No QR linked"}</p>
                 </div>
               </div>
               {canEdit ? (
@@ -123,7 +123,7 @@ export function IndividualAssets({ productId, makerspaceId, refreshInventory, ca
                   {asset.status === "maintenance" ? (
                     <Button size="sm" variant="success" disabled={action.isPending} onClick={() => action.mutate({ assetId: asset.id, action: "repair", tag: asset.asset_tag })}>Move back to inventory</Button>
                   ) : (
-                    <Button size="sm" variant="warn" disabled={action.isPending || !["available", "damaged"].includes(asset.status)} onClick={() => action.mutate({ assetId: asset.id, action: "shelve", tag: asset.asset_tag })}>To Fix</Button>
+                    <Button size="sm" variant="warn" disabled={action.isPending || !["available", "damaged"].includes(asset.status)} onClick={() => action.mutate({ assetId: asset.id, action: "shelve", tag: asset.asset_tag })}>Move to fix shelf</Button>
                   )}
                   {NOT_RETIRABLE.has(asset.status) ? null : (
                     <Button size="sm" variant="danger" disabled={retire.isPending} onClick={() => { retire.reset(); setRetireTarget(asset); }}>Retire unit</Button>

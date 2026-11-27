@@ -62,6 +62,16 @@ describe("Inventory quantities follow tracking mode", () => {
     expect(screen.queryByRole("spinbutton", { name: /quantity/i })).not.toBeInTheDocument();
   });
 
+  it("labels the footer Save details when editing and keeps Save for a new item", () => {
+    const view = render(<ItemModal title="Edit item" open onClose={vi.fn()} form={{ ...emptyForm, name: "Meter" }}
+      setForm={vi.fn()} categories={[]} pending={false} onSubmit={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Save details" })).toBeEnabled();
+    view.unmount();
+    render(<ItemModal title="New item" open onClose={vi.fn()} form={{ ...emptyForm, name: "Meter" }}
+      setForm={vi.fn()} categories={[]} includeQuantities pending={false} onSubmit={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
   it("replaces the mode dropdown with the read-only control when editing", () => {
     render(<ItemModal title="Edit item" open onClose={vi.fn()} form={{ ...emptyForm, name: "Meter" }}
       setForm={vi.fn()} categories={[]} pending={false} onSubmit={vi.fn()} trackingControl={<span>Quantity chip</span>} />);

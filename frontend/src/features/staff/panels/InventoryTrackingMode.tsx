@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { Button, Chip, ConfirmDialog, ErrorText, useToast } from "../../../components/ui";
+import { Button, Chip, ConfirmDialog, ErrorText, SectionHeading, useToast } from "../../../components/ui";
 import { staffRequest } from "../../../lib/api";
 import { errorText } from "./shared";
 import type { AdminProduct } from "./inventoryForm";
@@ -11,21 +11,28 @@ const COPY = {
     action: "Convert to individual units",
     message: (product: AdminProduct) =>
       `Each of the ${product.total_quantity} units gets its own record and tag. Available, damaged, lost and fix-shelf units keep their status, and the total stays ${product.total_quantity}. Units start without QR labels: print them in QR Tools with "Generate missing/new unit QRs".`,
-    rule: "Not possible while units are reserved or issued, or while the item is on an accepted request.",
+    rule: "Not possible while units are reserved or issued, while the item is on an accepted request, or while a problem report on it awaits triage.",
     done: (product: AdminProduct) => `${product.name} now tracks individual units. Print their QR labels in QR Tools.`,
   },
   toQuantity: {
     action: "Convert to quantity tracking",
     message: () =>
       "The current counts are kept. Every unit record is retired and its QR label stops working; unit tags and history stay on record.",
-    rule: "Not possible while a unit is reserved, issued or out on a loan.",
+    rule: "Not possible while a unit is reserved, issued or out on a loan, or while a problem report on it awaits triage.",
     done: (product: AdminProduct) => `${product.name} now tracks quantities.`,
   },
 };
 
-// Read-only mode chip plus the one sanctioned way to switch a stocked item. The server
-// refuses (409) while stock is held, and its message says exactly what to wait for.
-export function TrackingModeControl({ product, canEdit, assetUnitsEnabled, onConverted }: {
+/** Read-only display of how an item is tracked; it sits in the details grid. */
+export function TrackingModeChip({ product }: { product: AdminProduct }) {
+  return <Chip tone="neutral">{product.tracking_mode === "individual" ? "Individual units" : "Quantity"}</Chip>;
+}
+
+// The one sanctioned way to switch a stocked item, kept out of the details form because it
+// applies at once rather than on Save details. The server refuses (409) while stock is
+// held, and its message says exactly what to wait for. View-only roles get nothing here:
+// the chip in the details grid already shows the mode.
+export function TrackingModeSection({ product, canEdit, assetUnitsEnabled, onConverted }: {
   product: AdminProduct; canEdit: boolean; assetUnitsEnabled: boolean; onConverted: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -45,17 +52,19 @@ export function TrackingModeControl({ product, canEdit, assetUnitsEnabled, onCon
       onConverted();
     },
   });
+  if (!canEdit) return null;
   return (
-    <div className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Chip tone="neutral">{individual ? "Individual units" : "Quantity"}</Chip>
-        {canEdit && assetUnitsEnabled ? (
-          <Button size="sm" onClick={() => { convert.reset(); setConfirming(true); }}>{copy.action}</Button>
-        ) : null}
-      </div>
-      {canEdit && !assetUnitsEnabled ? (
+    <section className="grid gap-3 border-t border-line pt-5">
+      <SectionHeading
+        as="h3"
+        title="Tracking mode"
+        description={individual ? "Tracked as individual units, each with its own tag and QR." : "Tracked by quantity."}
+      />
+      {assetUnitsEnabled ? (
+        <div><Button size="sm" onClick={() => { convert.reset(); setConfirming(true); }}>{copy.action}</Button></div>
+      ) : (
         <p className="text-caption text-ink-muted">Converting between quantity and unit tracking needs the Asset units module.</p>
-      ) : null}
+      )}
       <ConfirmDialog
         open={confirming}
         title={`${copy.action}?`}
@@ -68,6 +77,6 @@ export function TrackingModeControl({ product, canEdit, assetUnitsEnabled, onCon
         <p className="text-caption text-ink-muted">{copy.rule}</p>
         <ErrorText message={convert.error ? errorText(convert.error, "Could not convert the item.") : undefined} />
       </ConfirmDialog>
-    </div>
+    </section>
   );
 }

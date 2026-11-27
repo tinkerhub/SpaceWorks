@@ -7,9 +7,11 @@ import {
   Table, TBody, TD, TH, THead, TR, useToast,
 } from "../../../components/ui";
 import { staffRequest } from "../../../lib/api";
+import { useMediaQuery } from "../../../lib/useMediaQuery";
 import { usePaginatedQuery } from "../../../lib/usePaginatedQuery";
 import { errorText, Panel, StatusWord, type Makerspace, useStaffGet } from "./shared";
 import { CountSection, type ContainerOption, type SkippedLine, type StocktakeRow } from "./StocktakeCountSection";
+import { StocktakeApplyConfirm } from "./StocktakeApplyConfirm";
 import { invalidateInventoryViews } from "../queryInvalidation";
 
 // can_approve / can_apply are computed by the server for the signed-in user (manage_makerspace,
@@ -35,6 +37,9 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
   // Apply skips lines whose item changed since the count; the list only comes back on the
   // apply response (and in the audit log), so it is kept here after the list refetches.
   const [skipped, setSkipped] = useState<{ id: number; lines: SkippedLine[] } | null>(null);
+  const [applyTarget, setApplyTarget] = useState<StocktakeRow | null>(null);
+  // Below sm each stocktake is a card with its actions under it (QueuesList pattern).
+  const phone = useMediaQuery("(max-width: 639.98px)");
   const stocktakes = usePaginatedQuery<StocktakeRow>({
     key: ["stocktakes", makerspace.id],
     path: `/admin/makerspace/${makerspace.id}/stocktakes`,
@@ -62,6 +67,7 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
       // The detail (status, lines) changes on every transition, not just on a new count.
       queryClient.invalidateQueries({ queryKey: ["stocktake-detail"] });
       if (path.endsWith("/apply-adjustments")) {
+        setApplyTarget(null);
         invalidateInventoryViews(queryClient, makerspace.id);
         queryClient.invalidateQueries({ queryKey: ["needs-fix-shelf", makerspace.id] });
         const lines = data?.skipped_lines ?? [];
@@ -77,6 +83,22 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
   });
   const actionError = action.error instanceof Error ? action.error.message : undefined;
   const rows = stocktakes.results;
+  const statusWord = (row: StocktakeRow) => <StatusWord status={row.status} tone={row.status === "approved" ? "success" : row.status === "counting" ? "info" : undefined} />;
+  const rowActions = (row: StocktakeRow) => (
+    <>
+      {canCount(row.status) ? <Button size="sm" onClick={() => setOpenId(row.id)}>Count items</Button> : null}
+      {row.status === "counting" ? (
+        <Button size="sm" disabled={action.isPending} onClick={() => action.mutate(`/admin/stocktakes/${row.id}/complete`)}>Complete</Button>
+      ) : null}
+      {row.can_approve ? (
+        <Button size="sm" variant="success" disabled={action.isPending} onClick={() => action.mutate(`/admin/stocktakes/${row.id}/approve`)}>Approve</Button>
+      ) : null}
+      {row.can_apply ? (
+        <Button size="sm" variant="success" disabled={action.isPending} onClick={() => { action.reset(); setApplyTarget(row); }}>Apply</Button>
+      ) : null}
+      {awaitsOtherReviewer(row) ? <span className="max-w-56 text-caption text-ink-muted">{REVIEW_HINT}</span> : null}
+    </>
+  );
 
   return (
     <Panel
@@ -106,6 +128,26 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
             description="Start one to count a container or the whole makerspace."
             action={<Button onClick={() => setCreateOpen(true)}>Start stocktake</Button>}
           />
+        ) : phone ? (
+          stocktakes.isLoading ? <p className="rounded-lg border border-line bg-canvas p-4 text-body-ui text-ink-muted" aria-busy="true">Loading stocktakes…</p> : (
+            <ul aria-label="Stocktakes" className="grid gap-3">
+              {rows.map((row) => (
+                <li key={row.id} className="grid min-w-0 gap-3 rounded-lg border border-line bg-canvas p-4 [overflow-wrap:anywhere]">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <span className="font-mono font-semibold text-ink">#{row.id}</span>
+                    {statusWord(row)}
+                  </div>
+                  <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-body-ui">
+                    <dt className="text-ink-muted">Notes</dt>
+                    <dd className="min-w-0 text-ink-secondary">{row.notes || "-"}</dd>
+                    <dt className="text-ink-muted">Container</dt>
+                    <dd className="min-w-0 text-ink-secondary">{row.container ? containerName(row.container) : "All containers"}</dd>
+                  </dl>
+                  <div className="flex flex-wrap gap-2 border-t border-line pt-3">{rowActions(row)}</div>
+                </li>
+              ))}
+            </ul>
+          )
         ) : (
           <Table label="Stocktakes" className="min-w-[680px]">
             <THead><tr>{COLUMNS.map((column, index) => <TH key={index}>{column || <span className="sr-only">Actions</span>}</TH>)}</tr></THead>
@@ -113,22 +155,12 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
               {stocktakes.isLoading ? <SkeletonRows rows={4} cols={COLUMNS.length} /> : rows.map((row) => (
                 <TR key={row.id}>
                   <TD className="whitespace-nowrap font-mono">#{row.id}</TD>
-                  <TD><StatusWord status={row.status} tone={row.status === "approved" ? "success" : row.status === "counting" ? "info" : undefined} /></TD>
+                  <TD>{statusWord(row)}</TD>
                   <TD className="text-ink-secondary"><span className="block max-w-64 break-words">{row.notes || "-"}</span></TD>
                   <TD className="text-ink-secondary">{row.container ? containerName(row.container) : "All containers"}</TD>
                   <TD>
                     <div className="flex flex-wrap justify-end gap-2">
-                      {canCount(row.status) ? <Button size="sm" onClick={() => setOpenId(row.id)}>Count items</Button> : null}
-                      {row.status === "counting" ? (
-                        <Button size="sm" disabled={action.isPending} onClick={() => action.mutate(`/admin/stocktakes/${row.id}/complete`)}>Complete</Button>
-                      ) : null}
-                      {row.can_approve ? (
-                        <Button size="sm" variant="success" disabled={action.isPending} onClick={() => action.mutate(`/admin/stocktakes/${row.id}/approve`)}>Approve</Button>
-                      ) : null}
-                      {row.can_apply ? (
-                        <Button size="sm" variant="success" disabled={action.isPending} onClick={() => action.mutate(`/admin/stocktakes/${row.id}/apply-adjustments`)}>Apply</Button>
-                      ) : null}
-                      {awaitsOtherReviewer(row) ? <span className="max-w-56 text-caption text-ink-muted">{REVIEW_HINT}</span> : null}
+                      {rowActions(row)}
                     </div>
                   </TD>
                 </TR>
@@ -142,6 +174,14 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
       <DetailDrawer open={openId !== null} title={openId ? `Count stocktake #${openId}` : "Count stocktake"} onClose={() => setOpenId(null)}>
         {openId ? <CountSection key={openId} makerspace={makerspace} stocktakeId={openId} /> : null}
       </DetailDrawer>
+
+      <StocktakeApplyConfirm
+        target={applyTarget}
+        pending={action.isPending}
+        error={applyTarget ? actionError : undefined}
+        onCancel={() => setApplyTarget(null)}
+        onConfirm={() => { if (applyTarget) action.mutate(`/admin/stocktakes/${applyTarget.id}/apply-adjustments`); }}
+      />
 
       <Dialog
         open={createOpen}

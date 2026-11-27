@@ -9,7 +9,7 @@ vi.mock("../../../lib/api", async () => {
   return { ...actual, staffRequest };
 });
 
-import { TrackingModeControl } from "./InventoryTrackingMode";
+import { TrackingModeChip, TrackingModeSection } from "./InventoryTrackingMode";
 import { AssetUnitsSection } from "./InventoryAssets";
 import type { AdminProduct, InventoryAssetRow } from "./inventoryForm";
 
@@ -32,9 +32,10 @@ describe("Tracking mode control", () => {
   it("converts after confirmation and refreshes inventory", async () => {
     staffRequest.mockResolvedValue({ ...product, tracking_mode: "individual" });
     const onConverted = vi.fn();
-    wrap(<TrackingModeControl product={product} canEdit assetUnitsEnabled onConverted={onConverted} />);
+    wrap(<TrackingModeSection product={product} canEdit assetUnitsEnabled onConverted={onConverted} />);
 
-    expect(screen.getByText("Quantity")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Tracking mode" })).toBeInTheDocument();
+    expect(screen.getByText("Tracked by quantity.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Convert to individual units" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("QR Tools");
@@ -48,7 +49,7 @@ describe("Tracking mode control", () => {
   it("keeps the dialog open with the server's refusal", async () => {
     staffRequest.mockRejectedValue(new Error("2 unit(s) of Meter are on open requests or loans. Convert after they are returned."));
     const onConverted = vi.fn();
-    wrap(<TrackingModeControl product={{ ...product, tracking_mode: "individual" }} canEdit assetUnitsEnabled onConverted={onConverted} />);
+    wrap(<TrackingModeSection product={{ ...product, tracking_mode: "individual" }} canEdit assetUnitsEnabled onConverted={onConverted} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Convert to quantity tracking" }));
     const dialog = await screen.findByRole("alertdialog");
@@ -60,14 +61,23 @@ describe("Tracking mode control", () => {
   });
 
   it("offers no conversion without the module or edit access", () => {
-    const view = wrap(<TrackingModeControl product={product} canEdit assetUnitsEnabled={false} onConverted={vi.fn()} />);
+    const view = wrap(<TrackingModeSection product={product} canEdit assetUnitsEnabled={false} onConverted={vi.fn()} />);
     expect(screen.queryByRole("button", { name: /Convert/ })).not.toBeInTheDocument();
     expect(screen.getByText(/needs the Asset units module/)).toBeInTheDocument();
     view.unmount();
 
-    wrap(<TrackingModeControl product={product} canEdit={false} assetUnitsEnabled onConverted={vi.fn()} />);
+    wrap(<TrackingModeSection product={product} canEdit={false} assetUnitsEnabled onConverted={vi.fn()} />);
     expect(screen.queryByRole("button", { name: /Convert/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Asset units module/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Tracking mode" })).not.toBeInTheDocument();
+  });
+
+  it("shows the current mode as a read-only chip", () => {
+    const view = wrap(<TrackingModeChip product={product} />);
+    expect(screen.getByText("Quantity")).toBeInTheDocument();
+    view.unmount();
+    wrap(<TrackingModeChip product={{ ...product, tracking_mode: "individual" }} />);
+    expect(screen.getByText("Individual units")).toBeInTheDocument();
   });
 });
 

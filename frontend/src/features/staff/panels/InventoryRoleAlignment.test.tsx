@@ -54,7 +54,7 @@ describe("Inventory honours canEditInventory", () => {
     wrap(<Inventory makerspace={space(CORE)} canEditInventory={false} />);
     const row = (await screen.findByText("Soldering iron")).closest("tr") as HTMLElement;
     expect(within(row).getByRole("button", { name: "View" })).toBeInTheDocument();
-    for (const name of ["Edit", "To Fix", "Archive…"]) {
+    for (const name of ["Edit", "Move to fix shelf", "Archive…"]) {
       expect(within(row).queryByRole("button", { name })).not.toBeInTheDocument();
     }
     for (const name of ["Add item", "Enable QR", "Disable QR", "Export CSV", "Export XLSX"]) {
@@ -64,14 +64,14 @@ describe("Inventory honours canEditInventory", () => {
     fireEvent.click(within(row).getByRole("button", { name: "View" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText("Name")).toBeDisabled();
-    expect(within(dialog).queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: /^Save/ })).not.toBeInTheDocument();
     expect(within(dialog).queryByText("Adjust quantities")).not.toBeInTheDocument();
   });
 
   it("keeps every control for an inventory editor", async () => {
     wrap(<Inventory makerspace={space(CORE)} canEditInventory />);
     const row = (await screen.findByText("Soldering iron")).closest("tr") as HTMLElement;
-    for (const name of ["Edit", "To Fix", "Archive…"]) {
+    for (const name of ["Edit", "Move to fix shelf", "Archive…"]) {
       expect(within(row).getByRole("button", { name })).toBeInTheDocument();
     }
     expect(screen.getByRole("button", { name: "Add item" })).toBeInTheDocument();
