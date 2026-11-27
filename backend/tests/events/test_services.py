@@ -107,8 +107,10 @@ def test_event_state_machine_temporal_rules_and_audits():
         (services.publish, Event.Status.CANCELLED),
         (services.complete, Event.Status.DRAFT),
         (services.complete, Event.Status.COMPLETED),
-        (services.cancel, Event.Status.DRAFT),
+        # (services.cancel, DRAFT) was a conflict until drafts became cancellable
+        # (2026-11); see tests/events/test_draft_event_cancel_delete.py.
         (services.cancel, Event.Status.CANCELLED),
+        (services.cancel, Event.Status.COMPLETED),
     ],
 )
 def test_other_event_transitions_are_conflicts_without_mutation(operation, state):

@@ -11,6 +11,7 @@ import { ImageUploader } from "./ImageUploader";
 import {
   useCancelEvent,
   useCompleteEvent,
+  useDeleteDraftEvent,
   useEvent,
   useEventInvalidation,
   usePublishEvent,
@@ -20,12 +21,13 @@ import type { EventPatch } from "./eventsApi";
 import { eventDateTime, eventErrorText } from "./eventUi";
 import { useMakerspaceCurrency } from "./paymentsApi";
 
-type Action = "publish" | "cancel" | "complete";
+type Action = "publish" | "cancel" | "complete" | "delete";
 
 const CONFIRM: Record<Action, { title: string; message: string; label: string; done: string }> = {
   publish: { title: "Publish event?", message: "The event opens for sign-ups and, if it is public, appears on the Events page.", label: "Publish event", done: "Event published" },
   complete: { title: "Mark the event as completed?", message: "Sign-ups close and the event becomes read-only.", label: "Complete event", done: "Event completed" },
   cancel: { title: "Cancel event?", message: "Sign-ups close and the event becomes read-only. This can't be undone.", label: "Cancel event", done: "Event cancelled" },
+  delete: { title: "Delete draft?", message: "The draft is removed for good. A draft anyone has registered for must be cancelled instead.", label: "Delete draft", done: "Draft deleted" },
 };
 
 export function EventDrawer({ eventId, makerspaceId, onClose }: {
@@ -42,13 +44,14 @@ export function EventDrawer({ eventId, makerspaceId, onClose }: {
   const publish = usePublishEvent(makerspaceId, eventId);
   const cancel = useCancelEvent(makerspaceId, eventId);
   const complete = useCompleteEvent(makerspaceId, eventId);
+  const remove = useDeleteDraftEvent(makerspaceId, eventId);
   const invalidateEvent = useEventInvalidation(makerspaceId, eventId);
   const currency = useMakerspaceCurrency(makerspaceId);
 
   useEffect(() => { if (event) setValues(valuesFor(event)); }, [event?.updated_at]);
-  const lifecycle = confirm === "publish" ? publish : confirm === "cancel" ? cancel : complete;
+  const lifecycle = confirm === "publish" ? publish : confirm === "cancel" ? cancel : confirm === "delete" ? remove : complete;
   const readOnly = event?.status === "cancelled" || event?.status === "completed";
-  const actionError = update.error || publish.error || cancel.error || complete.error;
+  const actionError = update.error || publish.error || cancel.error || complete.error || remove.error;
   const failed = (error: unknown) => showToast(eventErrorText(error), { tone: "error" });
   const saveOccurrence = () => {
     if (!event) return;
@@ -66,8 +69,9 @@ export function EventDrawer({ eventId, makerspaceId, onClose }: {
   const runLifecycle = () => {
     if (!confirm) return;
     const done = CONFIRM[confirm].done;
+    const deleting = confirm === "delete";
     lifecycle.mutate(undefined, {
-      onSuccess: () => { setConfirm(null); showToast(done, { tone: "success" }); },
+      onSuccess: () => { setConfirm(null); showToast(done, { tone: "success" }); if (deleting) onClose(); },
       onError: (error) => { setConfirm(null); failed(error); },
     });
   };
@@ -107,7 +111,12 @@ export function EventDrawer({ eventId, makerspaceId, onClose }: {
         ) : null}
         {event.status === "draft" || event.status === "published" ? (
           <div className="flex flex-wrap gap-2.5">
-            {event.status === "draft" ? <Button variant="primary" onClick={() => setConfirm("publish")}>Publish</Button> : null}
+            {event.status === "draft" ? <>
+              <Button variant="primary" onClick={() => setConfirm("publish")}>Publish</Button>
+              <Button variant="danger-quiet" onClick={() => setConfirm("cancel")}>Cancel draft…</Button>
+              {/* Series dates belong to the series schedule; the API refuses them (409). */}
+              {event.series_summary ? null : <Button variant="danger-quiet" onClick={() => setConfirm("delete")}>Delete draft…</Button>}
+            </> : null}
             {event.status === "published" ? <>
               <Button onClick={() => setConfirm("complete")}>Complete</Button>
               <Button variant="danger" onClick={() => setConfirm("cancel")}>Cancel event…</Button>
@@ -116,7 +125,7 @@ export function EventDrawer({ eventId, makerspaceId, onClose }: {
         ) : null}
         <ErrorText message={actionError ? eventErrorText(actionError) : null} />
         <EventRegistrationRoster event={event} makerspaceId={makerspaceId} offlineCheckInEnabled={event.offline_checkin_enabled} />
-        <EventFeedbackPanel eventId={eventId} makerspaceId={makerspaceId} />
+        <EventFeedbackPanel eventId={eventId} makerspaceId={makerspaceId} eventStatus={event.status} endsAt={event.ends_at} />
         <EventOrganizers event={event} makerspaceId={makerspaceId} disabled={readOnly} />
         <EventCollaborators makerspaceId={makerspaceId} eventId={eventId} />
       </div> : null}
@@ -126,8 +135,8 @@ export function EventDrawer({ eventId, makerspaceId, onClose }: {
       title={confirm ? CONFIRM[confirm].title : "Change event?"}
       message={confirm ? CONFIRM[confirm].message : undefined}
       confirmLabel={confirm ? CONFIRM[confirm].label : "Confirm"}
-      cancelLabel={confirm === "cancel" ? "Keep event" : "Cancel"}
-      tone={confirm === "cancel" ? "danger" : "default"}
+      cancelLabel={confirm === "cancel" || confirm === "delete" ? "Keep event" : "Cancel"}
+      tone={confirm === "cancel" || confirm === "delete" ? "danger" : "default"}
       pending={lifecycle.isPending}
       onCancel={() => setConfirm(null)}
       onConfirm={runLifecycle}

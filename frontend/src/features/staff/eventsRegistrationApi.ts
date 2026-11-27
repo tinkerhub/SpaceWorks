@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { staffRequest } from "../../lib/api";
+import { invalidateEventViews } from "./eventInvalidation";
 import { organizedEventKeys } from "./organizedEventsApi";
 import {
   ELIGIBLE_MEMBERS_PATH,
@@ -16,6 +17,7 @@ import {
 const APPROVE_PATH = "/api/v1/admin/event-registrations/{id}/approve/";
 const REJECT_PATH = "/api/v1/admin/event-registrations/{id}/reject/";
 const PROMOTE_PATH = "/api/v1/admin/event-registrations/{id}/promote/";
+const CANCEL_PATH = "/api/v1/admin/event-registrations/{id}/cancel/";
 
 export function useEventRegistrations(eventId: number, page = 1) {
   return useQuery({
@@ -37,14 +39,8 @@ function useRegistrationAction(
       staffPath(path, { id: registrationId }),
       { method: "POST", body: JSON.stringify({}) },
     ),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: eventKeys.registrations(eventId) }),
-        queryClient.invalidateQueries({ queryKey: eventKeys.detail(eventId) }),
-        queryClient.invalidateQueries({ queryKey: eventKeys.list(makerspaceId) }),
-        queryClient.invalidateQueries({ queryKey: organizedEventKeys.all }),
-      ]);
-    },
+    // Approve/promote raise the registration's charge, so payment views move too.
+    onSuccess: async () => { await invalidateEventViews(queryClient, makerspaceId, eventId); },
   });
 }
 
@@ -83,6 +79,11 @@ export function usePromoteEventRegistration(makerspaceId: number, eventId: numbe
   return useRegistrationAction(makerspaceId, eventId, PROMOTE_PATH);
 }
 
+/** Frees the seat (waitlist may be promoted) and releases or refund-marks the charge. */
+export function useCancelEventRegistration(makerspaceId: number, eventId: number) {
+  return useRegistrationAction(makerspaceId, eventId, CANCEL_PATH);
+}
+
 export type EventEligibleMember = { member_id: number; display_name: string };
 
 export function useEventEligibleMembers(eventId: number, enabled = true) {
@@ -107,14 +108,7 @@ export function useRegisterMemberForEvent(makerspaceId: number, eventId: number)
       staffPath(EVENT_REGISTRATIONS_PATH, { id: eventId }),
       { method: "POST", body: JSON.stringify(payload) },
     ),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: eventKeys.registrations(eventId) }),
-        queryClient.invalidateQueries({ queryKey: eligibleMemberKey(eventId) }),
-        queryClient.invalidateQueries({ queryKey: eventKeys.detail(eventId) }),
-        queryClient.invalidateQueries({ queryKey: eventKeys.list(makerspaceId) }),
-        queryClient.invalidateQueries({ queryKey: organizedEventKeys.all }),
-      ]);
-    },
+    // `eventKeys.detail` is a prefix: it covers the roster and the eligible-member picker.
+    onSuccess: async () => { await invalidateEventViews(queryClient, makerspaceId, eventId); },
   });
 }

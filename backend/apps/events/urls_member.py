@@ -20,8 +20,14 @@ from apps.events.views_member_events import (
     MemberCollaborativeEventRegistrationView,
 )
 from apps.events.views_calendar import MemberEventCalendarFeedView, MemberEventCalendarView
+from apps.events.views_registration_cancel import MemberEventRegistrationCancelView
 
 urlpatterns = [
+    path(
+        'makerspaces/<int:makerspace_id>/event-registrations/<int:pk>/cancel/',
+        MemberEventRegistrationCancelView.as_view(),
+        name='member-event-registration-cancel',
+    ),
     path(
         'makerspaces/<int:makerspace_id>/event-registrations/calendar.ics',
         MemberEventCalendarView.as_view(),

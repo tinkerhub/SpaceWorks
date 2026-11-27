@@ -281,7 +281,7 @@ class MemberCollaborativeEventRegistrationView(APIView):
                 # they are waitlisted.
                 owned_row = EventRegistration.objects.filter(
                     event=locked_event, member=request.user,
-                ).first()
+                ).exclude(status=EventRegistration.Status.CANCELLED).first()
                 if owned_row is not None:
                     # A retry is the member's only way to supply an acceptance their existing
                     # row never had -- every registration written before this column existed

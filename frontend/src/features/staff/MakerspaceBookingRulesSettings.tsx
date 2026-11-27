@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Card, CardHeader, Dropdown, EmptyState, Field, Input, SettingsRow, Skeleton, useToast } from "../../components/ui";
 import { StructuredApiError, staffRequest } from "../../lib/api";
 import { useStaffGet } from "./StaffPanels";
+import { bookingKeys } from "./bookingsApi";
 import type { Makerspace } from "./panels/shared";
 
 type SpaceRules = {
@@ -56,7 +57,7 @@ export function MakerspaceBookingRulesSettings({ makerspace }: { makerspace: Mak
         </div>
       ) : null}
       {!spaces.isLoading && !spaces.error && activeSpaces.length === 0 ? (
-        <EmptyState title="No active bookable spaces" description="Add or reactivate a space in Bookings, then set its rules here." />
+        <EmptyState title="No active bookable spaces" description="Add a space in Bookings, then set its rules here." />
       ) : null}
       {activeSpaces.map((space) => (
         <SpaceRuleRow key={space.id} makerspaceId={makerspace.id} space={space} />
@@ -110,6 +111,11 @@ function SpaceRuleRow({ makerspaceId, space }: { makerspaceId: number; space: Sp
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["booking-rule-spaces", makerspaceId] });
+      // The same approval mode shows in the Bookings list, the space drawer and the
+      // public booking page ("Book this slot" vs "Submit booking request").
+      queryClient.invalidateQueries({ queryKey: bookingKeys.all(makerspaceId) });
+      queryClient.invalidateQueries({ queryKey: bookingKeys.detail(space.id) });
+      queryClient.invalidateQueries({ queryKey: ["public-spaces"] });
       showToast(`Rules for ${space.name} saved`, { tone: "success" });
     },
   });

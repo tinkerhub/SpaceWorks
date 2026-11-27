@@ -181,3 +181,23 @@ def deactivate_space(space, *, actor, audit_service, close_future_bookings=False
     )
     locked.refresh_from_db()
     return locked
+
+
+@transaction.atomic
+def reactivate_space(space, *, actor, audit_service):
+    """Bring a deactivated space back. Bookings closed at deactivation stay closed."""
+    locked = (
+        BookableSpace.objects.select_for_update()
+        .select_related('makerspace')
+        .get(pk=space.pk)
+    )
+    if locked.is_active:
+        raise BookingInvalidTransition('Space is already active.')
+    locked.is_active = True
+    locked.save(update_fields=['is_active', 'updated_at'])
+    _audit(
+        locked, actor, 'booking.space_reactivated', locked, audit_service,
+        {'old_status': 'inactive', 'new_status': 'active'},
+    )
+    locked.refresh_from_db()
+    return locked

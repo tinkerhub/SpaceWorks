@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import {
   Button,
@@ -26,6 +27,8 @@ import {
   useBookableSpace,
   useBookingAction,
   useDeactivateBookableSpace,
+  useReactivateBookableSpace,
+  spaceImageEndpoint,
   useSpaceBookings,
   useUpdateBookableSpace,
   type Booking,
@@ -35,6 +38,7 @@ import {
 } from "./bookingsApi";
 import { PaymentReconcileActions } from "./PaymentReconcileActions";
 import { DeactivateSpaceDialog } from "./DeactivateSpaceDialog";
+import { ImageUploader } from "./ImageUploader";
 import { SpaceApprovalMode } from "./SpaceApprovalMode";
 import { useMakerspaceCurrency } from "./paymentsApi";
 
@@ -87,6 +91,13 @@ function actionDone(action: BookingAction) {
   }[action];
 }
 
+/** Cancelling only cancels an UNPAID charge; a paid one is left for staff to refund. */
+function actionMessage({ booking, action }: PendingAction) {
+  const base = actionLabel(action) + " for " + booking.name + "?";
+  const paid = booking.payment?.status === "paid_online" || booking.payment?.status === "paid_offline";
+  return action === "cancel" && paid ? base + " Its payment is not refunded automatically." : base;
+}
+
 export function BookingDrawer({ makerspaceId, spaceId, onClose }: {
   makerspaceId: number;
   spaceId: number;
@@ -103,6 +114,8 @@ export function BookingDrawer({ makerspaceId, spaceId, onClose }: {
   const update = useUpdateBookableSpace(makerspaceId, spaceId);
   const currency = useMakerspaceCurrency(makerspaceId);
   const deactivate = useDeactivateBookableSpace(makerspaceId, spaceId);
+  const reactivate = useReactivateBookableSpace(makerspaceId, spaceId);
+  const queryClient = useQueryClient();
   const action = useBookingAction(makerspaceId, spaceId);
   const failed = (error: unknown) => showToast(errorText(error), { tone: "error" });
 
@@ -110,7 +123,7 @@ export function BookingDrawer({ makerspaceId, spaceId, onClose }: {
     setFilters((current) => ({ ...current, [key]: value }));
     setPage(1);
   };
-  const actionError = update.error || deactivate.error || action.error;
+  const actionError = update.error || deactivate.error || reactivate.error || action.error;
   const results = bookings.data?.results ?? [];
 
   return (
@@ -124,7 +137,15 @@ export function BookingDrawer({ makerspaceId, spaceId, onClose }: {
               <StatusChip tone={space.is_active ? "success" : "neutral"} size="sm">{space.is_active ? "Active" : "Inactive"}</StatusChip>
               <Chip tone="neutral" size="sm">{space.effective_requester_notifications_enabled ? "Requester emails on" : "Requester emails off"}</Chip>
             </div>
-            {!space.is_active ? <Callout tone="info">This space is inactive and read-only.</Callout> : null}
+            {!space.is_active ? <Callout tone="info">This space is inactive and read-only. Reactivate it below to edit it or take bookings again.</Callout> : null}
+            <ImageUploader
+              endpoint={spaceImageEndpoint(spaceId)}
+              currentUrl={space.image_url || null}
+              label="Space photo (shown publicly)"
+              shape="wide"
+              disabled={!space.is_active}
+              onChanged={() => { void queryClient.invalidateQueries({ queryKey: bookingKeys.detail(spaceId) }); void queryClient.invalidateQueries({ queryKey: bookingKeys.spaces(makerspaceId) }); void queryClient.invalidateQueries({ queryKey: ["public-spaces"] }); }}
+            />
             <BookableSpaceForm
               key={space.updated_at}
               initialValues={valuesForSpace(space)}
@@ -186,7 +207,7 @@ export function BookingDrawer({ makerspaceId, spaceId, onClose }: {
                     payment={booking.payment}
                     invalidateKeys={[bookingKeys.bookings(spaceId), bookingKeys.detail(spaceId)]}
                   />
-                  <BookingActions booking={booking} onAction={(nextAction) => setPendingAction({ booking, action: nextAction })} />
+                  <BookingActions booking={booking} spaceActive={space.is_active} onAction={(nextAction) => setPendingAction({ booking, action: nextAction })} />
                 </Card>
               ))}
               {bookings.data && (bookings.data.previous || bookings.data.next) ? (
@@ -204,14 +225,20 @@ export function BookingDrawer({ makerspaceId, spaceId, onClose }: {
                 description="The public page hides this space and no new bookings can be submitted or approved."
                 action={<Button variant="danger" onClick={() => setConfirmDeactivate(true)}>Deactivate space…</Button>}
               />
-            ) : null}
+            ) : (
+              <DangerZone
+                title="Reactivate space"
+                description="The space can be edited and booked again. Bookings closed when it was deactivated stay closed."
+                action={<Button loading={reactivate.isPending} onClick={() => reactivate.mutate(undefined, { onSuccess: () => showToast("Space reactivated", { tone: "success" }), onError: failed })}>Reactivate space</Button>}
+              />
+            )}
           </div>
         ) : null}
       </DetailDrawer>
       <ConfirmDialog
         open={pendingAction !== null}
         title={pendingAction ? actionLabel(pendingAction.action) : "Update booking"}
-        message={pendingAction ? actionLabel(pendingAction.action) + " for " + pendingAction.booking.name + "?" : ""}
+        message={pendingAction ? actionMessage(pendingAction) : ""}
         confirmLabel={pendingAction ? actionLabel(pendingAction.action) : "Confirm"}
         tone={pendingAction?.action === "approve" || pendingAction?.action === "complete" ? "default" : "danger"}
         pending={action.isPending}
@@ -238,11 +265,14 @@ export function BookingDrawer({ makerspaceId, spaceId, onClose }: {
   );
 }
 
-function BookingActions({ booking, onAction }: { booking: Booking; onAction: (action: BookingAction) => void }) {
+function BookingActions({ booking, spaceActive, onAction }: { booking: Booking; spaceActive: boolean; onAction: (action: BookingAction) => void }) {
   const ended = new Date(booking.ends_at) <= new Date();
+  // The server refuses to approve on an inactive space or once the slot has ended; such a
+  // request can still be rejected, so that is the only button it keeps.
+  const approvable = spaceActive && !ended;
   return (
     <div className="flex flex-wrap gap-2">
-      {booking.status === "pending" ? <><Button size="sm" variant="success" onClick={() => onAction("approve")}>Approve…</Button><Button size="sm" variant="danger" onClick={() => onAction("reject")}>Reject…</Button></> : null}
+      {booking.status === "pending" ? <>{approvable ? <Button size="sm" variant="success" onClick={() => onAction("approve")}>Approve…</Button> : null}<Button size="sm" variant="danger" onClick={() => onAction("reject")}>Reject…</Button></> : null}
       {booking.status === "confirmed" ? <Button size="sm" variant="danger" onClick={() => onAction("cancel")}>Cancel…</Button> : null}
       {booking.status === "confirmed" && ended ? <><Button size="sm" variant="success" onClick={() => onAction("complete")}>Complete…</Button><Button size="sm" variant="warn" onClick={() => onAction("no-show")}>No-show…</Button></> : null}
     </div>

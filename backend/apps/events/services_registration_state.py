@@ -11,6 +11,7 @@ from apps.events.service_payments import (
     create_for_registered_registration,
 )
 from apps.events.services_calendar import calendar_registration_changed
+from apps.makerspaces.guards import require_module_locked
 
 
 def _boundary():
@@ -157,10 +158,20 @@ def promote_registration(registration, *, actor):
 
 
 @transaction.atomic
-def cancel_registration(registration, *, actor=None):
+def cancel_registration(registration, *, actor=None, before_start=False):
+    """Cancel, free the seat, release/refund-mark the charge and promote the waitlist.
+
+    `before_start=True` is the member self-service rule: once the event has started the
+    member can no longer withdraw (staff still can). Checked under the event lock.
+    """
     services = _boundary()
     event = services._locked_event(registration.event_id)
+    # Lock order event -> makerspace, as in register(); a module switched off between the
+    # view's unlocked check and here must still refuse.
+    require_module_locked(event.makerspace_id, "events")
     locked = _lock_registration(event, registration.pk)
+    if before_start and timezone.now() >= event.starts_at:
+        raise EventInvalidTransition("This event has already started.")
     if locked.status not in (
         EventRegistration.Status.PENDING_APPROVAL,
         EventRegistration.Status.REGISTERED,

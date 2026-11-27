@@ -69,6 +69,9 @@ export function PartnerEvents({
       // has to be refetched or the member sees no code for the event they just joined.
       queryClient.invalidateQueries({ queryKey: ["member", slug, "activity"] }),
       queryClient.invalidateQueries({ queryKey: ["member", slug, "partner-events"] }),
+      // A paid host event raises a charge routed to THIS space (`Payment.via_makerspace`),
+      // so it appears in this member area's Payments list and must be refetched.
+      queryClient.invalidateQueries({ queryKey: ["member", slug, "payments"] }),
     ]); setOpenId(null); setAnswers({}); setAcceptedWaiver(null); },
     onError: () => {
       showToast("Registration not sent", { tone: "error" });

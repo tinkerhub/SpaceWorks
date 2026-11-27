@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { ApiPath } from "../../generated/api";
 import { staffRequest } from "../../lib/api";
+import { invalidateEventViews } from "./eventInvalidation";
 import { organizedEventKeys } from "./organizedEventsApi";
 import {
   CHECK_IN_RESOLVE_PATH,
@@ -34,6 +35,7 @@ export {
 } from "./eventsApiTypes";
 export {
   useApproveEventRegistration,
+  useCancelEventRegistration,
   useEventEligibleMembers,
   useEventRegistrations,
   useMarkEventAttended,
@@ -55,16 +57,13 @@ export function useEvent(eventId: number) {
     staffRequest<StaffEvent>(staffPath(EVENT_DETAIL_PATH, { id: eventId })) });
 }
 
+// Publish/cancel/complete and image changes. Cancelling an event also cancels its
+// registrants' pending charges and closes its survey, and every lifecycle change moves the
+// series occurrence list, so this is the full fan-out, not just list + detail.
 export function useEventInvalidation(makerspaceId: number, eventId?: number) {
   const queryClient = useQueryClient();
   return async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: eventKeys.list(makerspaceId) }),
-      queryClient.invalidateQueries({ queryKey: organizedEventKeys.all }),
-      ...(eventId === undefined ? [] : [
-        queryClient.invalidateQueries({ queryKey: eventKeys.detail(eventId) }),
-      ]),
-    ]);
+    await invalidateEventViews(queryClient, makerspaceId, eventId);
   };
 }
 
@@ -88,12 +87,9 @@ export function useUpdateEvent(makerspaceId: number, eventId: number) {
     mutationFn: (payload: EventPatch) => staffRequest<StaffEvent>(
       staffPath(EVENT_DETAIL_PATH, { id: eventId }),
       { method: "PATCH", body: JSON.stringify(payload) },
-    ), onSuccess: async () => { await Promise.all([
-      queryClient.invalidateQueries({ queryKey: eventKeys.registrations(eventId) }),
-      queryClient.invalidateQueries({ queryKey: eventKeys.detail(eventId) }),
-      queryClient.invalidateQueries({ queryKey: eventKeys.list(makerspaceId) }),
-      queryClient.invalidateQueries({ queryKey: organizedEventKeys.all }),
-    ]); },
+    // Raising capacity auto-promotes the waitlist (which raises charges), and an edited
+    // occurrence changes its series' date list.
+    ), onSuccess: async () => { await invalidateEventViews(queryClient, makerspaceId, eventId); },
   });
 }
 
@@ -128,6 +124,23 @@ export function useCancelEvent(makerspaceId: number, eventId: number) {
 }
 export function useCompleteEvent(makerspaceId: number, eventId: number) {
   return useLifecycle(makerspaceId, eventId, EVENT_COMPLETE_PATH);
+}
+
+/** Deletes a DRAFT that nothing references (the API answers 409 otherwise). */
+export function useDeleteDraftEvent(makerspaceId: number, eventId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => staffRequest<void>(staffPath(EVENT_DETAIL_PATH, { id: eventId }), { method: "DELETE" }),
+    onSuccess: async () => {
+      // The row is gone: drop its detail cache instead of refetching a 404.
+      queryClient.removeQueries({ queryKey: eventKeys.detail(eventId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: eventKeys.list(makerspaceId) }),
+        queryClient.invalidateQueries({ queryKey: organizedEventKeys.all }),
+        queryClient.invalidateQueries({ queryKey: ["event-series"] }),
+      ]);
+    },
+  });
 }
 
 export type EventCheckInResolution = {

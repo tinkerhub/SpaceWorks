@@ -21,7 +21,7 @@ class CollaborativeRegistrationThrottle(ClientTierRateThrottle):
     bucket is shared, the public route could exhaust it and strand the member at the door.
 
     Only the statuses that actually take that repair path qualify. A **CANCELLED** row does
-    not: `services_registration.register()` REACTIVATES it as a fresh registration instead
+    not: `services_registration.register()` creates a NEW registration beside it instead
     of raising `DuplicateRegistration`, so counting it as a retry would let a member cancel
     and re-register indefinitely on the larger budget -- the create limit bypassed by
     another route.

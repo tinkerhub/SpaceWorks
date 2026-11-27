@@ -59,6 +59,9 @@ export function EventRegistrationForm({ makerspaceSlug, signInHref, publicToken,
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["public-events", makerspaceSlug] }),
         queryClient.invalidateQueries({ queryKey: ["member", makerspaceSlug, "activity"] }),
+        // A paid event raises a pending charge on registration; without this the member's
+        // Payments list keeps showing nothing to pay until the cache goes stale.
+        queryClient.invalidateQueries({ queryKey: ["member", makerspaceSlug, "payments"] }),
       ]);
     },
     onError: () => showToast("Registration didn't go through", { tone: "error" }),

@@ -33,7 +33,7 @@ class PaymentConflict(APIException):
         }
 
 
-def list_payments(*, actor, makerspace_id, status=None, subject_type=None):
+def list_payments(*, actor, makerspace_id, status=None, subject_type=None, refund_owed=None):
     queryset = rbac.scope_by_action(
         actor,
         rbac.Action.MANAGE_MAKERSPACE,
@@ -44,6 +44,8 @@ def list_payments(*, actor, makerspace_id, status=None, subject_type=None):
         queryset = queryset.filter(status=status)
     if subject_type:
         queryset = queryset.filter(subject_type=subject_type)
+    if refund_owed:
+        queryset = queryset.filter(refund_due_at__isnull=False, refunded_at__isnull=True)
     return queryset.order_by("-created_at", "-pk")
 
 

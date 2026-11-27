@@ -6,11 +6,12 @@ import { AccountCard } from "../account/AccountCard";
 import { staffRequestBlob } from "../../lib/api";
 import { MemberEventFeedback } from "./MemberEventFeedback";
 import { MemberCalendarActions } from "./MemberCalendarActions";
+import { MemberBookingCancel, MemberEventCancel } from "./MemberCancelActions";
 import { statusLabel, statusTone } from "./memberUi";
 
 type Loan = { label: string; checked_out_at: string; due_at: string | null; overdue: boolean };
 type MachineServiceRequest = { machine_type?: string; title: string; status: string; queue_position: number | null };
-type Booking = { space_name: string; starts_at: string; ends_at: string; status: string };
+type Booking = { booking_id?: number; space_name: string; starts_at: string; ends_at: string; status: string };
 type Registration = {
   registration_id: number;
   event_title: string;
@@ -121,14 +122,15 @@ function RequestRows({ rows }: { rows: MachineServiceRequest[] }) {
   </Row>)}</Rows>;
 }
 
-function BookingRows({ rows }: { rows: Booking[] }) {
+function BookingRows({ rows, makerspaceId, makerspaceSlug }: { rows: Booking[]; makerspaceId: number; makerspaceSlug: string }) {
   if (!rows.length) return <Empty />;
-  return <Rows>{rows.map((item) => <Row key={`${item.space_name}-${item.starts_at}`}>
+  return <Rows>{rows.map((item) => <Row key={item.booking_id ?? `${item.space_name}-${item.starts_at}`}>
     <div className="flex flex-wrap items-center gap-2">
       <span className="font-semibold text-ink">{item.space_name}</span>
       <StatusChip size="sm" tone={statusTone(item.status)}>{statusLabel(item.status)}</StatusChip>
     </div>
     <When value={item.starts_at} />
+    <MemberBookingCancel makerspaceId={makerspaceId} makerspaceSlug={makerspaceSlug} bookingId={item.booking_id} status={item.status} startsAt={item.starts_at} />
   </Row>)}</Rows>;
 }
 
@@ -152,8 +154,8 @@ export function MemberActivityPanel({ activity, makerspaceId, makerspaceSlug }: 
     </> : null}
     {activity.bookings ? <Section title="Bookings">
       <div className="grid gap-5 sm:grid-cols-2">
-        <div className="flex flex-col gap-2"><h3 className="text-label text-ink">Upcoming</h3><BookingRows rows={activity.bookings.upcoming} /></div>
-        <div className="flex flex-col gap-2"><h3 className="text-label text-ink">Past</h3><BookingRows rows={activity.bookings.past} /></div>
+        <div className="flex flex-col gap-2"><h3 className="text-label text-ink">Upcoming</h3><BookingRows rows={activity.bookings.upcoming} makerspaceId={makerspaceId} makerspaceSlug={makerspaceSlug} /></div>
+        <div className="flex flex-col gap-2"><h3 className="text-label text-ink">Past</h3><BookingRows rows={activity.bookings.past} makerspaceId={makerspaceId} makerspaceSlug={makerspaceSlug} /></div>
       </div>
     </Section> : null}
     {activity.event_registrations ? <Section title="Event registrations">
@@ -166,6 +168,7 @@ export function MemberActivityPanel({ activity, makerspaceId, makerspaceSlug }: 
             {item.waitlist_position ? <span className="font-mono text-caption text-ink-muted">{`Waitlist ${item.waitlist_position}`}</span> : null}
           </div>
           {item.status === "pending_approval" ? <p className="text-caption text-ink-muted">No payment until confirmed</p> : null}
+          <MemberEventCancel makerspaceId={makerspaceId} makerspaceSlug={makerspaceSlug} registrationId={item.registration_id} status={item.status} startsAt={item.starts_at} />
           {item.checkin_token ? <CheckInQr makerspaceId={makerspaceId} registrationId={item.registration_id} /> : null}
           <MemberEventFeedback makerspaceId={makerspaceId} makerspaceSlug={makerspaceSlug} registrationId={item.registration_id} feedbackPath={item.feedback_path} certificate={item.certificate} />
         </Row>)}</Rows> : <Empty />}

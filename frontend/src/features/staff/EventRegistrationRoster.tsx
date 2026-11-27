@@ -26,6 +26,7 @@ import { useCorrectAttendance } from "./eventFeedbackApi";
 import {
   eventKeys,
   useApproveEventRegistration,
+  useCancelEventRegistration,
   useEventRegistrations,
   useMarkEventAttended,
   usePromoteEventRegistration,
@@ -43,7 +44,16 @@ const REGISTRATION_TONES: Record<string, StatusTone> = {
   cancelled: "neutral",
 };
 
-type Confirming = { id: number; name: string; action: "reject" | "correct" };
+type Confirming = { id: number; name: string; action: "reject" | "correct" | "cancel" };
+
+const CONFIRM_COPY = {
+  reject: { title: "Reject registration?", label: "Reject" },
+  correct: { title: "Correct attendance?", label: "Correct attendance" },
+  cancel: { title: "Cancel registration?", label: "Cancel registration" },
+} as const;
+
+/** Live registrations staff may cancel (mirrors `cancel_registration`'s allowed states). */
+const CANCELLABLE = new Set(["pending_approval", "registered", "waitlisted"]);
 
 export function EventRegistrationRoster({ event, makerspaceId, offlineCheckInEnabled }: {
   event: StaffEvent;
@@ -61,7 +71,8 @@ export function EventRegistrationRoster({ event, makerspaceId, offlineCheckInEna
   const promote = usePromoteEventRegistration(makerspaceId, event.id);
   const attended = useMarkEventAttended(makerspaceId, event.id);
   const correct = useCorrectAttendance(makerspaceId, event.id);
-  const mutations = [approve, reject, promote, attended, correct];
+  const cancel = useCancelEventRegistration(makerspaceId, event.id);
+  const mutations = [approve, reject, promote, attended, correct, cancel];
 
   function pendingFor(registrationId: number) {
     return mutations.some((mutation) => mutation.isPending && mutation.variables === registrationId);
@@ -81,6 +92,10 @@ export function EventRegistrationRoster({ event, makerspaceId, offlineCheckInEna
 
   const fallbackCount = Object.values(event.registration_counts).reduce((sum, value) => sum + value, 0);
   const checkable = event.status === "published" || event.status === "completed";
+  // Mirrors the backend's `_decision_is_open`: approve and promote need a published event
+  // that has not ended. Offering them on a cancelled, completed or past event rendered a
+  // button whose request could only ever 409.
+  const decisionOpen = event.status === "published" && Date.now() < Date.parse(event.ends_at);
   const results = rows.data?.results ?? [];
 
   return (
@@ -106,10 +121,9 @@ export function EventRegistrationRoster({ event, makerspaceId, offlineCheckInEna
             {results.map((row) => {
               const pending = pendingFor(row.id);
               const rowError = errorFor(row.id);
-              const hasAction = row.status === "pending_approval"
-                || (row.status === "waitlisted" && event.registration_requires_approval)
-                || (row.status === "registered" && checkable)
-                || row.status === "attended";
+              const canApprove = row.status === "pending_approval" && decisionOpen;
+              const canPromote = row.status === "waitlisted" && event.registration_requires_approval && decisionOpen;
+              const hasAction = CANCELLABLE.has(row.status) || row.status === "attended";
               return (
                 <TR key={row.id}>
                   <TD>
@@ -129,13 +143,14 @@ export function EventRegistrationRoster({ event, makerspaceId, offlineCheckInEna
                   <TD><StatusChip tone={REGISTRATION_TONES[row.status] ?? "neutral"} size="sm">{eventStatusLabel(row.status)}</StatusChip></TD>
                   <TD>
                     <div className="flex flex-wrap gap-2">
-                      {row.status === "pending_approval" ? <Button size="sm" variant="success" disabled={pending} onClick={() => run(approve.mutate, row.id, `${row.name} approved`)}>Approve</Button> : null}
-                      {row.status === "waitlisted" && event.registration_requires_approval ? <Button size="sm" variant="success" disabled={pending} onClick={() => run(promote.mutate, row.id, `${row.name} promoted`)}>Promote</Button> : null}
+                      {canApprove ? <Button size="sm" variant="success" disabled={pending} onClick={() => run(approve.mutate, row.id, `${row.name} approved`)}>Approve</Button> : null}
+                      {canPromote ? <Button size="sm" variant="success" disabled={pending} onClick={() => run(promote.mutate, row.id, `${row.name} promoted`)}>Promote</Button> : null}
                       {row.status === "pending_approval" || (row.status === "waitlisted" && event.registration_requires_approval)
                         ? <Button size="sm" variant="danger-quiet" disabled={pending} onClick={() => setConfirming({ id: row.id, name: row.name, action: "reject" })}>Reject…</Button>
                         : null}
                       {row.status === "registered" && checkable ? <Button size="sm" variant="success" disabled={pending} onClick={() => run(attended.mutate, row.id, `${row.name} marked attended`)}>Mark attended</Button> : null}
                       {row.status === "attended" ? <Button size="sm" variant="danger-quiet" disabled={pending} onClick={() => setConfirming({ id: row.id, name: row.name, action: "correct" })}>Correct attendance…</Button> : null}
+                      {CANCELLABLE.has(row.status) ? <Button size="sm" variant="danger-quiet" disabled={pending} onClick={() => setConfirming({ id: row.id, name: row.name, action: "cancel" })}>Cancel registration…</Button> : null}
                       {!hasAction ? <span className="text-ink-muted">—</span> : null}
                     </div>
                     {rowError ? <p className="mt-1 text-caption text-danger-fg" role="alert">{eventErrorText(rowError)}</p> : null}
@@ -155,17 +170,20 @@ export function EventRegistrationRoster({ event, makerspaceId, offlineCheckInEna
       ) : null}
       <ConfirmDialog
         open={confirming !== null}
-        title={confirming?.action === "correct" ? "Correct attendance?" : "Reject registration?"}
+        title={CONFIRM_COPY[confirming?.action ?? "reject"].title}
         message={confirming?.action === "correct"
           ? `${confirming.name} goes back to registered, and any certificate issued for this event is revoked.`
-          : `The registration for ${confirming?.name ?? "this person"} is rejected.`}
-        confirmLabel={confirming?.action === "correct" ? "Correct attendance" : "Reject"}
+          : confirming?.action === "cancel"
+            ? `${confirming.name}'s seat is released to the waitlist. An unpaid charge is cancelled; a paid one is marked refund owed in Payments.`
+            : `The registration for ${confirming?.name ?? "this person"} is rejected.`}
+        confirmLabel={CONFIRM_COPY[confirming?.action ?? "reject"].label}
         tone="danger"
-        pending={reject.isPending || correct.isPending}
+        pending={reject.isPending || correct.isPending || cancel.isPending}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {
           if (!confirming) return;
           if (confirming.action === "correct") run(correct.mutate, confirming.id, `Attendance corrected for ${confirming.name}`);
+          else if (confirming.action === "cancel") run(cancel.mutate, confirming.id, `Registration cancelled for ${confirming.name}`);
           else run(reject.mutate, confirming.id, `${confirming.name} rejected`);
         }}
       />

@@ -115,7 +115,12 @@ def test_public_booker_names_require_public_availability_in_service():
             show_public_availability=False,
         )
 
-def test_inactive_space_is_terminal_and_preserves_bookings():
+def test_inactive_space_refuses_changes_until_reactivated_and_preserves_bookings():
+    """Deliberately changed 2026-11: deactivation used to be terminal ("never reactivate").
+
+    It is still a hard stop for edits, re-deactivation and new bookings, but staff can now
+    bring the space back with `reactivate_space` (tested below).
+    """
     space, actor = make_space(), make_actor()
     existing = book(space)
     services.deactivate_space(space, actor=actor)

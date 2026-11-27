@@ -51,7 +51,7 @@ export function BookingsPanel({ makerspaceId }: { makerspaceId: number }) {
   const apiError = spaces.error instanceof StructuredApiError ? spaces.error : null;
 
   if (apiError?.status === 403) {
-    return <Panel title="Bookings" description={DESCRIPTION}><Callout tone="info">Only Space Managers can manage bookings.</Callout></Panel>;
+    return <Panel title="Bookings" description={DESCRIPTION}><Callout tone="info">Your role in this makerspace does not include managing bookings.</Callout></Panel>;
   }
   if (apiError?.status === 400) {
     return <Panel title="Bookings" description={DESCRIPTION}><Callout tone="info">The Bookings module is not enabled for this makerspace.</Callout></Panel>;

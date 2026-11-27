@@ -26,6 +26,8 @@ export function MakerspaceBookingSettings({ makerspace, settings, loading }: {
         queryClient.invalidateQueries({ queryKey: ["makerspace-settings", makerspace.id] }),
         queryClient.invalidateQueries({ queryKey: ["staff", "makerspaces"] }),
         queryClient.invalidateQueries({ queryKey: ["bookings", makerspace.id] }),
+        // An open space drawer shows the effective requester-email setting it inherits.
+        queryClient.invalidateQueries({ queryKey: ["booking-space"] }),
       ]);
     },
     onError: (error) => showToast(errorText(error, "Couldn't change booking emails"), { tone: "error" }),

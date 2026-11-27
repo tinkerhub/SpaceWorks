@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { staffRequest } from "../../lib/api";
 import type { CustomFormSchema } from "../forms/customFormTypes";
-import { eventKeys, type Paginated, type StaffEvent } from "./eventsApi";
-import { organizedEventKeys } from "./organizedEventsApi";
+import { invalidateEventViews } from "./eventInvalidation";
+import type { Paginated, StaffEvent } from "./eventsApi";
 
 export type EventSeriesStatus = "draft" | "published" | "cancelled" | "completed";
 export type EventSeriesPayload = {
@@ -38,6 +38,8 @@ export type EventSeries = Omit<EventSeriesPayload, "effective_from"> & {
   created_at: string;
   updated_at: string;
   image_url: string | null;
+  /** Detail only: mirrors `complete_series` (published, schedule exhausted, no open date). */
+  can_complete?: boolean;
 };
 type MutationResponse = {
   series: EventSeries;
@@ -79,23 +81,21 @@ export function useEventSeriesOccurrences(seriesId: number) {
   });
 }
 
-function useInvalidate(makerspaceId: number, seriesId?: number) {
+// A series action rewrites MANY occurrences at once (a schedule change or cancel cancels
+// them and their pending charges; an image or field change is inherited by each), so the
+// whole `["event"]` prefix -- every open occurrence drawer and roster -- is refreshed, not
+// just the lists. `invalidateEventViews` also covers every `["event-series"]` key.
+export function useEventSeriesInvalidation(makerspaceId: number) {
   const client = useQueryClient();
   return async () => Promise.all([
-    client.invalidateQueries({ queryKey: eventSeriesKeys.list(makerspaceId) }),
-    client.invalidateQueries({ queryKey: eventKeys.list(makerspaceId) }),
-    client.invalidateQueries({ queryKey: organizedEventKeys.all }),
+    invalidateEventViews(client, makerspaceId),
     client.invalidateQueries({ queryKey: ["public-events"] }),
     client.invalidateQueries({ queryKey: ["member"] }),
-    ...(seriesId ? [
-      client.invalidateQueries({ queryKey: eventSeriesKeys.detail(seriesId) }),
-      client.invalidateQueries({ queryKey: eventSeriesKeys.occurrences(seriesId) }),
-    ] : []),
   ]);
 }
 
 export function useCreateEventSeries(makerspaceId: number) {
-  const invalidate = useInvalidate(makerspaceId);
+  const invalidate = useEventSeriesInvalidation(makerspaceId);
   return useMutation({
     mutationFn: (payload: EventSeriesPayload) => staffRequest<MutationResponse>(base(makerspaceId), {
       method: "POST", body: JSON.stringify(payload),
@@ -104,7 +104,7 @@ export function useCreateEventSeries(makerspaceId: number) {
   });
 }
 export function useUpdateEventSeries(makerspaceId: number, seriesId: number) {
-  const invalidate = useInvalidate(makerspaceId, seriesId);
+  const invalidate = useEventSeriesInvalidation(makerspaceId);
   return useMutation({
     mutationFn: (payload: Partial<EventSeriesPayload>) => staffRequest<MutationResponse>(detail(seriesId), {
       method: "PATCH", body: JSON.stringify(payload),
@@ -127,7 +127,7 @@ export function usePreviewEventSeriesChange(seriesId: number) {
   });
 }
 export function useEventSeriesAction(makerspaceId: number, seriesId: number, action: "publish" | "cancel" | "complete" | "extend") {
-  const invalidate = useInvalidate(makerspaceId, seriesId);
+  const invalidate = useEventSeriesInvalidation(makerspaceId);
   return useMutation({
     mutationFn: () => staffRequest<MutationResponse>(`${detail(seriesId)}${action}/`, {
       method: "POST", body: JSON.stringify({}),

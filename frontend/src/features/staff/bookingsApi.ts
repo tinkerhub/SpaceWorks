@@ -62,6 +62,8 @@ export type BookingFilters = { status?: BookingStatus | ""; starts_at?: string; 
 const SPACE_LIST_PATH: ApiPath = "/api/v1/admin/makerspaces/{makerspace_id}/spaces/";
 const SPACE_DETAIL_PATH: ApiPath = "/api/v1/admin/spaces/{id}/";
 const SPACE_DEACTIVATE_PATH: ApiPath = "/api/v1/admin/spaces/{id}/deactivate/";
+// Typed as a plain string until the generated ApiPath union is regenerated.
+const SPACE_REACTIVATE_PATH = "/api/v1/admin/spaces/{id}/reactivate/" as string as ApiPath;
 const SPACE_BOOKINGS_PATH: ApiPath = "/api/v1/admin/spaces/{id}/bookings/";
 const SPACE_RULES_PATH: ApiPath = "/api/v1/admin/spaces/{id}/booking-rules/";
 const ACTION_PATHS = {
@@ -82,6 +84,8 @@ function staffPath(path: ApiPath, replacements: Record<string, number>) {
 
 export const bookingKeys = {
   all: (makerspaceId: number) => ["bookings", makerspaceId] as const,
+  /** Prefix of every per-space key below. */
+  spaceRoot: ["booking-space"] as const,
   spaces: (makerspaceId: number) => [...bookingKeys.all(makerspaceId), "spaces"] as const,
   detail: (spaceId: number) => ["booking-space", spaceId] as const,
   bookings: (spaceId: number) => ["booking-space", spaceId, "bookings"] as const,
@@ -120,6 +124,10 @@ function useSpaceInvalidation(makerspaceId: number, spaceId?: number) {
       queryClient.invalidateQueries({ queryKey: bookingKeys.spaces(makerspaceId) }),
       queryClient.invalidateQueries({ queryKey: ["public-spaces"] }),
       queryClient.invalidateQueries({ queryKey: ["operations-report"] }),
+      // Approving raises a booking's charge and cancelling (or closing on deactivation)
+      // cancels it, so the Payments list and the dashboard's pending-payments tile move too.
+      queryClient.invalidateQueries({ queryKey: ["payments", makerspaceId] }),
+      queryClient.invalidateQueries({ queryKey: ["dashboard", makerspaceId] }),
       ...(spaceId === undefined ? [] : [
         queryClient.invalidateQueries({ queryKey: bookingKeys.detail(spaceId) }),
         queryClient.invalidateQueries({ queryKey: bookingKeys.bookings(spaceId) }),
@@ -181,6 +189,19 @@ export function useDeactivateBookableSpace(makerspaceId: number, spaceId: number
     ),
     onSuccess: invalidate,
   });
+}
+
+export function useReactivateBookableSpace(makerspaceId: number, spaceId: number) {
+  const invalidate = useSpaceInvalidation(makerspaceId, spaceId);
+  return useMutation({
+    mutationFn: () => staffRequest<BookableSpace>(staffPath(SPACE_REACTIVATE_PATH, { id: spaceId }), { method: "POST" }),
+    onSuccess: invalidate,
+  });
+}
+
+/** The uploader-protocol image route (POST presign, PUT attach, DELETE clear). */
+export function spaceImageEndpoint(spaceId: number) {
+  return `/admin/spaces/${spaceId}/image/`;
 }
 
 /**

@@ -130,7 +130,7 @@ def test_the_create_budget_is_the_same_bucket_as_the_public_route():
 def test_re_registering_after_cancelling_spends_the_CREATE_budget():
     """A cancelled row is not a repair, and treating it as one reopens the bypass.
 
-    `services_registration.register()` REACTIVATES a cancelled registration as a fresh one
+    `services_registration.register()` creates a NEW registration beside a cancelled one
     rather than raising `DuplicateRegistration`, so it never reaches the waiver-repair
     handler. Counting it as a retry would let a member cancel and re-register indefinitely
     on the larger retry budget -- the create limit bypassed by a second route.

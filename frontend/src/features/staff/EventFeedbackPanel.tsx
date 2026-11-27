@@ -16,7 +16,9 @@ const FEEDBACK_TYPES = [
   "short_text", "paragraph", "number", "single_choice", "multi_choice", "dropdown", "yes_no",
 ] as const;
 
-export function EventFeedbackPanel({ eventId, makerspaceId }: { eventId: number; makerspaceId: number }) {
+export function EventFeedbackPanel({ eventId, makerspaceId, eventStatus, endsAt }: {
+  eventId: number; makerspaceId: number; eventStatus: string; endsAt: string;
+}) {
   const surveyQuery = useEventFeedbackSurvey(eventId);
   const survey = surveyQuery.data?.survey;
   const [title, setTitle] = useState("");
@@ -36,6 +38,11 @@ export function EventFeedbackPanel({ eventId, makerspaceId }: { eventId: number;
     setCertificateEnabled(survey.certificate_enabled);
   }, [survey?.id, survey?.is_open, survey?.answered_question_ids.join("|")]);
 
+  // `open_survey`'s own preconditions, so the button is never offered for a request that
+  // can only 409: the event must have ended, and must be published or completed.
+  const openBlocked = !["published", "completed"].includes(eventStatus)
+    ? "Feedback can't be collected for a cancelled or draft event."
+    : Date.now() < Date.parse(endsAt) ? "Responses can open once the event has ended." : null;
   const error = configure.error || open.error || close.error;
   const pending = configure.isPending || open.isPending || close.isPending;
 
@@ -81,9 +88,10 @@ export function EventFeedbackPanel({ eventId, makerspaceId }: { eventId: number;
           <CustomFormBuilder value={questions} onChange={(value) => setQuestions(value ?? [])} allowedTypes={FEEDBACK_TYPES} lockedQuestionIds={survey?.answered_question_ids} legend="Feedback questions" emptyMessage="Add at least one question before opening the survey." />
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" type="submit" disabled={pending} loading={configure.isPending} loadingLabel="Saving…">Save survey</Button>
-            {survey && !survey.is_open ? <Button variant="success" disabled={pending} loading={open.isPending} onClick={() => open.mutate(undefined, saved("Responses open"))}>Open responses</Button> : null}
+            {survey && !survey.is_open ? <Button variant="success" disabled={pending || openBlocked !== null} loading={open.isPending} onClick={() => open.mutate(undefined, saved("Responses open"))}>Open responses</Button> : null}
             {survey?.is_open ? <Button variant="danger" disabled={pending} loading={close.isPending} onClick={() => close.mutate(undefined, saved("Responses closed"))}>Close responses</Button> : null}
           </div>
+          {survey && !survey.is_open && openBlocked ? <p className="text-caption text-ink-muted">{openBlocked}</p> : null}
         </form>
       ) : null}
       {error ? <ErrorText message={eventErrorText(error)} /> : null}

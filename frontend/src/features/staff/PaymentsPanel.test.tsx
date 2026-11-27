@@ -21,6 +21,8 @@ const payment: PaymentRow = {
   status: "pending",
   amount: "125.00",
   currency: "usd",
+  refund_due_at: null,
+  refunded_at: null,
   created_at: "2026-07-20T10:00:00Z",
   updated_at: "2026-07-20T10:00:00Z",
 };
@@ -28,8 +30,12 @@ const payment: PaymentRow = {
 beforeEach(() => {
   staffRequest.mockReset();
   staffRequest.mockImplementation(async (_path: string, options?: RequestInit) =>
-    options?.method === "POST" ? payment : [payment]);
+    options?.method === "POST" ? payment : page([payment]));
 });
+
+function page(results: PaymentRow[]) {
+  return { count: results.length, next: null, previous: null, results };
+}
 
 function renderPanel() {
   const queryClient = new QueryClient({
@@ -111,8 +117,8 @@ describe("PaymentsPanel", () => {
         return Promise.reject(new StructuredApiError(409, { detail: "Payment status changed" }));
       }
       listRequests += 1;
-      if (listRequests === 1) return Promise.resolve([payment]);
-      return new Promise<PaymentRow[]>((resolve) => { finishRefetch = resolve; });
+      if (listRequests === 1) return Promise.resolve(page([payment]));
+      return new Promise((resolve) => { finishRefetch = (rows) => resolve(page(rows)); });
     });
     renderPanel();
     await waitForPayment();
@@ -129,5 +135,37 @@ describe("PaymentsPanel", () => {
     );
 
     finishRefetch?.([payment]);
+  });
+});
+
+describe("PaymentsPanel pagination and refunds", () => {
+  it("requests 24-row pages and pages forward", async () => {
+    staffRequest.mockImplementation(async (path: string) => ({
+      count: 30, next: "next", previous: null,
+      results: [{ ...payment, subject_label: path.includes("page=2") ? "Second page row" : payment.subject_label }],
+    }));
+    renderPanel();
+    await waitForPayment();
+    expect(staffRequest).toHaveBeenCalledWith("/admin/makerspace/7/payments?status=pending&page=1&page_size=24");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Second page row")).toBeVisible();
+  });
+
+  it("filters to refunds owed and records a refund", async () => {
+    const owed = { ...payment, status: "paid_offline" as const, refund_due_at: "2026-07-21T10:00:00Z" };
+    staffRequest.mockImplementation(async (_path: string, options?: RequestInit) =>
+      options?.method === "POST" ? { ...owed, refunded_at: "2026-07-22T10:00:00Z" } : page([owed]));
+    const { queryClient } = renderPanel();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    await waitForPayment();
+    expect(screen.getAllByText("Refund owed").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Mark offline" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark refunded" }));
+
+    await waitFor(() => expect(staffRequest).toHaveBeenCalledWith(
+      "/admin/makerspace/7/payments/41/mark-refunded", { method: "POST" },
+    ));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["payments", 7] }));
   });
 });

@@ -19,7 +19,6 @@ from apps.events.exceptions import (
 from apps.events.models import EventRegistration
 from apps.forms_schema.validation import validate_answers
 from apps.makerspaces.guards import require_module_locked
-from apps.events.services_calendar import calendar_registration_changed
 
 
 @transaction.atomic
@@ -87,24 +86,12 @@ def register(
         raise EventInvalidTransition("This event is not open for registration.")
     custom_answers = validate_answers(locked.custom_form, custom_answers)
     status = fresh_registration_status(locked)
+    # Cancelled rows are history, never revived: a re-registration is a NEW row, so it
+    # gets its own charge (the old row keeps its cancelled one), QR token and calendar UID,
+    # and the cancelled row's provenance and audit trail stay exactly as they were.
     existing = _existing_registration(
         locked, member, normalized_email, generation, event_hash
     )
-    if existing and existing.status == EventRegistration.Status.CANCELLED:
-        existing.member = member or existing.member
-        existing.registered_via_makerspace = via_makerspace or locked.makerspace
-        # Written together, but they diverge later: a purge clears the provenance above and
-        # leaves this one, so a charge raised after that purge still reaches the member.
-        existing.payment_via_makerspace = via_makerspace or locked.makerspace
-        existing.name, existing.email, existing.phone = name, normalized_email, phone
-        existing.custom_answers, existing.status, existing.created_at = custom_answers, status, timezone.now()
-        _validate(existing)
-        existing.save(update_fields=[
-            "member", "registered_via_makerspace", "payment_via_makerspace", "name",
-            "email", "phone", "custom_answers", "status", "created_at",
-        ])
-        calendar_registration_changed(existing)
-        return _record_registration(locked, actor, existing, status)
     if existing:
         if existing.status == EventRegistration.Status.REJECTED:
             raise RegistrationRejected(
@@ -126,15 +113,16 @@ def register(
 
 
 def _existing_registration(event, member, normalized_email, generation, event_hash):
+    live = EventRegistration.objects.select_for_update().exclude(
+        status=EventRegistration.Status.CANCELLED
+    )
     if member is not None:
-        existing = EventRegistration.objects.select_for_update().filter(
-            event=event, member=member
-        ).first()
+        existing = live.filter(event=event, member=member).first()
         if existing:
             return existing
     if not settings.PII_ENCRYPTION_ENABLED:
-        return EventRegistration.objects.select_for_update().filter(event=event, email=normalized_email).first()
-    candidates = EventRegistration.objects.select_for_update().filter(
+        return live.filter(event=event, email=normalized_email).first()
+    candidates = live.filter(
         event=event, email_hash_generation=generation, email_exact_hash=event_hash
     )
     existing = next((row for row in candidates if row.email.strip().lower() == normalized_email), None)
@@ -145,7 +133,7 @@ def _existing_registration(event, member, normalized_email, generation, event_ha
             EventRegistration.objects.filter(event=event), field_name="email", term=normalized_email, exact=True
         )
         if legacy:
-            return EventRegistration.objects.select_for_update().filter(pk__in=legacy).first() or existing
+            return live.filter(pk__in=legacy).first() or existing
     return existing
 
 

@@ -8,6 +8,7 @@ import { EventSeriesFields, emptySeriesForm, seriesPayload, valuesForSeries } fr
 import {
   useEventSeries,
   useEventSeriesAction,
+  useEventSeriesInvalidation,
   useEventSeriesOccurrences,
   usePreviewEventSeriesChange,
   useUpdateEventSeries,
@@ -33,6 +34,8 @@ export function EventSeriesDrawer({ seriesId, makerspaceId, onClose, onSelectOcc
   const query = useEventSeries(seriesId);
   const occurrences = useEventSeriesOccurrences(seriesId);
   const update = useUpdateEventSeries(makerspaceId, seriesId);
+  // Occurrences inherit the series photo, so their drawers and the public list change too.
+  const invalidateSeries = useEventSeriesInvalidation(makerspaceId);
   const [values, setValues] = useState(emptySeriesForm);
   const [confirm, setConfirm] = useState<Action | null>(null);
   const preview = usePreviewEventSeriesChange(seriesId);
@@ -87,7 +90,7 @@ export function EventSeriesDrawer({ seriesId, makerspaceId, onClose, onSelectOcc
             Correct the schedule, then use Extend now. Code: <span className="font-mono">{series.last_generation_error_code}</span>
           </Callout>
         ) : null}
-        <ImageUploader endpoint={`/admin/event-series/${seriesId}/image`} currentUrl={series.image_url} label="Series photo (inherited by occurrences)" shape="wide" disabled={terminal} onChanged={() => query.refetch()} />
+        <ImageUploader endpoint={`/admin/event-series/${seriesId}/image`} currentUrl={series.image_url} label="Series photo (inherited by occurrences)" shape="wide" disabled={terminal} onChanged={invalidateSeries} />
         <form className="grid gap-4" onSubmit={submit}>
           <SectionHeading as="h3" title="Edit upcoming dates" description="Changes apply to every date that hasn't started yet." />
           <EventSeriesFields values={values} setValues={setValues} disabled={terminal} />
@@ -100,7 +103,9 @@ export function EventSeriesDrawer({ seriesId, makerspaceId, onClose, onSelectOcc
             {series.status === "draft" ? <Button variant="primary" onClick={() => setConfirm("publish")}>Publish series</Button> : null}
             {series.status === "published" ? <>
               <Button onClick={() => setConfirm("extend")}>Extend now</Button>
-              <Button onClick={() => setConfirm("complete")}>Complete series</Button>
+              {/* Offered only when the server would accept it: every date finished and the
+                  schedule exhausted. Otherwise the request could only ever 409. */}
+              {series.can_complete ? <Button onClick={() => setConfirm("complete")}>Complete series</Button> : null}
               <Button variant="danger" onClick={() => setConfirm("cancel")}>Cancel series…</Button>
             </> : null}
           </div>

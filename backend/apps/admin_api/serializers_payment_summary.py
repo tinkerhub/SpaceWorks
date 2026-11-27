@@ -8,7 +8,7 @@ from apps.payments.models import Payment
 class StaffPaymentSummarySerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
-        fields = ("id", "status", "amount", "currency")
+        fields = ("id", "status", "amount", "currency", "refund_due_at", "refunded_at")
         read_only_fields = fields
 
 
@@ -30,7 +30,9 @@ def scoped_payment_context(actor, action, subject_type, subject_ids):
             subject_id__in=list(subject_ids),
         ),
         field="makerspace_id",
-    )
+    ).order_by("created_at", "pk")
+    # Oldest first so the dict below keeps the NEWEST charge per subject: membership dues
+    # hold one charge per activation period, and the roster shows the current one.
     return {
         "payments_by_subject_id": {
             payment.subject_id: payment for payment in payments

@@ -222,4 +222,4 @@ from apps.events.services_registration_state import (  # noqa: E402
     reject_registration,
 )
 from apps.events.services_checkin import mark_attended  # noqa: E402
-from apps.events.services_lifecycle import cancel, complete, publish  # noqa: E402
+from apps.events.services_lifecycle import cancel, complete, delete_draft, publish  # noqa: E402
