@@ -29,7 +29,11 @@ must not fail merely because the roster is unreachable right now. Verifying firs
 would make a successful submission un-retryable the moment either changed.
 """
 
+from collections.abc import Mapping
+
+from rest_framework import status
 from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
 
 from apps.accounts.audit_events import fingerprint
 from apps.checkin import verification
@@ -97,4 +101,36 @@ def snapshot(entry, identity):
         checkin_identity=identity,
         checkin_purpose=checkin_config(identity.makerspace).purpose,
         checkin_project_name=entry.project_name.strip(),
+    )
+
+
+MODE_CHANGED_CODE = "request_mode_changed"
+MODE_CHANGED_DETAIL = "This makerspace changed how requests work. Reload the page."
+
+
+def mode_changed_response(data, *, anonymous_submission, checkin_submission):
+    """A typed 409 when the body was built for the OTHER account-less mode, else None.
+
+    `checked_in` and `anyone` are switched by the operator at any time, and a visitor's
+    open form keeps the shape of the mode it loaded under. Validated against the new
+    mode, that stale body produced field errors for fields the form never showed
+    ("contact_email: This field is required."), which no visitor can act on.
+
+    Deliberately narrow, so a correct submission can never trip it: a body is only
+    "the other mode's" when it carries that mode's identity field AND lacks this mode's
+    own. An `anyone` submission with its contact email -- with or without stray fields --
+    and a `checked_in` submission with its `checkin_mid` are untouched.
+    """
+    if not isinstance(data, Mapping):
+        return None
+    has_mid = data.get("checkin_mid") not in (None, "")
+    has_contact = bool(str(data.get("contact_email") or "").strip())
+    stale = (anonymous_submission and has_mid and not has_contact) or (
+        checkin_submission and has_contact and not has_mid
+    )
+    if not stale:
+        return None
+    return Response(
+        {"detail": MODE_CHANGED_DETAIL, "code": MODE_CHANGED_CODE},
+        status=status.HTTP_409_CONFLICT,
     )

@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { useToast } from "../../components/ui";
+import { Button, useToast } from "../../components/ui";
+import { StructuredApiError } from "../../lib/apiErrors";
 import type { RequestCartItem, RequestSubmitResponse } from "../../types/inventory";
 import type { AuthAction, useAuthActionOwner } from "../auth/useAuthActionOwner";
 import { saveRequestCapability, type CapabilityOutcome } from "../requests/requestCapabilities";
@@ -9,6 +10,7 @@ import { invalidatePublicInventory } from "../staff/queryInvalidation";
 import { submitPublicRequest, type CheckinMatch } from "./api";
 import { BorrowRequestCard } from "./BorrowRequestCard";
 import type { DeskIdentity } from "./PublicRequestHeader";
+import { StartPresenceAction } from "./StartPresenceAction";
 
 type Props = {
   owner: ReturnType<typeof useAuthActionOwner>;
@@ -45,7 +47,7 @@ export function PublicBorrowRequestForm({
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [draft, setDraft] = useState({ requestedFor: "", contactName: "", contactEmail: "", contactPhone: "", website: "" });
-  const [stored, setView] = useState<{ action: AuthAction; pending: boolean; error?: string } | null>(null);
+  const [stored, setView] = useState<{ action: AuthAction; pending: boolean; error?: string; code?: string } | null>(null);
   const view = stored && owner.isCurrent(stored.action) ? stored : null;
   const pending = view?.pending ?? false;
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
@@ -66,7 +68,8 @@ export function PublicBorrowRequestForm({
     },
     onError: (error, input) => {
       if (!owner.isCurrent(input.action)) return;
-      setView({ action: input.action, pending: false, error: error.message });
+      const code = error instanceof StructuredApiError ? error.code : undefined;
+      setView({ action: input.action, pending: false, error: error.message, code });
       showToast("Your request was not submitted", { tone: "error" });
     },
     onSettled: (_data, _error, input) => {
@@ -76,6 +79,11 @@ export function PublicBorrowRequestForm({
       owner.finish(input.action);
     },
   });
+  // A signed-in member without a presence session can fix that here instead of at a dead end.
+  const presenceRequired = view?.code === "presence_required" && !view.pending;
+  // The operator switched between "anyone" and "checked in" while this form was open: the
+  // fields it shows belong to the old mode, so the only fix is a fresh page.
+  const modeChanged = view?.code === "request_mode_changed" && !view.pending;
   const canSubmit = ready && draft.requestedFor.trim().length > 0 && items.length > 0 &&
     (!accountLess || Boolean(draft.contactName.trim() && draft.contactEmail.trim())) &&
     (!checkedIn || confirmed !== null) && !pending;
@@ -115,7 +123,10 @@ export function PublicBorrowRequestForm({
   return (
     <BorrowRequestCard
       canSubmit={canSubmit} items={items} requestedFor={draft.requestedFor}
-      submitError={view?.error} submitPending={pending} submitted={false}
+      submitError={presenceRequired ? undefined : view?.error} submitPending={pending} submitted={false}
+      submitErrorAction={presenceRequired
+        ? <StartPresenceAction slug={slug} onStarted={() => setView(null)} />
+        : modeChanged ? <Button variant="secondary" size="sm" onClick={() => window.location.reload()}>Reload</Button> : undefined}
       totalItems={items.reduce((total, item) => total + item.quantity, 0)}
       onClear={() => {
         if (!owner.isContextCurrent() || owner.isPending()) return;

@@ -148,6 +148,11 @@ class RequestSubmitView(APIView):
             if _honeypot_filled(request.data):
                 return _honeypot_response()
 
+        stale_form = checkin_submit.mode_changed_response(
+            request.data, anonymous_submission=anonymous_submission, checkin_submission=checkin_submission,
+        )
+        if stale_form is not None:
+            return stale_form
         serializer = RequestSubmitSerializer(
             data=request.data,
             context={

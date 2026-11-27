@@ -93,11 +93,12 @@ def _bookings(makerspace_id, member, now):
     rows = Booking.objects.filter(
         space__makerspace_id=makerspace_id, member=member,
     ).select_related("space").only(
-        "starts_at", "ends_at", "status", "space__name"
+        "id", "starts_at", "ends_at", "status", "space__name"
     )
-    fields = ("starts_at", "ends_at", "status", "space_name")
+    # `booking_id` lets the member cancel their own future booking from this list.
+    fields = ("booking_id", "starts_at", "ends_at", "status", "space_name")
     def values(queryset):
-        return [dict(zip(fields, (row.starts_at, row.ends_at, row.status, row.space.name))) for row in queryset[:ACTIVITY_LIMIT]]
+        return [dict(zip(fields, (row.pk, row.starts_at, row.ends_at, row.status, row.space.name))) for row in queryset[:ACTIVITY_LIMIT]]
     return {
         "upcoming": values(rows.filter(ends_at__gte=now).order_by("starts_at", "id")),
         "past": values(rows.filter(ends_at__lt=now).order_by("-ends_at", "-id")),

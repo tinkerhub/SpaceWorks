@@ -116,6 +116,8 @@ export function MemberProfilePanel({ makerspaceId }: { makerspaceId: number }) {
     onSuccess: () => {
       showToast("Profile saved", { tone: "success" });
       setDirty(false);
+      // The directory lists this same profile (and hides it when is_visible goes off).
+      void client.invalidateQueries({ queryKey: ["member", "directory", makerspaceId] });
       return client.invalidateQueries({ queryKey: ["member", "profile-page", makerspaceId] });
     },
     onError: () => showToast("Profile not saved", { tone: "error" }),

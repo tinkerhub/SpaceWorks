@@ -11,6 +11,7 @@ import { MemberDirectory } from "./MemberDirectory";
 import { MemberPaymentRows, type MemberPayment } from "./MemberPayments";
 import { MemberProfilePanel } from "./MemberProfilePanel";
 import { MemberReferrals } from "./MemberReferrals";
+import { MemberVerifications } from "./MemberVerifications";
 import { PartnerEvents } from "./PartnerEvents";
 
 type MemberAreaTabsProps = {
@@ -82,6 +83,8 @@ export function MemberAreaTabs(props: MemberAreaTabsProps) {
           />
         ) : null}
         {props.referrals ? <MemberReferrals {...props.referrals} /> : null}
+        {/* Delegated verifiers only; the server re-checks `can_verify` on every call. */}
+        {membershipOn && active && membership?.can_verify && makerspaceId >= 0 ? <MemberVerifications makerspaceId={makerspaceId} /> : null}
       </TabsContent>
       {value === "requests" ? <TabsContent value="requests" className={panel}>
         <MyRequestsPanel slug={makerspaceSlug} hardwareOn={Boolean(props.hardwareRequestsOn)}

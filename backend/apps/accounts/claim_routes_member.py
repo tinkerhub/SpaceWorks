@@ -62,6 +62,13 @@ MEMBER_CLAIM_ROUTES = {
     **_options("member-payment-mobile-intent"),
     ("member-referrals", "POST"): Refused("walk-ins cannot delegate membership eligibility"),
     **_options("member-referrals"),
+    # Verifying another member is a delegated authority over other people's rows; a
+    # staff-issued claim session must never carry it.
+    ("member-verifications", "GET"): Refused("claim sessions cannot act as delegated verifiers"),
+    ("member-verifications", "HEAD"): Refused("claim sessions cannot act as delegated verifiers"),
+    **_options("member-verifications"),
+    ("member-verification-verify", "POST"): Refused("claim sessions cannot act as delegated verifiers"),
+    **_options("member-verification-verify"),
     # Profile payloads include event activity. D5 applies the claim-local event filter;
     # D3 records that mixed ownership so it cannot be mistaken for a plain local read.
     ("member-profile", "GET"): LocallyFiltered(tenant=ID),

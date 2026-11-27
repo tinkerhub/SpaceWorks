@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 from apps.admin_api.permissions import active_user
 from apps.accounts.models import User
 from apps.hardware_requests.exceptions import ErrorSerializer
-from apps.makerspaces.guards import require_module
+from apps.makerspaces.guards import require_member_self_service, require_module
 from apps.makerspaces.membership_services import request_membership
 from apps.makerspaces.models import MakerspaceMembership, MakerspaceWaiver, MembershipRequest
 from apps.makerspaces.serializers_memberships import (
@@ -83,7 +83,9 @@ class MyMembershipsView(APIView):
                          "waiver_accepted": acceptance_on_file(membership),
                          "waiver_acceptance_required": bool(active and not current_acceptance(membership, active_waiver=active))})
         return Response({"memberships": rows, "requests": [
-            {"makerspace": {"slug": item.makerspace.slug, "name": item.makerspace.name}, "state": item.state, "kind": item.kind}
+            {"makerspace": {"slug": item.makerspace.slug, "name": item.makerspace.name}, "state": item.state, "kind": item.kind,
+             # A claimed invitation waits on a manager exactly like a join request.
+             "claimed": item.kind == MembershipRequest.Kind.INVITE and item.requested_by_id == request.user.pk}
             for item in requests
         ]})
 
@@ -99,6 +101,7 @@ class MemberWaiverView(APIView):
         if not active_user(request.user):
             raise PermissionDenied()
         membership = _membership(request.user, makerspace_id)
+        require_member_self_service(membership.makerspace)
         waiver = MakerspaceWaiver.objects.filter(makerspace_id=makerspace_id, is_active=True).first()
         if waiver is None:
             return Response({"has_waiver": False})
@@ -113,5 +116,6 @@ class MemberWaiverAcceptView(APIView):
         if not active_user(request.user):
             raise PermissionDenied()
         membership = _membership(request.user, makerspace_id)
+        require_member_self_service(membership.makerspace)
         membership, waiver = accept_waiver(membership)
         return Response({"accepted": waiver is not None, "version": waiver.version if waiver else None})

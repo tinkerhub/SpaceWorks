@@ -8,6 +8,7 @@ from apps.makerspaces.views_memberships import (
     PublicMembershipRequestView,
 )
 from apps.makerspaces.views_member_referrals import MemberReferralView
+from apps.makerspaces.views_member_verifications import MemberPendingVerificationListView, MemberVerifyView
 from apps.makerspaces.member_activity_views import MemberActivityView
 from apps.makerspaces.profile_image_views import MemberProfileImageView
 from apps.makerspaces.profile_views import (
@@ -31,6 +32,12 @@ urlpatterns = [
     # and is spliced in by `config.urls.separable`. Declared here it would keep resolving,
     # and stay in the OpenAPI schema, on a deployment that ships no events app.
     path("member/makerspaces/<int:makerspace_id>/referrals", MemberReferralView.as_view(), name="member-referrals"),
+    path("member/makerspaces/<int:makerspace_id>/verifications", MemberPendingVerificationListView.as_view(), name="member-verifications"),
+    path(
+        "member/makerspaces/<int:makerspace_id>/verifications/<int:membership_id>/verify",
+        MemberVerifyView.as_view(),
+        name="member-verification-verify",
+    ),
     path("member/makerspaces/<int:makerspace_id>/profile", MemberProfileView.as_view(), name="member-profile"),
     path("member/makerspaces/<int:makerspace_id>/profile/image", MemberProfileImageView.as_view(), name="member-profile-image"),
     path("member/makerspaces/<int:makerspace_id>/directory", MemberDirectoryView.as_view(), name="member-directory"),

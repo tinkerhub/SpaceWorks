@@ -84,10 +84,11 @@ export function MembersInvitations({
                     {row.state === "requested" || row.state === "invited" ? (
                       <div className="flex flex-wrap justify-end gap-2">
                         {/* A join request takes the role picked above; an invitation keeps the
-                            role it was sent with, and is approvable once its invitee claimed it. */}
-                        {row.state === "requested" || row.user ? (
+                            role it was sent with, and is approvable only once its invitee
+                            ACCEPTED it -- the server refuses an approval before that. */}
+                        {canApprove(row) ? (
                           <Button size="sm" variant="primary" disabled={approving || !approvalRole(row, selectedRole)} onClick={() => onApprove(row.id, approvalRole(row, selectedRole))}>Approve</Button>
-                        ) : null}
+                        ) : <span className="self-center text-caption text-ink-muted">Waiting for the invitee to accept</span>}
                         <Button size="sm" variant="danger-quiet" disabled={revoking} onClick={() => onRevoke(row.id)}>Revoke</Button>
                       </div>
                     ) : null}
@@ -138,6 +139,14 @@ export function MembersWaiver({ waiver, onChange, action }: {
       {action}
     </div>
   );
+}
+
+/** `approvable` is server-derived (claimed, or the unverified-invitee escape hatch). Until the
+ * generated types carry it, an older server's row falls back to the previous "bound to an
+ * account" reading. */
+export function canApprove(row: MembershipRequest & { approvable?: boolean }) {
+  if (row.state === "requested") return true;
+  return row.approvable ?? Boolean(row.user);
 }
 
 function approvalRole(row: MembershipRequest, selectedRole: number | null) {

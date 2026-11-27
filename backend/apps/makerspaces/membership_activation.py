@@ -60,6 +60,14 @@ def _activate_membership(actor, makerspace, user, role, *, request=None, source)
                 driving_request.user = user
                 driving_request.save(update_fields=["user", "updated_at"])
         if source == "claim":
+            # `requested_by` is the durable "the invitee accepted" marker: an invitation
+            # row has no other way to tell a claimed invitation from one whose address
+            # merely matched an existing account at invite time. Discovery hides a
+            # claimed row, and a repeat claim changes nothing and audits nothing.
+            if driving_request.requested_by_id == user.pk:
+                return driving_request
+            driving_request.requested_by = user
+            driving_request.save(update_fields=["requested_by", "updated_at"])
             audit.record(actor, "membership.invitation_claimed", makerspace=makerspace,
                          target=driving_request)
             return driving_request

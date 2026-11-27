@@ -84,3 +84,23 @@ def require_feature_locked(makerspace_or_id, feature_key, *, no_key=False):
     if not feature_enabled(locked, feature_key):
         raise ValidationError({"feature": f"{feature_key} is disabled for this makerspace."})
     return locked
+
+
+def require_member_self_service(makerspace):
+    """Gate a member's own presence check-in and waiver read/accept.
+
+    Both are community self-service and belong to the `membership` module -- with one
+    consumer outside it: public self-checkout (`inventory.self_checkout`) still calls
+    `require_active_member_presence`, which needs an accepted waiver and an open
+    session, on a space whose community module is off. Refusing them there would make
+    every self-checkout refuse forever, so the feature keeps them reachable. With
+    neither on, nothing reads a session or a member acceptance, and the surfaces close.
+
+    Staff-side waiver publishing and witnessed acceptance are core liability controls
+    and are NOT routed through here.
+    """
+    if module_enabled(makerspace, "membership") or feature_enabled(
+        makerspace, "inventory.self_checkout"
+    ):
+        return makerspace
+    raise ValidationError({"module": "membership is disabled for this makerspace."})

@@ -86,6 +86,10 @@ export function WalkInMemberForm({ makerspaceId, onCreated, disabled = false, ca
       return staffRequest<WalkInMember>(request.path, { method: "POST", body: request.body });
     },
     onSuccess: async (member, request) => {
+      // The person is committed as a member whatever happens to this form, so the Members
+      // and Users rosters must show them; the borrower list has its own verified read below.
+      void queryClient.invalidateQueries({ queryKey: ["members", request.makerId] });
+      void queryClient.invalidateQueries({ queryKey: ["staff", "memberships", request.makerId] });
       if (!current(request)) return;
       const saved = { member, request };
       // Record the actual POST result before any refresh can fail, pause, or find no option.

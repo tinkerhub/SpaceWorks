@@ -101,8 +101,12 @@ def test_checked_in_refuses_a_contact_shaped_body_without_reading_the_roster():
         nameless = _post(space, _contact_body(product))
         midless = _post(space, {**_contact_body(product), "name": "Ada Example"}, key="k2")
 
-    assert nameless.status_code == 400 and "name" in nameless.json()
-    assert midless.status_code == 400 and "checkin_mid" in midless.json()
+    # A contact-shaped body is the OTHER account-less mode's form (a tab opened before the
+    # operator switched modes): a typed 409 the form turns into "Reload", not field errors
+    # for fields the visitor was never shown.
+    for stale in (nameless, midless):
+        assert stale.status_code == 409
+        assert stale.json()["code"] == "request_mode_changed"
     fetch.assert_not_called()
     assert not HardwareRequest.objects.filter(makerspace=space).exists()
 
@@ -115,8 +119,10 @@ def test_anyone_mode_never_treats_a_checkin_shaped_body_as_check_in():
         bare = _post(space, _checkin_body(product))
         mixed = _post(space, {**_checkin_body(product), **_contact_body(product)}, key="k2")
 
-    assert bare.status_code == 400
-    assert {"contact_name", "contact_email"} <= set(bare.json())
+    # The stale check-in form (mid, no contact) is told the mode changed; a body that
+    # carries this mode's contact fields is a correct submission, stray mid or not.
+    assert bare.status_code == 409
+    assert bare.json()["code"] == "request_mode_changed"
     assert mixed.status_code == 201, mixed.content
     fetch.assert_not_called()
     row = HardwareRequest.objects.get(makerspace=space)

@@ -20,6 +20,7 @@ export function MakerspacePicker({
   unavailable = false,
   globalAdmin = true,
   platformAvailable = false,
+  organizationAvailable = false,
   originLocked = false,
   onRetry,
   username,
@@ -32,6 +33,8 @@ export function MakerspacePicker({
   unavailable?: boolean;
   globalAdmin?: boolean;
   platformAvailable?: boolean;
+  /** An organization admin or org-only event manager: link the cross-makerspace Organization page. */
+  organizationAvailable?: boolean;
   originLocked?: boolean;
   onRetry?: () => void;
   username: string;
@@ -66,6 +69,9 @@ export function MakerspacePicker({
           <Button asChild variant="primary" className="mt-6"><Link to="/admin/platform">Platform settings</Link></Button>
         ) : originLocked && globalAdmin ? (
           <Callout tone="info" className="mt-6">This site's staff session is pinned to its makerspace. To manage the platform or other makerspaces, sign in through the operator-configured shared portal.</Callout>
+        ) : null}
+        {organizationAvailable ? (
+          <Button asChild variant="secondary" className="mt-6"><Link to="/admin/organization">Organization</Link></Button>
         ) : null}
         <div className="mt-8">
           <MakerspaceChoices makerspaces={makerspaces} loading={loading} error={error} onRetry={onRetry} onSelect={onSelect} />

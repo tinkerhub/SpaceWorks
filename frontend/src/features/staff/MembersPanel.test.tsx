@@ -151,6 +151,61 @@ describe("MembersPanel", () => {
     ));
   });
 
+  it("waits for the invitee to accept instead of offering Approve on an unaccepted invitation", async () => {
+    // Bound to an existing account by address, but the invitee never accepted it: the server
+    // reports it unapprovable and would refuse an approval (staff roles included).
+    const matched = { id: 42, kind: "invite", state: "invited", invite_email: "matched@x.io", user: { id: 51, username: "matched" }, assigned_role: { id: 4, name: "Inventory Manager" }, created_at: "2026-10-01T00:00:00Z", claimed: false, approvable: false };
+    mockApi(roster.results, [matched]);
+    renderPanel(["manage_makerspace", "edit_inventory"]);
+
+    openTab("Requests");
+    expect(await screen.findByText("Waiting for the invitee to accept")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revoke" })).toBeInTheDocument();
+  });
+
+  it("pages the roster so members past the first 24 stay reachable", async () => {
+    const base = staffRequest.getMockImplementation()!;
+    staffRequest.mockImplementation((url: string, init?: RequestInit) =>
+      url.startsWith("/admin/memberships?") ? Promise.resolve({ ...roster, count: 30 }) : base(url, init));
+    renderPanel();
+
+    expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(staffRequest).toHaveBeenCalledWith("/admin/memberships?makerspace_id=3&page=2&page_size=24"));
+  });
+
+  it("shows the live waiver, starts the next version from its text, and can remove it", async () => {
+    const base = staffRequest.getMockImplementation()!;
+    staffRequest.mockImplementation((url: string, init?: RequestInit) =>
+      url === "/admin/makerspaces/3/waiver" && !init
+        ? Promise.resolve({ has_waiver: true, version: "v3", body: "Wear goggles." })
+        : base(url, init));
+    renderPanel();
+    openTab("Waiver");
+
+    expect(await screen.findByText(/Live version: v3\./)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Waiver text")).toHaveValue("Wear goggles."));
+    expect(screen.getByLabelText("Waiver version")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Remove waiver" }));
+    await waitFor(() => expect(staffRequest).toHaveBeenCalledWith(
+      "/admin/makerspaces/3/waiver",
+      { method: "PUT", body: JSON.stringify({ clear: true }) },
+    ));
+  });
+
+  it("refreshes the borrower list too after a membership change", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    render(
+      <QueryClientProvider client={client}>
+        <MembersPanel makerspaceId={3} actorActions={["manage_makerspace"]} isSuperadmin={false} currentUsername="me" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByText("Record witnessed acceptance"));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["direct-loan-members", 3] }));
+  });
+
   it("refreshes the Users panel's staff list after a membership change", async () => {
     renderPanel();
     const staffListCalls = () => staffRequest.mock.calls.filter(([url]) => String(url).endsWith("/memberships")).length;

@@ -11,10 +11,10 @@ beforeEach(() => {
   net = requestHistoryNetwork({ accounts: true });
   setAccessToken(accessToken("member-without-membership"));
   net.refresh.mockImplementation(async () => json({ access: accessToken("refreshed-member") }));
+  net.me.mockImplementation(async () => json({ username: "ada-account", email_verified: true, must_change_password: false }));
   net.other.mockImplementation(async (url) => {
     if (url.pathname.endsWith("/config")) return json({ member_accounts: { enabled: true } });
     if (url.pathname.endsWith("/memberships/me")) return json({ memberships: [], requests: [] });
-    if (url.pathname.endsWith("/auth/me")) return json({ username: "ada-account", email_verified: true, must_change_password: false });
     if (url.pathname.endsWith("/memberships/invitations")) return json({ invitations: [] });
     if (url.pathname.endsWith("/member/archived-payments")) return json([]);
     throw new Error(`Unexpected member HTTP: ${url}`);
@@ -33,7 +33,7 @@ describe("actual MemberArea Requests tab without membership", () => {
     expect(screen.queryByText("Active member")).not.toBeInTheDocument();
     expect(net.mine).not.toHaveBeenCalled(); expect(net.status).not.toHaveBeenCalled();
     expect(net.other.mock.calls.some(([url]) => url.pathname.endsWith("/memberships/me"))).toBe(true);
-    expect(net.other.mock.calls.some(([url]) => url.pathname.endsWith("/auth/me"))).toBe(true);
+    expect(net.me).toHaveBeenCalled();
     fireEvent.mouseDown(tab, { button: 0, ctrlKey: false }); fireEvent.click(tab);
     await screen.findByText("Tool hardware-1"); await screen.findByText("Project machine-1");
     expect(net.mine).toHaveBeenCalledTimes(2);

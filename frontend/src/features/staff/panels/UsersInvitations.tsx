@@ -22,14 +22,15 @@ import {
 } from "../../../components/ui";
 import type { MembershipRequest, PaginatedMembershipRequestList } from "../../../generated/api";
 import { staffRequest } from "../../../lib/api";
+import { canApprove } from "../MembersSections";
 import { errorText, useStaffGet } from "./shared";
 import type { StaffRole } from "./rolesApi";
 
 // Staff invitations, shown on Users only while the `membership` module is off (with it on,
 // the Members tab owns every invitation). They survive that module by design: a role that
 // grants actions makes an invitation core RBAC (`invite_membership`). The invitee signs in
-// with the invited email to claim it; once the invitation is tied to an account (claimed, or
-// invited by an address that already had one) it waits here for approval -- with the module
+// with the invited email to claim it; once they have ACCEPTED it (`approvable`), it waits here
+// for approval -- an address that merely matched an existing account is not acceptance. With the module
 // off the queue lists staff invitations only, so this is where it stays findable.
 export function UsersInvitations({ msId, roles, onApproved }: {
   msId: number;
@@ -104,11 +105,11 @@ export function UsersInvitations({ msId, roles, onApproved }: {
                   <TD className="font-semibold">{row.invite_email || row.user?.username}</TD>
                   <TD className="text-ink-secondary">{row.assigned_role?.name ?? ""}</TD>
                   <TD>
-                    <StatusChip size="sm" tone={row.user ? "warning" : "neutral"}>{row.user ? "Ready to approve" : "Waiting for them to sign in"}</StatusChip>
+                    <StatusChip size="sm" tone={canApprove(row) ? "warning" : "neutral"}>{canApprove(row) ? "Ready to approve" : "Waiting for the invitee to accept"}</StatusChip>
                   </TD>
                   <TD>
                     <div className="flex flex-wrap justify-end gap-2">
-                      {row.user ? <Button size="sm" variant="primary" disabled={approve.isPending} onClick={() => approve.mutate(row)}>Approve</Button> : null}
+                      {canApprove(row) ? <Button size="sm" variant="primary" disabled={approve.isPending} onClick={() => approve.mutate(row)}>Approve</Button> : null}
                       <Button size="sm" variant="danger-quiet" disabled={revoke.isPending} onClick={() => revoke.mutate(row)}>Withdraw</Button>
                     </div>
                   </TD>

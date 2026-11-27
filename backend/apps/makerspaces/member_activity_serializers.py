@@ -8,6 +8,7 @@ class MemberLoanActivitySerializer(serializers.Serializer):
 
 
 class MemberBookingActivitySerializer(serializers.Serializer):
+    booking_id = serializers.IntegerField()
     space_name = serializers.CharField()
     starts_at = serializers.DateTimeField()
     ends_at = serializers.DateTimeField()
