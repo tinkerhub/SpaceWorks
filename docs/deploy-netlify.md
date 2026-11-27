@@ -131,7 +131,7 @@ Choose the deployment's intended scope before registering the host:
   central bootstrap mode. Apply server environment changes
   through the orchestration commands in section 2 and recreate the backend containers so they receive
   the new environment. Rebuild/redeploy the frontend when changing its `VITE_` variables.
-- **Dedicated makerspace site:** sign in as the superadmin, open **Settings → Data & domain →
+- **Dedicated makerspace site:** sign in as the superadmin, open **Settings → Platform, data & domain →
   Custom domain**, enter that makerspace's site host (no scheme), and save. On a self-hosted instance
   it is **Verified** immediately; there is no DNS TXT step. Bind the frontend with
   `VITE_TENANT_TOKEN` set to its public code and rebuild/redeploy. This site stays origin-locked.

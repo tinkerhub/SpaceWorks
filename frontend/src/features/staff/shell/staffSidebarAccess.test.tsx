@@ -63,7 +63,7 @@ describe("staff sidebar gating", () => {
   it("lists only what the role allows, even when the module is on", () => {
     const nav = renderWorkspace({ actions: ["view_inventory", "edit_inventory"], modules: [...CORE, "machines", "stocktake"] });
 
-    for (const label of ["Dashboard", "Inventory", "Categories", "To-be-fixed", "Stocktake", "Ledger"]) {
+    for (const label of ["Dashboard", "Inventory", "Categories", "Fix shelf", "Stocktake", "Ledger"]) {
       expect(nav.getByRole("link", { name: label, hidden: true })).toBeInTheDocument();
     }
     // `machines` is on, but the role holds neither manage_printing nor manage_machines.

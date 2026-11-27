@@ -17,7 +17,7 @@ import type { SettingsCardEntry, SettingsContext } from "./settingsTypes";
 const always = () => true;
 const shared = (ctx: SettingsContext) => ({ makerspace: ctx.makerspace, settings: ctx.settings, loading: ctx.loading });
 
-/** Cards about the space itself: its public face, who belongs, bookings, machines and loans. */
+/** Cards about the space itself: its public face, who belongs, bookings, machines, loans and platform switches. */
 export const SPACE_CARDS: SettingsCardEntry[] = [
   {
     kind: "card", id: "branding", group: "profile", title: "Branding",
@@ -27,14 +27,14 @@ export const SPACE_CARDS: SettingsCardEntry[] = [
     render: (ctx) => <MakerspaceBrandingSettings {...shared(ctx)} />,
   },
   {
-    kind: "card", id: "general", group: "profile", title: "General",
+    kind: "card", id: "general", group: "loans", title: "General",
     description: "Default loan days and whether the public can browse inventory.",
     keywords: ["loan", "days", "return window", "due date", "public inventory", "catalog", "browse"],
     gate: always,
     render: (ctx) => <MakerspaceGeneralSettings {...shared(ctx)} />,
   },
   {
-    kind: "card", id: "item-codes", group: "profile", title: "Item codes",
+    kind: "card", id: "item-codes", group: "loans", title: "Item codes",
     description: "The prefix every item code starts with.",
     keywords: ["prefix", "label", "sku", "code", "category code", "naming"],
     gate: always,
@@ -55,9 +55,11 @@ export const SPACE_CARDS: SettingsCardEntry[] = [
     render: (ctx) => <MakerspacePublicStatsSettings {...shared(ctx)} />,
   },
   {
-    kind: "card", id: "features", group: "profile", title: "Features",
-    description: "Turn on the sub-features this makerspace uses.",
-    keywords: ["feature", "toggle", "switch", "self checkout", "enable", "disable", "modules", "options"],
+    // Self checkout here also decides whether the staff console shows the Direct handout tab
+    // (`filterTabsByEnabledModules`), which is why it sits beside the Modules link.
+    kind: "card", id: "features", group: "domain", title: "Features",
+    description: "Turn on the sub-features this makerspace uses. Self checkout also shows or hides the staff Direct handout tab.",
+    keywords: ["feature", "toggle", "switch", "self checkout", "enable", "disable", "modules", "options", "direct handout", "handout tab", "walk in"],
     gate: always,
     render: (ctx) => <MakerspaceFeatureSettings {...shared(ctx)} />,
   },
@@ -87,7 +89,7 @@ export const SPACE_CARDS: SettingsCardEntry[] = [
     render: (ctx) => <MakerspaceCheckinSettings makerspace={ctx.makerspace} canManageMakerspace={ctx.canManage} />,
   },
   {
-    kind: "card", id: "superadmin-access", group: "members", title: "Superadmin access",
+    kind: "card", id: "superadmin-access", group: "domain", title: "Superadmin access",
     description: "Who outside this makerspace can see it.",
     keywords: ["superadmin", "platform", "support", "access", "visibility", "privacy", "directory"],
     gate: always,

@@ -59,14 +59,16 @@ const ALL_LINK_TABS = ["users", "events", "machines", "direct", "emailtemplates"
 // Every setting the console has, in page order. Losing one from the registry -- or gating
 // it off with every module on and full rights -- fails here.
 const EVERY_ENTRY = [
-  "branding", "general", "item-codes", "location", "public-stats", "features",
-  "membership", "geofence", "checkin", "superadmin-access", "users", "event-checkin-station",
+  "branding", "location", "public-stats",
+  "membership", "geofence", "checkin", "users", "event-checkin-station",
   "booking-emails", "booking-rules",
-  "print-status", "filament", "machine-types", "machine-public-listing",
-  "evidence-retention", "member-claim-codes",
-  "staff-email-notifications", "email-server", "mute-matrix", "notification-recipients", "chat-destinations", "email-templates", "email-log",
-  "payments", "integration-health", "telegram", "webhooks", "api-access",
-  "subdomain", "custom-domain", "data-export", "backup-restore", "tenant-migration", "modules", "platform-settings",
+  "print-status", "filament", "consumable-pools", "machine-types", "machine-public-listing",
+  "general", "item-codes", "evidence-retention", "member-claim-codes",
+  "email-server", "telegram", "webhooks", "chat-destinations", "notification-recipients", "mute-matrix",
+  "staff-email-notifications", "email-templates", "email-log",
+  "payments", "integration-health", "api-access",
+  "subdomain", "custom-domain", "superadmin-access", "features",
+  "modules", "data-export", "backup-restore", "tenant-migration", "platform-settings",
   "archive-request",
 ];
 
@@ -124,7 +126,7 @@ describe("settings registry", () => {
     renderSettings();
     // Subdomain waits on the fetched `platform_hosting`, so wait for the full data first.
     await screen.findByText("card:branding");
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Data & domain" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Platform, data & domain" }));
     await screen.findByText("card:subdomain");
     const rendered: string[] = [];
     for (const tab of screen.getAllByRole("tab")) {
@@ -138,7 +140,7 @@ describe("settings registry", () => {
   it("keeps the archive request last on its tab, after the links", async () => {
     renderSettings();
     await screen.findByText("card:branding");
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Data & domain" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Platform, data & domain" }));
     expect(screen.getByRole("tabpanel").lastElementChild).toHaveTextContent("card:archive");
   });
 });
@@ -147,7 +149,8 @@ describe("settings gates", () => {
   it("hides manager-only entries from a non-manager, in the tabs and in search", async () => {
     renderSettings({ modules: [...CORE, "telegram"], manage: false, tabs: [] });
     await screen.findByText("card:branding");
-    expect(screen.queryByRole("tab", { name: "Loans & evidence" })).not.toBeInTheDocument();
+    // General and Item codes keep Loans & inventory open to everyone; retention stays managers-only.
+    expect(screen.getByRole("tab", { name: "Loans & inventory" })).toBeInTheDocument();
     search("retention");
     expect(await screen.findByText("No settings match")).toBeInTheDocument();
     search("telegram");
@@ -219,7 +222,7 @@ describe("settings URL state", () => {
   it("opens a card's group from the section alone and focuses it", async () => {
     renderSettings({ url: "/m/forge/admin/settings?section=telegram" });
     await screen.findByText("card:telegram");
-    expect(selectedTab()).toBe("Payments & integrations");
+    expect(selectedTab()).toBe("Notifications & email");
     expect(document.activeElement).toBe(document.getElementById("settings-telegram"));
   });
 
@@ -232,9 +235,48 @@ describe("settings URL state", () => {
   it("records group changes in history so back returns to the previous group", async () => {
     renderSettings({ url: "/m/forge/admin/settings?group=integrations" });
     await screen.findByText("card:integration-health");
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Data & domain" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Platform, data & domain" }));
     expect(location()).toBe("/m/forge/admin/settings?group=domain");
     fireEvent.click(screen.getByRole("button", { name: "history back" }));
     expect(selectedTab()).toBe("Payments & integrations");
+  });
+});
+
+describe("settings regrouping", () => {
+  it("keeps notification delivery together, in setup order", async () => {
+    renderSettings({ url: "/m/forge/admin/settings?group=notifications" });
+    await screen.findByText("card:telegram");
+    const ids = Array.from(screen.getByRole("tabpanel").querySelectorAll("[id^='settings-']"), (node) => node.id.replace("settings-", ""));
+    expect(ids).toEqual([
+      "email-server", "telegram", "webhooks", "chat-destinations", "notification-recipients", "mute-matrix",
+      "staff-email-notifications", "email-templates", "email-log",
+    ]);
+  });
+
+  it("finds Features by the Direct handout tab it controls, under the platform group beside Modules", async () => {
+    renderSettings();
+    await screen.findByText("card:branding");
+    search("direct handout");
+    fireEvent.click(await screen.findByRole("button", { name: /^Features/ }));
+    expect(selectedTab()).toBe("Platform, data & domain");
+    const ids = Array.from(screen.getByRole("tabpanel").querySelectorAll("[id^='settings-']"), (node) => node.id.replace("settings-", ""));
+    expect(ids.indexOf("modules")).toBe(ids.indexOf("features") + 1);
+    expect(ids).toContain("superadmin-access");
+  });
+
+  it("links Filament settings to the per-type consumable pools under Machines", async () => {
+    renderSettings({ url: "/m/forge/admin/settings?group=machines" });
+    await screen.findByText("card:filament");
+    const related = screen.getByRole("navigation", { name: "Settings on other pages" });
+    expect(within(related).getByRole("link", { name: /^Consumable pools/ })).toHaveAttribute("href", "/m/forge/admin/machines");
+  });
+
+  it("moves General and Item codes under Loans & inventory, still searchable", async () => {
+    renderSettings();
+    await screen.findByText("card:branding");
+    search("loan days");
+    fireEvent.click(await screen.findByRole("button", { name: /^General/ }));
+    expect(selectedTab()).toBe("Loans & inventory");
+    expect(screen.getByText("card:item-codes")).toBeInTheDocument();
   });
 });

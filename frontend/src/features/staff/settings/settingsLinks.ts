@@ -27,6 +27,11 @@ export const LINK_ENTRIES: Record<string, SettingsLinkEntry> = {
     ["users", "staff", "roles", "permissions", "invite", "invitations", "team", "managers", "accounts", "rbac"]),
   eventCheckin: link("event-checkin-station", "members", "events", "Event check-in stations", "PIN check-in station for each event, set on the event.",
     ["event", "check in", "station", "pin", "kiosk", "attendance", "scanner"]),
+  // Per-type consumable stock lives on each machine type's page; the Filament card above it
+  // only sets the makerspace-wide low-stock threshold. Same gate as that page's section.
+  consumablePools: link("consumable-pools", "machines", "machines", "Consumable pools", "Filament and other stock per machine type, on each type's page under Machines.",
+    ["consumables", "pools", "filament", "spool", "stock", "material", "add stock", "3d printer"],
+    (ctx) => ctx.on("machine_service") && ctx.canManageMachines),
   machineTypes: link("machine-types", "machines", "machines", "Machine types & pricing", "Machine types, pricing and booking options, under Machines.",
     ["machine types", "pricing", "rates", "laser", "cnc", "3d printer", "categories", "hourly"]),
   machineListing: link("machine-public-listing", "machines", "machines", "Machine public listing", "What each machine shows publicly, set on the machine.",

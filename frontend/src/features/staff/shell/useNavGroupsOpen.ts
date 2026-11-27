@@ -6,30 +6,44 @@ import { readStorage, writeStorage } from "../../../lib/safeStorage";
 // and reading it under open-set semantics would open exactly what the operator had closed.
 export const NAV_GROUPS_OPEN_KEY = "spaceworks.staff.navGroupsOpen";
 
-function readOpen(): Set<string> {
+type NavGroupsState = { open: Set<string>; stored: boolean };
+
+function readOpen(): NavGroupsState {
+  const raw = readStorage(NAV_GROUPS_OPEN_KEY);
   try {
-    const parsed: unknown = JSON.parse(readStorage(NAV_GROUPS_OPEN_KEY, "[]") || "[]");
-    return new Set(Array.isArray(parsed) ? parsed.filter((label): label is string => typeof label === "string") : []);
+    const parsed: unknown = JSON.parse(raw || "[]");
+    const labels = Array.isArray(parsed) ? parsed.filter((label): label is string => typeof label === "string") : [];
+    return { open: new Set(labels), stored: raw !== "" };
   } catch {
-    return new Set();
+    return { open: new Set(), stored: false };
   }
+}
+
+function persist(open: Set<string>): NavGroupsState {
+  writeStorage(NAV_GROUPS_OPEN_KEY, JSON.stringify([...open]));
+  return { open, stored: true };
 }
 
 /**
  * Which sidebar groups (Inventory, Admin, ...) are unfolded. Remembered per browser by group
  * label; everything starts closed, and storage errors simply leave every group closed.
+ * `stored` says whether this browser holds any choice yet, so a caller can pick a different
+ * default (a short console starts fully open) without overriding a choice the operator made.
  */
 export function useNavGroupsOpen() {
-  const [open, setOpen] = useState(readOpen);
+  const [state, setState] = useState(readOpen);
   const setGroupOpen = useCallback((label: string, next: boolean) => {
-    setOpen((current) => {
-      if (next === current.has(label)) return current;
-      const updated = new Set(current);
+    setState((current) => {
+      if (next === current.open.has(label)) return current;
+      const updated = new Set(current.open);
       if (next) updated.add(label);
       else updated.delete(label);
-      writeStorage(NAV_GROUPS_OPEN_KEY, JSON.stringify([...updated]));
-      return updated;
+      return persist(updated);
     });
   }, []);
-  return { open, setGroupOpen };
+  /** Records the whole open set at once -- the first explicit fold of a default-open sidebar. */
+  const setOpenGroups = useCallback((labels: Iterable<string>) => {
+    setState(() => persist(new Set(labels)));
+  }, []);
+  return { open: state.open, stored: state.stored, setGroupOpen, setOpenGroups };
 }

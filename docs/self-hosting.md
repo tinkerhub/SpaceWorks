@@ -763,7 +763,7 @@ platform-unique item-code prefix (initials of its name, e.g. "Tinkerspace Kochi"
 old default categories (Microcontrollers → `MCU`, Sensors → `SNS`, Actuators → `ACT`, Cables → `CBL`,
 Accessories → `MOD`), adds the missing standard categories and gives every categorised item a letter.
 Nothing is renamed or deleted; the old "SBCs" and "Microprocessors" categories stay without a code for
-you to merge into `MCU`. Check or change the prefix under Settings → Profile & public page → Item codes. Details:
+you to merge into `MCU`. Check or change the prefix under Settings → Loans & inventory → Item codes. Details:
 [docs/item-codes.md](item-codes.md).
 
 **2026-10 (0.8.5): block public readiness at the proxy.** Add this inside the `{$PUBLIC_DOMAIN}` site
@@ -924,7 +924,7 @@ box; it stays dormant here.) End-to-end:
 
    Caddy (`deploy/Caddyfile`) terminates HTTPS and forwards both the public site and the `/admin`
    staff console to this deployment.
-3. **Set the domain in Settings.** As a **superadmin**, open the makerspace's **Settings → Data & domain → Custom
+3. **Set the domain in Settings.** As a **superadmin**, open the makerspace's **Settings → Platform, data & domain → Custom
    domain**, enter the hostname, and Save. It shows **Active** immediately (no TXT record, no Verify
    step). Only a superadmin may set it — the staff-auth/CORS allowlist is process-global (not
    tenant-scoped), so on a multi-makerspace box an untrusted Space Manager must never be able to inject
@@ -1209,7 +1209,7 @@ One backend can serve **many makerspaces**. A makerspace without its own server 
 additional tenant on another makerspace's instance — each tenant gets its own makerspace record,
 public URL/slug, branding, and (optionally) its own branded domain, all isolated by makerspace
 scoping. To give a tenant its own branded site, set its **Custom domain**
-(`Makerspace.frontend_domain`) under **Settings → Data & domain**; that single field drives CORS,
+(`Makerspace.frontend_domain`) under **Settings → Platform, data & domain**; that single field drives CORS,
 bootstrap resolution, and the staff-auth allowlist. See `docs/single-tenant-frontend.md`.
 
 Browser frontends must use publishable configuration only. Do not place HMAC secrets in JavaScript bundles.

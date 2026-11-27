@@ -52,7 +52,7 @@ export function ConsumablePoolList({ makerspaceId, pools, canManage }: { makersp
   });
 
   if (!pools.length) {
-    return <EmptyState title="No consumable pools" description="Add stock with the form above so jobs can draw from it." />;
+    return <EmptyState title="No consumable pools" description="Add stock with Add consumable pool below so jobs can draw from it." />;
   }
 
   return (
@@ -112,10 +112,10 @@ export function ConsumablePoolList({ makerspaceId, pools, canManage }: { makersp
               </div> : null}
               {canManage ? (isAdjusting ? (
                 <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (validAdjustment) adjustPool.mutate({ id: pool.id, quantity_delta: quantityDelta }); }}>
-                  <Field label={`Adjustment (${unit}, + or −)`} className="min-w-48 flex-1">
+                  <Field label={`Adjustment (${unit}, + or −)`} className="w-full sm:w-auto sm:min-w-48 sm:flex-1">
+                    {/* + or −: no inputMode="decimal", whose phone keypad has no minus key. */}
                     <Input
                       autoFocus
-                      inputMode="decimal"
                       step="any"
                       type="number"
                       value={quantityDelta}

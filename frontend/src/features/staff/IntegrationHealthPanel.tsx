@@ -96,7 +96,8 @@ export function IntegrationHealthPanel({ makerspace, singleTenantLocked = false 
             ) : null}
             {telegramOn ? (
               <Button asChild variant="secondary" size="sm">
-                <a href="#telegram-settings-title">Telegram test</a>
+                {/* Telegram lives on the Notifications & email tab; the settings URL opens it and focuses the card. */}
+                <Link to="?group=notifications&section=telegram">Telegram test</Link>
               </Button>
             ) : null}
           </>

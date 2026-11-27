@@ -107,7 +107,7 @@ Log into the **staff console** address (`/admin`) and:
 4. **Check enabled modules** — as the superadmin, open the **Modules** tab (or run
    `bash scripts/update.sh --modules-only`). A module that is off disappears completely from the
    public and staff screens; turning it back on brings everything back, data included.
-5. **(Optional) Email & Telegram alerts** — Telegram under **Settings → Payments & integrations**, your own mail
+5. **(Optional) Email & Telegram alerts** — Telegram under **Settings → Notifications & email**, your own mail
    server under **Settings → Notifications & email → Email (SMTP)**. Both have a test button. Step by step:
    [notifications-setup.md](notifications-setup.md).
 6. **(Optional) Decide who hears what** — in **Settings → Notifications & email** you can tick which kinds of

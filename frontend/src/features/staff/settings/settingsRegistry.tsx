@@ -11,10 +11,10 @@ export const SETTINGS_GROUPS: { id: SettingsGroupId; label: string }[] = [
   { id: "members", label: "Members & access" },
   { id: "bookings", label: "Bookings" },
   { id: "machines", label: "Machines & printing" },
-  { id: "loans", label: "Loans & evidence" },
+  { id: "loans", label: "Loans & inventory" },
   { id: "notifications", label: "Notifications & email" },
   { id: "integrations", label: "Payments & integrations" },
-  { id: "domain", label: "Data & domain" },
+  { id: "domain", label: "Platform, data & domain" },
 ];
 
 export const GROUP_LABELS = Object.fromEntries(SETTINGS_GROUPS.map((group) => [group.id, group.label])) as Record<SettingsGroupId, string>;
@@ -27,14 +27,18 @@ const card = Object.fromEntries([...SPACE_CARDS, ...CONNECT_CARDS].map((entry) =
  * renders the danger zone so it must stay the very last thing on its tab.
  */
 export const SETTINGS_ENTRIES: SettingsEntry[] = [
-  card.branding, card.general, card["item-codes"], card.location, card["public-stats"], card.features,
-  card.membership, card.geofence, card.checkin, card["superadmin-access"], L.users, L.eventCheckin,
+  card.branding, card.location, card["public-stats"],
+  card.membership, card.geofence, card.checkin, L.users, L.eventCheckin,
   card["booking-emails"], card["booking-rules"],
-  card["print-status"], card.filament, L.machineTypes, L.machineListing,
-  card["evidence-retention"], L.claimCodes,
-  card["staff-email-notifications"], card["email-server"], card["mute-matrix"], card["notification-recipients"], card["chat-destinations"], L.emailTemplates, L.emailLog,
-  card.payments, card["integration-health"], card.telegram, card.webhooks, L.api,
-  card.subdomain, card["custom-domain"], L.exports, L.backups, L.migration, L.modules, L.platform,
+  card["print-status"], card.filament, L.consumablePools, L.machineTypes, L.machineListing,
+  card.general, card["item-codes"], card["evidence-retention"], L.claimCodes,
+  // Set up delivery (SMTP, then each chat channel), then routing (who, mutes), then staff email.
+  card["email-server"], card.telegram, card.webhooks, card["chat-destinations"], card["notification-recipients"], card["mute-matrix"],
+  card["staff-email-notifications"], L.emailTemplates, L.emailLog,
+  card.payments, card["integration-health"], L.api,
+  // Features sits directly before the Modules link: both switch whole surfaces on and off.
+  card.subdomain, card["custom-domain"], card["superadmin-access"], card.features,
+  L.modules, L.exports, L.backups, L.migration, L.platform,
   card["archive-request"],
 ];
 

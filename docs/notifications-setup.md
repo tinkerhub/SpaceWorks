@@ -32,7 +32,7 @@ becomes unreadable and must be entered again. Alerts and mail are delivered by t
 1. In Telegram, create a bot with **@BotFather** and copy its token (`123456789:AAE…`).
 2. Add the bot to your staff group. Get the group's chat ID (supergroups look like `-1001234567890`;
    a public channel can be given as `@channelname`).
-3. In the console: **Settings → Payments & integrations → Telegram alerts**. Enter **Telegram group chat ID** and
+3. In the console: **Settings → Notifications & email → Telegram alerts**. Enter **Telegram group chat ID** and
    **Telegram bot token**, then **Save integration settings**. The token is never shown again; leave
    the field blank to keep it.
 4. Press **Send Telegram test alert** (disabled while you have unsaved edits).

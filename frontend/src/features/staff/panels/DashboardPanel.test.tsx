@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DashboardPanel } from "./DashboardPanel";
@@ -89,5 +90,44 @@ describe("DashboardPanel module gating", () => {
     for (const label of ["Pending prints", "Active prints", "Ready to collect", "Stocktakes awaiting approval", "Maintenance overdue", "Pending payments", "Problem reports"]) {
       expect(screen.queryByText(label)).not.toBeInTheDocument();
     }
+  });
+});
+
+describe("DashboardPanel tile links and order", () => {
+  function renderLinked(allowedTabs: string[]) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <DashboardPanel makerspace={makerspace} canManageMakerspace allowedTabs={allowedTabs} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it("links each tile to its tab only when the actor can open that tab", async () => {
+    staffRequest.mockResolvedValue({ scope_mode: "full", pending_requests: 1, overdue_loans: 2, low_stock: 3 });
+    renderLinked(["requests", "inventory", "stocktake"]);
+
+    expect(await screen.findByRole("link", { name: /Pending requests/ })).toHaveAttribute("href", "/m/forge/admin/requests");
+    expect(screen.getByRole("link", { name: /Awaiting issue/ })).toHaveAttribute("href", "/m/forge/admin/requests");
+    expect(screen.getByRole("link", { name: /Out of stock/ })).toHaveAttribute("href", "/m/forge/admin/inventory");
+    expect(screen.getByRole("link", { name: /Stocktakes awaiting approval/ })).toHaveAttribute("href", "/m/forge/admin/stocktake");
+    // Accountability is not in this actor's tabs, so its tiles stay plain.
+    expect(screen.queryByRole("link", { name: /Overdue loans/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Problem reports/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Overdue loans")).toBeVisible();
+  });
+
+  it("puts tiles that need someone first, keeping the declared order otherwise", async () => {
+    staffRequest.mockResolvedValue({ scope_mode: "full", pending_payments: 1, low_stock: 4, pending_prints: 9 });
+    renderLinked([]);
+
+    await screen.findByText("4");
+    const grid = screen.getByText("Overdue loans").closest("div")?.parentElement;
+    const labels = Array.from(grid?.children ?? [], (tile) => tile.firstElementChild?.textContent);
+    expect(labels.slice(0, 2)).toEqual(["Out of stock", "Pending payments"]);
+    // Pending prints is informational (not an action tile), so its count does not promote it.
+    expect(labels.slice(2, 4)).toEqual(["Overdue loans", "Pending requests"]);
   });
 });

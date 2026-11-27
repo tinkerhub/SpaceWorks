@@ -487,7 +487,7 @@ stored credential**, so re-enabling needs no re-entry.
   dashboards, accessible charts with table fallbacks, the ledger, problem reports and every registered
   report. The catalog covers every module either with a substantive report or an explicitly gated row in
   a composite operational-health report.
-- **Without it** — no analytics screens and no exports from the console, and no **Accountability** tab:
+- **Without it** — no analytics screens and no exports from the console, and no **Overdue & problems** tab:
   problem-report triage and restoring a restricted borrower's access live there, so a space that
   restricts borrowers should keep `reports` on. It is a standalone area so it can be switched off on its
   own; it lists only reports whose modules are on.

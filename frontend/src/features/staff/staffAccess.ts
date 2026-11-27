@@ -17,7 +17,7 @@ export const TAB_LABELS: Record<string, string> = {
   ledger: "Ledger",
   inventory: "Inventory",
   categories: "Categories",
-  needsfix: "To-be-fixed",
+  needsfix: "Fix shelf",
   stocktake: "Stocktake",
   transfers: "Transfers",
   containers: "Containers",
@@ -30,7 +30,7 @@ export const TAB_LABELS: Record<string, string> = {
   members: "Members",
   tobuy: "To Buy",
   reports: "Reports",
-  accountability: "Accountability",
+  accountability: "Overdue & problems",
   warranty: "Warranties",
   audit: "Audit log",
   users: "Users",
@@ -46,14 +46,18 @@ export const TAB_LABELS: Record<string, string> = {
   migration: "Tenant migration",
 };
 
+// Grouped by desk task: what staff do at the counter (Operate), keeping stock right
+// (Inventory), the occasional catalogue/label setup (Inventory setup), and read-only
+// oversight (Insights). Group labels are also the keys `useNavGroupsOpen` remembers.
 export const TAB_GROUPS: { label: string; tabs: string[] }[] = [
-  { label: "Operate", tabs: ["dashboard", "notifications", "requests", "direct", "handover", "payments", "ledger", "transfers", "stocktake", "tobuy"] },
-  { label: "Inventory", tabs: ["inventory", "categories", "needsfix", "containers", "bulk", "qr", "scanner"] },
+  { label: "Operate", tabs: ["dashboard", "notifications", "requests", "direct", "handover", "accountability", "payments"] },
+  { label: "Inventory", tabs: ["inventory", "stocktake", "needsfix", "transfers", "tobuy", "ledger"] },
+  { label: "Inventory setup", tabs: ["categories", "containers", "qr", "scanner", "bulk"] },
   { label: "Machines", tabs: ["machines"] },
   { label: "Events", tabs: ["events"] },
   { label: "Bookings", tabs: ["bookings"] },
   { label: "Members", tabs: ["members"] },
-  { label: "Insights", tabs: ["reports", "accountability", "warranty", "audit"] },
+  { label: "Insights", tabs: ["reports", "warranty", "audit"] },
   { label: "Admin", tabs: ["users", "settings", "emailtemplates", "email-logs", "api", "exports", "backups", "migration", "modules", "platform"] },
 ];
 

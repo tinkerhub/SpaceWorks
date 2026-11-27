@@ -1,4 +1,6 @@
-import { Button, Card, EmptyState, FilterChip, SectionHeading, SkeletonRows, Table, TBody, TD, TH, THead, TR } from "../../../../components/ui";
+import { useState } from "react";
+
+import { Button, CollapsibleSection, EmptyState, FilterChip, SectionHeading, SkeletonRows, Table, TBody, TD, TH, THead, TR } from "../../../../components/ui";
 import { ImageThumbnail } from "../../../../components/ui/ImageThumbnail";
 import type { PrinterPool } from "../../../../generated/api";
 import type { Machine, MachineStatus, MachineType } from "../../machinesApi";
@@ -52,6 +54,9 @@ export function MachineTypePage({
   const loaded = !machinesLoading && !machinesFailed;
   // A type that takes no consumables (minutes-metered, or switched off) has no stock to show.
   const usesConsumables = typePoolUnit(machineType) !== undefined;
+  // null until the operator toggles it: the add form starts open only while there is no stock.
+  const [addPoolChoice, setAddPoolChoice] = useState<boolean | null>(null);
+  const addPoolOpen = addPoolChoice ?? typePools.length === 0;
 
   return (
     <div className="grid gap-8">
@@ -105,11 +110,11 @@ export function MachineTypePage({
                         <button
                           type="button"
                           onClick={(event) => { event.stopPropagation(); onSelectMachine(machine.id); }}
-                          className="block max-w-full truncate rounded-sm text-left font-semibold text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                          className="block max-w-full rounded-sm text-left font-semibold [overflow-wrap:anywhere] text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                         >
                           <strong className="font-semibold">{machine.name}</strong>
                         </button>
-                        <span className="block truncate text-caption text-ink-muted">
+                        <span className="block text-caption text-ink-muted [overflow-wrap:anywhere]">
                           {[machine.type_payload?.model, machine.location || "No location"].filter(Boolean).join(" · ")}
                         </span>
                       </span>
@@ -130,13 +135,16 @@ export function MachineTypePage({
             <h2 className="text-h4 text-ink" id={`consumables-${machineType.id}`}>Consumables</h2>
             <p className="mt-1 text-body-ui text-ink-muted">Stock used by this machine type and any pools reserved for one of its machines.</p>
           </div>
-          <Card>
-            <ConsumablePoolCreateForm makerspaceId={makerspaceId} machineType={machineType} existingPools={existingPools} />
-          </Card>
           <div className="grid gap-3">
             <h3 className="text-title text-ink">Stock</h3>
             <ConsumablePoolList makerspaceId={makerspaceId} pools={typePools} canManage={canManage} />
           </div>
+          {/* The stock list leads: it is what staff check daily. Adding a pool is occasional. */}
+          <CollapsibleSection title="Add consumable pool" open={addPoolOpen} onToggle={() => setAddPoolChoice(!addPoolOpen)}>
+            <div className="p-4">
+              <ConsumablePoolCreateForm makerspaceId={makerspaceId} machineType={machineType} existingPools={existingPools} />
+            </div>
+          </CollapsibleSection>
         </section>
       ) : null}
     </div>

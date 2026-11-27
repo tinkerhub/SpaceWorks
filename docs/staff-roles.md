@@ -44,7 +44,7 @@ Every makerspace starts with four protected roles. They can be renamed and narro
 | Role | Actions | Console sections |
 |---|---|---|
 | **Space Manager** | Everything grantable: requests, handouts, returns, evidence, inventory, QR, machines, printing, events, bookings, audit, `manage_makerspace` | Everything for the makerspace, including Users and Settings. Not Platform settings, Modules or Tenant migration (superadmin only) |
-| **Inventory Manager** | Full hardware lifecycle (`accept_request`, `reject_request`, `assign_box`, `issue_request`, `issue_direct_loan`, `return_request`, `upload_evidence`), `edit_inventory`, `view_inventory`, `manage_qr`, `view_audit` | Dashboard, Notifications, Requests, Direct handout, Ledger, Transfers, Stocktake, To Buy, Inventory, Categories, To-be-fixed, Containers, Bulk import, QR tools, Scanner, Reports, Accountability, Warranties, Audit log, Email templates. **No** Machines, Users, Settings, Members |
+| **Inventory Manager** | Full hardware lifecycle (`accept_request`, `reject_request`, `assign_box`, `issue_request`, `issue_direct_loan`, `return_request`, `upload_evidence`), `edit_inventory`, `view_inventory`, `manage_qr`, `view_audit` | Dashboard, Notifications, Requests, Direct handout, Ledger, Transfers, Stocktake, To Buy, Inventory, Categories, Fix shelf, Containers, Bulk import, QR tools, Scanner, Reports, Overdue & problems, Warranties, Audit log, Email templates. **No** Machines, Users, Settings, Members |
 | **Machine Manager** | Manage machines (`manage_machines`), including scoped printing and job handover | Dashboard, Job handover, To Buy, Machines (including pricing and the free threshold for the machine types it manages; online payment stays with the Space Manager), Warranties, Email templates |
 | **Member** | None | None. A role with no actions is a community membership |
 
@@ -54,7 +54,7 @@ Some actions bring another with them, so a role never gets a console section it 
 
 | Ticking | Also gives | Why |
 |---|---|---|
-| `edit_inventory` | `view_inventory` | To-be-fixed, Categories, Stocktake and Transfers all list the inventory first |
+| `edit_inventory` | `view_inventory` | Fix shelf, Categories, Stocktake and Transfers all list the inventory first |
 | `manage_qr` | `view_inventory` | QR tools, Scanner and Containers pick items from the inventory |
 | `issue_direct_loan` | `view_inventory` | Direct handout picks the item from the inventory |
 | `manage_machines` | job handover (`collect_service_request`) | Machine managers hand over their own finished jobs |

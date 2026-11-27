@@ -69,7 +69,7 @@ export function AccountabilityPanel({ makerspace, isSuperadmin }: { makerspace: 
   };
 
   return (
-    <Panel title="Accountability" description="Overdue loans, problem reports from returns, and who keeps damaging or losing hardware.">
+    <Panel title="Overdue & problems" description="Overdue loans, problem reports from returns, and who keeps damaging or losing hardware.">
       <div className="grid gap-5">
         {report.error ? <Callout tone="danger" role="alert" title="Could not load accountability">{errorText(report.error, "Try again in a moment.")}</Callout> : null}
         <Section title="Overdue loans" loading={report.isLoading}>

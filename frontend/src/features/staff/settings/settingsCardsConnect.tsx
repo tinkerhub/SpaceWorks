@@ -77,14 +77,14 @@ export const CONNECT_CARDS: SettingsCardEntry[] = [
     render: (ctx) => <IntegrationHealthPanel makerspace={ctx.makerspace} singleTenantLocked={ctx.singleTenantLocked} />,
   },
   {
-    kind: "card", id: "telegram", group: "integrations", title: "Telegram alerts",
+    kind: "card", id: "telegram", group: "notifications", title: "Telegram alerts",
     description: "Send request alerts to a Telegram group.",
     keywords: ["telegram", "bot", "chat", "group", "chat id", "alerts"],
     gate: (ctx) => ctx.on("telegram") && ctx.canManage,
     render: (ctx) => <ApiClientsTelegramSettings makerspace={ctx.makerspace} />,
   },
   {
-    kind: "card", id: "webhooks", group: "integrations", title: "Chat webhooks",
+    kind: "card", id: "webhooks", group: "notifications", title: "Chat webhooks",
     description: "Incoming webhook URLs for Slack, Mattermost or Discord.",
     keywords: ["webhook", "slack", "discord", "mattermost", "chat", "url", "incoming"],
     gate: (ctx) => ctx.on("slack") || ctx.on("mattermost") || ctx.on("discord"),
