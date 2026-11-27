@@ -18,7 +18,7 @@ export function MemberPaymentRows({
       {payments.map((payment) => (
         <li key={payment.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="min-w-0 font-semibold text-ink">{payment.subject_label}</span>
+            <span className="min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">{payment.subject_label}</span>
             <StatusChip size="sm" tone={statusTone(payment.status ?? "")}>{statusLabel(payment.status ?? "unknown")}</StatusChip>
           </div>
           {payment.checkout_url ? (

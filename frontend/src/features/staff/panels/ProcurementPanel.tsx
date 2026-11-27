@@ -17,6 +17,8 @@ import {
   useToast,
 } from "../../../components/ui";
 import { downloadStaffFile, staffRequest } from "../../../lib/api";
+import { useMediaQuery } from "../../../lib/useMediaQuery";
+import { ProcurementCards } from "./ProcurementCards";
 import {
   groupProcurementRows,
   ProcurementRow,
@@ -229,6 +231,8 @@ function ProcurementTable({ rows, items, filtered, makerspaceSlug, currency, onE
   onMove: (item: ToBuyItem) => void;
   onAdd: () => void;
 }) {
+  // Below sm the 1080px table becomes grouped cards (QueuesList pattern).
+  const phone = useMediaQuery("(max-width: 639.98px)");
   if (items.isLoading) {
     return (
       <div className="grid gap-2" aria-busy="true">
@@ -246,6 +250,7 @@ function ProcurementTable({ rows, items, filtered, makerspaceSlug, currency, onE
       />
     );
   }
+  if (phone) return <ProcurementCards rows={rows} makerspaceSlug={makerspaceSlug} currency={currency} onEdit={onEdit} onMove={onMove} />;
   return (
     <Table label="To Buy items" className="min-w-[1080px]" containerClassName="max-h-[36rem] overflow-y-auto">
       <THead className="sticky top-0 z-[1]">

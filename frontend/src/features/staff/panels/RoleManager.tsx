@@ -118,7 +118,7 @@ export function RoleManager({ msId, actorActions, isSuperadmin, membershipOn = t
                     {capabilities.data ? liveActions(role, capabilities.data).map((action) => labels.get(action) ?? action).join(", ") || "No capabilities" : null}
                   </TD>
                   <TD>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                       <Button size="sm" onClick={() => openEditor(role)}>Edit</Button>
                       <Button
                         size="sm"

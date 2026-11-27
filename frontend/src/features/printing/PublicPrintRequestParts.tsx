@@ -75,7 +75,7 @@ export function FilePicker({
         <ul className="divide-y divide-line rounded-md border border-line">
           {files.map((file, index) => (
             <li className="flex min-w-0 items-center justify-between gap-3 py-1 pl-3 pr-1" key={`${file.name}-${file.lastModified}-${index}`}>
-              <span className="min-w-0 truncate text-body-ui text-ink">{file.name}</span>
+              <span className="min-w-0 text-body-ui text-ink [overflow-wrap:anywhere]">{file.name}</span>
               <Button
                 variant="danger-quiet"
                 size="sm"
@@ -158,7 +158,7 @@ export function StatusStepper({ status }: { status: PrintStatus }) {
               <span
                 aria-hidden="true"
                 className={cn(
-                  "relative inline-flex size-6 shrink-0 items-center justify-center rounded-full border-[1.5px] text-[11px] font-bold",
+                  "relative inline-flex size-6 shrink-0 items-center justify-center rounded-full border-[1.5px] text-xs font-bold",
                   done && "border-success bg-success text-on-success",
                   current && "border-accent-ink bg-accent text-on-accent",
                   !done && !current && "border-line-strong bg-canvas text-ink-muted",

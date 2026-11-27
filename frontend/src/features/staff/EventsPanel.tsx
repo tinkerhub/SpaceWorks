@@ -33,7 +33,7 @@ export { EventDrawer };
 
 const DESCRIPTION = "Create events and series, review applications and record attendance.";
 const ROW_LINK =
-  "text-left font-semibold text-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+  "rounded-sm text-left font-semibold text-ink [overflow-wrap:anywhere] underline-offset-4 pointer-coarse:-my-3 pointer-coarse:py-3 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 function dateRange(event: StaffEvent) {
   return `${eventDateTime(event.starts_at)} – ${eventDateTime(event.ends_at)}`;

@@ -70,6 +70,7 @@ export function AcceptRequestModal({
                   id={inputId}
                   className="w-24"
                   type="number"
+                  inputMode="numeric"
                   min={0}
                   max={item.requested_quantity}
                   value={quantities[item.id] ?? item.requested_quantity}

@@ -38,7 +38,7 @@ function DateBlock({ iso }: { iso: string }) {
   const date = new Date(iso);
   return (
     <div aria-hidden="true" className="w-14 shrink-0 overflow-hidden rounded-md border border-line bg-canvas text-center">
-      <div className="bg-accent py-0.5 text-[11px] font-bold uppercase tracking-[0.08em] text-on-accent">
+      <div className="bg-accent py-0.5 text-xs font-bold uppercase tracking-[0.08em] text-on-accent">
         {date.toLocaleString(undefined, { month: "short" })}
       </div>
       <div className="py-1 font-display text-2xl font-extrabold leading-tight text-ink">{date.getDate()}</div>

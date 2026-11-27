@@ -56,7 +56,7 @@ export function StackedBarChart({ rows, valueLabel }: { rows: StackedChartRow[];
   return (
     <div role="img" aria-label={`Stacked bar chart of ${valueLabel ?? "values"}: ${description}`} className="space-y-3">
       {rows.map((row, index) => (
-        <div key={`${row.label}-${index}`} className="grid grid-cols-[8rem_1fr] items-center gap-2 text-body-ui">
+        <div key={`${row.label}-${index}`} className="grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)] items-center gap-2 text-body-ui sm:grid-cols-[8rem_minmax(0,1fr)]">
           <span className="truncate text-ink" title={row.label}>{row.label}</span>
           <div className="flex h-3 overflow-hidden rounded-full bg-emphasis">{row.segments.map((segment) => <span key={segment.label} title={`${segment.label}: ${segment.value}`} style={{ width: `${segment.value / max * 100}%`, backgroundColor: REPORT_CHART_COLORS[labels.indexOf(segment.label) % REPORT_CHART_COLORS.length] }} />)}</div>
         </div>

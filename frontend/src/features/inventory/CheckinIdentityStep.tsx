@@ -168,7 +168,7 @@ export function CheckinIdentityStep({
         <Face name={confirmed.name} src={confirmed.avatar} className="size-10" />
         <div className="min-w-0 flex-1">
           <p className="break-words text-label">{confirmed.name}</p>
-          <p className="break-words text-caption opacity-90">{confirmed.project_name}</p>
+          <p className="break-words text-caption">{confirmed.project_name}</p>
         </div>
         <Button
           variant="quiet"

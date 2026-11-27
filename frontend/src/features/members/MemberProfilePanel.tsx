@@ -187,7 +187,7 @@ export function MemberProfilePanel({ makerspaceId }: { makerspaceId: number }) {
           label="GitHub username"
           helperText={draft.github_contributions !== null ? <><span className="font-mono">{draft.github_contributions}</span> contributions in the last year.</> : undefined}
         >
-          <Input value={draft.github_username} onChange={(event) => patch({ github_username: event.target.value })} />
+          <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.github_username} onChange={(event) => patch({ github_username: event.target.value })} />
         </Field>
 
         <div className="flex flex-col gap-3 border-t border-line pt-5">

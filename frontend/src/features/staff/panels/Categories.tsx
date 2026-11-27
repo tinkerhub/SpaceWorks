@@ -111,6 +111,7 @@ export function Categories({ makerspace }: { makerspace: Makerspace }) {
       key: "code",
       header: "Code",
       sortable: true,
+      phone: "status",
       render: (category) =>
         editingId === category.id ? (
           <Input className="w-24 font-mono uppercase" maxLength={4} aria-label={`Code for ${category.name}`} value={editForm.code} onChange={(event) => setEdit("code", event.target.value.toUpperCase())} />
@@ -124,6 +125,7 @@ export function Categories({ makerspace }: { makerspace: Makerspace }) {
       key: "name",
       header: "Name",
       sortable: true,
+      phone: "title",
       render: (category) =>
         editingId === category.id ? (
           <Input className="min-w-40" aria-label={`Name for ${category.name}`} value={editForm.name} onChange={(event) => setEdit("name", event.target.value)} />

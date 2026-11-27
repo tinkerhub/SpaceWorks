@@ -68,7 +68,7 @@ export function EvidenceRetentionPanel({ makerspaceId }: { makerspaceId: number 
         </div>
         <form className="flex flex-wrap items-end gap-3" onSubmit={submit}>
           <Field label="Retention days" helperText="Between 30 and 3650 days." className="w-44">
-            <Input type="number" min="30" max="3650" value={days} onChange={(event) => setDays(event.target.value)} required />
+            <Input type="number" inputMode="numeric" min="30" max="3650" value={days} onChange={(event) => setDays(event.target.value)} required />
           </Field>
           <div className="flex flex-wrap gap-2 pb-6">
             <Button type="submit" variant="primary" loading={update.isPending && update.variables !== null} loadingLabel="Saving…" disabled={update.isPending}>

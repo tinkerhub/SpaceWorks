@@ -114,6 +114,7 @@ export function BackupRestorePanel({ makerspaceId, isSuperadmin, singleTenantLoc
               <Field label="Archive retention (days)" className="max-w-xs">
                 <Input
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   max={3650}
                   key={settings.data?.retention_days}

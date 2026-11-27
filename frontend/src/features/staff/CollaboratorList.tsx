@@ -57,7 +57,7 @@ export function CollaboratorList({
         className="flex flex-wrap items-end gap-2"
         onSubmit={(event) => { event.preventDefault(); onInvite(); }}
       >
-        <Field label="Makerspace slug" className="min-w-48 flex-1">
+        <Field label="Makerspace slug" className="w-full sm:w-auto sm:min-w-48 sm:flex-1">
           <Input className="font-mono" value={slug} onChange={(event) => onSlugChange(event.target.value)} placeholder="partner-space" />
         </Field>
         <Button type="submit" disabled={!slug.trim()} loading={inviting} loadingLabel="Inviting…">Invite</Button>

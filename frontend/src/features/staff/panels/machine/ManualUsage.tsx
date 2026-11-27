@@ -59,11 +59,11 @@ export function ManualUsage({ draft, setDraft, machines, pools, machineNoun, uni
             </Field>
           ) : null}
           <Field label="Minutes">
-            <Input aria-label="Manual usage minutes" type="number" min="0" value={manual.duration_minutes} onChange={(event) => update({ duration_minutes: event.target.value })} />
+            <Input aria-label="Manual usage minutes" type="number" inputMode="numeric" min="0" value={manual.duration_minutes} onChange={(event) => update({ duration_minutes: event.target.value })} />
           </Field>
           {unitLabel ? (
             <Field label={`Quantity (${unitLabel})`}>
-              <Input aria-label="Manual usage quantity" type="number" min="0" step="any" value={manual.quantity} onChange={(event) => update({ quantity: event.target.value })} />
+              <Input aria-label="Manual usage quantity" type="number" inputMode="decimal" min="0" step="any" value={manual.quantity} onChange={(event) => update({ quantity: event.target.value })} />
             </Field>
           ) : null}
           <Field label="Outcome">
@@ -78,7 +78,7 @@ export function ManualUsage({ draft, setDraft, machines, pools, machineNoun, uni
           {manual.outcome === "failed" ? (
             <>
               <Field label="Percent complete">
-                <Input aria-label="Percent complete" type="number" min="0" max="100" value={manual.percent_complete} onChange={(event) => update({ percent_complete: event.target.value })} />
+                <Input aria-label="Percent complete" type="number" inputMode="numeric" min="0" max="100" value={manual.percent_complete} onChange={(event) => update({ percent_complete: event.target.value })} />
               </Field>
               <Field label="Failure reason">
                 <Input aria-label="Failure reason" value={manual.reason} onChange={(event) => update({ reason: event.target.value })} />

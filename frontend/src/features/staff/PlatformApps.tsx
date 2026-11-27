@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { SkipLink } from "../../components/SkipLink";
-import { SpaceWorksBadge } from "../../components/SpaceWorksLogo";
+import { SpaceWorksHomeLink, SpaceWorksLogo } from "../../components/SpaceWorksLogo";
 import { ThemeToggle } from "../../components/ThemeToggle";
 import { Button, Card, Chip, ErrorText, Field, Input, PageHeader, SectionHeading, buttonClasses } from "../../components/ui";
 import { staffRequest } from "../../lib/api";
@@ -24,7 +24,8 @@ export function KioskPage() {
       <header className="border-b border-line bg-canvas">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-4">
-            <SpaceWorksBadge />
+            {/* DS F.3 top bar: the 48px symbol below 768px, the horizontal lockup from there. */}
+            <SpaceWorksHomeLink><SpaceWorksLogo withWordmark compactBelowTablet /></SpaceWorksHomeLink>
             <div className="min-w-0 border-l border-line pl-4">
               <p className="text-caption text-ink-muted">Kiosk</p>
               <h1 className="text-h4 text-ink">Public desk</h1>
@@ -55,8 +56,9 @@ export function ScannerPage() {
   return (
     <div className="flex min-h-dvh flex-col bg-subtle text-ink">
       <SkipLink />
-      <header className="flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
-        <SpaceWorksBadge />
+      <header className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        {/* DS F.3 top bar: the 48px symbol below 768px, the horizontal lockup from there. */}
+        <SpaceWorksHomeLink><SpaceWorksLogo withWordmark compactBelowTablet /></SpaceWorksHomeLink>
         <ThemeToggle />
       </header>
       <main id="main-content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pb-12 pt-6 sm:px-6">

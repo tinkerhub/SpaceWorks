@@ -18,7 +18,7 @@ export function RequestSummary({ data, kind, token, basePath, showLink = true }:
       <HardwareRequestItems items={data.items} />
     </> : null}
     {kind === "machine" && "title" in data ? <StatusResult isPending={false} error={null} status={data} /> : null}
-    {showLink ? <Link className="inline-block text-body-ui font-semibold text-ink underline underline-offset-4"
+    {showLink ? <Link className="inline-block text-body-ui font-semibold text-ink underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
       to={`${basePath}/${kind === "hardware" ? "request" : "machine-service"}?token=${encodeURIComponent(token)}`}>
       Open private status link
     </Link> : null}

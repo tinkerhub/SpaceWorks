@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 
 import { SkipLink } from "../../components/SkipLink";
-import { SpaceWorksBadge } from "../../components/SpaceWorksLogo";
+import { SpaceWorksHomeLink, SpaceWorksLogo } from "../../components/SpaceWorksLogo";
 import { ThemeToggle } from "../../components/ThemeToggle";
 import { Button, Callout, PageHeader } from "../../components/ui";
 import type { Makerspace } from "./StaffPanels";
@@ -41,9 +41,10 @@ export function MakerspacePicker({
   return (
     <div className="flex min-h-dvh flex-col bg-subtle text-ink">
       <SkipLink />
-      <header className="flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
-        <SpaceWorksBadge />
-        <div className="flex items-center gap-2">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        {/* DS F.3 top bar: the 48px symbol below 768px, the horizontal lockup from there. */}
+        <SpaceWorksHomeLink><SpaceWorksLogo withWordmark compactBelowTablet /></SpaceWorksHomeLink>
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <ThemeToggle />
           <Button variant="secondary" size="sm" onClick={onSignOut}>
             Sign out

@@ -89,7 +89,7 @@ export function OperationsReportsFilters(props: {
             props.onSaveView();
           }}
         >
-          <Field label="View name" optional className="min-w-56 flex-1 sm:max-w-sm">
+          <Field label="View name" optional className="w-full sm:w-auto sm:min-w-56 sm:flex-1 sm:max-w-sm">
             <Input value={props.presetName} onChange={(event) => props.onPresetName(event.target.value)} placeholder={props.presetPlaceholder} />
           </Field>
           <Button type="submit" variant="secondary">Save view</Button>
@@ -100,7 +100,7 @@ export function OperationsReportsFilters(props: {
               <li key={view.id} className="flex min-w-0 max-w-full items-center gap-0.5">
                 <FilterChip selected={props.isActiveView(view)} onClick={() => props.onApplyView(view)} title={props.describeView(view)} className="min-w-0 max-w-full">
                   <span className="truncate">{view.name}</span>
-                  <span className="hidden truncate font-normal opacity-75 sm:inline">· {props.describeView(view)}</span>
+                  <span className="truncate font-normal">· {props.describeView(view)}</span>
                 </FilterChip>
                 <IconButton variant="quiet" size="sm" label={`Remove ${view.name}`} onClick={() => props.onRemoveView(view.id)}>
                   <X />

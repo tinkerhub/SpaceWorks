@@ -91,7 +91,7 @@ export function BookableSpaceForm({ initialValues = EMPTY_SPACE_FORM, onSubmit, 
           </Dropdown>
         </Field>
         <Field label="Capacity" helperText="Use 0 when no capacity is published.">
-          <Input type="number" min={0} value={values.capacity} onChange={(event) => set("capacity", Number(event.target.value))} />
+          <Input type="number" inputMode="numeric" min={0} value={values.capacity} onChange={(event) => set("capacity", Number(event.target.value))} />
         </Field>
         <Field label="Location" optional className="sm:col-span-2">
           <Input maxLength={255} value={values.location} onChange={(event) => set("location", event.target.value)} />
@@ -105,7 +105,7 @@ export function BookableSpaceForm({ initialValues = EMPTY_SPACE_FORM, onSubmit, 
           </Field>
         )}
         <Field label={withCurrency("Booking price", currency)} helperText="Use 0 for no charge.">
-          <Input type="number" min="0" step="0.01" value={values.payment_amount} onChange={(event) => set("payment_amount", event.target.value)} />
+          <Input type="number" inputMode="decimal" min="0" step="0.01" value={values.payment_amount} onChange={(event) => set("payment_amount", event.target.value)} />
         </Field>
         <Field label="Requester email">
           <Dropdown value={notificationsValue} disabled={disabled || pending} onChange={(event) => set("requester_notifications_enabled", event.target.value === "inherit" ? null : event.target.value === "on")}>

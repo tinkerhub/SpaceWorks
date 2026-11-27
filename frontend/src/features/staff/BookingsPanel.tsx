@@ -36,8 +36,8 @@ const columns = (onOpen: (id: number) => void): DataTableColumn<BookableSpace>[]
   },
   { key: "kind", header: "Type", render: (space) => KIND_LABELS[space.kind] ?? space.kind.replace("_", " ") },
   { key: "approval_mode", header: "Approval", render: (space) => space.approval_mode === "approve" ? "Staff approval" : "Instant" },
-  { key: "is_public", header: "Public", render: (space) => <Chip tone={space.is_public ? "info" : "neutral"} size="sm">{space.is_public ? "Public" : "Private"}</Chip> },
-  { key: "is_active", header: "Status", render: (space) => <StatusChip tone={space.is_active ? "success" : "neutral"} size="sm">{space.is_active ? "Active" : "Inactive"}</StatusChip> },
+  { key: "is_public", header: "Public", phone: "status", render: (space) => <Chip tone={space.is_public ? "info" : "neutral"} size="sm">{space.is_public ? "Public" : "Private"}</Chip> },
+  { key: "is_active", header: "Status", phone: "status", render: (space) => <StatusChip tone={space.is_active ? "success" : "neutral"} size="sm">{space.is_active ? "Active" : "Inactive"}</StatusChip> },
 ];
 
 export function BookingsPanel({ makerspaceId }: { makerspaceId: number }) {

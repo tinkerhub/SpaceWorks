@@ -58,7 +58,7 @@ export function MembersInvitations({
             </Dropdown>
           </Field>
           <Field label="Invite email">
-            <Input type="email" value={inviteEmail} onChange={(event) => onInviteEmailChange(event.target.value)} />
+            <Input type="email" autoComplete="off" value={inviteEmail} onChange={(event) => onInviteEmailChange(event.target.value)} />
           </Field>
           <Button type="submit" variant="secondary" disabled={!inviteEmail || !selectedRole} loading={inviting} loadingLabel="Sending…">
             Send invite
@@ -82,7 +82,7 @@ export function MembersInvitations({
                   <TD><StatusChip size="sm" tone={requestTones[row.state] ?? "neutral"}>{humanize(row.state)}</StatusChip></TD>
                   <TD>
                     {row.state === "requested" || row.state === "invited" ? (
-                      <div className="flex justify-end gap-2">
+                      <div className="flex flex-wrap justify-end gap-2">
                         {/* A join request takes the role picked above; an invitation keeps the
                             role it was sent with, and is approvable once its invitee claimed it. */}
                         {row.state === "requested" || row.user ? (

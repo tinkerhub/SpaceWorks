@@ -136,7 +136,7 @@ export function ConsumablesTab({ machineId, makerspaceId, canEdit, canOperate, r
               </Field>
             ) : null}
             <Field label={`Low threshold (${measurement})`} helperText="Shows a Low warning at or below this.">
-              <Input type="number" min="0" step={measurement === "count" ? "1" : "0.01"} value={lowThreshold} onChange={(event) => setLowThreshold(event.target.value)} />
+              <Input type="number" inputMode="decimal" min="0" step={measurement === "count" ? "1" : "0.01"} value={lowThreshold} onChange={(event) => setLowThreshold(event.target.value)} />
             </Field>
             <Field label="Note" className="sm:col-span-full">
               <Input maxLength={255} value={note} onChange={(event) => setNote(event.target.value)} />
@@ -204,7 +204,7 @@ function ConsumableRow({ item, machineId, canLog, canEdit, onRemove, onLogged }:
       {canLog ? (
         <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); log.mutate(); }}>
           <Field label={`Use (${item.measurement})`} className="w-36">
-            <Input type="number" min={item.measurement === "count" ? "1" : "0.01"}
+            <Input type="number" inputMode={item.measurement === "count" ? "numeric" : "decimal"} min={item.measurement === "count" ? "1" : "0.01"}
               step={item.measurement === "count" ? "1" : "0.01"} value={quantity}
               onChange={(event) => setQuantity(event.target.value)} required />
           </Field>

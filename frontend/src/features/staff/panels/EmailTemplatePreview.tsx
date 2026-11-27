@@ -36,7 +36,7 @@ export function PreviewPane({ preview, loading, error }: { preview?: TemplatePre
       {preview?.html_body ? (
         <div className="grid gap-2">
           <h4 className="text-label text-ink">HTML</h4>
-          <iframe className="h-96 w-full rounded-lg border border-line bg-white" sandbox="" srcDoc={preview.html_body} title="Rendered email HTML preview" />
+          <iframe className="h-[min(24rem,60dvh)] w-full rounded-lg border border-line bg-white" sandbox="" srcDoc={preview.html_body} title="Rendered email HTML preview" />
         </div>
       ) : null}
     </div>

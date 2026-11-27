@@ -54,8 +54,8 @@ export function CapabilityPresetListEditor({ label, singularLabel, values, disab
       {values.length ? (
         <ul className="flex flex-wrap gap-2" aria-label={`${label} presets`}>
           {values.map((value) => (
-            <li key={value} className="inline-flex items-center gap-1 rounded-full bg-fill py-0.5 pl-3 pr-0.5 text-sm font-semibold text-ink-secondary">
-              <span>{value}</span>
+            <li key={value} className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full bg-fill py-0.5 pl-3 pr-0.5 text-sm font-semibold text-ink-secondary">
+              <span className="min-w-0 [overflow-wrap:anywhere]">{value}</span>
               <IconButton
                 label={`Remove ${noun} ${value}`}
                 variant="quiet"

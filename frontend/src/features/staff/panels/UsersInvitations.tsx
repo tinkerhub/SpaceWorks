@@ -81,7 +81,7 @@ export function UsersInvitations({ msId, roles, onApproved }: {
             </Dropdown>
           </Field>
           <Field label="Email">
-            <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+            <Input type="email" autoComplete="off" value={email} onChange={(event) => setEmail(event.target.value)} />
           </Field>
           <Button type="submit" variant="secondary" disabled={!email.trim() || !selectedRole} loading={invite.isPending} loadingLabel="Sending…">
             Send invite
@@ -107,7 +107,7 @@ export function UsersInvitations({ msId, roles, onApproved }: {
                     <StatusChip size="sm" tone={row.user ? "warning" : "neutral"}>{row.user ? "Ready to approve" : "Waiting for them to sign in"}</StatusChip>
                   </TD>
                   <TD>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                       {row.user ? <Button size="sm" variant="primary" disabled={approve.isPending} onClick={() => approve.mutate(row)}>Approve</Button> : null}
                       <Button size="sm" variant="danger-quiet" disabled={revoke.isPending} onClick={() => revoke.mutate(row)}>Withdraw</Button>
                     </div>

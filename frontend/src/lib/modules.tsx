@@ -57,7 +57,7 @@ export function RequireModule({ module, children }: { module: string; children: 
   const modules = useModules();
   if (modules.loading) {
     return (
-      <main className="grid min-h-screen place-items-center bg-bg px-6" aria-busy="true">
+      <main className="grid min-h-dvh place-items-center bg-bg px-6" aria-busy="true">
         <div className="flex flex-col items-center gap-3 text-sm text-muted">
           <Spinner decorative />
           Loading…

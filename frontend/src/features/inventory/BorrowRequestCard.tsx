@@ -170,7 +170,7 @@ export function BorrowRequestCard({
                   <>
                     <p className="mt-2 break-all rounded-md bg-canvas px-2 py-1 font-mono text-xs text-ink">{publicToken}</p>
                     {statusHref ? (
-                      <Link className="mt-2 inline-block font-semibold underline underline-offset-4" to={`${statusHref}?token=${encodeURIComponent(publicToken)}`}>
+                      <Link className="mt-2 inline-block font-semibold underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center" to={`${statusHref}?token=${encodeURIComponent(publicToken)}`}>
                         Check its status
                       </Link>
                     ) : null}

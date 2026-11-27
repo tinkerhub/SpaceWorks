@@ -53,7 +53,7 @@ export function EventFeedbackPanel({ eventId, makerspaceId }: { eventId: number;
         action={survey ? <StatusChip tone={survey.is_open ? "success" : "neutral"} size="sm">{survey.is_open ? "Open" : "Closed"}</StatusChip> : null}
       />
       {survey ? (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3">
           <StatTile label="Responses" value={survey.response_count ?? 0} />
           <StatTile label="Questions" value={survey.questions.length} />
           <StatTile label="Certificates" value={survey.certificate_enabled ? "On" : "Off"} />

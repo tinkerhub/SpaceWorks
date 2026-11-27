@@ -87,7 +87,7 @@ export function CatalogFilters({
           return (
             <Chip key={category.id} active={active} onClick={() => onSelect({ kind: "category", slug: category.slug })}>
               <span className="max-w-[16ch] truncate">{category.name}</span>
-              <span className={active ? "tabular-nums opacity-80" : "tabular-nums text-ink-muted"}>{category.product_count}</span>
+              <span className={active ? "tabular-nums" : "tabular-nums text-ink-muted"}>{category.product_count}</span>
             </Chip>
           );
         })}

@@ -80,7 +80,7 @@ export function BoxCodeField({ value, onChange, makerspaceId, pending, canEdit }
         <span className="text-label text-ink">Container</span>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md border border-line bg-subtle px-3.5 py-2">
-            <span className={value ? "min-w-0 truncate font-semibold text-ink" : "min-w-0 truncate text-ink-muted"}>{value ? displayLabel || value : "No container selected"}</span>
+            <span className={value ? "min-w-0 font-semibold text-ink [overflow-wrap:anywhere]" : "min-w-0 text-ink-muted"}>{value ? displayLabel || value : "No container selected"}</span>
             {value ? <Chip tone="success" size="sm">Selected</Chip> : null}
           </div>
           <Button startIcon={<QrCode />} disabled={pending} onClick={() => { if (qr.canEdit()) { qr.openCamera(); setScanOpen(true); } }}>Scan</Button>

@@ -141,7 +141,7 @@ export function CurrentLoansSection({ loans }: { loans: PublicStatsCurrentLoan[]
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {loans.map((loan, index) => (
             <article className="min-w-0 rounded-lg border border-line bg-canvas p-4" key={`${loan.item_name}-${loan.holder_name}-${index}`}>
-              <h3 className="truncate text-title text-ink">{loan.item_name}</h3>
+              <h3 className="text-title text-ink [overflow-wrap:anywhere]">{loan.item_name}</h3>
               <p className="mt-1 text-body-ui text-ink-muted [overflow-wrap:anywhere]">
                 With <span className="font-semibold text-ink">{loan.holder_name}</span>
               </p>

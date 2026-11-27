@@ -39,7 +39,7 @@ export function CompactList({
     <ul className="mt-3 divide-y divide-line">
       {rows.map((row) => (
         <li className="flex min-w-0 items-start gap-3 py-2 first:pt-0 last:pb-0" key={`${row.label}-${row.value}`}>
-          <span className="min-w-0 flex-1 truncate text-body-ui text-ink" title={row.label}>
+          <span className="min-w-0 flex-1 text-body-ui text-ink [overflow-wrap:anywhere]">
             {row.label}
           </span>
           <span className="min-w-0 max-w-full text-right text-caption text-ink-muted [overflow-wrap:anywhere]">{row.value}</span>
@@ -65,12 +65,13 @@ export function BarChart({
     <div className="space-y-2.5">
       {rows.map((row) => {
         const width = `${Math.max((row.value / maxValue) * 100, 4)}%`;
+        // Phones: the full label on its own line, then the bar and value (no hover-only title).
         return (
           <div
-            className="grid grid-cols-[minmax(0,1fr)_minmax(4rem,2fr)_auto] items-center gap-3 text-body-ui sm:grid-cols-[minmax(7rem,11rem)_1fr_auto]"
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-body-ui sm:grid-cols-[minmax(7rem,11rem)_1fr_auto] sm:gap-y-3"
             key={row.label}
           >
-            <span className="truncate text-ink" title={row.label}>
+            <span className="col-span-2 text-ink [overflow-wrap:anywhere] sm:col-span-1 sm:truncate" title={row.label}>
               {row.label}
             </span>
             <div className="h-2 overflow-hidden rounded-full bg-emphasis" aria-hidden="true">

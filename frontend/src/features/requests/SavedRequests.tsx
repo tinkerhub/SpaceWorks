@@ -75,7 +75,7 @@ function SavedRequestRow({ record, slug, generation, basePath, onForget }: {
     {query.isPending ? <div aria-busy="true" aria-label="Loading saved request"><Skeleton className="h-20 w-full" /></div>
       : query.isError ? <Callout tone="warning" role="status">{requestError(query.error)}</Callout>
         : query.data ? <RequestSummary kind={record.kind} data={query.data} token={record.token} basePath={basePath} showLink={false} /> : null}
-    <Link className="inline-block text-body-ui text-ink underline underline-offset-4"
+    <Link className="inline-block text-body-ui text-ink underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
       to={`${basePath}/${record.kind === "hardware" ? "request" : "machine-service"}?token=${encodeURIComponent(record.token)}`}>Open private status link</Link>
     <div className="flex flex-wrap gap-3">
       {query.isError ? <Button variant="quiet" disabled={query.isFetching} onClick={() => { if (owner.isContextCurrent()) void query.refetch(); }}>Retry status</Button> : null}

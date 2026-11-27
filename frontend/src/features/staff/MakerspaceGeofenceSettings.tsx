@@ -65,7 +65,7 @@ export function MakerspaceGeofenceSettings({ makerspace, settings, loading }: Pr
                 <Input inputMode="decimal" value={longitude} onChange={(event) => setLongitude(event.target.value)} placeholder="77.594566" />
               </Field>
               <Field label="Radius (metres)">
-                <Input type="number" min="1" value={radius} onChange={(event) => setRadius(event.target.value)} />
+                <Input type="number" inputMode="numeric" min="1" value={radius} onChange={(event) => setRadius(event.target.value)} />
               </Field>
             </div>
             {save.error ? <p className="text-caption text-danger-fg" role="alert">{save.error.message}</p> : null}

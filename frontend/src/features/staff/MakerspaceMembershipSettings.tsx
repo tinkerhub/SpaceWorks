@@ -90,7 +90,7 @@ export function MakerspaceMembershipSettings({ makerspace, settings, loading }: 
       <SettingsRow title="Membership dues" description="The amount charged when a membership is activated. Use 0 for no charge.">
         <form className="flex min-w-0 flex-wrap items-start gap-3" onSubmit={(event) => { event.preventDefault(); updateDues.mutate(); }}>
           <Field label={withCurrency("Dues amount", currency)} error={updateDues.error?.message} className="w-40">
-            <Input type="number" min="0" step="0.01" value={duesAmount} disabled={loading || updateDues.isPending} onChange={(event) => setDuesAmount(event.target.value)} />
+            <Input type="number" inputMode="decimal" min="0" step="0.01" value={duesAmount} disabled={loading || updateDues.isPending} onChange={(event) => setDuesAmount(event.target.value)} />
           </Field>
           <Button type="submit" className="mt-[26px]" disabled={loading} loading={updateDues.isPending} loadingLabel="Saving…">Save dues</Button>
         </form>

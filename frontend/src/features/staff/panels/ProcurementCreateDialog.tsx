@@ -98,7 +98,7 @@ export function ProcurementCreateDialog({
           </Field>
         ) : null}
         <Field label="Quantity">
-          <Input type="number" min={1} value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} />
+          <Input type="number" inputMode="numeric" min={1} value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} />
         </Field>
         <Field label="Machine type" optional={!requiresMachineType} error={noTypes ? "No machine types are linked to your role." : undefined}>
           <Dropdown value={form.machine_type} required={requiresMachineType} onChange={(event) => setForm({ ...form, machine_type: event.target.value })}>

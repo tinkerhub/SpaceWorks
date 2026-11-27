@@ -114,7 +114,7 @@ export function PublicMachinesPage() {
                     {/* Decorative: the machine name is rendered right below it. */}
                     {machine.image_url ? <img src={machine.image_url} alt="" loading="lazy" className="aspect-[16/9] w-full border-b border-line object-cover" /> : null}
                     <div className="grid gap-2 p-4">
-                      <h3 className="truncate text-title text-ink">{machine.name}</h3>
+                      <h3 className="text-title text-ink [overflow-wrap:anywhere]">{machine.name}</h3>
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge status={machine.status} />
                         <span className="text-caption text-ink-muted">{machine.usage_hours} h logged</span>

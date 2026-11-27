@@ -82,6 +82,7 @@ export function TenantMigrationIdentityDecisions({ job }: { job: ImportJob }) {
                       aria-label={`Target user ID for ${identity.display_name || identity.username}`}
                       min="1"
                       type="number"
+                      inputMode="numeric"
                       value={decision.target_user_id ?? ""}
                       onChange={(event) => update(identity.id, { target_user_id: event.target.value ? Number(event.target.value) : null })}
                     />

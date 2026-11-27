@@ -152,6 +152,7 @@ export function PrintDetailsForm({
                 step={1}
                 required
                 type="number"
+                inputMode="numeric"
                 value={form.quantity}
                 onChange={(event) => updateField("quantity", event.target.value)}
                 onBlur={() => updateField("quantity", String(printQuantity(form.quantity)))}
@@ -163,6 +164,7 @@ export function PrintDetailsForm({
                 max={999999.99}
                 step="0.01"
                 type="number"
+                inputMode="decimal"
                 value={form.estimatedFilamentGrams}
                 onChange={(event) => updateField("estimatedFilamentGrams", event.target.value)}
               />

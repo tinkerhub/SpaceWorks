@@ -53,7 +53,7 @@ export function HardwareMoveForm({ form, setForm, products, categories, containe
         className="w-max"
       />
       <p className="text-caption text-ink-muted">This receives quantity-tracked stock. To receive into individually tracked units, add the item as quantity and convert it to units from the inventory item (Convert to individual units).</p>
-      <Field label="Quantity"><Input type="number" min="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></Field>
+      <Field label="Quantity"><Input type="number" inputMode="numeric" min="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></Field>
       {form.mode === "topup" ? (
         <Field label="Existing product">
           <Dropdown value={form.productId} onChange={(e) => setForm({ ...form, productId: e.target.value })}>
@@ -121,8 +121,8 @@ export function PrintingMoveForm({ form, setForm, printers }: { form: PrintingFo
           </div>
           <Field label="Color" optional><Input value={form.color} onChange={(event) => setForm({ ...form, color: event.target.value })} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Initial weight (g)"><Input type="number" min="0" step="0.01" value={form.initialWeight} onChange={(e) => setForm({ ...form, initialWeight: e.target.value, remainingWeight: form.remainingWeight || e.target.value })} /></Field>
-            <Field label="Remaining weight (g)"><Input type="number" min="0" step="0.01" value={form.remainingWeight} onChange={(e) => setForm({ ...form, remainingWeight: e.target.value })} /></Field>
+            <Field label="Initial weight (g)"><Input type="number" inputMode="decimal" min="0" step="0.01" value={form.initialWeight} onChange={(e) => setForm({ ...form, initialWeight: e.target.value, remainingWeight: form.remainingWeight || e.target.value })} /></Field>
+            <Field label="Remaining weight (g)"><Input type="number" inputMode="decimal" min="0" step="0.01" value={form.remainingWeight} onChange={(e) => setForm({ ...form, remainingWeight: e.target.value })} /></Field>
           </div>
         </>
       ) : (

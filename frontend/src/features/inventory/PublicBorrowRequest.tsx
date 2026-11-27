@@ -77,7 +77,7 @@ export function PublicBorrowCompletion({ completion, statusHref, onStart }: {
         : "It is filed under your account. Staff review it before anything is handed over. Keep this private link to check its status."}</p>
       {completion.response.public_token ? <>
         <p className="mt-2 break-all rounded-md bg-canvas px-2 py-1 font-mono text-xs text-ink">{completion.response.public_token}</p>
-        {statusHref ? <Link className="mt-2 inline-block font-semibold underline underline-offset-4"
+        {statusHref ? <Link className="mt-2 inline-block font-semibold underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
           to={`${statusHref}?token=${encodeURIComponent(completion.response.public_token)}`}>Check its status</Link> : null}
         {completion.persistence?.saved ? <p className="mt-2 text-caption">Saved on this browser. Open My requests to reveal saved links.</p> : null}
         {completion.persistence?.warning ? <p className="mt-2 text-body-ui" role="status">{completion.persistence.warning}</p> : null}

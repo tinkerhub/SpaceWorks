@@ -15,7 +15,7 @@ export function RequestSummary({ request }: { request: PublicRequestStatus }) {
             className="flex justify-between gap-3 text-body-ui text-ink-secondary"
             key={`${request.public_token ?? request.created_at}-${item.product_name}`}
           >
-            <span className="min-w-0 flex-1">{item.product_name}</span>
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.product_name}</span>
             <span className="shrink-0 font-mono tabular-nums">×{item.requested_quantity}</span>
           </li>
         ))}

@@ -71,6 +71,7 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
     {
       key: "status",
       header: "Status",
+      phone: "status",
       render: (row) => <StatusChip tone={paymentStatusTone(row.status)} size="sm">{paymentStatusLabel(row.status)}</StatusChip>,
     },
     { key: "amount", header: "Amount", render: (row) => formatMoney(row.amount, row.currency), className: "font-semibold tabular-nums" },

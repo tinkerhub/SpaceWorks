@@ -18,6 +18,7 @@ import {
   THead,
   TR,
 } from "../../../components/ui";
+import { useMediaQuery } from "../../../lib/useMediaQuery";
 import { warrantyStatusLabel, WarrantyStatusBadge } from "../WarrantyStatusBadge";
 import { WarrantySection } from "../WarrantySection";
 import type { WarrantyHostKind, WarrantyReportRow, WarrantyStatus } from "../warrantyApi";
@@ -49,6 +50,8 @@ export function WarrantyPanel({
   const [expiresBefore, setExpiresBefore] = useState("");
   const [page, setPage] = useState(1);
   const [managing, setManaging] = useState<WarrantyReportRow | null>(null);
+  // Below sm each host is a card (QueuesList pattern) instead of an 820px table.
+  const phone = useMediaQuery("(max-width: 639.98px)");
   const canManageRow = (row: WarrantyReportRow) => {
     if (row.host_kind === "asset") return canEditInventory;
     if (row.host_kind === "printer") return false;
@@ -118,7 +121,39 @@ export function WarrantyPanel({
           />
         ) : null}
 
-        {warranties.isLoading || visibleRows.length ? (
+        {(warranties.isLoading || visibleRows.length) && phone ? (
+          warranties.isLoading ? <p className="rounded-lg border border-line bg-canvas p-4 text-body-ui text-ink-muted" aria-busy="true">Loading warranties…</p> : (
+            <ul aria-label="Warranties" className="grid gap-3">
+              {visibleRows.map((row) => (
+                <li key={`${row.host_kind}-${row.host_id}`} className="grid min-w-0 gap-3 rounded-lg border border-line bg-canvas p-4 [overflow-wrap:anywhere]">
+                  <div className="grid min-w-0 gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Chip size="sm">{HOST_KIND_LABELS[row.host_kind]}</Chip>
+                      <span className="font-semibold text-ink">{row.host_label}</span>
+                      <WarrantyStatusBadge status={row.status} />
+                    </div>
+                    {row.serial_number ? <p className="text-caption text-ink-muted">Serial <span className="font-mono">{row.serial_number}</span></p> : null}
+                  </div>
+                  <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-body-ui">
+                    <dt className="text-ink-muted">Vendor</dt>
+                    <dd className="min-w-0 text-ink">{row.vendor_name || "—"}</dd>
+                    <dt className="text-ink-muted">Purchased</dt>
+                    <dd className="text-ink-muted">{formatDate(row.purchased_on)}</dd>
+                    <dt className="text-ink-muted">Expires</dt>
+                    <dd className="text-ink-muted">{formatDate(row.warranty_expires_on)}</dd>
+                    <dt className="text-ink-muted">Docs</dt>
+                    <dd className="tabular-nums text-ink-muted">{row.document_count}</dd>
+                  </dl>
+                  {canManageRow(row) ? (
+                    <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+                      <Button size="sm" onClick={() => setManaging(row)}>Manage</Button>
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )
+        ) : warranties.isLoading || visibleRows.length ? (
           <Table label="Warranties" className="min-w-[820px]" aria-busy={warranties.isLoading || undefined}>
             <THead>
               <tr>

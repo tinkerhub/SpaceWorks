@@ -58,7 +58,7 @@ export function ServiceStatusPanel({ tracker, statusPath, savedRequestsPath }: {
       {tracker.persistence?.warning ? <p className="mt-2">{tracker.persistence.warning}</p> : null}
     </Callout> : null}
     {tracker.token ? <div className="mt-4 space-y-4">
-      <Link to={`${statusPath}?token=${encodeURIComponent(tracker.token)}`} className="text-body-ui text-ink underline underline-offset-4">
+      <Link to={`${statusPath}?token=${encodeURIComponent(tracker.token)}`} className="inline-block text-body-ui text-ink underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
         Your private status link
       </Link>
       <StatusResult status={tracker.query.data} error={tracker.query.error} isPending={tracker.query.isPending} />
@@ -67,7 +67,7 @@ export function ServiceStatusPanel({ tracker, statusPath, savedRequestsPath }: {
         Retry status
       </Button> : null}
     </div> : <p className="mt-3 text-body-ui text-ink-muted">Submit a service request to track its progress here.</p>}
-    {savedRequestsPath ? <Link className="mt-4 inline-block text-body-ui text-ink underline underline-offset-4"
+    {savedRequestsPath ? <Link className="mt-4 inline-block text-body-ui text-ink underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
       to={savedRequestsPath}>View saved requests</Link> : null}
   </Card>;
 }

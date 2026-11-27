@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { assignableRolesFor, isStaffMembership, type StaffMembershipRow, type StaffRole } from "./rolesApi";
 import { UsersTable } from "./UsersTable";
@@ -119,5 +119,32 @@ describe("isStaffMembership", () => {
     expect(isStaffMembership(row(2, "b", null, "machine_manager"), roles)).toBe(true);
     expect(isStaffMembership(row(3, "walk-in", memberRole, "custom"), [...roles, memberRole])).toBe(false);
     expect(isStaffMembership(row(4, "c", null, "custom"), roles)).toBe(false);
+  });
+});
+
+describe("UsersTable on phones", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("renders one card per person with the same actions and no table", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true, media: query, onchange: null,
+      addEventListener: () => undefined, removeEventListener: () => undefined,
+      addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false,
+    }));
+    renderTable(true);
+
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    const cards = within(screen.getByRole("list", { name: "Staff" })).getAllByRole("listitem");
+    expect(cards).toHaveLength(4);
+    const keeper = cards[3];
+    expect(within(keeper).getAllByText("stock-keeper")[0]).toBeInTheDocument();
+    expect(within(keeper).getByText("Inventory Manager")).toBeInTheDocument();
+    expect(within(keeper).getByText("Lab")).toBeInTheDocument();
+    expect(within(keeper).getByText("Restricted")).toBeInTheDocument();
+    expect(within(keeper).queryAllByRole("button").map((button) => button.textContent))
+      .toEqual(["Change role", "Restrict…", "Reset password", "Restore", "Revoke…"]);
+    expect(within(cards[0]).getByText("You")).toBeInTheDocument();
   });
 });

@@ -71,7 +71,7 @@ export function ProjectEditor({
                 <Input placeholder="Label" value={link.label} onChange={(event) => editLink(index, { label: event.target.value })} />
               </Field>
               <Field label="Link URL" hideLabel className="flex-1">
-                <Input placeholder="https://…" value={link.url} onChange={(event) => editLink(index, { url: event.target.value })} />
+                <Input inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="https://…" value={link.url} onChange={(event) => editLink(index, { url: event.target.value })} />
               </Field>
             </div>
           ))}

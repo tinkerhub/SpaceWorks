@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { MakerspaceBrand } from "../../components/MakerspaceBrand";
 import { SkipLink } from "../../components/SkipLink";
-import { SpaceWorksBadge } from "../../components/SpaceWorksLogo";
+import { SpaceWorksHomeLink, SpaceWorksLogo } from "../../components/SpaceWorksLogo";
 import { SiteFooter } from "../../components/SiteFooter";
 import { ThemeToggle } from "../../components/ThemeToggle";
 import { Card, EmptyState, Skeleton, StatusChip } from "../../components/ui";
@@ -28,13 +28,16 @@ export function PublicOrganizationPage() {
   const missing = organization.error instanceof StructuredApiError && organization.error.status === 404;
 
   return (
-    <main className="desk-shell flex min-h-screen flex-col">
+    <main className="desk-shell flex min-h-dvh flex-col">
       <SkipLink />
       <header className="border-b border-line bg-panel">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-4">
           {organization.data ? (
             <MakerspaceBrand name={organization.data.name} logoUrl={organization.data.logo_url} size="lg" />
-          ) : <SpaceWorksBadge />}
+          ) : (
+            // DS F.3 header: the 48px symbol below 768px, the horizontal lockup from there.
+            <SpaceWorksHomeLink><SpaceWorksLogo size={48} variant="horizontal" compactBelowTablet /></SpaceWorksHomeLink>
+          )}
           <div className="flex items-center gap-2">
             <Link className="desk-button" to="/">Directory</Link>
             <ThemeToggle />
@@ -42,7 +45,7 @@ export function PublicOrganizationPage() {
         </div>
       </header>
 
-      <section className="mx-auto w-full max-w-6xl flex-1 px-5 py-8" id="main-content" tabIndex={-1}>
+      <section className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-8 sm:px-5" id="main-content" tabIndex={-1}>
         {organization.isLoading ? <Skeleton className="h-40 w-full" /> : null}
         {organization.error ? (
           <EmptyState
@@ -52,7 +55,7 @@ export function PublicOrganizationPage() {
         ) : null}
         {organization.data ? (
           <>
-            <div className="desk-panel p-6 [overflow-wrap:anywhere]">
+            <div className="desk-panel p-5 [overflow-wrap:anywhere] sm:p-6">
               <p className="eyebrow text-secondary-ink">Organization directory</p>
               <h1 className="title-page mt-2">{organization.data.name}</h1>
               {organization.data.description ? <p className="mt-4 max-w-3xl whitespace-pre-wrap text-sm leading-6 text-ink">{organization.data.description}</p> : null}

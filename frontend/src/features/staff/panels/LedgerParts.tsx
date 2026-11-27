@@ -93,7 +93,7 @@ export function SortableHeader({
     >
       <button
         type="button"
-        className={`-mx-1 inline-flex min-h-9 items-center gap-1 rounded-md px-1 font-semibold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${align === "right" ? "flex-row-reverse" : ""}`}
+        className={`-mx-1 inline-flex min-h-11 items-center gap-1 rounded-md px-1 font-semibold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${align === "right" ? "flex-row-reverse" : ""}`}
         onClick={() => onSort(sortKey)}
       >
         {label}

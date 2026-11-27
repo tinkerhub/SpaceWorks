@@ -168,7 +168,7 @@ export function MemberAuthPanel({
               <Input disabled={pending} autoComplete="name" value={displayName} onChange={(event) => edit({ displayName: event.target.value })} required />
             </Field>
             <Field label="Phone" optional id="member-phone">
-              <Input disabled={pending} autoComplete="tel" value={phone} onChange={(event) => edit({ phone: event.target.value })} />
+              <Input disabled={pending} type="tel" autoComplete="tel" value={phone} onChange={(event) => edit({ phone: event.target.value })} />
             </Field>
           </>
         ) : null}

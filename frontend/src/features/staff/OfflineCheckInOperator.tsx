@@ -159,7 +159,7 @@ export function OfflineCheckInOperator({
       </div>
       {state ? (
         <div className="grid gap-3">
-          <dl className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-2 text-body-ui">
+          <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2 text-body-ui">
             <div className="rounded-md bg-subtle px-3 py-2"><dt className="text-caption text-ink-muted">Queued</dt><dd className="font-semibold text-ink">{state.operations.length}</dd></div>
             <div className="rounded-md bg-subtle px-3 py-2"><dt className="text-caption text-ink-muted">Roster expires</dt><dd className="text-ink">{new Date(state.roster.expires_at).toLocaleString()}</dd></div>
             <div className="rounded-md bg-subtle px-3 py-2"><dt className="text-caption text-ink-muted">Last sync</dt><dd className="text-ink">{state.lastSyncedAt ? new Date(state.lastSyncedAt).toLocaleString() : "Never"}</dd></div>

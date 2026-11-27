@@ -61,7 +61,7 @@ export function AddStaffModal({
           <Input autoComplete="off" value={form.username} onChange={(event) => onChange({ ...form, username: event.target.value })} />
         </Field>
         <Field label="Email" optional error={errors.email}>
-          <Input type="email" value={form.email} onChange={(event) => onChange({ ...form, email: event.target.value })} />
+          <Input type="email" autoComplete="off" value={form.email} onChange={(event) => onChange({ ...form, email: event.target.value })} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="First name" optional error={errors.first_name}>

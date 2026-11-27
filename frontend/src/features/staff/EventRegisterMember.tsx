@@ -150,12 +150,12 @@ export function EventRegisterMember({
       ) : null}
       {needsPhone ? (
         <Field label="Contact number" helperText="This member's account has no number on file.">
-          <Input id="event-register-phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} />
+          <Input id="event-register-phone" type="tel" autoComplete="off" value={phone} onChange={(event) => setPhone(event.target.value)} />
         </Field>
       ) : null}
       {needsEmail ? (
         <Field label="Contact email" helperText="This member's account has no address on file.">
-          <Input id="event-register-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+          <Input id="event-register-email" type="email" autoComplete="off" value={email} onChange={(event) => setEmail(event.target.value)} />
         </Field>
       ) : null}
       {register.error ? (

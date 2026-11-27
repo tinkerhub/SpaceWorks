@@ -32,9 +32,9 @@ export function PendingToolCheckoutControls({
         <ul className="mt-3 divide-y divide-line rounded-md border border-line" aria-label="Pending tools">
           {payloads.map((payload, index) => (
             <li className="flex items-center justify-between gap-3 px-3 py-2" key={payload}>
-              <span className="min-w-0">
+              <span className="min-w-0 flex-1">
                 <span className="block text-label text-ink">Tool {index + 1}</span>
-                <span className="block truncate font-mono text-xs text-ink-muted">{payload}</span>
+                <span className="block break-all font-mono text-xs text-ink-muted">{payload}</span>
               </span>
               <Button variant="quiet" size="sm" aria-label={`Remove tool ${index + 1}`} disabled={isPending} onClick={() => onRemove(payload)}>
                 Remove

@@ -129,6 +129,7 @@ function SpaceRuleRow({ makerspaceId, space }: { makerspaceId: number; space: Sp
               <Input
                 aria-label={`${label} for ${space.name}`}
                 type="number"
+                inputMode="numeric"
                 min={min}
                 value={draft[key]}
                 disabled={updateRules.isPending}

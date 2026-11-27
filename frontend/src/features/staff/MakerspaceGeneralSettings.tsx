@@ -71,6 +71,7 @@ export function MakerspaceGeneralSettings({ makerspace, settings, loading }: Pro
             <Input
               id="default-loan-days"
               type="number"
+              inputMode="numeric"
               min="1"
               value={defaultLoanDays}
               disabled={loading || updateDefaultLoanDays.isPending}
