@@ -27,6 +27,8 @@ function subscribe(listener: () => void) {
 
 export function setTheme(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
+  // DS theming: the browser chrome follows the painted theme (public/boot.js sets it before first paint).
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#000000" : "#FFF4E8");
   writeStorage(THEME_KEY, theme);
   listeners.forEach((listener) => listener());
 }

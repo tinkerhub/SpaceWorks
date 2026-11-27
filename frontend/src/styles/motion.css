@@ -1,0 +1,78 @@
+/* Motion, from the Space Works Design System motion kit (vendor/spaceworks-design-system/motion, docs/motion.md,
+   CR-MOTION-01). Tokens (--sw-dur-fast/base/slow 120/180/240 ms, --sw-ease-standard/enter/exit, --sw-enter-y,
+   --sw-pop-scale, --sw-pop-offset, --sw-slide-x) come from the DS tokens.css; `prefers-reduced-motion` zeroes them
+   there, and the DS reduced-motion floor (imported with the collapse/skeleton/route templates) removes every
+   animation and transition. Transform and opacity only; hover is colour only; enter decelerates, exit accelerates.
+
+   The overlay rules below are transcribed from motion/overlays/overlays.css (that file also ships demo skins and a
+   data-state + presence mechanism these primitives do not have), keyed to the class names the app already uses.
+   They are enter-only: the app's dialogs, drawers and toasts unmount immediately on close. Radix menus, popovers
+   and selects get both directions, because Radix keeps the content mounted until its exit animation ends. */
+
+/* Hover and press (motion/hover-press, decision 399): colour changes instantly; pressing sinks a button to 0.98
+   over the fast token. */
+:is(.desk-button, .desk-button-primary, .desk-button-secondary, .desk-button-success, .desk-button-warn,
+  .desk-button-danger, .desk-button-ghost, .desk-tab, .desk-nav-item) {
+  transition-property: transform;
+  transition-duration: var(--sw-dur-fast);
+  transition-timing-function: var(--sw-ease-standard);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.desk-button, .desk-button-primary, .desk-button-secondary, .desk-button-success, .desk-button-warn,
+    .desk-button-danger, .desk-button-ghost):active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Scrim fades in; dialogs pop from just in front (phones: rise from the bottom edge). */
+  .sw-overlay-in { animation: sw-fade-in var(--sw-dur-base) var(--sw-ease-standard) both; }
+  .sw-dialog-in { animation: sw-pop-in var(--sw-dur-base) var(--sw-ease-enter) both; }
+  /* Drawers slide in from their own edge. The staff mobile menu docks left (`left-0`). */
+  .sw-drawer-in { animation: sw-drawer-in var(--sw-dur-slow) var(--sw-ease-enter) both; }
+  .sw-drawer-in.left-0 { animation-name: sw-drawer-in-left; }
+  .sw-toast-in { animation: sw-toast-in var(--sw-dur-base) var(--sw-ease-enter) both; }
+
+  /* Menus and popovers drop 4px from the trigger (rise when placed above it), in and out. */
+  .sw-menu { --sw-from-y: calc(var(--sw-pop-offset) * -1); }
+  .sw-menu[data-side="top"] { --sw-from-y: var(--sw-pop-offset); }
+  .sw-menu[data-state="open"] { animation: sw-menu-in var(--sw-dur-fast) var(--sw-ease-enter) both; }
+  .sw-menu[data-state="closed"] { animation: sw-menu-out var(--sw-dur-fast) var(--sw-ease-exit) both; pointer-events: none; }
+  .sw-fade[data-state$="open"] { animation: sw-fade-in var(--sw-dur-fast) var(--sw-ease-standard) both; }
+  .sw-fade[data-state="closed"] { animation: sw-fade-out var(--sw-dur-fast) var(--sw-ease-exit) both; }
+
+  @media (max-width: 639px) {
+    .sw-dialog-in { animation-name: sw-sheet-in; }
+  }
+
+  /* Page enter: the route-transition template's fade-only variant (motion/route-transition, data-sw-enter="fade",
+     the kiosk/TV form) on the main region as a page mounts, with its slow token, enter curve and fast/4 delay.
+     Opacity only, never a transform: a transformed ancestor would become the containing block of any
+     position:fixed descendant (an inline dialog) and shift it while the page settles. The sidebar and headers sit
+     outside the region and stay still. */
+  #main-content > * { animation: sw-fade-in var(--sw-dur-slow) var(--sw-ease-enter) calc(var(--sw-dur-fast) / 4) backwards; }
+}
+
+/* Collapse (motion/collapse): a section that opens fades and unfolds from the top edge. The DS rules animate
+   between data-state values; this adds the arrival for a region that mounts already open. */
+@starting-style {
+  .sw-collapse[data-state="open"] > .sw-collapse-inner,
+  .sw-collapse-inner[data-state="open"] { opacity: 0; transform: scaleY(0.98); }
+}
+
+/* Loader dots hop in turn (a loader is the one place a loop is allowed). */
+.sw-dot-jump { animation: sw-dot-jump 1.2s cubic-bezier(0.45, 0, 0.3, 1) infinite; }
+
+@keyframes sw-fade-in { from { opacity: 0; } }
+@keyframes sw-fade-out { to { opacity: 0; } }
+@keyframes sw-pop-in { from { opacity: 0; transform: scale(var(--sw-pop-scale)); } }
+@keyframes sw-sheet-in { from { opacity: 0; transform: translateY(calc(var(--sw-enter-y) * 2)); } }
+@keyframes sw-drawer-in { from { transform: translateX(var(--sw-slide-x)); } }
+@keyframes sw-drawer-in-left { from { transform: translateX(calc(var(--sw-slide-x) * -1)); } }
+@keyframes sw-menu-in { from { opacity: 0; transform: translateY(var(--sw-from-y)); } }
+@keyframes sw-menu-out { to { opacity: 0; transform: translateY(var(--sw-from-y)); } }
+@keyframes sw-toast-in { from { opacity: 0; transform: translateY(calc(var(--sw-enter-y) * 1.5)); } }
+@keyframes sw-dot-jump {
+  0%, 45%, 100% { transform: translateY(0); }
+  20% { transform: translateY(-80%); }
+}

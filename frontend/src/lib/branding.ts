@@ -1,7 +1,8 @@
 import type { TenantBootstrap } from "./api";
 
-const DEFAULT_FAVICON =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext x='50%25' y='50%25' dominant-baseline='central' text-anchor='middle' font-size='48'%3E%F0%9F%93%A6%3C/text%3E%3C/svg%3E";
+// A makerspace without its own logo keeps the platform favicon, the Tinker Space Inventory tile that
+// index.html links (public/favicon.png); a makerspace logo, when set, is that space's own choice.
+export const DEFAULT_FAVICON = "/favicon.png";
 
 function setFavicon(url: string) {
   let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');

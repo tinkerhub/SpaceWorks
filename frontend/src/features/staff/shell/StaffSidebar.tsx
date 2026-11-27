@@ -18,20 +18,23 @@ export type StaffSidebarProps = {
 /** Sidebar contents, shared by the desktop rail and the mobile menu sheet. */
 export function StaffSidebar({ nav, account, publicPath, collapsed = false, onToggleCollapsed }: StaffSidebarProps) {
   return (
-    <div className={cn("flex min-h-full flex-col gap-5 py-3.5", collapsed ? "px-2.5" : "px-3")}>
-      <div className={cn("flex items-center gap-2 pt-1", collapsed ? "flex-col" : "justify-between pl-2")}>
+    <div className={cn("flex min-h-full flex-col gap-5 py-4", collapsed ? "px-2.5" : "px-3")}>
+      <div className={cn("flex items-center gap-2 pt-1", collapsed ? "flex-col" : "justify-between")}>
         <Link
           to="/"
           aria-label="Open makerspace listing"
           className="inline-flex min-w-0 items-center rounded-md text-ink pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
-          <SpaceWorksLogo size={collapsed ? 28 : 24} withWordmark={!collapsed} />
+          {/* DS brand spec F.3: the stacked lockup 180px wide in the 256px sidebar (the horizontal one
+              cannot reach its 48px symbol there), the 48px symbol on the 72px icon rail. */}
+          <SpaceWorksLogo variant={collapsed ? "symbol" : "stacked"} />
         </Link>
         {onToggleCollapsed ? (
           <IconButton
             label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             size="sm"
             variant="quiet"
+            className="hover:bg-sidebar-hover"
             onClick={onToggleCollapsed}
             aria-expanded={!collapsed}
           >
@@ -49,8 +52,8 @@ export function StaffSidebar({ nav, account, publicPath, collapsed = false, onTo
               to={publicPath}
               aria-label={collapsed ? "Public inventory" : undefined}
               className={cn(
-                "inline-flex min-h-9 pointer-coarse:min-h-11 items-center gap-1 rounded-md text-sm font-medium text-ink-secondary underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
-                collapsed ? "justify-center hover:bg-emphasis" : "px-3 hover:underline",
+                "inline-flex min-h-11 items-center gap-1 rounded-md text-sm font-medium text-ink underline-offset-4 hover:bg-sidebar-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+                collapsed ? "justify-center" : "px-2.5 hover:underline",
               )}
             >
               {collapsed ? null : "Public inventory"}

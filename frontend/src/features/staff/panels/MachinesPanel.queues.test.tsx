@@ -14,11 +14,11 @@ function expectWorkspaceView(title: string, activeName: "Requests" | "Machines &
   const views = within(screen.getByRole("navigation", { name: "Presses views" }));
   const active = views.getByRole("link", { name: activeName });
   expect(views.getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page")).toEqual([active]);
-  expect(active).toHaveClass("bg-primary", "text-on-primary");
+  expect(active).toHaveClass("bg-accent", "text-on-accent");
   const inactive = views.getByRole("link", { name: activeName === "Requests" ? "Machines & stock" : "Requests" });
   expect(inactive).not.toHaveAttribute("aria-current");
-  expect(inactive).toHaveClass("text-ink-secondary");
-  expect(inactive).not.toHaveClass("bg-primary");
+  expect(inactive).toHaveClass("text-accent-ink");
+  expect(inactive).not.toHaveClass("bg-accent");
 }
 
 describe("equipment and requests in one machine workspace", () => {

@@ -8,14 +8,15 @@ export type IconButtonSize = "sm" | "md";
 
 type IconControlOptions = { variant?: IconButtonVariant; size?: IconButtonSize; className?: string };
 
-export function iconButtonClasses({ variant = "secondary", size = "md", className }: IconControlOptions = {}) {
+export function iconButtonClasses({ variant = "secondary", className }: IconControlOptions = {}) {
   return cn(
-    "inline-flex shrink-0 items-center justify-center rounded-full transition-colors duration-180 ease-standard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-ink-disabled [&_svg]:size-[18px] [&_svg]:shrink-0",
-    size === "sm" ? "size-9 pointer-coarse:size-11" : "size-11",
-    variant === "quiet" && "text-ink-secondary hover:bg-emphasis hover:text-ink",
-    variant === "secondary" && "border border-line-strong bg-canvas text-ink hover:bg-subtle",
-    variant === "danger" && "text-danger-fg hover:bg-danger-bg",
-    variant === "primary" && "bg-primary text-on-primary hover:bg-accent-bright",
+    "inline-flex shrink-0 items-center justify-center rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-ink-disabled [&_svg]:size-[18px] [&_svg]:shrink-0",
+    // DS icon button: a 44px target at every size.
+    "size-11",
+    variant === "quiet" && "text-ink hover:bg-hover",
+    variant === "secondary" && "border border-line-strong bg-panel text-ink hover:bg-hover",
+    variant === "danger" && "text-danger hover:bg-hover hover:text-danger-hover",
+    variant === "primary" && "bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-active",
     className,
   );
 }

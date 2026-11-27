@@ -6,7 +6,7 @@ it("cancelled is a neutral terminal status with no collection or request progres
   render(<StatusStepper status="cancelled" />);
   const progress = screen.getByRole("navigation", { name: "Request status: Cancelled" });
   const label = within(progress).getByText("Cancelled");
-  expect(label.parentElement).toHaveClass("bg-fill", "text-ink-secondary");
+  expect(label.parentElement).toHaveClass("bg-surface", "text-ink");
   expect(within(progress).queryByRole("list")).not.toBeInTheDocument();
   for (const stage of ["Requested", "Approved", "Collected", "Returned"]) {
     expect(within(progress).queryByText(stage)).not.toBeInTheDocument();

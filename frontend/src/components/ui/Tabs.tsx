@@ -18,8 +18,9 @@ export const Tabs = forwardRef<ElementRef<typeof TabsPrimitive.Root>, ComponentP
 
 const tabListClasses = "flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 const tabClasses =
-  "relative inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[15px] font-semibold text-ink-muted transition-colors duration-180 ease-standard hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-ink-disabled after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:rounded-full after:bg-transparent [&_svg]:size-4";
-const activeTab = "text-ink after:bg-accent-ink";
+  "relative inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[15px] font-normal text-muted hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-ink-disabled after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:rounded-full after:bg-transparent [&_svg]:size-4";
+// DS tabs (brand spec B): ink, semibold, 2px state-indicator underline on the current tab.
+const activeTab = "font-semibold text-ink after:bg-state-indicator";
 
 /**
  * Overflowing tab rows scroll sideways and show a faded arrow on each side that hides
@@ -82,7 +83,7 @@ function ScrollHint({ side, visible, onClick }: { side: "left" | "right"; visibl
         type="button"
         tabIndex={-1}
         onClick={onClick}
-        className={cn("inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-full border border-line bg-canvas text-ink-secondary shadow-segment hover:text-ink", visible && "pointer-events-auto")}
+        className={cn("inline-flex size-11 items-center justify-center rounded-control border border-line-strong bg-panel text-ink hover:bg-hover", visible && "pointer-events-auto")}
       >
         {side === "left" ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}
       </button>
@@ -108,7 +109,7 @@ export const TabsTrigger = forwardRef<ElementRef<typeof TabsPrimitive.Trigger>, 
   { className, ...props },
   ref,
 ) {
-  return <TabsPrimitive.Trigger ref={ref} className={cn(tabClasses, "data-[state=active]:text-ink data-[state=active]:after:bg-accent-ink", className)} {...props} />;
+  return <TabsPrimitive.Trigger ref={ref} className={cn(tabClasses, "data-[state=active]:font-semibold data-[state=active]:text-ink data-[state=active]:after:bg-state-indicator", className)} {...props} />;
 });
 
 export const TabsContent = forwardRef<ElementRef<typeof TabsPrimitive.Content>, ComponentPropsWithoutRef<typeof TabsPrimitive.Content>>(function TabsContent(

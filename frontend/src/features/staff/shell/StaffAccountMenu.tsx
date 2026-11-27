@@ -50,7 +50,7 @@ export function StaffAccountMenu({
         ref={triggerRef}
         aria-label={`${username}, account menu`}
         className={cn(
-          "flex min-h-12 w-full items-center gap-2.5 rounded-md border border-line bg-canvas text-left transition-colors duration-180 ease-standard hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus data-[state=open]:bg-subtle",
+          "flex min-h-12 w-full items-center gap-2.5 rounded-md border border-line bg-panel text-left hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus data-[state=open]:bg-hover",
           collapsed ? "justify-center p-1.5" : "p-2",
         )}
       >

@@ -85,7 +85,7 @@ export function MachineTypeCards({
                 {machineType.icon || machineType.name.charAt(0).toUpperCase()}
               </span>
               <span className="grid min-w-0 flex-1 gap-2">
-                <span className="truncate text-title text-ink">{machineType.name}</span>
+                <span className="text-title text-ink [overflow-wrap:anywhere]">{machineType.name}</span>
                 <span className="flex flex-wrap items-center gap-1.5">
                   {/* A count is stated as fact, so it must not be stated while the fleet is
                       still loading or after the request failed. */}
@@ -105,7 +105,7 @@ export function MachineTypeCards({
                     : null}
                 </span>
               </span>
-              <ChevronRight aria-hidden="true" className="mt-2.5 size-[18px] shrink-0 text-ink-muted transition-transform duration-180 ease-standard group-hover:translate-x-0.5 motion-reduce:transition-none" />
+              <ChevronRight aria-hidden="true" className="mt-2.5 size-[18px] shrink-0 text-ink-muted group-hover:text-ink" />
             </Link>
           </li>
         );

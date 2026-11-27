@@ -23,7 +23,7 @@ export function Radio({ value, label, description, id, disabled, className }: Ra
         value={value}
         disabled={disabled}
         aria-describedby={description ? `${controlId}-desc` : undefined}
-        className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-outline bg-canvas hover:border-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-accent-ink"
+        className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-line-strong bg-panel hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-surface data-[state=checked]:border-accent-ink"
       >
         <RadioGroupPrimitive.Indicator className="block size-2.5 rounded-full bg-accent-ink" />
       </RadioGroupPrimitive.Item>
@@ -55,7 +55,7 @@ export function OptionCard({ value, title, description, icon, disabled, classNam
       value={value}
       disabled={disabled}
       className={cn(
-        "group flex w-full min-w-0 items-start gap-3 rounded-xl border border-line bg-canvas p-4 text-left transition-colors duration-180 ease-standard hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60 data-[state=checked]:border-accent-ink data-[state=checked]:shadow-[inset_0_0_0_0.5px_rgb(var(--color-accent-ink))]",
+        "group flex w-full min-w-0 items-start gap-3 rounded-lg border border-line bg-panel p-4 text-left hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:bg-surface disabled:text-muted data-[state=checked]:border-accent-ink data-[state=checked]:shadow-[inset_0_0_0_0.5px_rgb(var(--color-accent-ink))]",
         className,
       )}
     >

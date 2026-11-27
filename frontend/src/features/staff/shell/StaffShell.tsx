@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Menu as MenuIcon, X } from "lucide-react";
+import { ArrowLeftRight, Menu as MenuIcon, X } from "lucide-react";
 
 import { SkipLink } from "../../../components/SkipLink";
 import { SpaceWorksLogo } from "../../../components/SpaceWorksLogo";
@@ -117,23 +117,29 @@ export function StaffShell({
   );
 
   return (
-    <div className="flex min-h-screen min-w-0 flex-col bg-subtle text-ink md:flex-row">
+    <div className="flex min-h-dvh min-w-0 flex-col bg-subtle text-ink md:flex-row">
       <SkipLink />
       <aside
         aria-label="Staff console"
         className={cn(
-          "sticky top-0 hidden h-dvh shrink-0 overflow-y-auto overflow-x-hidden border-r border-line bg-subtle transition-[width] duration-240 ease-standard motion-reduce:transition-none md:block",
-          collapsed ? "w-[68px]" : "w-[224px]",
+          "sticky top-0 hidden h-dvh shrink-0 overflow-y-auto overflow-x-hidden border-r border-line bg-sidebar md:block",
+          // DS sidebar: 256px desktop width (CR-SIDEBAR-01); the rail fits the 48px symbol (brand spec F.3).
+          // No width transition: the DS animates transform and opacity only, never layout.
+          collapsed ? "w-[72px]" : "w-64",
         )}
       >
         {sidebar(false)}
       </aside>
 
-      <div className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-line bg-subtle/95 px-4 backdrop-blur-md md:hidden">
-        <SpaceWorksLogo size={26} className="shrink-0 text-ink" />
+      <div className="sticky top-0 z-40 -mt-[env(safe-area-inset-top)] flex h-[calc(72px+env(safe-area-inset-top))] items-center gap-2 border-b border-line bg-subtle px-4 pt-[env(safe-area-inset-top)] sm:gap-3 md:hidden">
+        {/* DS mobile top bar: the 48px symbol with 12px clear space, so the bar is 72px (brand spec F.3). */}
+        <SpaceWorksLogo className="shrink-0" />
         <p className="min-w-0 flex-1 truncate font-semibold text-ink">{workspaceName}</p>
         {account.canPickMakerspace ? (
-          <Button variant="secondary" size="sm" onClick={() => { cancelAccountHandoff(); account.onPickMakerspace(); }}>Switch makerspace</Button>
+          // Below sm the label is visually hidden (still the accessible name) so the space name keeps room.
+          <Button variant="secondary" size="sm" className="shrink-0" startIcon={<ArrowLeftRight />} onClick={() => { cancelAccountHandoff(); account.onPickMakerspace(); }}>
+            <span className="sr-only sm:not-sr-only">Switch makerspace</span>
+          </Button>
         ) : null}
         <DialogPrimitive.Root open={!desktop && sheetOpen} onOpenChange={(open) => { cancelAccountHandoff(); setSheetOpen(open); }}>
           <DialogPrimitive.Trigger asChild>
@@ -144,7 +150,7 @@ export function StaffShell({
           {!desktop ? <DialogPrimitive.Portal>
             <DialogPrimitive.Overlay className="sw-overlay-in fixed inset-0 z-50 bg-overlay md:hidden" />
             <DialogPrimitive.Content
-              className="sw-drawer-in fixed inset-y-0 left-0 z-50 w-[min(280px,86vw)] overflow-y-auto border-r border-line bg-subtle shadow-float md:hidden"
+              className="sw-drawer-in fixed inset-y-0 left-0 z-50 w-[min(280px,86vw)] overflow-y-auto overscroll-contain border-r border-line bg-sidebar pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] shadow-float md:hidden"
               onCloseAutoFocus={(event) => {
                 if (!mounted.current) { event.preventDefault(); return; }
                 if (desktopRef.current) {

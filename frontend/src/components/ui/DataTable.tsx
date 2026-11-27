@@ -2,13 +2,20 @@ import type { Key, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 
+import { useMediaQuery } from "../../lib/useMediaQuery";
+import { DataTableCards, type CardColumn, type DataTablePhoneRole } from "./DataTableCards";
 import { EmptyState } from "./EmptyState";
 import { SkeletonRows } from "./Skeleton";
 import { Spinner } from "./Spinner";
 
 export type DataTableColumn<T> = {
   key: Extract<keyof T, string> | string; header: ReactNode; render?: (row: T) => ReactNode; sortable?: boolean; className?: string;
+  /** Where the column sits in the phone card. Defaults: `actions` for the "actions" key, `title` for the
+   *  first other column, `detail` for the rest. */
+  phone?: DataTablePhoneRole;
 };
+
+export type { DataTablePhoneRole };
 
 // A 16px checkbox inside a 44px hit area (WCAG 2.5.5); the negative margin keeps the cell size.
 const checkHit = "-m-3.5 inline-flex cursor-pointer p-3.5";
@@ -19,6 +26,8 @@ type DataTableProps<T> = {
   columns: DataTableColumn<T>[]; data: T[]; getRowId?: (row: T) => Key; selectedIds?: Key[];
   onSelectionChange?: (ids: Key[]) => void; loading?: boolean; emptyTitle?: string; emptyDescription?: string; emptyAction?: ReactNode;
   skeletonCols?: number;
+  /** Names the table's scroll region (and the phone card list). */
+  caption?: string;
 };
 
 export function DataTable<T>({
@@ -32,7 +41,11 @@ export function DataTable<T>({
   emptyDescription,
   emptyAction,
   skeletonCols,
+  caption,
 }: DataTableProps<T>) {
+  // Below sm the rows become stacked cards (DS table: no page overflow on phones). Only one
+  // structure is rendered, so controls never appear twice in the DOM.
+  const phone = useMediaQuery("(max-width: 639.98px)");
   const [sort, setSort] = useState<SortState | null>(null);
   const selectedSet = useMemo(() => new Set(selectedIds ?? []), [selectedIds]);
   const visibleIds = useMemo(() => data.map(getRowId), [data, getRowId]);
@@ -43,7 +56,7 @@ export function DataTable<T>({
 
   useEffect(() => {
     if (selectAllRef.current) selectAllRef.current.indeterminate = someSelected && !allSelected;
-  }, [allSelected, someSelected]);
+  }, [allSelected, someSelected, phone]);
 
   const sortedData = useMemo(() => {
     if (!sort) return data;
@@ -70,10 +83,51 @@ export function DataTable<T>({
 
   if (!loading && !data.length) return <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />;
 
+  if (phone) {
+    const firstContent = columns.find((column) => column.key !== "actions" && column.phone !== "lead");
+    const cardColumns: CardColumn<T>[] = columns.map((column) => ({
+      key: column.key,
+      header: column.header,
+      phone: column.phone ?? (column.key === "actions" ? "actions" : column === firstContent ? "title" : "detail"),
+      cell: (row) => (column.render ? column.render(row) : String(getCellValue(row, column.key) ?? "")),
+    }));
+    const sortable = columns.filter((column) => column.sortable);
+    const sortName = (column: DataTableColumn<T>) => (typeof column.header === "string" ? column.header : column.key);
+    return (
+      <DataTableCards
+        columns={cardColumns}
+        rows={sortedData}
+        getRowId={getRowId}
+        loading={loading}
+        caption={caption}
+        selection={selectionEnabled ? { selected: (id) => selectedSet.has(id), onRow: changeRow, all: allSelected, some: someSelected, onAll: changeAll } : undefined}
+        sort={sortable.length ? {
+          value: sort ? `${sort.key}:${sort.direction}` : "",
+          options: [
+            { value: "", label: "Default order" },
+            ...sortable.flatMap((column) => [
+              { value: `${column.key}:asc`, label: `${sortName(column)}, ascending` },
+              { value: `${column.key}:desc`, label: `${sortName(column)}, descending` },
+            ]),
+          ],
+          onChange: (value) => {
+            const [key, direction] = value.split(":");
+            setSort(key ? { key, direction: direction === "desc" ? "desc" : "asc" } : null);
+          },
+        } : undefined}
+      />
+    );
+  }
+
   return (
-    <div className="sw-scroll-x relative w-full min-w-0 overflow-x-auto rounded-lg border border-line">
+    <div
+      className="sw-scroll-x relative w-full min-w-0 overflow-x-auto rounded-lg border border-line"
+      role={caption ? "region" : undefined}
+      aria-label={caption}
+      tabIndex={caption ? 0 : undefined}
+    >
       <table className="w-full min-w-[640px] border-collapse text-left text-body-ui" aria-busy={loading}>
-        <thead className="bg-subtle text-[13px] text-ink-muted">
+        <thead className="bg-panel text-sm text-accent-ink">
           <tr className="border-b border-line">
             {selectionEnabled ? (
               <th className="w-10 px-4 py-3" scope="col">
@@ -90,7 +144,7 @@ export function DataTable<T>({
                 scope="col"
               >
                 {column.sortable ? (
-                  <button type="button" className="-mx-1 inline-flex min-h-9 pointer-coarse:min-h-11 items-center gap-1 rounded-md px-1 font-semibold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" onClick={() => toggleSort(column)}>
+                  <button type="button" className="-mx-1 inline-flex min-h-11 items-center gap-1 rounded-md px-1 font-semibold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" onClick={() => toggleSort(column)}>
                     {column.header}
                     <SortIcon direction={sort?.key === column.key ? sort.direction : null} />
                   </button>
@@ -112,7 +166,7 @@ export function DataTable<T>({
             sortedData.map((row) => {
               const id = getRowId(row);
               return (
-                <tr key={id} className="border-b border-emphasis transition-colors last:border-b-0 hover:bg-subtle/60">
+                <tr key={id} className="border-b border-line last:border-b-0 hover:bg-hover">
                   {selectionEnabled ? (
                     <td className="px-4 py-3">
                       <label className={checkHit}>

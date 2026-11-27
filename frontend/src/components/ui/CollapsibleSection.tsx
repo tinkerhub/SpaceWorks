@@ -41,14 +41,14 @@ export function CollapsibleSection({
           aria-expanded={open}
           aria-controls={regionId}
           // min-h-11 is the ~44px minimum touch target.
-          className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left font-sans transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-focus"
+          className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left font-sans hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-focus"
         >
           <ChevronRight
             aria-hidden="true"
-            className={`size-[18px] shrink-0 text-ink-muted transition-transform duration-180 ease-standard ${open ? "rotate-90" : ""}`}
+            className="sw-chevron sw-chevron-turn size-[18px] shrink-0 text-ink-muted"
           />
           {icon ? <span aria-hidden="true">{icon}</span> : null}
-          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">{title}</span>
+          <span className="min-w-0 flex-1 text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">{title}</span>
           {count !== undefined ? (
             <span className="shrink-0 rounded-full bg-fill px-2 py-0.5 text-xs font-semibold text-ink-secondary">
               <span aria-hidden="true">{count}</span>
@@ -68,7 +68,12 @@ export function CollapsibleSection({
           and dropping the element entirely leaves that pointing at an id that does not
           exist, which is an ARIA violation. Children are still unmounted while collapsed --
           that is what keeps them off the Tab order. */}
-      {open ? <div id={regionId} className="border-t border-line">{children}</div> : <div id={regionId} hidden />}
+      {/* sw-collapse / data-state: the DS collapse template (styles/motion.css) unfolds the region as it opens. */}
+      {open ? (
+        <div id={regionId} className="sw-collapse border-t border-line" data-state="open">
+          <div className="sw-collapse-inner">{children}</div>
+        </div>
+      ) : <div id={regionId} hidden />}
     </section>
   );
 }

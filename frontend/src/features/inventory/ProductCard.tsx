@@ -45,7 +45,7 @@ export function ProductCard({ product, quantity, onDecrement, onIncrement, onOpe
             src={product.image_url}
             alt={product.name}
             loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-240 ease-standard group-hover:scale-[1.02] motion-reduce:group-hover:scale-100"
+            className="h-full w-full object-cover"
           />
         ) : (
           <ProductInitials product={product} />

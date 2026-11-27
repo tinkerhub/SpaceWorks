@@ -134,7 +134,7 @@ export function Modal({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          "dialog-panel desk-panel sw-dialog-in relative flex w-full flex-col overflow-y-auto rounded-2xl border-line bg-canvas text-ink shadow-float focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+          "dialog-panel desk-panel sw-dialog-in relative flex w-full flex-col overflow-y-auto rounded-lg border-line bg-panel text-ink shadow-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
           sizeClasses[size],
         )}
       >

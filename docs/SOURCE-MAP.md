@@ -403,11 +403,14 @@
   Session generations fence old request/refresh completions; the shared JSON/blob transports own
   bounded recovery and tenant key selection. `IntegrationHealthDestinations.tsx` renders typed room
   diagnostics inside the staff integration-health panel.
-- `frontend/src/index.css` holds the theme tokens (`--color-*` palette + `--sw-*` roles, documented in its
-  header) because the backend contrast guard reads that exact file; `styles/type.css` the type scale,
-  `styles/components.css` the shared `desk-*` / `chip` / `status-box` / `blueprint-*` classes,
-  `styles/controls.css` form controls, `styles/chrome.css` overlays, keyframes and reduced motion. Fonts
-  come from `@fontsource` packages imported in `main.tsx`. `components/ui/` holds the Radix + lucide
+- `frontend/src/index.css` is the theme entry point: it imports the Space Works Design System submodule
+  (`frontend/vendor/spaceworks-design-system`, v2.6.0) — `tokens/tokens.css` for the `--color-*` palette,
+  fonts and motion tokens (the backend contrast guard reads that file), plus the DS collapse, skeleton and
+  sidebar-indicator motion templates — then the app's own layers: `styles/roles.css` the `--sw-*` app roles,
+  `styles/type.css` the type scale, `styles/components.css` the shared `desk-*` / `chip` / `status-box` /
+  `blueprint-*` classes, `styles/controls.css` form controls, `styles/chrome.css` overlay geometry and
+  `styles/motion.css` overlay/menu/page motion. `components/SpaceWorksLogo.tsx` imports the DS logo SVGs
+  from the submodule. Summary in `/DESIGN.md`. `components/ui/` holds the Radix + lucide
   primitives (all exported from `components/ui/index.ts`); `lib/cn.ts` is the class-merge helper; the
   toast provider is mounted in `main.tsx`. Dialogs (`Modal`/`Dialog`, `ConfirmDialog`, `DetailDrawer`,
   scanners) stay on the `dialogFocus` stack rather than Radix Dialog, so there is one stacking system.

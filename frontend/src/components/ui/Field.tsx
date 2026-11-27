@@ -5,10 +5,10 @@ import { cn } from "../../lib/cn";
 
 /** Shared look for text inputs, textareas and select triggers (label above, 12px radius). */
 export const controlClasses =
-  "block min-h-11 w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3.5 py-2.5 text-base leading-snug text-ink placeholder:text-ink-muted transition-colors duration-180 ease-standard hover:border-outline focus:border-focus focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-ink-muted aria-[invalid=true]:border-danger-fg";
+  "block min-h-11 w-full min-w-0 rounded-md border border-line-strong bg-panel px-3.5 py-2.5 text-base leading-snug text-ink placeholder:text-muted hover:border-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-surface disabled:text-ink-muted aria-[invalid=true]:border-danger-fg";
 
 /** Read-only text fields read as values, not inputs. Not part of controlClasses: a button is :read-only too. */
-export const readOnlyClasses = "read-only:border-line read-only:bg-subtle";
+export const readOnlyClasses = "read-only:border-line read-only:bg-surface";
 
 /** Controls Field may wire with `id` / `aria-*` directly. Anything else is wrapped in a <label>. */
 const WIRABLE_INTRINSICS = new Set(["input", "select", "textarea"]);

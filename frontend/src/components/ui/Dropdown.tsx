@@ -48,12 +48,12 @@ export const SelectContent = forwardRef<ElementRef<typeof SelectPrimitive.Conten
           position={position}
           sideOffset={6}
           className={cn(
-            "z-[120] max-h-[min(420px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg border border-line bg-canvas text-ink shadow-float",
+            "sw-menu z-[120] max-h-[min(420px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg border border-line bg-panel text-ink shadow-overlay",
             className,
           )}
           {...props}
         >
-          <SelectPrimitive.Viewport className="p-1.5">{children}</SelectPrimitive.Viewport>
+          <SelectPrimitive.Viewport className="p-1">{children}</SelectPrimitive.Viewport>
         </SelectPrimitive.Content>
       </SelectPrimitive.Portal>
     );
@@ -68,7 +68,7 @@ export const SelectItem = forwardRef<
     <SelectPrimitive.Item
       ref={ref}
       className={cn(
-        "relative flex min-h-10 cursor-pointer select-none items-start gap-2 rounded-md py-2 pl-3 pr-9 text-body-ui focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus data-[disabled]:pointer-events-none data-[disabled]:text-ink-disabled data-[highlighted]:bg-emphasis",
+        "relative flex min-h-11 cursor-pointer select-none items-start gap-2 rounded-sm py-2 pl-3 pr-9 text-body-ui focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus data-[disabled]:pointer-events-none data-[disabled]:text-muted data-[highlighted]:bg-hover",
         className,
       )}
       {...props}

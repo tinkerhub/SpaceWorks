@@ -23,7 +23,7 @@ export function SegmentedControl<T extends string>({ value, onValueChange, optio
       value={value}
       onValueChange={(next) => next && onValueChange(next as T)}
       aria-label={ariaLabel}
-      className={cn("inline-flex max-w-full rounded-full bg-fill p-1", className)}
+      className={cn("inline-flex max-w-full gap-1 rounded-control border border-line bg-surface p-1", className)}
     >
       {options.map((option) => (
         <ToggleGroupPrimitive.Item
@@ -32,8 +32,9 @@ export function SegmentedControl<T extends string>({ value, onValueChange, optio
           disabled={option.disabled}
           aria-label={option.ariaLabel}
           className={cn(
-            "inline-flex min-w-0 items-center justify-center gap-1.5 rounded-full font-semibold text-muted transition-[background-color,color,box-shadow] duration-180 ease-standard hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 data-[state=on]:bg-canvas data-[state=on]:text-ink data-[state=on]:shadow-segment [&_svg]:size-4",
-            size === "sm" ? "min-h-8 px-3 text-[13px] pointer-coarse:min-h-11" : "min-h-9 px-4 text-sm pointer-coarse:min-h-11",
+            "inline-flex min-w-0 items-center justify-center gap-1.5 rounded-sm border border-transparent font-semibold text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-muted data-[state=on]:border-outline data-[state=on]:bg-panel data-[state=on]:text-ink [&_svg]:size-4",
+            // DS segmented control: 44px options, px-4 py-2.
+            size === "sm" ? "min-h-11 min-w-11 px-3 py-2 text-sm" : "min-h-11 min-w-11 px-4 py-2 text-sm",
           )}
         >
           {option.icon ? <span aria-hidden="true" className="inline-flex">{option.icon}</span> : null}
@@ -54,8 +55,8 @@ export const FilterChip = forwardRef<HTMLButtonElement, FilterChipProps>(functio
       type={type ?? "button"}
       aria-pressed={selected}
       className={cn(
-        "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 pointer-coarse:min-h-11 text-sm font-semibold transition-colors duration-180 ease-standard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4",
-        selected ? "border-[1.5px] border-accent-ink bg-primary text-on-primary" : "border-line-strong bg-canvas text-ink-secondary hover:bg-subtle hover:text-ink",
+        "inline-flex min-h-11 items-center gap-1.5 rounded-control border px-3.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-surface disabled:text-muted [&_svg]:size-4",
+        selected ? "border-accent-ink bg-accent text-on-accent" : "border-line-strong bg-panel text-ink hover:bg-hover",
         className,
       )}
       {...props}

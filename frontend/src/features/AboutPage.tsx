@@ -6,8 +6,9 @@ import { PublicContainer, PublicShell } from "../components/chrome/PublicShell";
 import { PageHeader } from "../components/ui";
 import { useTenant } from "../lib/tenant";
 
+// Opaque DS soft grounds (no alpha tints); hover is a colour-only border change.
 const cardClasses =
-  "group flex items-start justify-between gap-4 rounded-xl p-6 transition-colors duration-180 ease-standard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+  "group flex min-w-0 items-start justify-between gap-4 rounded-xl border border-line p-5 [overflow-wrap:anywhere] hover:border-ink sm:p-6 transition-colors duration-180 ease-standard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 export function AboutPage() {
   const tenant = useTenant();
@@ -43,7 +44,7 @@ export function AboutPage() {
 
         <div className="mt-10 grid gap-4 sm:grid-cols-2">
           <a
-            className={`${cardClasses} border border-line bg-secondary/25 hover:bg-secondary/35`}
+            className={`${cardClasses} bg-emphasis-soft`}
             href="https://github.com/SpaceWorks-Labs/SpaceWorks"
             target="_blank"
             rel="noopener noreferrer"
@@ -56,7 +57,7 @@ export function AboutPage() {
             <ArrowUpRight aria-hidden="true" className="mt-1 size-5 shrink-0 text-ink" />
           </a>
           <a
-            className={`${cardClasses} border border-line bg-accent/20 hover:bg-accent/30`}
+            className={`${cardClasses} bg-accent-soft`}
             href="https://github.com/tinkerhub/SpaceWorks"
             target="_blank"
             rel="noopener noreferrer"
@@ -68,19 +69,19 @@ export function AboutPage() {
             </span>
             <ArrowUpRight aria-hidden="true" className="mt-1 size-5 shrink-0 text-ink" />
           </a>
-          <Link className={`${cardClasses} bg-accent/20 hover:bg-accent/30`} to="/">
+          <Link className={`${cardClasses} bg-accent-soft`} to="/">
             <span>
               <span className="block text-h4 text-ink">Browse makerspaces</span>
               <span className="mt-1 block text-body-ui text-ink-secondary">View public equipment catalogs.</span>
             </span>
-            <ArrowRight aria-hidden="true" className="mt-1 size-5 shrink-0 text-ink transition-transform duration-180 group-hover:translate-x-0.5" />
+            <ArrowRight aria-hidden="true" className="mt-1 size-5 shrink-0 text-ink" />
           </Link>
-          <Link className={`${cardClasses} bg-secondary/25 hover:bg-secondary/35`} to="/admin">
+          <Link className={`${cardClasses} bg-emphasis-soft`} to="/admin">
             <span>
               <span className="block text-h4 text-ink">Staff login</span>
               <span className="mt-1 block text-body-ui text-ink-secondary">Manage your makerspace.</span>
             </span>
-            <ArrowRight aria-hidden="true" className="mt-1 size-5 shrink-0 text-ink transition-transform duration-180 group-hover:translate-x-0.5" />
+            <ArrowRight aria-hidden="true" className="mt-1 size-5 shrink-0 text-ink" />
           </Link>
         </div>
       </PublicContainer>

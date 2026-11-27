@@ -19,7 +19,7 @@ export const PopoverContent = forwardRef<ElementRef<typeof PopoverPrimitive.Cont
           ref={ref}
           sideOffset={sideOffset}
           align={align}
-          className={cn("z-[120] max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-canvas p-3 text-ink shadow-float", className)}
+          className={cn("sw-menu z-[120] max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-canvas p-3 text-ink shadow-float", className)}
           {...props}
         />
       </PopoverPrimitive.Portal>
@@ -48,7 +48,7 @@ export function Tooltip({ content, children, side = "top" }: TooltipProps) {
           <TooltipPrimitive.Content
             side={side}
             sideOffset={6}
-            className="z-[130] max-w-[280px] rounded-md bg-inverse px-2.5 py-1.5 text-caption text-on-inverse shadow-float"
+            className="sw-fade z-[130] max-w-[280px] rounded-md bg-inverse px-2.5 py-1.5 text-caption text-on-inverse shadow-float"
           >
             {content}
           </TooltipPrimitive.Content>

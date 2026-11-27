@@ -6,10 +6,14 @@ a frontend source file, and ``docker-compose.dev.yml`` mounts ``./frontend`` int
 backend container read-only precisely so these guards can. Vitest cannot do it at all
 -- CSS imports resolve to an empty string under its default config, ``?raw`` included.
 
-This is a drift guard, not a one-off audit. The pastel theme is edited by hand, and a
-token nudged a few points lighter silently drops body text below AA with nothing to
-notice it. ``--color-muted`` had already drifted to 4.35:1 on ``--color-bg`` and
-3.95:1 on ``--color-surface`` before this test existed.
+This is a drift guard, not a one-off audit. The frontend palette is the Space Works
+Design System's: ``frontend/src/index.css`` imports ``tokens/tokens.css`` from the
+design-system submodule (``frontend/vendor/spaceworks-design-system``) and declares no
+palette of its own, so this reads the triplets from that file. A submodule bump that
+moved a token below the floor would fail here before it reached a screen. The pairs are
+the design system's required pairs (``docs/ui-brand-spec.md`` section I and
+``tokens/contrast-matrix.md``): text inks on every neutral and soft ground, every on-*
+label on its fill in each interaction state, the sidebar, focus and control boundary.
 """
 
 import re
@@ -17,37 +21,43 @@ from pathlib import Path
 
 import pytest
 
-INDEX_CSS = Path(__file__).resolve().parents[2] / "frontend" / "src" / "index.css"
+FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+INDEX_CSS = FRONTEND / "src" / "index.css"
+TOKENS_CSS = FRONTEND / "vendor" / "spaceworks-design-system" / "tokens" / "tokens.css"
 
 AA_BODY_TEXT = 4.5
-# WCAG 2.2 SC 2.4.11: a focus indicator must be distinguishable from its surround.
+# WCAG 2.2 SC 1.4.11 / 2.4.11: essential boundaries and focus indicators.
 NON_TEXT = 3.0
 
-BACKGROUNDS = ("bg", "surface", "panel")
-# Every token that can style STANDALONE text on one of the three backgrounds. The three
-# status inks were missing while the palette was effectively one colour and they only ever
-# appeared inside solid pastel fills (where the fixed `on-*` tokens apply instead). The
-# surface-coded palette gives them real standalone work, so an unguarded one could drift
-# below AA exactly the way `--color-muted` silently had before this test existed.
+NEUTRALS = ("bg", "surface", "panel", "hover")
+SOFTS = ("accent-soft", "brand-soft", "emphasis-soft", "success-soft", "warn-soft", "info-soft")
+# Every token that can style STANDALONE text. `danger` doubles as a text ink (brand spec A.2).
 TEXT_TOKENS = (
     "ink",
     "muted",
     "accent-ink",
-    "secondary-ink",
+    "brand-ink",
     "success-ink",
     "warn-ink",
     "info-ink",
     "danger",
 )
+FILLS = ("accent", "brand", "emphasis", "success", "warn", "info", "danger")
 SCOPES = (("light", ":root {"), ("dark", ":root.dark {"))
 
 
 def _css():
     if not INDEX_CSS.exists():  # pragma: no cover - host runs without the mount
         pytest.skip(f"{INDEX_CSS} is not readable from this test environment")
-    # Strip comments first: the theme's own notes contain "{name}-ink", whose brace
-    # would end the block scan early and hide every token declared after it.
-    return re.sub(r"/\*.*?\*/", "", INDEX_CSS.read_text(encoding="utf-8"), flags=re.S)
+    assert TOKENS_CSS.exists(), (
+        f"{TOKENS_CSS} is missing: run `git submodule update --init` -- the frontend palette "
+        "comes from the Space Works Design System submodule."
+    )
+    assert "spaceworks-design-system/tokens/tokens.css" in INDEX_CSS.read_text(encoding="utf-8"), (
+        "frontend/src/index.css no longer imports the design-system tokens.css this guard checks."
+    )
+    # Strip comments first: a brace inside a comment would end the block scan early.
+    return re.sub(r"/\*.*?\*/", "", TOKENS_CSS.read_text(encoding="utf-8"), flags=re.S)
 
 
 def _block(css, selector):
@@ -75,26 +85,45 @@ def _contrast(a, b):
     return (high + 0.05) / (low + 0.05)
 
 
+def _assert_floor(css, scope_name, selector, foreground, backgrounds, floor):
+    colour = _token(css, selector, foreground)
+    for background in backgrounds:
+        ratio = _contrast(colour, _token(css, selector, background))
+        assert ratio >= floor, (
+            f"{scope_name}: --color-{foreground} on --color-{background} "
+            f"is {ratio:.2f}:1, below the {floor}:1 floor."
+        )
+
+
 @pytest.mark.parametrize("scope_name,selector", SCOPES)
 @pytest.mark.parametrize("token", TEXT_TOKENS)
 def test_text_tokens_meet_aa_on_every_background(scope_name, selector, token):
+    _assert_floor(_css(), scope_name, selector, token, NEUTRALS + SOFTS, AA_BODY_TEXT)
+
+
+@pytest.mark.parametrize("scope_name,selector", SCOPES)
+@pytest.mark.parametrize("fill", FILLS)
+def test_fill_labels_meet_aa_in_every_state(scope_name, selector, fill):
+    states = (fill, f"{fill}-hover", f"{fill}-active")
+    _assert_floor(_css(), scope_name, selector, f"on-{fill}", states, AA_BODY_TEXT)
+
+
+@pytest.mark.parametrize("scope_name,selector", SCOPES)
+def test_sidebar_text_and_current_item(scope_name, selector):
     css = _css()
-    colour = _token(css, selector, token)
-    for background in BACKGROUNDS:
-        ratio = _contrast(colour, _token(css, selector, background))
-        assert ratio >= AA_BODY_TEXT, (
-            f"{scope_name}: --color-{token} on --color-{background} "
-            f"is {ratio:.2f}:1, below the {AA_BODY_TEXT}:1 AA floor for body text."
-        )
+    for token in ("ink", "muted", "accent-ink"):
+        _assert_floor(css, scope_name, selector, token, ("sidebar", "sidebar-hover"), AA_BODY_TEXT)
+    _assert_floor(css, scope_name, selector, "sidebar-active", ("sidebar",), NON_TEXT)
+    _assert_floor(css, scope_name, selector, "on-accent", ("sidebar-active",), AA_BODY_TEXT)
 
 
 @pytest.mark.parametrize("scope_name,selector", SCOPES)
 def test_focus_indicator_stands_out_from_every_background(scope_name, selector):
-    css = _css()
-    focus = _token(css, selector, "focus")
-    for background in BACKGROUNDS:
-        ratio = _contrast(focus, _token(css, selector, background))
-        assert ratio >= NON_TEXT, (
-            f"{scope_name}: --color-focus on --color-{background} "
-            f"is {ratio:.2f}:1, below the {NON_TEXT}:1 floor for a focus indicator."
-        )
+    _assert_floor(_css(), scope_name, selector, "focus", NEUTRALS + ("sidebar",), NON_TEXT)
+
+
+@pytest.mark.parametrize("scope_name,selector", SCOPES)
+def test_control_boundary_is_visible(scope_name, selector):
+    # `outline` is the legacy control boundary; the app's essential boundary role
+    # (boundary-strong) is `muted` in light and `outline` in dark, both covered here.
+    _assert_floor(_css(), scope_name, selector, "outline", ("bg", "surface", "panel"), NON_TEXT)

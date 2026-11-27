@@ -2,12 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Space Works — Open Source Makerspace Manager</title>
     <meta
       name="description"
       content="Space Works — Open Source Makerspace Manager. Self-hostable, multi-tenant platform to run your whole makerspace: inventory, tool & equipment lending, QR tracking, and 3D printing. No spreadsheets."
     />
+    <!-- Browser chrome follows the app's chosen theme (DS page colours: Warm Cream light, black dark). boot.js
+         sets it before first paint and ThemeToggle updates it on every change. -->
+    <meta name="theme-color" content="#FFF4E8" />
+    <script src="/boot.js"></script>
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/favicon.png" />
     <meta property="og:type" content="website" />

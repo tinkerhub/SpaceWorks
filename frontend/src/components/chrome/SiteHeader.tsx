@@ -55,8 +55,11 @@ export function SiteHeader({ brand, links, actions, extra }: SiteHeaderProps) {
   }, [desktop]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-canvas/90 backdrop-blur-md">
-      <nav ref={navRef} tabIndex={-1} aria-label="Main navigation" className="mx-auto flex min-h-16 max-w-[var(--sw-chrome-max,1200px)] items-center gap-3 px-4 py-2 sm:px-6 md:gap-6">
+    // Opaque (DS: no alpha tints, no decorative blur). The negative margin + matching padding let the bar's own
+    // fill cover the notch inset that #root pads, so content never shows through it once the header sticks.
+    <header className="sticky top-0 z-40 -mt-[env(safe-area-inset-top)] border-b border-line bg-canvas pt-[env(safe-area-inset-top)]">
+      {/* DS F.3: the 48px platform symbol/lockup with 12px clear space makes a 72px bar. */}
+      <nav ref={navRef} tabIndex={-1} aria-label="Main navigation" className="mx-auto flex min-h-16 max-w-[var(--sw-chrome-max,1200px)] items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6 md:gap-6">
         <div className="min-w-0 shrink">{brand}</div>
         <ul className="hidden items-center gap-1 md:flex">
           {links.map((link) => (
@@ -93,7 +96,7 @@ export function SiteHeader({ brand, links, actions, extra }: SiteHeaderProps) {
             {!desktop ? <DialogPrimitive.Portal>
               <DialogPrimitive.Overlay className="sw-overlay-in fixed inset-0 z-50 bg-overlay md:hidden" />
               <DialogPrimitive.Content
-                className="sw-dialog-in fixed inset-x-0 top-0 z-50 max-h-dvh overflow-y-auto rounded-b-2xl border-b border-line bg-canvas p-4 shadow-float md:hidden"
+                className="sw-menu fixed inset-x-0 top-0 z-50 max-h-dvh overflow-y-auto overscroll-contain rounded-b-2xl border-b border-line bg-canvas p-4 pt-[max(1rem,env(safe-area-inset-top))] shadow-float md:hidden"
                 onCloseAutoFocus={(event) => {
                   if (!desktopRef.current) return;
                   event.preventDefault();

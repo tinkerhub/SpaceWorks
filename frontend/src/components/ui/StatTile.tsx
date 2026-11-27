@@ -25,9 +25,10 @@ export function ProgressBar({ value, max, tone = "accent", label, className }: P
       aria-valuemin={0}
       aria-valuemax={max}
       aria-valuenow={Math.min(Math.max(value, 0), max)}
-      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-emphasis", className)}
+      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-line", className)}
     >
-      <div className={cn("h-full rounded-full transition-[width] duration-360 ease-standard", fills[tone])} style={{ width: `${percent}%` }} />
+      {/* DS progress (motion/skeleton): the fill scales to its value; width itself never animates. */}
+      <div className={cn("h-full w-full origin-left rounded-full transition-transform duration-fast ease-standard", fills[tone])} style={{ transform: `scaleX(${percent / 100})` }} />
     </div>
   );
 }
@@ -64,7 +65,7 @@ export function StatTile({ label, value, hint, progress, tone = "default", to, c
   const classes = cn(
     "block min-w-0 rounded-lg border p-4",
     tone === "attention" ? "border-transparent bg-warning-bg" : "border-line bg-canvas",
-    to && "transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+    to && "hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
     className,
   );
   return to ? <Link to={to} className={classes}>{body}</Link> : <div className={classes}>{body}</div>;

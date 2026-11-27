@@ -18,7 +18,8 @@ type EmptyStateProps = {
 
 /** Three dots in the brand colours, resting. Decorative. */
 function EmptyMark({ tone }: { tone: "empty" | "error" }) {
-  const dots = tone === "error" ? ["bg-danger", "bg-danger/60", "bg-danger/30"] : ["bg-accent", "bg-secondary", "bg-line-strong"];
+  // Opaque fills only (DS: no alpha tints): the error mark steps from danger to its line and soft ground.
+  const dots = tone === "error" ? ["bg-danger", "bg-danger-line", "bg-emphasis-soft"] : ["bg-accent", "bg-secondary", "bg-line-strong"];
   return (
     <span aria-hidden="true" className="mb-1 inline-flex items-end gap-1.5">
       {dots.map((dot) => (
@@ -33,7 +34,8 @@ export function EmptyState({ title, description, children, action, icon, tone = 
   return (
     <div
       className={cn(
-        "flex min-h-32 flex-col items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-line-strong bg-canvas px-6 py-8 text-center",
+        // DS empty state: min-h-32, dashed line border, 16px card radius, p-6, gap-3, 15px muted text.
+        "flex min-h-32 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-line bg-panel p-6 text-center",
         className,
       )}
     >

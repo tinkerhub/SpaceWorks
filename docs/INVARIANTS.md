@@ -1207,30 +1207,37 @@ from `index.css` and `tailwind.config.ts`.
   byte-identical: `tone-*-ink` stays **fixed dark** in dark mode like `on-*`, while `{name}-ink` goes
   **light**. So all 39 `tone-*-ink` call sites map to **`on-*`**; mapping them to `-ink` puts light text on
   a light pastel fill. Fills map straight across.
-- **Colour is surface-coded**: `accent` = interaction, primary actions, active nav, staff chrome;
-  `secondary` (pink) = every stranger-facing surface (public catalogue, member area, auth, kiosk);
-  `success`/`warn` keep their status meaning; `danger` is the only non-pastel.
+- **The palette is the Space Works Design System's, from the submodule.** `frontend/src/index.css` imports
+  `vendor/spaceworks-design-system/tokens/tokens.css` (v2.6.0 @ 5225d59) and declares no `--color-*` of its
+  own; change colours by bumping the submodule, never by redeclaring a triplet. `accent` (Maker Teal) =
+  interaction, primary actions, active nav, staff chrome; `brand` = the stranger-facing main action
+  (`.desk-button-secondary`); the old Tailwind name `secondary` is now Workshop Orange (DS `emphasis`), the
+  decorative second colour; `success`/`warn`/`info` keep their status meaning; `danger` is the only red.
+  See `/DESIGN.md` for the full old-to-new map.
 - **The display face was never unused — it was suppressed.** `@layer base` maps every `h1`–`h6` to the
-  display face (Bricolage Grotesque Variable 800 since the D5 redesign; Figtree Variable is the UI/body face,
-  JetBrains Mono is for codes, IDs and QR values only — all self-hosted via `@fontsource`, imported in
-  `main.tsx`). The scale lives in `frontend/src/styles/type.css` as `text-display-*`, `text-h1..h4`,
+  display face (Gilroy ExtraBold 800 since the DS adoption; Outfit 400-700 is the UI/body face and also sets
+  codes, IDs and QR values with tabular figures — the DS has no monospace family, so `font-mono` resolves to
+  Outfit; Unbounded is `font-accent`. All come from the submodule's `fonts/` through tokens.css's
+  `@font-face` rules; never request Gilroy at 400-700, `font-synthesis: none` is on). The scale lives in `frontend/src/styles/type.css` as `text-display-*`, `text-h1..h4`,
   `text-title`, `text-body*`, `text-label`, `text-caption`, `text-overline`, `text-mono`; the legacy
   `.title-page` / `.title-panel` / `.title-section` / `.eyebrow` names share those rules (h1 / h3 / h4-ish /
   overline) so the decision sits in one place, not in 450 class strings. `lib/cn.ts` registers the custom
   `text-*` / `shadow-*` names with tailwind-merge — without it `cn("text-h1", "text-ink")` drops the size.
-- **Two token layers, and `line` changed meaning.** `--color-*` triplets are the palette (and what the
-  contrast guard parses); `--sw-*` roles map onto them (`canvas`, `subtle`, `fill`, `emphasis`, `line`,
+- **Two token layers, and `line` changed meaning.** `--color-*` triplets are the DS palette (and what the
+  contrast guard parses, from the submodule's tokens.css); `--sw-*` roles in `styles/roles.css` map onto them (`canvas`, `subtle`, `fill`, `emphasis`, `line`,
   `line-strong`, `ink-secondary`, `ink-muted`, `primary`, `{success,warning,danger,info}-{bg,fg}`). The
-  Tailwind name `line` is now the soft divider (ink 12% / white 10%), not full ink; `shadow-brutal*` and
+  Tailwind name `line` is the DS decorative divider, never an essential boundary (`line-strong` is DS
+  boundary-strong); `shadow-brutal*` and
   `shadow-hardsoft-*` survive only as aliases of the flat/raised shadows. Breakpoints are sm 640 / md 960 /
   lg 1200.
-- `tests/test_frontend_theme_contrast.py` also guards `success-ink`, `warn-ink`, `info-ink` — omitted while
-  the palette was effectively one colour and those inks appeared only inside solid fills.
+- `tests/test_frontend_theme_contrast.py` asserts the DS contrast matrix's required pairs (brand spec section I):
+  every text ink on the four neutrals and six soft grounds, every `on-*` label on its fill in rest/hover/active,
+  the sidebar, focus and the control boundary. It fails (not skips) when the submodule is not checked out.
 - **Buttons are a CLOSED FAMILY in `@layer components`**, not per-component class strings: `desk-button`
-  (neutral outline), `-primary` (staff main action, sky fill), `-secondary` (public/member main action,
-  pink fill), `-success`, `-warn` (soft status fills), `-danger` (outline, never a solid fill), `-ghost`
-  (quiet tertiary, underline on hover); `desk-button-sm` / `-lg` are size modifiers. All are pills in
-  sentence case. Each carries `min-h-11` and the same `focus-visible` ring, so adopting one fixes the touch
+  (neutral outline), `-primary` (staff main action, teal fill), `-secondary` (public/member main action, DS
+  brand fill), `-success`, `-warn` (solid status fills with their `on-*` labels), `-danger` (outline, never a solid fill), `-ghost`
+  (quiet tertiary, accent ink); `desk-button-sm` / `-lg` are size modifiers. All use the DS 10px control
+  radius and sentence case. Each carries `min-h-11` at every size and the same `focus-visible` ring, so adopting one fixes the touch
   target and the keyboard focus together — most of why the family exists. The React `Button` in
   `components/ui` is the same family as a component (`primary | secondary | quiet | danger | danger-quiet |
   inverse | success | warn`).

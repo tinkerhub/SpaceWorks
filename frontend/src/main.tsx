@@ -3,12 +3,6 @@ import ReactDOM from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
 
-import "@fontsource-variable/bricolage-grotesque";
-import "@fontsource-variable/figtree";
-import "@fontsource/jetbrains-mono/400.css";
-import "@fontsource/jetbrains-mono/500.css";
-import "@fontsource/jetbrains-mono/700.css";
-
 import App from "./App";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { ToastProvider } from "./components/ui/Toast";

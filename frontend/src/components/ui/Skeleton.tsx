@@ -1,8 +1,8 @@
 import { cn } from "../../lib/cn";
 
-/** Pulsing placeholder block while content loads. Decorative. */
+/** Still placeholder block while content loads (DS motion/skeleton: no shimmer sweep). Decorative. */
 export function Skeleton({ className = "" }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-md bg-emphasis motion-reduce:animate-none", className)} aria-hidden="true" />;
+  return <div data-skeleton="" className={cn("sw-skeleton rounded-md", className)} aria-hidden="true" />;
 }
 
 export function SkeletonRows({ rows = 5, cols }: { rows?: number; cols: number }) {

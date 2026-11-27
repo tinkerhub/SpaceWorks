@@ -65,7 +65,7 @@ export function PlatformSiteHeader({ page, homeLabel = "Makerspaces" }: { page: 
     <SiteHeader
       brand={(
         <Link to="/" aria-label="Open makerspace listing" className={`${brandLinkClasses} text-ink`}>
-          <SpaceWorksLogo size={26} withWordmark />
+          <SpaceWorksLogo size={48} withWordmark compactBelowTablet />
         </Link>
       )}
       links={[

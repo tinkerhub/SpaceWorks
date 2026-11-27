@@ -1,152 +1,45 @@
 @import "tailwindcss";
+/* Space Works Design System v2.6.0 @ 5225d59, vendored as the git submodule frontend/vendor/spaceworks-design-system.
+   tokens.css carries the whole palette (light `:root`, dark `:root.dark`, RGB triplets), the brand hex constants,
+   the chart series, the motion tokens and the @font-face rules for Gilroy, Outfit and Unbounded (Tailwind rebases
+   its relative font URLs, so Vite bundles the woff2 files straight out of the submodule). Imported into the base
+   layer so anything this app declares later, and every utility, still wins. */
+@import "../vendor/spaceworks-design-system/tokens/tokens.css" layer(base);
+/* DS motion templates that are plain, skin-free CSS: collapse + chevrons and the still skeleton + progress. Each
+   also carries the DS reduced-motion floor (decision 399). */
+@import "../vendor/spaceworks-design-system/motion/collapse/collapse.css" layer(components);
+@import "../vendor/spaceworks-design-system/motion/skeleton/skeleton.css" layer(components);
+/* The sliding sidebar indicator. Unlayered on purpose: once the indicator is placed, its rule must beat the
+   current row's own bg/border utilities so only the one sliding box shows the selection. */
+@import "../vendor/spaceworks-design-system/motion/sidebar/sidebar.css";
+@import "./styles/roles.css";
 @import "./styles/type.css";
 @import "./styles/components.css";
 @import "./styles/controls.css";
 @import "./styles/chrome.css";
+@import "./styles/motion.css";
 @config "../tailwind.config.ts";
+/* The submodule ships demo pages and scripts full of class strings; keep them out of the generated CSS. */
+@source not "../vendor";
 
 /*
- * Theme tokens. Fonts are self-hosted through @fontsource (imported in main.tsx):
- * Bricolage Grotesque Variable for display/headings, Figtree Variable for UI/body,
- * JetBrains Mono for codes, IDs and QR values only.
+ * Theme. The app follows Space Works Design System v2.6.0 (see /DESIGN.md and docs/design-provenance.md).
  *
- * Two layers live in the blocks below:
+ * 1. Palette (`--color-*`, space-separated RGB triplets) comes ONLY from the DS tokens.css imported above; this
+ *    file declares none of it. Tailwind maps each name in tailwind.config.ts (`bg-accent`, `text-muted`,
+ *    `bg-success text-on-success`...). backend/tests/test_frontend_theme_contrast.py reads the triplets from the
+ *    submodule's tokens.css and asserts the DS contrast matrix's required pairs.
+ * 2. App roles (`--sw-*` in styles/roles.css) keep the names this app's ~3,000 call sites already use
+ *    (canvas, subtle, fill, line-strong, success-bg/fg, overlay, inverse...) and point them at DS roles.
  *
- * 1. Palette (`--color-*`, space-separated RGB triplets). The SpaceWorks colours.
- *    Thousands of call sites use them through Tailwind (`bg-accent`, `text-muted`,
- *    `bg-success text-on-success`...), and backend/tests/test_frontend_theme_contrast.py
- *    parses them, so they stay triplets and stay inside the first `:root` and
- *    `:root.dark` blocks.
- *
- * 2. Roles (`--sw-*`, full colour values) mapped onto that palette. New code should
- *    reach for these Tailwind names:
- *      canvas         cards, dialogs, inputs            (= panel)
- *      subtle         page / app background, sidebar    (= bg)
- *      fill           neutral chips, stat fills         (= surface)
- *      emphasis       selected nav, hover fills, progress tracks
- *      line           card borders, dividers (ink 12% / white 10%)
- *      line-strong    inputs, secondary buttons, dashed empty states
- *      ink, ink-secondary, ink-muted, ink-disabled       text, strongest to weakest
- *      primary / on-primary                              the one primary action (sky accent)
- *      success-bg/fg, warning-bg/fg, danger-bg/fg, info-bg/fg   status = soft bg + strong fg
- *      danger-border                                     danger-zone outline
- *      overlay                                           dialog scrim
- *      inverse / on-inverse                              always-dark toast and tooltip surface
- *    Shadows: shadow-raised, shadow-float, shadow-segment (built from --shadow-color).
- *    Easing: ease-standard. Type scale: text-display-xl/l/m, text-h1..h4, text-title,
- *    text-body-l, text-body, text-body-ui, text-label, text-caption, text-overline,
- *    text-mono (styles/type.css).
- *    `line` now means the soft divider; the old full-ink border went with the brutal
- *    shadows (`shadow-brutal*` / `shadow-hardsoft-*` are aliases of the flat/raised
- *    values so old class strings still resolve).
+ * Fonts: Gilroy ExtraBold 800 (display/headings), Outfit 400-700 (everything else, including IDs and codes with
+ * tabular figures: the DS has no monospace family), Unbounded 500-600 (one accent phrase, `font-accent`).
+ * Light is the default; the persisted Light/Dark toggle adds `.dark` on <html>.
  */
 
 @layer base {
-  :root {
-    color-scheme: light;
-    --color-accent: 125 211 252;
-    --color-accent-ink: 0 55 74;
-    --color-accent-bright: 56 189 248;
-    --color-secondary: 249 168 212;
-    --color-secondary-ink: 90 22 51;
-    /* on-* = FIXED dark text for solid bright pastel fills (badges/status boxes);
-       the {name}-ink tokens above are for STANDALONE colored text + /15 tints and
-       go light in dark mode, so they must NOT be used on a solid pastel fill. */
-    --color-on-accent: 0 55 74;
-    --color-on-success: 0 50 27;
-    --color-on-warn: 61 52 0;
-    --color-on-info: 0 55 74;
-    --color-on-secondary: 90 22 51;
-    --color-ink: 27 28 25;
-    --color-bg: 250 249 244;
-    --color-surface: 239 238 233;
-    --color-panel: 255 255 255;
-    --color-muted: 63 72 78;
-    --color-line: 27 28 25;
-    --color-outline: 111 120 126;
-    /* Focus indicator. Deliberately not the pastel accent: at the /40 alpha the
-       rings used to carry it, the indicator fell below the 3:1 that WCAG 2.2
-       SC 2.4.11 wants against adjacent colours. */
-    --color-focus: 12 74 110;
-    --color-success: 116 221 156;
-    --color-success-ink: 0 50 27;
-    --color-warn: 252 223 70;
-    --color-warn-ink: 61 52 0;
-    --color-info: 125 211 252;
-    --color-info-ink: 0 55 74;
-    --color-danger: 164 36 59;
-    --color-danger-ink: 90 22 32;
-    --shadow-color: 27 28 25;
-
-    /* Roles (see the header comment). */
-    --sw-canvas: rgb(var(--color-panel));
-    --sw-subtle: rgb(var(--color-bg));
-    --sw-fill: rgb(var(--color-surface));
-    --sw-emphasis: rgb(231 230 223);
-    --sw-line: rgb(var(--color-ink) / 0.12);
-    --sw-line-strong: rgb(var(--color-outline) / 0.55);
-    --sw-ink-secondary: rgb(var(--color-ink) / 0.82);
-    --sw-ink-disabled: rgb(var(--color-muted) / 0.62);
-    --sw-success-bg: color-mix(in srgb, rgb(var(--color-success)) 25%, rgb(var(--color-panel)));
-    --sw-success-fg: rgb(var(--color-success-ink));
-    --sw-warning-bg: color-mix(in srgb, rgb(var(--color-warn)) 30%, rgb(var(--color-panel)));
-    --sw-warning-fg: rgb(var(--color-warn-ink));
-    --sw-danger-bg: color-mix(in srgb, rgb(var(--color-danger)) 12%, rgb(var(--color-panel)));
-    --sw-danger-fg: rgb(var(--color-danger));
-    --sw-danger-border: color-mix(in srgb, rgb(var(--color-danger)) 45%, rgb(var(--color-panel)));
-    --sw-info-bg: color-mix(in srgb, rgb(var(--color-accent)) 25%, rgb(var(--color-panel)));
-    --sw-info-fg: rgb(var(--color-accent-ink));
-    --sw-overlay: rgb(14 14 18 / 0.48);
-    --sw-inverse: rgb(27 28 25);
-    --sw-on-inverse: rgb(250 249 244);
-    --sw-shadow-raised: 0 1px 2px rgb(var(--shadow-color) / 0.04), 0 12px 32px rgb(var(--shadow-color) / 0.06);
-    --sw-shadow-float: 0 1px 2px rgb(var(--shadow-color) / 0.04), 0 24px 48px rgb(var(--shadow-color) / 0.08);
-    --sw-shadow-segment: 0 1px 3px rgb(var(--shadow-color) / 0.12);
-    --sw-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  :root.dark {
-    color-scheme: dark;
-    --color-accent: 125 211 252;
-    /* {name}-ink go LIGHT in dark mode - these style STANDALONE colored text (links,
-       eyebrows, /15-tinted badges) on the dark neutral bg. Solid pastel fills use the
-       fixed on-* tokens below instead. */
-    --color-accent-ink: 125 211 252;
-    --color-accent-bright: 56 189 248;
-    --color-secondary: 249 168 212;
-    --color-secondary-ink: 249 168 212;
-    --color-on-accent: 0 55 74;
-    --color-on-success: 0 50 27;
-    --color-on-warn: 61 52 0;
-    --color-on-info: 0 55 74;
-    --color-on-secondary: 90 22 51;
-    --color-ink: 236 234 242;
-    --color-bg: 22 22 28;
-    --color-surface: 38 40 51;
-    --color-panel: 29 30 38;
-    --color-muted: 154 160 173;
-    --color-line: 164 168 181;
-    --color-outline: 133 138 153;
-    --color-focus: 186 230 253;
-    --color-success: 116 221 156;
-    --color-success-ink: 116 221 156;
-    --color-warn: 252 223 70;
-    --color-warn-ink: 252 223 70;
-    --color-info: 125 211 252;
-    --color-info-ink: 125 211 252;
-    --color-danger: 244 114 127;
-    --color-danger-ink: 90 22 32;
-    --shadow-color: 0 0 0;
-
-    --sw-emphasis: rgb(46 48 61);
-    --sw-line: rgb(255 255 255 / 0.1);
-    --sw-line-strong: rgb(var(--color-outline) / 0.6);
-    --sw-overlay: rgb(0 0 0 / 0.6);
-    --sw-inverse: rgb(46 48 61);
-    --sw-shadow-raised: 0 12px 32px rgb(var(--shadow-color) / 0.5);
-    --sw-shadow-float: 0 24px 48px rgb(var(--shadow-color) / 0.5);
-    --sw-shadow-segment: 0 1px 3px rgb(var(--shadow-color) / 0.5);
-  }
+  :root { color-scheme: light; }
+  :root.dark { color-scheme: dark; }
 
   html {
     scrollbar-gutter: stable;
@@ -156,26 +49,34 @@
 
   body {
     @apply bg-bg text-ink antialiased;
-    font-family: "Figtree Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family: "Outfit", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    /* DS CR-TYPE-01: never synthesise a missing face (Gilroy ships 300 and 800 only). */
+    font-synthesis: none;
     -moz-osx-font-smoothing: grayscale;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+    font-family: "Gilroy", "Outfit", ui-sans-serif, system-ui, sans-serif;
+    font-weight: 800;
   }
-  h1, h2, h3, h4 { font-weight: 800; }
-  h5, h6 { font-weight: 700; }
 
-  code, kbd, samp, pre { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  /* DS D.4: codes and IDs use Outfit with tabular, slashed-zero figures, not a monospace family. */
+  code, kbd, samp, pre {
+    font-family: "Outfit", ui-sans-serif, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums slashed-zero;
+    letter-spacing: 0.02em;
+  }
+  pre { white-space: pre-wrap; }
 
   #root {
     min-height: 100vh;
+    min-height: 100dvh;
     padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
       env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   }
 
   ::selection {
-    @apply bg-secondary text-on-secondary;
+    @apply bg-accent text-on-accent;
   }
 
   /* Visible focus ring on everything; components repeat it so a utility cannot drop it. */
@@ -198,7 +99,7 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: var(--sw-line-strong);
+    background-color: rgb(var(--color-line));
     background-clip: padding-box;
     border: 2px solid transparent;
     border-radius: 999px;

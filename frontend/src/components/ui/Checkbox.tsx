@@ -12,7 +12,7 @@ export const Checkbox = forwardRef<ElementRef<typeof CheckboxPrimitive.Root>, Ch
     <CheckboxPrimitive.Root
       ref={ref}
       className={cn(
-        "peer relative inline-flex size-5 shrink-0 items-center pointer-coarse:after:absolute pointer-coarse:after:-inset-3 pointer-coarse:after:content-[''] justify-center rounded-[6px] border-[1.5px] border-outline bg-canvas transition-colors duration-120 ease-standard hover:border-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-accent-ink data-[state=checked]:bg-primary data-[state=checked]:text-on-primary data-[state=indeterminate]:border-accent-ink data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-on-primary",
+        "peer relative inline-flex size-5 shrink-0 items-center after:absolute after:-inset-3 after:content-[''] justify-center rounded-[6px] border-[1.5px] border-line-strong bg-panel hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-accent-ink data-[state=checked]:bg-primary data-[state=checked]:text-on-primary data-[state=indeterminate]:border-accent-ink data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-on-primary",
         className,
       )}
       {...props}
@@ -49,7 +49,7 @@ export function CheckboxCard({ label, description, className, id, ...props }: La
     <label
       htmlFor={controlId}
       className={cn(
-        "flex cursor-pointer items-start gap-3 rounded-lg border border-line bg-canvas p-4 transition-colors duration-180 ease-standard hover:bg-subtle has-[[data-state=checked]]:border-[1.5px] has-[[data-state=checked]]:border-accent-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60",
+        "flex cursor-pointer items-start gap-3 rounded-lg border border-line bg-panel p-4 hover:bg-hover has-[[data-state=checked]]:border-[1.5px] has-[[data-state=checked]]:border-accent-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-surface has-[:disabled]:text-muted",
         className,
       )}
     >

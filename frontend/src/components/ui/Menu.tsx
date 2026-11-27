@@ -16,7 +16,8 @@ export const MenuContent = forwardRef<ElementRef<typeof DropdownMenuPrimitive.Co
           ref={ref}
           sideOffset={sideOffset}
           align={align}
-          className={cn("z-[120] min-w-[200px] overflow-hidden rounded-lg border border-line bg-canvas p-1.5 text-ink shadow-float", className)}
+          // DS menu: p-1, w-64 capped to the viewport, internal scroll past min(60dvh, 28rem), overlay shadow.
+          className={cn("sw-menu z-[120] w-64 max-w-[calc(100vw-2rem)] max-h-[min(60dvh,28rem)] overflow-y-auto rounded-lg border border-line bg-panel p-1 text-ink shadow-overlay", className)}
           {...props}
         />
       </DropdownMenuPrimitive.Portal>
@@ -52,7 +53,7 @@ export const MenuItem = forwardRef<ElementRef<typeof DropdownMenuPrimitive.Item>
       ref={ref}
       asChild={Boolean(slotted)}
       className={cn(
-        "flex min-h-10 cursor-pointer select-none items-center gap-2.5 rounded-md px-3 py-2 text-body-ui focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus data-[disabled]:pointer-events-none data-[disabled]:text-ink-disabled data-[highlighted]:bg-emphasis [&_svg]:size-[18px] [&_svg]:shrink-0",
+        "flex min-h-11 cursor-pointer select-none items-center gap-2.5 rounded-sm px-3 py-2 text-body-ui focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus data-[disabled]:pointer-events-none data-[disabled]:text-muted data-[highlighted]:bg-hover [&_svg]:size-[18px] [&_svg]:shrink-0",
         danger ? "text-danger-fg" : "text-ink",
         className,
       )}

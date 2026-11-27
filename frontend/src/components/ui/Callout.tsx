@@ -9,7 +9,8 @@ const calloutTones: Record<CalloutTone, { classes: string; icon: ReactNode }> = 
   warning: { classes: "bg-warning-bg text-warning-fg", icon: <AlertTriangle /> },
   info: { classes: "bg-info-bg text-info-fg", icon: <Info /> },
   success: { classes: "bg-success-bg text-success-fg", icon: <CheckCircle2 /> },
-  danger: { classes: "bg-danger-bg text-danger-fg", icon: <XCircle /> },
+  // DS danger is a panel with the danger-line border and danger text (CR-STATUS-01).
+  danger: { classes: "border border-danger-line bg-panel text-danger", icon: <XCircle /> },
 };
 
 type CalloutProps = {
@@ -31,9 +32,9 @@ export function Callout({ tone = "info", title, children, action, role, classNam
       <span aria-hidden="true" className="hidden shrink-0 sm:inline-flex [&_svg]:size-5">{icon}</span>
       <div className="min-w-0 flex-1 text-body-ui">
         {title ? <p className="font-semibold">{title}</p> : null}
-        {children ? <div className={cn(title && "opacity-90")}>{children}</div> : null}
+        {children ? <div>{children}</div> : null}
       </div>
-      {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
+      {action ? <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div> : null}
     </div>
   );
 }
@@ -50,7 +51,7 @@ type DangerZoneProps = {
 /** Outlined card for destructive settings, placed at the bottom of a settings page. */
 export function DangerZone({ title, description, action, className, children }: DangerZoneProps) {
   return (
-    <section className={cn("rounded-lg border-[1.5px] border-danger-border bg-canvas p-5", className)}>
+    <section className={cn("rounded-lg border border-danger-line bg-panel p-5", className)}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h3 className="font-sans text-label text-danger-fg">{title}</h3>

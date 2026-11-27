@@ -4,8 +4,9 @@ import { Eye, EyeOff, Search, X } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { controlClasses, markFieldControl, readOnlyClasses } from "./Field";
 
+// A full 44px target (DS house minimum) that fills the field's height at its right edge.
 const innerButton =
-  "absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-emphasis hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus";
+  "absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus";
 
 export const Input = markFieldControl(
   forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...props }, ref) {
@@ -70,7 +71,7 @@ export const SearchInput = markFieldControl(
           ref={ref}
           type="search"
           value={value}
-          className={cn(controlClasses, "rounded-full pl-11 pr-11 [&::-webkit-search-cancel-button]:appearance-none", className)}
+          className={cn(controlClasses, "pl-11 pr-11 [&::-webkit-search-cancel-button]:appearance-none", className)}
           {...props}
         />
         {onClear && hasValue ? (

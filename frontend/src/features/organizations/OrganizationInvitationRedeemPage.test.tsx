@@ -120,10 +120,10 @@ describe("organization invitation staff reauthentication", () => {
         const client = renderPage();
         const clear = vi.spyOn(client, "clear");
         const main = screen.getByRole("main");
-        expect(main.querySelector(".animate-pulse")).toBeInTheDocument();
+        expect(main.querySelector("[data-skeleton]")).toBeInTheDocument();
 
         expect(await screen.findByRole("button", { name: "Sign in and continue" })).toBeEnabled();
-        expect(main.querySelector(".animate-pulse")).not.toBeInTheDocument();
+        expect(main.querySelector("[data-skeleton]")).not.toBeInTheDocument();
         expect(screen.getByText("Sign in to bind this single-use invitation to your account.")).toBeInTheDocument();
         expect(screen.getByLabelText("Password")).toHaveValue("");
         expect(screen.getByLabelText("Username or email")).toHaveValue("");

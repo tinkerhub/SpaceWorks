@@ -12,7 +12,7 @@ import { SkipLink } from "../SkipLink";
 export function PublicShell({ header, children, width }: { header: ReactNode; children: ReactNode; width?: "xl" }) {
   const chrome = width === "xl" ? ({ "--sw-chrome-max": "1440px" } as CSSProperties) : undefined;
   return (
-    <div className="flex min-h-screen min-w-0 flex-col bg-bg text-ink" style={chrome}>
+    <div className="flex min-h-dvh min-w-0 flex-col bg-bg text-ink" style={chrome}>
       <SkipLink />
       {header}
       <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">

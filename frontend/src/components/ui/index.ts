@@ -46,7 +46,7 @@ export { Metric } from "./Metric";
 export { PageHeader, SectionHeading, SettingsRow } from "./PageHeader";
 export { Table, TBody, TD, TH, THead, TR } from "./Table";
 export { DataTable } from "./DataTable";
-export type { DataTableColumn } from "./DataTable";
+export type { DataTableColumn, DataTablePhoneRole } from "./DataTable";
 export { CollapsibleSection } from "./CollapsibleSection";
 export { ImageThumbnail } from "./ImageThumbnail";
 export { StatusStepper, statusStageLabel } from "./StatusStepper";

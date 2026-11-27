@@ -13,7 +13,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-[var(--sw-chrome-max,1200px)] flex-col gap-5 px-4 py-8 sm:px-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <Link to="/" aria-label="Open makerspace listing" className="inline-flex items-center self-start rounded-md text-ink pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-            <SpaceWorksLogo size={24} withWordmark />
+            <SpaceWorksLogo withWordmark />
           </Link>
           <nav aria-label="Footer">
             <ul className="flex flex-wrap gap-x-6 gap-y-2">

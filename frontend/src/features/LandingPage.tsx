@@ -102,7 +102,7 @@ export function LandingPage() {
                   <article className="group relative flex h-full flex-col overflow-hidden rounded-lg border border-line bg-canvas transition-colors duration-180 ease-standard hover:bg-subtle focus-within:border-line-strong">
                     <div className={`relative aspect-[16/9] overflow-hidden border-b border-line ${catalogPresentation(makerspace.slug).tint}`}>
                       {makerspace.cover_image_url ? (
-                        <img src={makerspace.cover_image_url} alt={`${makerspace.name} cover`} loading="lazy" className="h-full w-full object-cover transition-transform duration-240 ease-standard group-hover:scale-[1.02] motion-reduce:group-hover:scale-100" />
+                        <img src={makerspace.cover_image_url} alt={`${makerspace.name} cover`} loading="lazy" className="h-full w-full object-cover" />
                       ) : null}
                       <StatusChip tone="success" size="sm" className="absolute left-3 top-3">Public</StatusChip>
                     </div>

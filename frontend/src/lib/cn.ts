@@ -15,9 +15,9 @@ const merge = extendTailwindMerge({
       ],
       shadow: [
         "raised", "float", "segment", "soft", "soft-lg", "elev-1", "elev-2", "elev-3",
-        "brutal", "brutal-sm", "brutal-lg",
+        "brutal", "brutal-sm", "brutal-lg", "overlay",
       ],
-      ease: ["standard", "ease-out-soft"],
+      ease: ["standard", "enter", "exit", "out-soft", "ease-out-soft"],
     },
   },
 });
