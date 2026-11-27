@@ -413,6 +413,11 @@ fingerprints only `.env` and the selected Compose files.
 
 ### Upgrade notes: manual steps per release
 
+**2026-11: Space Works design system (unreleased).** Hosts that pull release images need nothing. If you
+build the frontend from a git checkout (Docker build, Netlify or `npm run build`), run
+`git submodule update --init` first: colours, fonts, logos and motion now come from the pinned
+`frontend/vendor/spaceworks-design-system` submodule. The favicon is unchanged.
+
 **2026-11: inventory actions include viewing inventory (unreleased).** No migration and no manual
 step. `edit_inventory`, `manage_qr` and `issue_direct_loan` now each include `view_inventory`, both
 for local roles and organization grants, so a custom role holding one of them alone can open the

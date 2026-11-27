@@ -114,6 +114,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.sha }}
+          # The frontend build reads the Space Works design system submodule.
+          submodules: true
 
       - uses: docker/setup-buildx-action@v3
 

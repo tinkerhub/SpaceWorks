@@ -103,7 +103,7 @@ Follow [.github/DEVELOPMENT.md](.github/DEVELOPMENT.md) to create and configure 
 starting services; do not commit credentials.
 
 ```bash
-git clone https://github.com/tinkerhub/SpaceWorks.git
+git clone --recurse-submodules https://github.com/tinkerhub/SpaceWorks.git
 cd SpaceWorks
 cp .env.example .env
 # Configure .env as described in .github/DEVELOPMENT.md.

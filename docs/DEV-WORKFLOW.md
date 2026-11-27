@@ -142,7 +142,13 @@ plus their prior verdict returned both approvals in minutes.
 Start with the root `.env.example` and the local settings in
 [DEVELOPMENT.md](../.github/DEVELOPMENT.md#1-configure-a-local-docker-environment). The default path
 needs Git, Docker and a current Compose plugin, with no host Python/npm setup. Run commands from the
-repository root. Migrations run automatically before application services start:
+repository root. Migrations run automatically before application services start.
+
+The frontend's look comes from the [Space Works design system](https://github.com/SpaceWorks-Labs/SpaceWorks-Design-System),
+pinned as the submodule `frontend/vendor/spaceworks-design-system` (tokens, fonts, logos, motion). Clone with
+`--recurse-submodules`, or run `git submodule update --init` in an existing checkout, or the frontend
+build cannot find its fonts and tokens. Change the design-system version deliberately (check out a release
+tag inside the submodule and commit the new pointer), never with `git submodule update --remote`.
 
 ```bash
 ./scripts/dev-docker.sh config              # inspect locally; output contains secrets

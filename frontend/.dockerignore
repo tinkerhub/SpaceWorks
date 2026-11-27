@@ -7,3 +7,12 @@ dist
 vite.config.js
 vite.config.d.ts
 **/*.tsbuildinfo
+# Space Works design system submodule: the build only needs tokens, fonts, logos and motion.
+# Mascot art, brand books and screenshots are ~280 MB and would bloat every image build.
+vendor/spaceworks-design-system/*
+!vendor/spaceworks-design-system/tokens
+!vendor/spaceworks-design-system/fonts
+!vendor/spaceworks-design-system/logo
+!vendor/spaceworks-design-system/motion
+!vendor/spaceworks-design-system/LICENSE
+!vendor/spaceworks-design-system/VERSION
