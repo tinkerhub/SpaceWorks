@@ -26,14 +26,14 @@ function unit(id: number, status: string, qr: number | null): InventoryAssetRow 
   return { id, asset_tag: `9-000${id}`, serial_number: "", status, box: null, box_label: null, qr_code_id: qr, qr_payload: null, notes: "", public_self_checkout_enabled: false };
 }
 
-function renderModal({ canManageQr = true, modules = ["asset_units"], product = unitItem }: { canManageQr?: boolean; modules?: string[]; product?: AdminProduct } = {}) {
+function renderModal({ canManageQr = true, canEditInventory = true, modules = ["asset_units"], product = unitItem }: { canManageQr?: boolean; canEditInventory?: boolean; modules?: string[]; product?: AdminProduct } = {}) {
   const refresh = vi.fn();
   const space = { id: 7, name: "Forge", public_code: "forge", slug: "forge", enabled_modules: modules } as Makerspace;
   function Harness() {
     const [form, setForm] = useState(formFromProduct(product));
     return (
       <InventoryEditModal makerspace={space} product={product} onClose={vi.fn()} form={form} setForm={setForm} categories={[]}
-        canEditInventory canManageQr={canManageQr} canViewAudit={false} pending={false} onSubmit={vi.fn()} refresh={refresh} />
+        canEditInventory={canEditInventory} canManageQr={canManageQr} canViewAudit={false} pending={false} onSubmit={vi.fn()} refresh={refresh} />
     );
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -112,5 +112,12 @@ describe("Add units in the Unit stock section", () => {
       expect(screen.queryByRole("button", { name: "Add units" })).not.toBeInTheDocument();
       unmount();
     }
+  });
+
+  it("reaches a QR manager without inventory edit access, who gets no quantity adjustment", () => {
+    // The generate endpoint needs only MANAGE_QR + asset_units, so a read-only editor still adds units.
+    const { view } = renderModal({ canEditInventory: false });
+    expect(unitStock(view).getByRole("button", { name: "Add units" })).toBeInTheDocument();
+    expect(view.queryByRole("heading", { name: "Adjust quantities" })).not.toBeInTheDocument();
   });
 });

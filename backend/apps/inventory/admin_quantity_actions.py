@@ -9,7 +9,7 @@ from django.template.response import TemplateResponse
 
 from apps.audit import services as audit
 from apps.inventory import availability
-from apps.inventory.admin_forms import InventoryQuantityAdjustmentForm, NeedsFixQuantityForm
+from apps.inventory.admin_forms import NeedsFixQuantityForm
 
 
 class InventoryQuantityActionsMixin:
@@ -40,12 +40,23 @@ class InventoryQuantityActionsMixin:
                 context,
             )
 
-        form = InventoryQuantityAdjustmentForm(request.POST)
-        if not form.is_valid():
-            self.message_user(request, form.errors, level=messages.ERROR)
+        # The staff API's serializer, not a parallel form: the same +/-1,000,000 bound per
+        # delta, at least one non-zero delta and a required reason, so /control/ cannot
+        # write what the console would refuse (an overflow surfacing as a 500, an empty
+        # audited no-op).
+        from apps.admin_api.serializers_inventory import InventoryQuantityAdjustmentSerializer
+
+        serializer = InventoryQuantityAdjustmentSerializer(data=request.POST)
+        if not serializer.is_valid():
+            errors = [
+                f"{field}: {message}" if field != "non_field_errors" else str(message)
+                for field, field_messages in serializer.errors.items()
+                for message in field_messages
+            ]
+            self.message_user(request, " ".join(errors), level=messages.ERROR)
             return None
 
-        data = form.cleaned_data
+        data = serializer.validated_data
         try:
             locked = availability.adjust_manual_quantities(
                 product,

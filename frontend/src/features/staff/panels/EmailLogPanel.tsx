@@ -73,6 +73,8 @@ export function EmailLogPanel({ makerspace }: { makerspace: Makerspace }) {
     onSuccess: () => {
       showToast("Email queued to send again", { tone: "success" });
       queryClient.invalidateQueries({ queryKey: ["email-logs", makerspace.id] });
+      // A retried email leaves the dashboard's "Failed emails" count.
+      queryClient.invalidateQueries({ queryKey: ["dashboard", makerspace.id] });
     },
     onError: (error) => showToast(errorText(error, "Couldn't retry this email"), { tone: "error" }),
   });

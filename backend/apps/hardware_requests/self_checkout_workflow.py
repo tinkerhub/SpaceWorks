@@ -201,7 +201,7 @@ def return_tool(
         _return_request_items(loan.request, quarantine=report_problem, assets=assets)
         if assets and not report_problem:
             InventoryAsset.objects.filter(pk__in=[asset.pk for asset in assets]).update(
-                status=InventoryAsset.Status.AVAILABLE
+                status=InventoryAsset.Status.AVAILABLE, updated_at=timezone.now()
             )
 
         loan.status = PublicToolLoan.Status.RETURNED

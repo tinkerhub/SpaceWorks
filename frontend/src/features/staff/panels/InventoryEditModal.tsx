@@ -52,7 +52,9 @@ export function InventoryEditModal({ makerspace, product, onClose, form, setForm
     >
       {canEditInventory ? <p className="border-t border-line pt-5 text-label text-ink">Changes below apply immediately.</p> : null}
       {canEditInventory ? <ImageUploader endpoint={`/admin/inventory/${product.id}/image`} currentUrl={product.image_url} label="Item photo" onChanged={refresh} /> : null}
-      {canEditInventory ? <QuantityAdjust product={product} form={adjustForm} setForm={setAdjustForm} pending={adjust.isPending} error={adjust.error?.message} onSubmit={() => adjust.mutate()} unitControls={addUnits} /> : null}
+      {/* A manage_qr role without edit_inventory still adds units (the generate endpoint
+          needs only MANAGE_QR), so the unit-stock section renders whenever Add units does. */}
+      {canEditInventory || addUnits ? <QuantityAdjust product={product} form={adjustForm} setForm={setAdjustForm} pending={adjust.isPending} error={adjust.error?.message} onSubmit={() => adjust.mutate()} unitControls={addUnits} /> : null}
       {product.tracking_mode === "individual" ? <AssetUnitsSection assetUnitsEnabled={assetUnitsEnabled} productId={product.id} makerspaceId={makerspace.id} refreshInventory={refresh} canEdit={canEditInventory} containersEnabled={containersEnabled} /> : null}
       <TrackingModeSection product={product} canEdit={canEditInventory} assetUnitsEnabled={assetUnitsEnabled} onConverted={refresh} />
       <div className="border-t border-line pt-5"><QrHistory title="Product QR history" queryKey={["product-qr-history", product.id]} path={`/admin/inventory/${product.id}/qr-history`} /></div>

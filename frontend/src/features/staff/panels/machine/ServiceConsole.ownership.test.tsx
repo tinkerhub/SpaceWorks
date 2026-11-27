@@ -101,9 +101,10 @@ describe.each<ConsoleKind>(["generic", "printer"])("%s service action admission"
     expect(await screen.findByText(kind === "printer" ? "Print logged" : "Usage logged")).toBeVisible();
     const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
     expect(keys).toEqual(expect.arrayContaining([
-      ["machine-service-requests", 1, kind === "printer" ? 2 : 1], ["machine-service-manual", 1, kind === "printer" ? 2 : 1],
-      ["machine-service-handover", 1], ["operations-report"], ["machine-service-report", 1], ["printer-service-report", 1],
-      ["machine-service-pools", 1], ["machines", 1],
+      // Prefixes from invalidateMachineServiceViews: they cover every type's queue and machine row.
+      ["machine-service-requests", 1], ["machine-service-manual", 1],
+      ["machine-service-handover", 1], ["operations-report"], ["machine-service-report"], ["printer-service-report"],
+      ["machine-service-pools", 1], ["machines"], ["dashboard", 1], ["procurement", 1], ["inventory", 1],
     ]));
     expect(net.writes()).toHaveLength(3);
   });

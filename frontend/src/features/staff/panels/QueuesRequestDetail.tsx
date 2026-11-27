@@ -6,9 +6,11 @@ import { StatusStepper } from "../../../components/ui/StatusStepper";
 import { staffRequest } from "../../../lib/api";
 import { evidenceErrorText } from "../evidenceUi";
 import type { HardwareRequest, RequestItem } from "./Queues";
+import { ArchivedItemChip } from "./QueuesArchivedChip";
 import { remainingCount } from "./QueuesReturnRequestModal";
 import { RequestTimelineBlock } from "./LoanTimeline";
 import { StatusWord } from "./shared";
+import { formatActor } from "./actorLabel";
 
 type RequestActor = { username: string; role: string };
 type RequestAttributionFields = {
@@ -68,17 +70,22 @@ export function hasUnverifiedContact(row: HardwareRequest) {
   return row.requester_contact_verified === false && !row.checkin_verified_at && !row.checkin_purpose;
 }
 
+/** A `checked_in` submission: the requester's identity is a roster match, not an account. */
+export function isCheckedInRequest(row: HardwareRequest) {
+  return Boolean(row.checkin_verified_at || row.checkin_purpose || row.checkin_project_name);
+}
+
 /** Neutral word pill, so staff know a reply may not reach this requester before relying on it. */
 export function UnverifiedContactChip({ row }: { row: HardwareRequest }) {
   return hasUnverifiedContact(row) ? <Chip tone="neutral" size="sm">Unverified contact</Chip> : null;
 }
 
-function formatActor(actor: RequestActor) {
-  return actor.role ? `${actor.username} (${actor.role})` : actor.username;
-}
-
 /** Everything about one request that does not fit a table row: progress, people, evidence, timeline. */
-export function RequestDetailDrawer({ row, canViewAudit, onClose }: { row: HardwareRequest | null; canViewAudit: boolean; onClose: () => void }) {
+export function RequestDetailDrawer({ row, canViewAudit, canViewEvidence = true, onClose }: {
+  row: HardwareRequest | null; canViewAudit: boolean; onClose: () => void;
+  /** Opening a photo needs UPLOAD_EVIDENCE; without it the buttons would only fail. */
+  canViewEvidence?: boolean;
+}) {
   const [evidenceError, setEvidenceError] = useState("");
   const [opening, setOpening] = useState<number | null>(null);
 
@@ -149,7 +156,7 @@ export function RequestDetailDrawer({ row, canViewAudit, onClose }: { row: Hardw
             <ul className="grid gap-2">
               {row.items.map((item) => (
                 <li key={item.id} className="rounded-lg border border-line px-4 py-3 text-body-ui">
-                  <p className="font-semibold text-ink">{item.product_name} <span className="font-normal text-ink-muted">{itemQuantityText(item, row.status)}</span></p>
+                  <p className="font-semibold text-ink">{item.product_name} <span className="font-normal text-ink-muted">{itemQuantityText(item, row.status)}</span> <ArchivedItemChip item={item} /></p>
                   {item.storage_location ? <p className="text-caption text-ink-muted">Shelf: {item.storage_location}</p> : null}
                 </li>
               ))}
@@ -167,7 +174,7 @@ export function RequestDetailDrawer({ row, canViewAudit, onClose }: { row: Hardw
               </ul>
             ) : null}
           </section>
-          {row.issue_evidence_id || returnIds.length > 0 ? (
+          {canViewEvidence && (row.issue_evidence_id || returnIds.length > 0) ? (
             <section className="grid gap-3">
               <SectionHeading as="h3" title="Evidence" />
               <div className="flex flex-wrap gap-2">

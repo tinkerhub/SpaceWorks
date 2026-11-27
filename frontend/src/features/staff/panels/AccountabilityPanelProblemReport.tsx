@@ -9,8 +9,8 @@ import { errorText, type Makerspace } from "./shared";
 // Radix leaves every segment off for "", so nothing reads as chosen until staff pick.
 const NO_OUTCOME = "" as TriageOutcome;
 
-/** One open problem report from a public return, with its triage form. */
-export function ProblemReportCard({ row, makerspace, onTriaged }: { row: ProblemReport; makerspace: Makerspace; onTriaged: () => void }) {
+/** One open problem report from a public return, with its triage form when `canTriage`. */
+export function ProblemReportCard({ row, makerspace, canTriage = true, onTriaged }: { row: ProblemReport; makerspace: Makerspace; canTriage?: boolean; onTriaged: () => void }) {
   const { showToast } = useToast();
   // No outcome is preselected: staff must pick one deliberately before triage can be saved.
   const [outcome, setOutcome] = useState<TriageOutcome | null>(null);
@@ -41,6 +41,7 @@ export function ProblemReportCard({ row, makerspace, onTriaged }: { row: Problem
         <p className="text-caption text-ink-muted">{row.requester_username} · {new Date(row.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>
         {row.note ? <p className="mt-2 break-words text-body-ui text-ink">{row.note}</p> : null}
       </div>
+      {canTriage ? <>
       <SegmentedControl<TriageOutcome>
         ariaLabel={`Outcome for ${row.label || "this report"}`}
         size="sm"
@@ -75,6 +76,7 @@ export function ProblemReportCard({ row, makerspace, onTriaged }: { row: Problem
           Save triage
         </Button>
       </div>
+      </> : <p className="text-caption text-ink-muted">Triage needs inventory edit access.</p>}
     </Card>
   );
 }

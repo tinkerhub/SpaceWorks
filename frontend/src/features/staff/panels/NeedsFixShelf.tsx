@@ -16,6 +16,9 @@ type ShelfItem = {
   needs_fix_quantity: number;
   available_quantity: number;
   total_quantity: number;
+  // Archived items stay on the shelf: their broken units still need repairing or
+  // scrapping, so they are listed and marked rather than hidden.
+  is_archived?: boolean;
 };
 
 type ShelfAction = "repair" | "scrap";
@@ -117,6 +120,7 @@ export function NeedsFixShelf({ makerspace }: { makerspace: Makerspace }) {
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                     <span className="font-semibold text-ink">{item.name}</span>
                     <Chip tone="warning" size="sm">{item.needs_fix_quantity} to fix</Chip>
+                    {item.is_archived ? <Chip tone="outline" size="sm">Archived</Chip> : null}
                   </div>
                   <p className="tabular-nums text-ink-secondary">{item.available_quantity} available · {item.total_quantity} total</p>
                   {item.tracking_mode === "individual" ? quantityControl(item, "w-full") : (
@@ -144,7 +148,7 @@ export function NeedsFixShelf({ makerspace }: { makerspace: Makerspace }) {
             <TBody>
               {shelf.isLoading ? <SkeletonRows rows={3} cols={5} /> : rows.map((item) => (
                 <TR key={item.id}>
-                  <TD className="font-semibold">{item.name}</TD>
+                  <TD className="font-semibold">{item.name}{item.is_archived ? <> <Chip tone="outline" size="sm">Archived</Chip></> : null}</TD>
                   <TD><Chip tone="warning" size="sm">{item.needs_fix_quantity} to fix</Chip></TD>
                   <TD className="whitespace-nowrap tabular-nums text-ink-secondary">{item.available_quantity} available · {item.total_quantity} total</TD>
                   <TD>{quantityControl(item, "w-24")}</TD>

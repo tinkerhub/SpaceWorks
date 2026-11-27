@@ -35,6 +35,12 @@ function space(modules: string[]): Makerspace {
   };
 }
 
+// Secondary row actions sit behind the row's "More actions" menu.
+function openRowMenu(row: HTMLElement) {
+  fireEvent.keyDown(within(row).getByRole("button", { name: "More actions for Soldering iron" }), { key: "Enter" });
+  return screen.getByRole("menu");
+}
+
 function wrap(node: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
@@ -54,9 +60,9 @@ describe("Inventory honours canEditInventory", () => {
     wrap(<Inventory makerspace={space(CORE)} canEditInventory={false} />);
     const row = (await screen.findByText("Soldering iron")).closest("tr") as HTMLElement;
     expect(within(row).getByRole("button", { name: "View" })).toBeInTheDocument();
-    for (const name of ["Edit", "Move to fix shelf", "Archive…"]) {
-      expect(within(row).queryByRole("button", { name })).not.toBeInTheDocument();
-    }
+    expect(within(row).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    // No secondary action is allowed, so there is no menu to open at all.
+    expect(within(row).queryByRole("button", { name: /more actions/i })).not.toBeInTheDocument();
     for (const name of ["Add item", "Enable QR", "Disable QR", "Export CSV", "Export XLSX"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
@@ -71,22 +77,35 @@ describe("Inventory honours canEditInventory", () => {
   it("keeps every control for an inventory editor", async () => {
     wrap(<Inventory makerspace={space(CORE)} canEditInventory />);
     const row = (await screen.findByText("Soldering iron")).closest("tr") as HTMLElement;
-    for (const name of ["Edit", "Move to fix shelf", "Archive…"]) {
-      expect(within(row).getByRole("button", { name })).toBeInTheDocument();
-    }
+    expect(within(row).getByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add item" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Export CSV" })).toBeInTheDocument();
+    // Last: an open menu hides the rest of the page from the accessibility tree.
+    const menu = openRowMenu(row);
+    for (const name of ["Move to fix shelf", "Archive…"]) {
+      expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+    }
+    expect(within(menu).queryByRole("menuitem", { name: "Add to To Buy" })).not.toBeInTheDocument();
   });
 
   it("shows To Buy only when procurement is on", async () => {
     const view = wrap(<Inventory makerspace={space(CORE)} canEditInventory canUseToBuy />);
     const row = (await screen.findByText("Soldering iron")).closest("tr") as HTMLElement;
-    expect(within(row).queryByRole("button", { name: "To Buy" })).not.toBeInTheDocument();
+    expect(within(openRowMenu(row)).queryByRole("menuitem", { name: "Add to To Buy" })).not.toBeInTheDocument();
     view.unmount();
 
     wrap(<Inventory makerspace={space([...CORE, "procurement"])} canEditInventory canUseToBuy />);
     const enabledRow = (await screen.findByText("Soldering iron")).closest("tr") as HTMLElement;
-    expect(within(enabledRow).getByRole("button", { name: "To Buy" })).toBeInTheDocument();
+    expect(within(openRowMenu(enabledRow)).getByRole("menuitem", { name: "Add to To Buy" })).toBeInTheDocument();
+  });
+
+  it("opens the archive confirmation from the row menu and returns focus to the menu button", async () => {
+    wrap(<Inventory makerspace={space(CORE)} canEditInventory />);
+    const row = (await screen.findByText("Soldering iron")).closest("tr") as HTMLElement;
+    fireEvent.click(within(openRowMenu(row)).getByRole("menuitem", { name: "Archive…" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Archive Soldering iron?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(within(row).getByRole("button", { name: "More actions for Soldering iron" })).toHaveFocus();
   });
 });
 
@@ -102,6 +121,9 @@ describe("request queues on the handover surface", () => {
   it("gives a return-only role Active loans to take back, without lists it cannot load", async () => {
     wrap(<Queues makerspace={space(CORE)} guestOnly canReturnRequest canReviewRequests={false} />);
     expect(await screen.findByRole("heading", { name: "Active loans" })).toBeInTheDocument();
+    // The subtitle promises only what this role can do: no handover.
+    expect(screen.getByText("Take hardware back from active loans.")).toBeInTheDocument();
+    expect(screen.queryByText(/Hand over accepted requests/)).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Return" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Ready for handover" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "History" })).not.toBeInTheDocument();

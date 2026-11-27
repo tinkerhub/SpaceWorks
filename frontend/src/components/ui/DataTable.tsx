@@ -13,7 +13,15 @@ export type DataTableColumn<T> = {
   /** Where the column sits in the phone card. Defaults: `actions` for the "actions" key, `title` for the
    *  first other column, `detail` for the rest. */
   phone?: DataTablePhoneRole;
+  /** `"low"`: left out of the desktop table while the table's own width is under 56rem (e.g. a
+   *  1024px window with the sidebar open), so it fits without scrolling sideways. The data must
+   *  stay reachable elsewhere -- another cell, or the row's detail/edit view. Phone cards keep it. */
+  priority?: "low";
 };
+
+// Static class strings so Tailwind generates them; `@4xl` is the 56rem container breakpoint.
+const LOW_PRIORITY = "hidden @4xl:table-cell";
+const hideLow = (column: { priority?: "low" }) => (column.priority === "low" ? LOW_PRIORITY : "");
 
 export type { DataTablePhoneRole };
 
@@ -28,6 +36,8 @@ type DataTableProps<T> = {
   skeletonCols?: number;
   /** Names the table's scroll region (and the phone card list). */
   caption?: string;
+  /** Tighter cell padding for wide tables that must fit the desktop content column. */
+  compact?: boolean;
 };
 
 export function DataTable<T>({
@@ -42,7 +52,9 @@ export function DataTable<T>({
   emptyAction,
   skeletonCols,
   caption,
+  compact = false,
 }: DataTableProps<T>) {
+  const cellX = compact ? "px-3" : "px-4";
   // Below sm the rows become stacked cards (DS table: no page overflow on phones). Only one
   // structure is rendered, so controls never appear twice in the DOM.
   const phone = useMediaQuery("(max-width: 639.98px)");
@@ -121,7 +133,7 @@ export function DataTable<T>({
 
   return (
     <div
-      className="sw-scroll-x relative w-full min-w-0 overflow-x-auto rounded-lg border border-line"
+      className="sw-scroll-x @container relative w-full min-w-0 overflow-x-auto rounded-lg border border-line"
       role={caption ? "region" : undefined}
       aria-label={caption}
       tabIndex={caption ? 0 : undefined}
@@ -130,7 +142,7 @@ export function DataTable<T>({
         <thead className="bg-panel text-sm text-accent-ink">
           <tr className="border-b border-line">
             {selectionEnabled ? (
-              <th className="w-10 px-4 py-3" scope="col">
+              <th className={`w-10 ${cellX} py-3`} scope="col">
                 <label className={checkHit}>
                   <input ref={selectAllRef} type="checkbox" className="size-4 cursor-pointer accent-accent" aria-label="Select all rows" checked={allSelected} onChange={(event) => changeAll(event.target.checked)} />
                 </label>
@@ -139,7 +151,7 @@ export function DataTable<T>({
             {columns.map((column) => (
               <th
                 key={column.key}
-                className={`whitespace-nowrap px-4 py-3 font-semibold ${column.className ?? ""}`}
+                className={`whitespace-nowrap ${cellX} py-3 font-semibold ${hideLow(column)} ${column.className ?? ""}`}
                 aria-sort={sort?.key === column.key ? ariaSort(sort.direction) : undefined}
                 scope="col"
               >
@@ -168,14 +180,14 @@ export function DataTable<T>({
               return (
                 <tr key={id} className="border-b border-line last:border-b-0 hover:bg-hover">
                   {selectionEnabled ? (
-                    <td className="px-4 py-3">
+                    <td className={`${cellX} py-3`}>
                       <label className={checkHit}>
                         <input type="checkbox" className="size-4 cursor-pointer accent-accent" aria-label={`Select row ${String(id)}`} checked={selectedSet.has(id)} onChange={(event) => changeRow(id, event.target.checked)} />
                       </label>
                     </td>
                   ) : null}
                   {columns.map((column) => (
-                    <td key={column.key} className={`px-4 py-3 align-middle text-ink ${column.className ?? ""}`}>
+                    <td key={column.key} className={`${cellX} py-3 align-middle text-ink ${hideLow(column)} ${column.className ?? ""}`}>
                       {column.render ? column.render(row) : String(getCellValue(row, column.key) ?? "")}
                     </td>
                   ))}

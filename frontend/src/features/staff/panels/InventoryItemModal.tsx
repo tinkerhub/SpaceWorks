@@ -35,9 +35,11 @@ export function ItemModal({ title, open, onClose, form, setForm, categories, inc
           <Field label="Name"><Input placeholder="e.g. Soldering iron" value={form.name} onChange={(e) => set("name", e.target.value)} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
             {trackingControl ? (
-              <div className="grid gap-1.5">
-                <p className="text-label text-ink">Tracking mode</p>
-                {trackingControl}
+              // Same skeleton as the Field beside it (label line, 44px control row, top-aligned),
+              // so the read-only chip lines up with the Category select instead of stretching.
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1.5">
+                <p className="min-w-0"><span className="text-label text-ink">Tracking mode</span></p>
+                <div className="flex min-h-11 items-center">{trackingControl}</div>
               </div>
             ) : (
               <Field label="Tracking mode" helperText="Individual tracks each unit by its own tag and QR.">
@@ -99,5 +101,6 @@ export function InventoryAvailability({ product }: { product: AdminProduct }) {
     : isLowStock
       ? <StatusWord status="limited" label="Limited" tone="warning" />
       : <StatusWord status="available" label="Available" tone="success" />;
-  return <span className="inline-flex items-center gap-2"><span className="inline-block w-8 font-semibold tabular-nums text-ink">{product.available_quantity}</span>{badge}</span>;
+  // Phone cards keep count and badge on one line; the desktop table stacks them so the column stays narrow.
+  return <span className="inline-flex items-center gap-2 sm:flex-col sm:items-start sm:gap-1"><span className="inline-block w-8 font-semibold tabular-nums text-ink">{product.available_quantity}</span>{badge}</span>;
 }

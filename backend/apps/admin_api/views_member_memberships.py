@@ -15,7 +15,7 @@ from apps.admin_api.views_roles import ERRORS
 from apps.makerspaces import membership_services, waiver_services
 from apps.makerspaces.platform import module_enabled
 from apps.makerspaces.models import MakerspaceMembership, MakerspaceRole, MakerspaceWaiver, MembershipRequest
-from apps.makerspaces.serializers_memberships import WaiverPublishSerializer
+from apps.makerspaces.serializers_memberships import MemberWaiverResponseSerializer, WaiverPublishSerializer
 from apps.makerspaces.servability import servable_queryset
 from apps.payments.models import Payment
 
@@ -189,6 +189,16 @@ class AdminMembershipRoleM2View(APIView):
 
 class AdminWaiverView(APIView):
     permission_classes = [IsActiveStaff]
+
+    @extend_schema(tags=["Admin memberships"], responses={200: MemberWaiverResponseSerializer, **ERRORS})
+    def get(self, request, makerspace_id):
+        # The publish form needs the live text and version: without them a manager could
+        # neither see what members are accepting nor pick an unused next version.
+        makerspace = _makerspace(request.user, makerspace_id)
+        waiver = MakerspaceWaiver.objects.filter(makerspace=makerspace, is_active=True).first()
+        if waiver is None:
+            return Response({"has_waiver": False})
+        return Response({"has_waiver": True, "body": waiver.body, "version": waiver.version})
 
     @extend_schema(tags=["Admin memberships"], request=WaiverPublishSerializer, responses={200: WaiverPublishSerializer, **ERRORS})
     def put(self, request, makerspace_id):

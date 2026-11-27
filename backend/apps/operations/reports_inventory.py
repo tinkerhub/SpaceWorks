@@ -56,6 +56,8 @@ def _limit_queryset(qs, limit):
 
 
 def _summary(makerspace_id):
+    # Shelf figures exclude archived items; loans (`active_loans`, `issued_quantity`) are
+    # open obligations an archive does not end, so both count them and always agree.
     products = _products(makerspace_id)
     assets = _assets(makerspace_id)
     requests = _requests(makerspace_id)
@@ -69,7 +71,9 @@ def _summary(makerspace_id):
             ]
         ).count(),
         "available_quantity": products.aggregate(total=Sum("available_quantity"))["total"] or 0,
-        "issued_quantity": products.aggregate(total=Sum("issued_quantity"))["total"] or 0,
+        "issued_quantity": _products(makerspace_id, include_archived=True).aggregate(
+            total=Sum("issued_quantity")
+        )["total"] or 0,
         "damaged_quantity": products.aggregate(total=Sum("damaged_quantity"))["total"] or 0,
         "missing_quantity": products.aggregate(total=Sum("lost_quantity"))["total"] or 0,
     }
@@ -234,8 +238,8 @@ def _product_quantity_rows(makerspace_id, aggregate, values, header, limit=None)
     return [header, *[[_value(product, key) for key in values] for product in qs]]
 
 
-def _products(makerspace_id):
-    qs = InventoryProduct.objects.filter(is_archived=False)
+def _products(makerspace_id, *, include_archived=False):
+    qs = InventoryProduct.objects.all() if include_archived else InventoryProduct.objects.filter(is_archived=False)
     if makerspace_id is None:
         return qs.filter(makerspace_id__in=eligible_makerspace_ids())
     return qs.filter(makerspace_id=makerspace_id)
@@ -243,8 +247,11 @@ def _products(makerspace_id):
 
 def _assets(makerspace_id):
     # Exclude assets of archived products so the summary's asset total stays
-    # consistent with the archived-excluded product/quantity figures.
-    qs = InventoryAsset.objects.exclude(product__is_archived=True)
+    # consistent with the archived-excluded product/quantity figures. Retired units are
+    # history (retire, convert back to quantity): no bucket, no quota, so no count either.
+    qs = InventoryAsset.objects.exclude(product__is_archived=True).exclude(
+        status=InventoryAsset.Status.RETIRED
+    )
     if makerspace_id is None:
         ids = eligible_makerspace_ids("asset_units") if module_available("asset_units") else []
         return qs.filter(makerspace_id__in=ids)
@@ -255,7 +262,8 @@ def _assets(makerspace_id):
 
 
 def _items(makerspace_id):
-    qs = HardwareRequestItem.objects.select_related("request", "product").filter(product__is_archived=False)
+    # Lending HISTORY: archiving an item does not unmake its past loans, so it stays in.
+    qs = HardwareRequestItem.objects.select_related("request", "product")
     if makerspace_id is None:
         return qs.filter(request__makerspace_id__in=eligible_makerspace_ids())
     return qs.filter(request__makerspace_id=makerspace_id)

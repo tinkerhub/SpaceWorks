@@ -60,6 +60,7 @@ def test_seeded_default_role_includes_metadata_and_effective_actions():
         # An Inventory Manager holds no MANAGE_MACHINES, so machine scoping has nothing to
         # say about it and every console surface stays.
         "is_machine_only": False,
+        "can_see_machines": False,
         "can_refer": True,
         "can_verify": False,
         "verified_at": None,

@@ -6,6 +6,7 @@ import type { PrinterPool } from "../../../../generated/api";
 import { staffRequest } from "../../../../lib/api";
 import { useNotify } from "./machineUi";
 import { poolLabel, poolQueryKey } from "./servicePools";
+import { invalidatePrintingViews } from "../../queryInvalidation";
 
 type StockState = { label: string; tone: "danger" | "warning" | "success" };
 
@@ -35,6 +36,9 @@ export function ConsumablePoolList({ makerspaceId, pools, canManage }: { makersp
       notify.success(`Stock adjusted by ${Number(quantity_delta) > 0 ? "+" : ""}${quantity_delta}`);
       setAdjustingId(null);
       setQuantityDelta("");
+      // A correction below the pool's threshold queues a restock on To Buy, and the
+      // service reports show pool stock: refresh them with the pool list.
+      invalidatePrintingViews(queryClient, makerspaceId);
       await refresh();
     },
     onError: (error) => notify.failure("Couldn't adjust the stock.", error),

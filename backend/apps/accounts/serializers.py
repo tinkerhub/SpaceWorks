@@ -6,6 +6,7 @@ from rest_framework_simplejwt.settings import api_settings
 from apps.accounts.models import User
 from apps.accounts.org_payload import (
     membership_makerspace_entry,
+    organization_console_entries,
     organization_makerspace_entries,
 )
 from apps.accounts.services_refresh_tokens import rotate_refresh_token
@@ -77,7 +78,7 @@ def user_payload(user, request=None, *, staff_surface=None):
 
     # Resolve machine scopes in one batch rather than calling the per-actor helper for
     # each membership, which would put an N+1 behind /auth/me and /auth/login.
-    from apps.machines import role_scope
+    from apps.machines import access_payload, role_scope
 
     memberships = list(memberships)
     if claim_context is not None:
@@ -110,23 +111,22 @@ def user_payload(user, request=None, *, staff_surface=None):
         # STORED, not effective: `actions` is the expanded set, in which MANAGE_MACHINES
         # always implies MANAGE_PRINTING -- testing it there would make this always False.
         # Read off the role row, matching `role_scope.is_machine_only`'s printing arm.
-        if _stores_printing(m):
+        if access_payload.stores_directly(m, rbac.Action.MANAGE_PRINTING):
             return False
         return not (
             rbac.Action.VIEW_INVENTORY in actions
             or rbac.Action.MANAGE_MAKERSPACE in actions
         )
 
-    def _stores_printing(m):
-        if m.assigned_role_id is None:
-            return rbac.Action.MANAGE_PRINTING in rbac._MEMBERSHIP_ROLE_ACTIONS.get(
-                m.role, ()
-            )
-        role = m.assigned_role
-        if role is None or role.makerspace_id != m.makerspace_id:
-            return False
-        granted = role.granted_actions if isinstance(role.granted_actions, list) else []
-        return rbac.Action.MANAGE_PRINTING in granted
+    # Server-derived Machines-tab capability: a machine role linked to nothing is
+    # refused the machine list, so the console must not render a tab that only 403s.
+    machines_visible = access_payload.machines_visible(
+        user,
+        memberships,
+        actions_for=_membership_actions,
+        unrestricted=lambda m: is_superadmin and not rbac._id_in(m.makerspace_id, hidden_ids),
+        scopes=machine_scopes,
+    )
 
     membership_entries = [
         membership_makerspace_entry(
@@ -134,6 +134,7 @@ def user_payload(user, request=None, *, staff_surface=None):
             actions=_membership_actions(m),
             can_configure_machine_types=_can_configure_machine_types(m),
             is_machine_only=_is_machine_only(m),
+            can_see_machines=machines_visible[m.pk],
         )
         for m in memberships
     ]
@@ -155,6 +156,8 @@ def user_payload(user, request=None, *, staff_surface=None):
         "is_superuser": user.is_superuser,
         "must_change_password": user.must_change_password,
         "makerspaces": membership_entries + org_only_entries,
+        # Cross-tenant org console navigation: never on a device, claim or origin-pinned session.
+        "organizations": organization_console_entries(user) if include_organizations and org_space_ids is None else [],
     }, user, request, staff_surface)
 
 

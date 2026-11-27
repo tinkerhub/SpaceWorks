@@ -7,6 +7,7 @@ import { QrImage } from "./QrImage";
 import { AssetEditForm } from "./AssetEditForm";
 import { errorText, StatusWord, useStaffGet } from "./shared";
 import type { Actor, InventoryAssetRow, LendingHistoryResponse, QrHistoryResponse } from "./inventoryForm";
+import { formatActor } from "./actorLabel";
 
 export function QrHistory({ title, queryKey, path }: { title: string; queryKey: unknown[]; path: string }) {
   const [open, setOpen] = useState(false);
@@ -191,10 +192,6 @@ function AttributionLine({ acceptedBy, issuedBy }: { acceptedBy: Actor | null; i
     issuedBy ? `Issued by ${formatActor(issuedBy)}` : "",
   ].filter(Boolean);
   return parts.length ? <p className="text-caption text-ink-muted">{parts.join(" · ")}</p> : null;
-}
-
-function formatActor(actor: Actor) {
-  return actor.role ? `${actor.username} (${actor.role})` : actor.username;
 }
 
 function humanize(value: string) {

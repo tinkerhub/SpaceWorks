@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { Field, SearchInput } from "../../../components/ui";
+import { EmptyState, Field, SearchInput } from "../../../components/ui";
 import { getSessionGeneration } from "../../../lib/apiSession";
 import { useDebouncedValue } from "../../../lib/useDebouncedValue";
 import { usePaginatedQuery } from "../../../lib/usePaginatedQuery";
@@ -27,6 +27,9 @@ export type RequestItem = {
   storage_location: string;
   tracking_mode: string;
   requires_asset_qr: boolean;
+  // A pending line for an archived item cannot be accepted (decline it with 0); an
+  // already-accepted one still issues and returns. Optional for older fixtures.
+  product_is_archived?: boolean;
   requested_quantity: number;
   accepted_quantity: number;
   issued_quantity: number;
@@ -69,13 +72,17 @@ export type HardwareRequest = {
 type QueuesProps = {
   makerspace: Makerspace; guestOnly: boolean; canViewAudit?: boolean; canReturnRequest: boolean; canReviewRequests: boolean;
   canIssueRequest?: boolean; canCancelRequests?: boolean;
+  /** Holds UPLOAD_EVIDENCE, the evidence endpoint's gate; without it no photo is offered. */
+  canViewEvidence?: boolean;
 };
 export function Queues(props: QueuesProps) {
   return <QueueVisit key={`${props.makerspace.id}:${getSessionGeneration()}:${Boolean(props.canCancelRequests)}:${props.guestOnly}`} {...props} />;
 }
-function QueueVisit({ makerspace, guestOnly, canViewAudit = false, canReturnRequest, canReviewRequests, canIssueRequest = false, canCancelRequests = false }: QueuesProps) {
+function QueueVisit({ makerspace, guestOnly, canViewAudit = false, canReturnRequest, canReviewRequests, canIssueRequest = false, canCancelRequests = false, canViewEvidence = true }: QueuesProps) {
   // Each list mirrors its endpoint's gate, so a narrow role never sees a section that can only fail:
-  // ready/history need issue or reject; active loans need issue or return.
+  // pending needs accept or reject; ready/history need issue or reject; active loans need
+  // issue or return.
+  const showPending = !guestOnly && (canReviewRequests || canCancelRequests);
   const showReady = canIssueRequest || canCancelRequests;
   const showActiveLoans = canIssueRequest || canReturnRequest;
   const canCancel = (row: HardwareRequest) => !guestOnly && canCancelRequests && row.status === "accepted" && row.items.every((item) => item.issued_quantity === 0);
@@ -96,7 +103,7 @@ function QueueVisit({ makerspace, guestOnly, canViewAudit = false, canReturnRequ
     resetKey: String(makerspace.id),
   });
 
-  const pending = usePaginatedQuery<HardwareRequest>(queue("pending", "pending-requests", !guestOnly));
+  const pending = usePaginatedQuery<HardwareRequest>(queue("pending", "pending-requests", showPending));
   const accepted = usePaginatedQuery<HardwareRequest>(queue("accepted", "accepted-requests", showReady));
   const active = usePaginatedQuery<HardwareRequest>(queue("active", "active-loans", showActiveLoans));
   const history = usePaginatedQuery<HardwareRequest>(queue("request-history", "request-history", showReady && showHistory));
@@ -131,22 +138,28 @@ function QueueVisit({ makerspace, guestOnly, canViewAudit = false, canReturnRequ
   return (
     <Panel
       title="Requests"
-      description={guestOnly ? "Hand over accepted requests and take hardware back." : "Review requests, hand hardware over and take it back."}
+      description={!guestOnly ? "Review requests, hand hardware over and take it back."
+        // Describe only what this handover role can actually do.
+        : canIssueRequest && canReturnRequest ? "Hand over accepted requests and take hardware back."
+          : canIssueRequest ? "Hand over accepted requests." : "Take hardware back from active loans."}
     >
       <div className="grid gap-8">
         <Field label="Search requests" hideLabel className="max-w-xl">
-          <SearchInput placeholder="Search requester name, email, phone or purpose" value={search} onChange={(event) => setSearch(event.target.value)} onClear={() => setSearch("")} />
+          <SearchInput placeholder="Name, email, phone or purpose" value={search} onChange={(event) => setSearch(event.target.value)} onClear={() => setSearch("")} />
         </Field>
-        {!guestOnly ? (
-          <QueueSection title="Pending review" query={pending} canViewAudit={canViewAudit} emptyDescription={emptyText("New requests from the public page land here.")}
+        {!showPending && !showReady && !showActiveLoans ? (
+          <EmptyState title="No request queues for this role" description="Ask a space manager for review, issue or return access." />
+        ) : null}
+        {showPending ? (
+          <QueueSection title="Pending review" query={pending} canViewAudit={canViewAudit} canViewEvidence={canViewEvidence} emptyDescription={emptyText("New requests from the public page land here.")}
             actions={(row) => <PendingActions row={row} disabled={actionPending} openModal={openModal} setAcceptRow={canReviewRequests ? setAcceptRow : null} setRejectRow={canCancelRequests && !guestOnly ? setRejectRow : null} setDueRow={canReviewRequests ? setDueRow : null} />} />
         ) : null}
         {showReady ? (
-        <QueueSection title="Ready for handover" query={accepted} canViewAudit={canViewAudit} emptyDescription={emptyText("Accepted requests wait here until someone hands them over.")}
+        <QueueSection title="Ready for handover" query={accepted} canViewAudit={canViewAudit} canViewEvidence={canViewEvidence} emptyDescription={emptyText("Accepted requests wait here until someone hands them over.")}
           actions={(row) => <AcceptedActions row={row} disabled={actionPending} openModal={openModal} setAssignIssueRow={canIssueRequest ? setAssignIssueRow : null} setDueRow={canReviewRequests ? setDueRow : null} onCancel={canCancel(row) ? () => openCancel(row) : null} />} />
         ) : null}
         {showActiveLoans ? (
-          <QueueSection title="Active loans" query={active} canViewAudit={canViewAudit} emptyDescription={emptyText("Hardware that's out on loan shows up here.")}
+          <QueueSection title="Active loans" query={active} canViewAudit={canViewAudit} canViewEvidence={canViewEvidence} emptyDescription={emptyText("Hardware that's out on loan shows up here.")}
             actions={(row) => <ActiveActions row={row} disabled={actionPending} openModal={openModal} setDueRow={canReviewRequests ? setDueRow : null} setReturnRow={canReturnRequest ? setReturnRow : null} />} />
         ) : null}
         {showReady ? (
@@ -156,6 +169,7 @@ function QueueVisit({ makerspace, guestOnly, canViewAudit = false, canReturnRequ
           query={history}
           collapsed={!showHistory}
           canViewAudit={canViewAudit}
+          canViewEvidence={canViewEvidence}
           emptyDescription={emptyText("Returned, rejected, cancelled and closed requests show up here.")}
           headingAction={<HistoryToggle show={showHistory} onToggle={() => setShowHistory((value) => !value)} />}
           actions={() => null}
@@ -169,7 +183,7 @@ function QueueVisit({ makerspace, guestOnly, canViewAudit = false, canReturnRequ
       <RejectRequestModal key={`RejectRequestModal-${visit}`} row={rejectRow} open={Boolean(rejectRow)} pending={actionPending} error={modalError} onClose={closeModals} onSubmit={submitReject} />
       <CancelRequestModal key={`CancelRequestModal-${visit}`} row={cancelRow} open={Boolean(cancelRow)} pending={actionPending} error={modalError} onClose={closeModals} onSubmit={submitCancel} />
       <AssignIssueModal key={`AssignIssueModal-${visit}`} row={assignIssueRow} assignedContainerCode={assignedContainerCode} canEdit={editable} open={Boolean(assignIssueRow)} pending={actionPending} error={modalError} onClose={closeModals} onSubmit={submitAssignIssue} makerspaceId={makerspace.id} />
-      <ReturnRequestModal key={`ReturnRequestModal-${visit}`} row={returnRow} open={Boolean(returnRow)} pending={actionPending} error={modalError} onClose={closeModals} onSubmit={submitReturn} makerspaceId={makerspace.id} />
+      <ReturnRequestModal key={`ReturnRequestModal-${visit}`} row={returnRow} open={Boolean(returnRow)} pending={actionPending} error={modalError} onClose={closeModals} onSubmit={submitReturn} makerspaceId={makerspace.id} canViewEvidence={canViewEvidence} />
       </div>
       </QueueFormEditContext.Provider>
     </Panel>

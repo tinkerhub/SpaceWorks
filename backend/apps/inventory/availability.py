@@ -33,4 +33,8 @@ from apps.inventory.availability_tracking import (
     AVAILABILITY_OWNED_FIELDS,
     change_tracking_mode,
 )
-from apps.inventory.availability_types import InsufficientStock, TrackingModeChangeRefused
+from apps.inventory.availability_types import (
+    InsufficientStock,
+    StaleStockCount,
+    TrackingModeChangeRefused,
+)

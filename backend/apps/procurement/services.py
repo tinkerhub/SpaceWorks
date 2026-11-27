@@ -17,6 +17,10 @@ INDIVIDUAL_RECEIVE_MESSAGE = (
     "add the item as quantity and convert it to units from the inventory item "
     "(Convert to individual units)."
 )
+MAX_RECEIVE_QUANTITY = 1_000_000
+ARCHIVED_RECEIVE_MESSAGE = (
+    "This item is archived. Unarchive it in Inventory first, or receive the stock as a new item."
+)
 
 
 class MoveMode:
@@ -74,6 +78,10 @@ def move_to_inventory(
         product = InventoryProduct.objects.select_for_update().get(pk=product.pk)
         if product.tracking_mode == TrackingMode.INDIVIDUAL:
             raise ValidationError({"product_id": INDIVIDUAL_RECEIVE_MESSAGE})
+        if product.is_archived:
+            # Stock received into an archived item lands where no list, request form or
+            # count shows it; the delivery would look like it never arrived.
+            raise ValidationError({"product_id": ARCHIVED_RECEIVE_MESSAGE})
         try:
             product = availability.adjust_quantities(
                 product,
@@ -153,6 +161,9 @@ def _positive_quantity(value):
         raise ValidationError({"quantity": "Quantity must be a positive integer."}) from exc
     if quantity < 1:
         raise ValidationError({"quantity": "Quantity must be at least 1."})
+    if quantity > MAX_RECEIVE_QUANTITY:
+        # The stock buckets are 32-bit: a typo must be a 400, not a database overflow.
+        raise ValidationError({"quantity": f"Receive at most {MAX_RECEIVE_QUANTITY:,} at once."})
     return quantity
 
 

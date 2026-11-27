@@ -9,7 +9,8 @@ import { AnonymousTotals, OverdueList, RepeatOffendersTable, RestrictionsList } 
 import type { AccountabilityResponse, RestrictionTarget } from "./AccountabilityPanelTypes";
 import { errorText, Panel, type Makerspace, useStaffGet } from "./shared";
 
-export function AccountabilityPanel({ makerspace, isSuperadmin }: { makerspace: Makerspace; isSuperadmin: boolean }) {
+// The tab needs VIEW_AUDIT; triaging a problem report needs EDIT_INVENTORY on the server.
+export function AccountabilityPanel({ makerspace, isSuperadmin, canTriage = true }: { makerspace: Makerspace; isSuperadmin: boolean; canTriage?: boolean }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const restrictionFormId = useId();
@@ -81,7 +82,7 @@ export function AccountabilityPanel({ makerspace, isSuperadmin }: { makerspace: 
           {data?.problem_reports.length ? (
             <div className="grid gap-3">
               {data.problem_reports.map((row) => (
-                <ProblemReportCard key={row.id} row={row} makerspace={makerspace} onTriaged={refreshAfterTriage} />
+                <ProblemReportCard key={row.id} row={row} makerspace={makerspace} canTriage={canTriage} onTriaged={refreshAfterTriage} />
               ))}
               {data.truncated.problem_reports ? <p className="text-caption text-ink-muted">Showing the oldest open reports only.</p> : null}
             </div>

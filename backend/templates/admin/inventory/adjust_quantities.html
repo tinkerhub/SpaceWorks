@@ -15,15 +15,15 @@
     </div>
     <div class="form-row">
       <label for="id_delta_available">Available delta:</label>
-      <input id="id_delta_available" type="number" name="delta_available" value="0" required>
+      <input id="id_delta_available" type="number" name="delta_available" value="0" min="-1000000" max="1000000" required>
     </div>
     <div class="form-row">
       <label for="id_delta_damaged">Damaged delta:</label>
-      <input id="id_delta_damaged" type="number" name="delta_damaged" value="0" required>
+      <input id="id_delta_damaged" type="number" name="delta_damaged" value="0" min="-1000000" max="1000000" required>
     </div>
     <div class="form-row">
       <label for="id_delta_lost">Lost delta:</label>
-      <input id="id_delta_lost" type="number" name="delta_lost" value="0" required>
+      <input id="id_delta_lost" type="number" name="delta_lost" value="0" min="-1000000" max="1000000" required>
     </div>
     <div class="form-row">
       <label for="id_reason">Reason:</label>

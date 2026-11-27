@@ -155,7 +155,7 @@ function OwnedDocumentsTab({ machineId, canEdit }: Props) {
         <form className="grid gap-3 rounded-lg border border-line bg-subtle p-4 sm:grid-cols-[minmax(0,1fr)_10rem] items-start"
           onSubmit={(event) => { event.preventDefault(); void upload(); }}>
           <Field label="File" helperText="PDF, image or CAD file.">
-            <Input ref={fileInput} type="file" accept={ACCEPT} className="py-2" disabled={uploading} onChange={(event) => { if (canEditUpload()) setFile(event.target.files?.[0] ?? null); }} required />
+            <Input ref={fileInput} type="file" accept={ACCEPT} disabled={uploading} onChange={(event) => { if (canEditUpload()) setFile(event.target.files?.[0] ?? null); }} required />
           </Field>
           <Field label="Document type">
             <Dropdown value={docType} disabled={uploading} onChange={(event) => { if (canEditUpload()) setDocType(event.target.value); }} required>

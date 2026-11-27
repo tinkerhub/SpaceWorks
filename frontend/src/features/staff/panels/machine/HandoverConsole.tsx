@@ -5,6 +5,7 @@ import { Button, Chip, EmptyState, PageHeader, SkeletonRows, Table, TBody, TD, T
 import { staffRequest } from "../../../../lib/api";
 import { useMediaQuery } from "../../../../lib/useMediaQuery";
 import { formatMoney, invalidatePaymentViews } from "../../paymentsApi";
+import { invalidateMachineServiceViews } from "../../queryInvalidation";
 import { useStaffGet } from "../shared";
 import { useNotify, When } from "./machineUi";
 import { paymentTone, showPaymentChip } from "./ServiceQueue";
@@ -41,10 +42,10 @@ export function HandoverConsole({ makerspaceId, enabled }: Props) {
   // from this list, and a refetch also picks up jobs finished since the page loaded. The
   // per-type service queues on the Machines tab show the same jobs, so they refresh too --
   // otherwise a job handed over here still offers Collect there until a reload.
+  // The shared helper also refreshes the dashboard's "Ready to collect" tile.
   const refresh = () => Promise.all([
     queryClient.invalidateQueries({ queryKey }),
-    queryClient.invalidateQueries({ queryKey: ["machine-service-requests", makerspaceId] }),
-    queryClient.invalidateQueries({ queryKey: ["operations-report"] }),
+    invalidateMachineServiceViews(queryClient, makerspaceId),
   ]);
   const collect = useMutation({
     mutationFn: (row: MachineServiceRequest) =>

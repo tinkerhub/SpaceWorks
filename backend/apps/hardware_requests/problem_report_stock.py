@@ -99,7 +99,14 @@ def _settle_quantity(actor, report, item, outcome, quantity, quarantined):
 def _settle_assets(item, outcome, quantity, quarantined, assets):
     product_assets = [asset for asset in assets if asset.product_id == item.product_id]
     on_shelf = [a for a in product_assets if a.status == InventoryAsset.Status.MAINTENANCE][:quarantined]
-    back_in_stock = [a for a in product_assets if a.status == InventoryAsset.Status.AVAILABLE]
+    # As for quantity items: a quarantined report settles only what is still on the
+    # shelf. A unit staff already repaired back to available is healthy stock now, and
+    # marking it damaged/lost would take a working tool out with the broken one. Only a
+    # legacy report (returned straight to available) picks from the available units.
+    back_in_stock = (
+        [] if quarantined
+        else [a for a in product_assets if a.status == InventoryAsset.Status.AVAILABLE]
+    )
     chosen = (on_shelf + back_in_stock)[:quantity]
     # A quarantined unit staff already retired or lent out again has left this report's
     # hands; the line still records the outcome. Only a legacy report must find them all.

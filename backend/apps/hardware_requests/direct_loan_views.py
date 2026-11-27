@@ -16,7 +16,11 @@ from apps.hardware_requests.direct_loan_serializers import (
     DirectLoanSerializer,
 )
 from apps.hardware_requests.models import HardwareRequestItem, PublicToolLoan
-from apps.hardware_requests.permissions import CanIssueDirectLoan, CanReturnDirectLoan
+from apps.hardware_requests.permissions import (
+    CanIssueDirectLoan,
+    CanListDirectLoans,
+    CanReturnDirectLoan,
+)
 from apps.hardware_requests.view_helpers import ACTION_ERROR_RESPONSES
 from apps.makerspaces.guards import require_feature
 from apps.makerspaces.models import Makerspace, MakerspaceMembership
@@ -25,13 +29,18 @@ from apps.makerspaces.platform import module_enabled
 
 
 class DirectLoanListCreateView(generics.ListAPIView):
-    permission_classes = [CanIssueDirectLoan]
+    permission_classes = [CanListDirectLoans]
     serializer_class = DirectLoanSerializer
 
     def get_queryset(self):
+        # Read-only: a return-only role lists the handouts it may take back. Issuing on
+        # this route (`post`) still requires ISSUE_DIRECT_LOAN in the makerspace.
         makerspace_id = self.kwargs["makerspace_id"]
         require_feature(makerspace_id, "inventory.self_checkout")
-        _require(self.request.user, rbac.Action.ISSUE_DIRECT_LOAN, makerspace_id)
+        _require_any(
+            self.request.user, makerspace_id,
+            rbac.Action.ISSUE_DIRECT_LOAN, rbac.Action.RETURN_REQUEST,
+        )
         queryset = PublicToolLoan.objects.select_related(
             "container", "request", "request__issued_by", "requester"
         ).prefetch_related(
@@ -160,6 +169,13 @@ def _borrower_for_makerspace(makerspace, borrower_id):
 def _makerspace_for_action(user, action, makerspace_id):
     scoped = rbac.scope_by_action(user, action, Makerspace.objects.all(), field="id")
     return get_object_or_404(scoped, pk=makerspace_id)
+
+
+def _require_any(user, makerspace_id, *actions):
+    for action in actions:
+        if rbac.can(user, action, makerspace_id):
+            return _require(user, action, makerspace_id)
+    raise PermissionDenied()
 
 
 def _require(user, action, makerspace_id):

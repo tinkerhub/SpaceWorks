@@ -62,7 +62,7 @@ class TenantDumpCatalogError(AssertionError):
 # validate_catalog passed every model/table/field disposition before pinning this digest.
 # Reviewed B1 expected-installation fields and deployment-only ModulePurgeReceipt;
 # all model/table/field classifications validated before pinning this whole graph.
-CATALOG_SCHEMA_SHA256 = "7b8c74e664c41d6c9ae49c02e065ac3c0e2554cd4fa8ebf0151e8878a49be059"
+CATALOG_SCHEMA_SHA256 = "eec345394bb1846b90dbaab14451ec22393730802b5b51cccd763a86139fb6ec"
 
 
 def catalog_models(apps_registry=apps):

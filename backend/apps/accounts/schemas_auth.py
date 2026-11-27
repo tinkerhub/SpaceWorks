@@ -20,6 +20,9 @@ AuthMembershipSerializer = inline_serializer(
         "actions": serializers.ListField(child=serializers.CharField()),
         "can_configure_machine_types": serializers.BooleanField(),
         "is_machine_only": serializers.BooleanField(),
+        # Server-derived `machines.access.can_see_machines`: whether the Machines tab has
+        # anything this actor may open here. False for a machine role linked to nothing.
+        "can_see_machines": serializers.BooleanField(),
         "can_refer": serializers.BooleanField(),
         "can_verify": serializers.BooleanField(),
         "verified_at": serializers.DateTimeField(allow_null=True),
@@ -27,6 +30,20 @@ AuthMembershipSerializer = inline_serializer(
         # Lowercase ISO 4217 code every staff member labels prices with; the payment
         # settings default ("inr") when the makerspace has none saved.
         "currency": serializers.CharField(),
+    },
+)
+
+
+AuthOrganizationSerializer = inline_serializer(
+    name="AuthOrganization",
+    fields={
+        # Navigation for the staff console's Organization / Organized events pages only;
+        # every org endpoint re-authorizes. Empty for superadmins and pinned sessions.
+        "id": serializers.IntegerField(),
+        "name": serializers.CharField(),
+        "slug": serializers.CharField(),
+        "governance_actions": serializers.ListField(child=serializers.CharField()),
+        "organizes_events": serializers.BooleanField(),
     },
 )
 
@@ -52,6 +69,7 @@ UserPayloadSerializer = inline_serializer(
         "is_superuser": serializers.BooleanField(),
         "must_change_password": serializers.BooleanField(),
         "makerspaces": serializers.ListField(child=AuthMembershipSerializer),
+        "organizations": serializers.ListField(child=AuthOrganizationSerializer),
         "staff_context": StaffContextSerializer(required=False),
     },
 )

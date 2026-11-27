@@ -58,7 +58,7 @@ export function HardwareMoveForm({ form, setForm, products, categories, containe
         <Field label="Existing product">
           <Dropdown value={form.productId} onChange={(e) => setForm({ ...form, productId: e.target.value })}>
             <option value="" disabled>Select product</option>
-            {products.filter((product) => product.tracking_mode === "quantity").map((product) => <option key={product.id} value={String(product.id)}>{product.name} ({product.available_quantity} available)</option>)}
+            {products.filter((product) => product.tracking_mode === "quantity" && !product.is_archived).map((product) => <option key={product.id} value={String(product.id)}>{product.name} ({product.available_quantity} available)</option>)}
           </Dropdown>
         </Field>
       ) : (

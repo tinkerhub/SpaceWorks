@@ -66,10 +66,11 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
       queryClient.invalidateQueries({ queryKey: ["stocktakes", makerspace.id] });
       // The detail (status, lines) changes on every transition, not just on a new count.
       queryClient.invalidateQueries({ queryKey: ["stocktake-detail"] });
+      // Submitting, approving and applying all move the "awaiting approval" tile.
+      queryClient.invalidateQueries({ queryKey: ["dashboard", makerspace.id] });
       if (path.endsWith("/apply-adjustments")) {
         setApplyTarget(null);
-        invalidateInventoryViews(queryClient, makerspace.id);
-        queryClient.invalidateQueries({ queryKey: ["needs-fix-shelf", makerspace.id] });
+        invalidateInventoryViews(queryClient, makerspace.id, makerspace.slug);
         const lines = data?.skipped_lines ?? [];
         setSkipped(lines.length ? { id: data.id, lines } : null);
         if (lines.length) {

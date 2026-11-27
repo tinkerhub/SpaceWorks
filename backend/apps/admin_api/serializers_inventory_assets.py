@@ -4,11 +4,29 @@ from apps.boxes.models import Box, QrCode
 from apps.inventory.models import InventoryAsset
 
 
+# One adjustment moves at most this many units: a typo is a 400, not a database
+# overflow (the buckets are 32-bit) surfacing as a 500.
+MAX_ADJUSTMENT = 1_000_000
+
+
+def _delta():
+    return serializers.IntegerField(default=0, min_value=-MAX_ADJUSTMENT, max_value=MAX_ADJUSTMENT)
+
+
+def _expected():
+    return serializers.IntegerField(required=False, min_value=0)
+
+
 class InventoryQuantityAdjustmentSerializer(serializers.Serializer):
-    delta_available = serializers.IntegerField(default=0)
-    delta_damaged = serializers.IntegerField(default=0)
-    delta_lost = serializers.IntegerField(default=0)
+    delta_available = _delta()
+    delta_damaged = _delta()
+    delta_lost = _delta()
     reason = serializers.CharField(allow_blank=False, trim_whitespace=True)
+    # Optional preconditions: the counts the deltas were computed from. A mismatch
+    # (stale screen, double submit) is refused with 409 stale_count and changes nothing.
+    expected_available = _expected()
+    expected_damaged = _expected()
+    expected_lost = _expected()
 
     def validate(self, attrs):
         deltas = [

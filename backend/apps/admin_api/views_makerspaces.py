@@ -22,6 +22,12 @@ from apps.makerspaces.models import Makerspace
 from apps.makerspaces.origin_scope import origin_scoped_makerspace_id
 from apps.makerspaces.servability import servable_queryset
 
+# Who may READ a makerspace's full settings row. Settings is a MANAGE_MAKERSPACE page that
+# loads this row, so a custom role holding it without VIEW_INVENTORY must not be handed the
+# slim switcher row (or a 404). The row is exactly what that actor's own PATCH returns, so
+# reading it grants nothing the write did not already.
+FULL_ROW_ACTIONS = (rbac.Action.VIEW_INVENTORY, rbac.Action.MANAGE_MAKERSPACE)
+
 
 @extend_schema(tags=["Admin makerspaces"], summary="List or create makerspaces")
 class MakerspaceListCreateView(generics.ListCreateAPIView):
@@ -58,10 +64,9 @@ class MakerspaceListCreateView(generics.ListCreateAPIView):
         # print manager populating the switcher) get the slim serializer. A
         # mixed-role user (VIEW_INVENTORY in A, print-only in B) therefore sees A
         # in full and B slim — choosing one serializer for the whole list would
-        # leak B's config. Settings writes stay MANAGE_MAKERSPACE-gated elsewhere.
-        view_scope = rbac.makerspaces_for_action(
-            request.user, rbac.Action.VIEW_INVENTORY
-        )
+        # leak B's config. MANAGE_MAKERSPACE also earns the full row: Settings reads
+        # it from here. Settings writes stay MANAGE_MAKERSPACE-gated elsewhere.
+        view_scope = rbac.makerspaces_for_actions(request.user, *FULL_ROW_ACTIONS)
         context = self.get_serializer_context()
 
         def serialize(makerspace):
@@ -98,14 +103,13 @@ class MakerspaceDetailView(generics.RetrieveUpdateAPIView):
         return MakerspaceSerializer
 
     def get_queryset(self):
-        actor = self.request.user
         queryset = servable_queryset()
-        action = (
-            rbac.Action.MANAGE_MAKERSPACE
-            if self.request.method == "PATCH"
-            else rbac.Action.VIEW_INVENTORY
-        )
-        return rbac.scope_by_action(self.request.user, action, queryset, field="id")
+        if self.request.method == "PATCH":
+            return rbac.scope_by_action(
+                self.request.user, rbac.Action.MANAGE_MAKERSPACE, queryset, field="id"
+            )
+        scope = rbac.makerspaces_for_actions(self.request.user, *FULL_ROW_ACTIONS)
+        return queryset if scope is rbac.ALL else queryset.filter(id__in=scope)
 
     def get_object(self):
         self._makerspace_object = super().get_object()

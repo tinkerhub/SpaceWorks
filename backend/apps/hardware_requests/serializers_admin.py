@@ -30,6 +30,9 @@ class AdminRequestItemSerializer(serializers.Serializer):
     # individual-mode products must be issued with one AVAILABLE asset QR per accepted unit
     # (handover_issue_helpers.issue_individual_assets), so the modal must collect scans for them.
     tracking_mode = serializers.CharField(source="product.tracking_mode", read_only=True)
+    # A pending line for an archived item cannot be accepted (decline it with 0); review
+    # marks it so staff know before they press Accept. Already-accepted lines still issue.
+    product_is_archived = serializers.BooleanField(source="product.is_archived", read_only=True)
     requires_asset_qr = serializers.SerializerMethodField()
     requested_quantity = serializers.IntegerField(read_only=True)
     accepted_quantity = serializers.IntegerField(read_only=True)

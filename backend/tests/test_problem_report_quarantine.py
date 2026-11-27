@@ -181,3 +181,31 @@ def test_triage_after_staff_retired_the_quarantined_unit_still_records_the_outco
     asset.refresh_from_db()
     assert asset.status == InventoryAsset.Status.RETIRED
     assert report.request.items.get().damaged_quantity == 1
+
+
+def test_triage_after_staff_repaired_the_quarantined_unit_leaves_it_in_service():
+    # The unit-tracked twin of the scrapped-quantity case: a repaired unit is healthy
+    # stock again, so triage records the outcome without taking it back out of service.
+    makerspace = make_space("quarantine-repaired")
+    user = eligible_member(makerspace)
+    product = make_product(
+        makerspace, public_self_checkout_enabled=True, tracking_mode=TrackingMode.INDIVIDUAL,
+        total_quantity=1, available_quantity=1,
+    )
+    asset = InventoryAsset.objects.create(
+        makerspace=makerspace, product=product, asset_tag="Q-REPAIRED", public_self_checkout_enabled=True,
+    )
+    report = _checkout_and_report(makerspace, user, make_asset_qr(makerspace, asset))
+    with transaction.atomic():
+        availability.move_asset_status(
+            InventoryAsset.objects.select_for_update().get(pk=asset.pk), InventoryAsset.Status.AVAILABLE
+        )
+
+    response = _triage(makerspace, report, "damaged")
+
+    assert response.status_code == 200, response.data
+    asset.refresh_from_db()
+    product.refresh_from_db()
+    assert asset.status == InventoryAsset.Status.AVAILABLE
+    assert (product.available_quantity, product.damaged_quantity, product.needs_fix_quantity) == (1, 0, 0)
+    assert report.request.items.get().damaged_quantity == 1

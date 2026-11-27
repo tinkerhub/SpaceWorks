@@ -59,8 +59,9 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
     Boolean(destMakerspaceId),
   );
   const currentUser = useStaffGet<StaffAuthUser>(["staff", "me"], "/auth/me");
-  const productRows = useMemo(() => rows(products.data), [products.data]);
-  const destinationProductRows = useMemo(() => rows(destinationProducts.data).filter((product) => product.tracking_mode === "individual"), [destinationProducts.data]);
+  // The server refuses to bind a QR to, or move a unit into, an archived item.
+  const productRows = useMemo(() => rows(products.data).filter((product) => !product.is_archived), [products.data]);
+  const destinationProductRows = useMemo(() => rows(destinationProducts.data).filter((product) => product.tracking_mode === "individual" && !product.is_archived), [destinationProducts.data]);
 
   const resolve = useMutation({
     mutationFn: (value: string) => staffRequest<Resolved>("/admin/qr/resolve", { method: "POST", body: JSON.stringify({ payload: value.trim() }) }),

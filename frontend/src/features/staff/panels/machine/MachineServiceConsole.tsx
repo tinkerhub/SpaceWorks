@@ -7,6 +7,7 @@ import { staffRequest } from "../../../../lib/api";
 import { machineKeys } from "../../machinesApi";
 import type { Machine, MachineType } from "../../machinesApi";
 import { invalidatePaymentViews } from "../../paymentsApi";
+import { invalidateMachineServiceViews } from "../../queryInvalidation";
 import { useStaffGet } from "../shared";
 import { ManualUsage, blankManualUsage } from "./ManualUsage";
 import { invalidateMachineDetails } from "./invalidateMachineDetails";
@@ -59,21 +60,9 @@ export function MachineServiceConsole({ makerspaceId, canManage, machineType, ma
   const actionPools = usablePools(pools, poolUnit, draft.actionValues.machine_id, machines, makerspaceId, automaticTypeId);
   const manualPools = usablePools(pools, poolUnit, draft.manual.machine_id, machines, makerspaceId);
 
-  const invalidate = () => void Promise.all([
-    queryClient.invalidateQueries({ queryKey: ["machine-service-requests", makerspaceId, machineType.id] }),
-    queryClient.invalidateQueries({ queryKey: ["machine-service-manual", makerspaceId, machineType.id] }),
-    // A completed job lands on the front desk's handover list.
-    queryClient.invalidateQueries({ queryKey: ["machine-service-handover", makerspaceId] }),
-    queryClient.invalidateQueries({ queryKey: ["operations-report"] }),
-    // The Operations reports key by date range under these prefixes.
-    queryClient.invalidateQueries({ queryKey: ["machine-service-report", makerspaceId] }),
-    queryClient.invalidateQueries({ queryKey: ["printer-service-report", makerspaceId] }),
-    queryClient.invalidateQueries({ queryKey: poolQueryKey(makerspaceId) }),
-    // Service transitions change the assigned machine's status, and manual usage its
-    // usage hours; without this the integrated machine row and the status filter
-    // stay stale until an unrelated refetch.
-    queryClient.invalidateQueries({ queryKey: machineKeys.list(makerspaceId) }),
-  ]);
+  // One helper owns what a service transition makes stale: queues, handover, pools and
+  // To Buy, reports, machine rows, the dashboard's print tiles and debited product stock.
+  const invalidate = () => void invalidateMachineServiceViews(queryClient, makerspaceId);
   const manualPrice = useManualPrice(makerspaceId, machineType, draft.manual);
   const scope = `${makerspaceId}:${machineType.id}`;
   const submitManual = useServiceOperation<{ body: string; composition: string }>(`${scope}:manual:${draft.manual.machine_id}`, {

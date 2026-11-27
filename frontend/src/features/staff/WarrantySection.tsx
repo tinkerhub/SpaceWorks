@@ -63,6 +63,8 @@ function OwnedWarrantySection({ hostKind, hostId, disabled = false }: WarrantySe
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey });
     queryClient.invalidateQueries({ queryKey: ["warranties"] });
+    // The dashboard's "Warranties expiring" tile counts these too.
+    queryClient.invalidateQueries({ queryKey: ["dashboard"] });
   };
 
   const save = useMutation({
@@ -75,6 +77,7 @@ function OwnedWarrantySection({ hostKind, hostId, disabled = false }: WarrantySe
       setEditor({ values: formFromWarranty(updated), initialized: true, dirty: false });
       queryClient.setQueryData(queryKey, updated);
       queryClient.invalidateQueries({ queryKey: ["warranties"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       showToast("Warranty saved.", { tone: "success" });
     },
     onError: (err, { action }) => {

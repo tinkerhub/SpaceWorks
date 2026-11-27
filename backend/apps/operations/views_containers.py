@@ -22,6 +22,7 @@ from apps.admin_api.permissions import IsActiveStaff, require_action
 from apps.audit import services as audit
 from apps.boxes.models import Box, BoxScan, QrCode, QrScanEvent
 from apps.boxes.serializers import BoxSerializer
+from apps.inventory.models import InventoryAsset
 from apps.makerspaces.guards import require_module, require_module_locked
 from apps.tenant_migration.gate_runtime import boundary_tenant_write
 from apps.operations.serializers import (
@@ -217,7 +218,10 @@ class ContainerContentsView(APIView):
                 ],
                 "assets": [
                     {"id": a.id, "asset_tag": a.asset_tag, "product": a.product.name, "status": a.status}
-                    for a in box.assets.select_related("product").order_by("asset_tag")
+                    # Retired units hold no stock: they stay in history, not in the box.
+                    for a in box.assets.select_related("product")
+                    .exclude(status=InventoryAsset.Status.RETIRED)
+                    .order_by("asset_tag")
                 ],
                 "children": BoxSerializer(children, many=True).data,
             }

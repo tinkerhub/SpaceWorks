@@ -179,6 +179,8 @@ def issue_available(product, quantity):
     place instead of being open-coded in each workflow."""
     if not connection.in_atomic_block:
         raise RuntimeError("issue_available must be called inside transaction.atomic().")
+    if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+        raise InsufficientStock("Issue quantity must be a positive integer.")
     if product.available_quantity < quantity:
         raise InsufficientStock(
             f"Insufficient stock for product {product.pk}: "
@@ -196,6 +198,8 @@ def return_to_available(product, quantity):
     contract as above."""
     if not connection.in_atomic_block:
         raise RuntimeError("return_to_available must be called inside transaction.atomic().")
+    if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+        raise InsufficientStock("Return quantity must be a positive integer.")
     if product.issued_quantity < quantity:
         raise InsufficientStock(
             f"Insufficient issued stock for product {product.pk}: "

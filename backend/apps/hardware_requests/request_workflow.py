@@ -16,6 +16,7 @@ from apps.hardware_requests.workflow_errors import (
 )
 from apps.hardware_requests.workflow_utils import locked_request
 from apps.inventory import availability
+from apps.inventory.models import InventoryProduct
 from apps.makerspaces.models import Makerspace
 
 
@@ -152,6 +153,15 @@ def accept_request(actor, request, accepted=None):
             )
 
         items = list(locked.items.select_related("product").order_by("product_id"))
+        # Product rows locked in pk order (reserve_for_request's order, so re-locking
+        # there is a no-op): the archived check below must read the committed flag, or
+        # an archive landing between the check and the reservation would slip through.
+        products = {
+            product.pk: product
+            for product in InventoryProduct.objects.select_for_update()
+            .filter(pk__in={item.product_id for item in items})
+            .order_by("pk")
+        }
         if accepted is not None:
             unknown = set(accepted) - {item.pk for item in items}
             if unknown:
@@ -170,6 +180,16 @@ def accept_request(actor, request, accepted=None):
             if qty < 0 or qty > item.requested_quantity:
                 raise RequestValidationError(
                     "Accepted quantity must be between 0 and the requested quantity."
+                )
+            # Archived items are out of the lending catalogue (direct handout and
+            # self-checkout refuse them too). Declining the line (0) is still allowed,
+            # and a request accepted BEFORE the archive keeps issuing and returning:
+            # only this pending -> accepted step is refused, so no reservation strands.
+            product = products[item.product_id]
+            if qty and product.is_archived:
+                raise RequestValidationError(
+                    f"{product.name} is archived. Set its line to 0 to decline it, "
+                    "or unarchive the item before accepting."
                 )
             item.accepted_quantity = qty
             item.save(update_fields=["accepted_quantity"])

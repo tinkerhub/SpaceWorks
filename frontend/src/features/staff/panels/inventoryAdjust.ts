@@ -92,5 +92,14 @@ export function adjustProblem(deltas: Deltas | null, after: Counts | null): stri
 
 export function adjustPayload(form: AdjustmentForm, product: AdminProduct) {
   const deltas = adjustDeltas(form, product) ?? { delta_available: 0, delta_damaged: 0, delta_lost: 0 };
-  return { ...deltas, reason: form.reason.trim() };
+  // The counts the deltas were worked out from. If the item changed meanwhile (another
+  // desk, or this same submit arriving twice) the server refuses with 409 stale_count
+  // instead of applying the delta on top of different numbers.
+  return {
+    ...deltas,
+    reason: form.reason.trim(),
+    expected_available: product.available_quantity,
+    expected_damaged: product.damaged_quantity,
+    expected_lost: product.lost_quantity,
+  };
 }

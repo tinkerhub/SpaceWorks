@@ -183,7 +183,6 @@ function OwnedMaintenanceDocuments({
             <Input
               ref={input}
               type="file"
-              className="py-2"
               accept=".pdf,.jpg,.jpeg,.png,.webp,.stl,.3mf,.step,.stp,.obj,.amf,.ply,.gcode,.gco,.iges,.igs,.dxf"
               disabled={uploading}
               onChange={(event) => {

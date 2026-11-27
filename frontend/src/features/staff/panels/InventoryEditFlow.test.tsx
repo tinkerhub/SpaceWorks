@@ -146,7 +146,11 @@ describe("Item edit modal flows", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Apply adjustment" }));
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(staffRequest).toHaveBeenCalledWith("/admin/inventory/9/adjust-quantity", {
-      method: "POST", body: JSON.stringify({ delta_available: 2, delta_damaged: 0, delta_lost: 0, reason: "Delivery" }),
+      method: "POST",
+      body: JSON.stringify({
+        delta_available: 2, delta_damaged: 0, delta_lost: 0, reason: "Delivery",
+        expected_available: 7, expected_damaged: 0, expected_lost: 0,
+      }),
     });
     expect(saved).toHaveLength(0);
   });

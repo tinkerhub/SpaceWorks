@@ -63,6 +63,8 @@ def test_user_payload_scopes_memberships_to_branded_staff_origin_and_excludes_ar
                 "can_configure_machine_types": True,
                 # A space manager is scope-EXEMPT, so the console keeps every surface.
                 "is_machine_only": False,
+                # Scope-EXEMPT: a space manager sees every machine.
+                "can_see_machines": True,
                 "can_refer": True,
                 "can_verify": False,
                 "verified_at": None,

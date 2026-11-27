@@ -962,7 +962,7 @@ def test_new_makerspace_reports_return_sane_rows():
     assert recently_added.data["rows"][1][0] == "Beta Kit"
 
 
-def test_reports_exclude_archived_products_from_active_product_surfaces():
+def test_reports_keep_archived_items_in_history_and_out_of_shelf_figures():
     makerspace = make_space("reports-archived-products")
     manager = make_member("reports-archived-products-manager", makerspace)
     active = make_product(
@@ -1002,7 +1002,10 @@ def test_reports_exclude_archived_products_from_active_product_surfaces():
     assert summary.data["products"] == 1
     assert summary.data["assets"] == 1
     assert summary.data["available_quantity"] == 4
-    assert summary.data["issued_quantity"] == 2
+    # Loans are open obligations an archive does not end: both loans count, and the
+    # issued quantity follows the same rule (2 active + 9 archived).
+    assert summary.data["active_loans"] == 2
+    assert summary.data["issued_quantity"] == 11
     assert summary.data["damaged_quantity"] == 1
     assert summary.data["missing_quantity"] == 1
     assert damaged_lost.status_code == 200
@@ -1011,18 +1014,22 @@ def test_reports_exclude_archived_products_from_active_product_surfaces():
         ["Active Meter", 1, 1],
     ]
     assert taken_items.status_code == 200
+    # Lending history is a past fact: archiving the item later does not hide it.
     assert taken_items.data["rows"] == [
         ["product", "issued_quantity"],
+        ["Archived Meter", 9],
         ["Active Meter", 2],
     ]
     assert most_lent.status_code == 200
     assert most_lent.data["rows"] == [
         ["product_name", "times_lent", "total_quantity_lent"],
+        ["Archived Meter", 1, 9],
         ["Active Meter", 1, 2],
     ]
     assert top_borrowers.status_code == 200
     assert top_borrowers.data["rows"] == [
         ["holder", "requests", "items_borrowed"],
+        ["reports-archived-holder", 1, 9],
         ["reports-active-holder", 1, 2],
     ]
 

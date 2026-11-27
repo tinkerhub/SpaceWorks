@@ -17,6 +17,7 @@ from apps.hardware_requests.self_checkout_workflow import qr_has_active_loan
 from apps.inventory import availability
 from apps.inventory.availability import InsufficientStock
 from apps.inventory.models import InventoryAsset, InventoryProduct, TrackingMode
+from apps.makerspaces import limits
 from apps.makerspaces.guards import require_module
 # Models stay installed even when the warranty app is tombstoned (only its surfaces go),
 # so the import is safe on every deployment profile.
@@ -75,6 +76,12 @@ def move_asset_across_makerspaces(
 
     source_product_id = asset.product_id
     candidate_ids = admitted["candidate_ids"]
+    # The unit (and, with no same-name destination item, a new product) lands in the
+    # DESTINATION's managed quotas; a no-op on self-hosts. Checked before the product
+    # row locks below so the makerspace-before-product lock order holds.
+    limits.check_quota(dest_makerspace, "assets", adding=1)
+    if destination_product_id is None and not candidate_ids:
+        limits.check_quota(dest_makerspace, "products", adding=1)
     locked_products = {
         product.id: product
         for product in InventoryProduct.objects.select_for_update()

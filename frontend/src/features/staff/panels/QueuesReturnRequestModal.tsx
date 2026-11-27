@@ -12,7 +12,8 @@ type PendingOutcome = AssetReturnOutcome | "pending";
 
 type AssetOutcomeState = Record<number, Record<number, PendingOutcome>>;
 
-export function ReturnRequestModal({ row, open, pending, error, onClose, onSubmit, makerspaceId }: FormModalProps<ReturnRequestValues> & { makerspaceId: number }) {
+// The issue photo shown for comparison is fetched only for an actor holding UPLOAD_EVIDENCE.
+export function ReturnRequestModal({ row, open, pending, error, onClose, onSubmit, makerspaceId, canViewEvidence = true }: FormModalProps<ReturnRequestValues> & { makerspaceId: number; canViewEvidence?: boolean }) {
   const hasAssignedContainer = row?.assigned_box_id != null || (row?.assigned_box_id === undefined && Boolean(row?.assigned_box_label || row?.assigned_box));
   const [evidenceId, setEvidenceId] = useState<number | null>(null);
   const [boxCode, setBoxCode] = useState(row?.assigned_box?.code ?? "");
@@ -45,7 +46,7 @@ export function ReturnRequestModal({ row, open, pending, error, onClose, onSubmi
   }, [open, row]);
 
   useEffect(() => {
-    if (!open || !row?.issue_evidence_id) {
+    if (!open || !row?.issue_evidence_id || !canViewEvidence) {
       setIssueUrl("");
       setIssueError("");
       return;
@@ -64,7 +65,7 @@ export function ReturnRequestModal({ row, open, pending, error, onClose, onSubmi
     return () => {
       cancelled = true;
     };
-  }, [open, row?.issue_evidence_id]);
+  }, [open, row?.issue_evidence_id, canViewEvidence]);
 
   const updateResolution = (itemId: number, key: "returned" | "damaged" | "missing", value: string) => {
     setResolutions((current) => current.map((resolution) => (resolution.item_id === itemId ? { ...resolution, [key]: Number(value) || 0 } : resolution)));

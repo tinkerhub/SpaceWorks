@@ -57,6 +57,14 @@ describe("unverified account-less contact", () => {
     expect(within(rowFor(23)).queryByText("Unverified contact")).toBeNull();
   });
 
+  it("marks a check-in request in its row, not only in the drawer", () => {
+    render(<RequestList rows={[accountLess, member, checkedIn]} label="Pending review" actions={() => null} />);
+
+    expect(within(rowFor(23)).getByText("Checked in")).toBeInTheDocument();
+    expect(within(rowFor(21)).queryByText("Checked in")).toBeNull();
+    expect(within(rowFor(22)).queryByText("Checked in")).toBeNull();
+  });
+
   it("repeats the mark in the request drawer for the account-less request only", () => {
     render(<RequestList rows={[accountLess, checkedIn]} label="Pending review" actions={() => null} />);
 

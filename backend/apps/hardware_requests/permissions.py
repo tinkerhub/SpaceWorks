@@ -1,4 +1,4 @@
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from apps.accounts import rbac
 from apps.accounts.models import User
@@ -75,6 +75,25 @@ class CanIssueDirectLoan(BasePermission):
         user = getattr(request, "user", None)
         if not _active_authenticated(user) or not staff_origin_scope_allows(request, view):
             return False
+        return bool(rbac.makerspaces_for_action(user, rbac.Action.ISSUE_DIRECT_LOAN))
+
+
+class CanListDirectLoans(BasePermission):
+    """Direct-handout list: issuing needs ISSUE_DIRECT_LOAN, reading also takes RETURN_REQUEST.
+
+    A return-only role may take a handout back (`CanReturnDirectLoan`), so it must be able
+    to see which handouts are out. Only the safe (read) methods widen; creating a handout
+    on the same route still needs ISSUE_DIRECT_LOAN.
+    """
+
+    def has_permission(self, request, view):
+        user = getattr(request, "user", None)
+        if not _active_authenticated(user) or not staff_origin_scope_allows(request, view):
+            return False
+        if request.method in SAFE_METHODS:
+            return bool(rbac.makerspaces_for_actions(
+                user, rbac.Action.ISSUE_DIRECT_LOAN, rbac.Action.RETURN_REQUEST,
+            ))
         return bool(rbac.makerspaces_for_action(user, rbac.Action.ISSUE_DIRECT_LOAN))
 
 

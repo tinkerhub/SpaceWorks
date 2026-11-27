@@ -16,6 +16,7 @@ import { FixShelfDialog, ToBuyDialog } from "./InventoryDialogs";
 import { InventoryEditModal } from "./InventoryEditModal";
 import { ItemModal } from "./InventoryItemModal";
 import { defaultToBuyQuantity, emptyForm, formFromProduct, payloadFromForm, type AdminProduct, type ItemForm } from "./inventoryForm";
+import { archiveConfirmMessage } from "./inventoryArchiveMessage";
 
 const VIEW_OPTIONS = [{ value: "active", label: "Active" }, { value: "archived", label: "Archived" }] as const;
 
@@ -62,9 +63,17 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
     queryClient.invalidateQueries({ queryKey: ["categories", makerspace.id] });
   };
   const rows = useMemo(() => products.data?.results ?? [], [products.data?.results]);
-  // The modal works from the latest fetched row, so counts and the photo refresh after
-  // an adjustment or upload instead of showing the snapshot taken when it opened.
-  const liveEditing = editing ? rows.find((row) => row.id === editing.id) ?? editing : null;
+  // The modal reads the item itself, under the ["inventory", id] prefix that every stock
+  // change invalidates, so counts and the photo refresh after an adjustment, upload or
+  // archive even when the row has left the current list (Low stock, a search, the other
+  // Active/Archived view). Whichever of the item and its row was fetched last wins; the
+  // snapshot taken on open only covers the first fetch.
+  const detail = useStaffGet<AdminProduct>(["inventory", makerspace.id, "detail", editing?.id], `/admin/inventory/${editing?.id}`, Boolean(editing));
+  const editingRow = editing ? rows.find((row) => row.id === editing.id) : undefined;
+  const editingDetail = editing && detail.data?.id === editing.id ? detail.data : undefined;
+  const liveEditing = editing
+    ? (editingDetail && (!editingRow || detail.dataUpdatedAt >= products.dataUpdatedAt) ? editingDetail : editingRow ?? editingDetail ?? editing)
+    : null;
   const openEdit = (product: AdminProduct) => {
     update.reset();
     setEditing(product);
@@ -109,7 +118,6 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
       showToast(`${Number(fixQty) || 1} ${fixTarget?.name ?? "units"} moved to the fix shelf`, { tone: "success" });
       setFixTarget(null);
       setFixQty("1");
-      queryClient.invalidateQueries({ queryKey: ["needs-fix-shelf", makerspace.id] });
       invalidate();
     },
     onError: fail("Could not move units to the fix shelf."),
@@ -246,6 +254,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
             emptyTitle={filtered ? "No items match" : showArchived ? "No archived inventory" : "No active inventory"}
             emptyDescription={filtered ? "Try another search or turn off Low stock." : showArchived ? "Archived items show up here." : canEditInventory ? "Add an item to start lending." : "Nothing has been added yet."}
             skeletonCols={columns.length + (canEditInventory ? 1 : 0)}
+            compact
           />
         )}
         {bulkQrMessage ? <p role="status" className="text-body-ui text-ink-secondary">{bulkQrMessage}</p> : null}
@@ -258,7 +267,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
       <Modal open={Boolean(assetFixTarget)} onClose={() => setAssetFixTarget(null)} size="lg" title="Choose an asset to fix" description={assetFixTarget ? `Pick the ${assetFixTarget.name} unit that needs repair.` : undefined} footer={<div className="flex justify-end"><Button onClick={() => setAssetFixTarget(null)}>Close</Button></div>}>
         {assetFixTarget ? <AssetUnitsSection assetUnitsEnabled={assetUnitsEnabled} productId={assetFixTarget.id} makerspaceId={makerspace.id} refreshInventory={invalidate} canEdit={canEditInventory} containersEnabled={containersEnabled} /> : null}
       </Modal>
-      <ConfirmDialog open={Boolean(archiveTarget)} title={archiveTarget ? `Archive ${archiveTarget.name}?` : "Archive item?"} message="It disappears from active inventory and the public page. You can bring it back from Archived." confirmLabel="Archive" tone="danger" pending={archive.isPending} onCancel={() => setArchiveTarget(null)} onConfirm={() => { if (archiveTarget) archive.mutate(archiveTarget); }} />
+      <ConfirmDialog open={Boolean(archiveTarget)} title={archiveTarget ? `Archive ${archiveTarget.name}?` : "Archive item?"} message={archiveTarget ? archiveConfirmMessage(archiveTarget) : ""} confirmLabel="Archive" tone="danger" pending={archive.isPending} onCancel={() => setArchiveTarget(null)} onConfirm={() => { if (archiveTarget) archive.mutate(archiveTarget); }} />
       <ConfirmDialog open={qrConfirm !== null} title={qrConfirm ? "Turn on public QR?" : "Turn off public QR?"} message={`${qrConfirm ? "Enable" : "Disable"} public self-checkout QR for ${selectedIds.length} selected items?`} confirmLabel={qrConfirm ? "Enable" : "Disable"} pending={bulkQr.isPending} onCancel={() => setQrConfirm(null)} onConfirm={() => { if (qrConfirm !== null) bulkQr.mutate(qrConfirm); }} />
     </Panel>
   );

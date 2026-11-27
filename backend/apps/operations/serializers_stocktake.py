@@ -13,7 +13,8 @@ class StocktakeLineInputSerializer(serializers.Serializer):
     product_id = serializers.IntegerField(required=False)
     asset_id = serializers.IntegerField(required=False)
     container_id = serializers.IntegerField(required=False, allow_null=True)
-    counted_quantity = serializers.IntegerField(min_value=0)
+    # Bounded so a typo is a 400 here, not a 32-bit bucket overflow when the count is applied.
+    counted_quantity = serializers.IntegerField(min_value=0, max_value=1_000_000)
     condition = serializers.ChoiceField(choices=StocktakeLine.Condition.choices, default=StocktakeLine.Condition.AVAILABLE)
     notes = serializers.CharField(required=False, allow_blank=True)
 
