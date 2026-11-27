@@ -1,44 +1,39 @@
 # Space Works Brand
 
-The logo is the **Tinker Space Inventory** tile: white "TINKER SPACE / Inventory" lettering on a
-black rounded square. It replaced the earlier "Parts-Crate" marks, which have been removed. The product
-name in text stays **Space Works**.
+This edition uses two marks, each in its own place:
 
-## The one logo file, and where it is used
+- **Inside the app**, the platform's own brand is the official **Space Works** logo from the
+  [Space Works design system](https://github.com/SpaceWorks-Labs/SpaceWorks-Design-System), pinned as the
+  submodule `frontend/vendor/spaceworks-design-system`. Makerspace logos are the makerspaces' own.
+- **The browser tab icon** is TinkerHub's **Tinker Space Inventory** tile: white "TINKER SPACE / Inventory"
+  lettering on a black rounded square. It is deliberately kept and is not replaced with the design-system icons.
 
-[`logo.png`](logo.png) (220 × 220 PNG) is the master copy. The same image is used everywhere:
+The product name in text stays **Space Works**.
 
-| Where | File |
-|---|---|
-| Browser favicon, Apple touch icon, link previews (`og:image`, `twitter:image`) | `frontend/public/favicon.png` |
-| Every in-app logo (headers, staff sidebar, footer, sign-in) | `frontend/src/components/SpaceWorksLogo.tsx`, which renders `/favicon.png` |
-| `/control/` header icon and favicon | `backend/apps/makerspaces/static/brand/logo.png`, wired in `backend/config/unfold.py` |
-| README header | `docs/brand/logo.png` |
+## Where each mark is used
 
-To change the logo, replace all three PNGs with the new image (they must stay identical).
-
-## Colour
-
-The UI palette (Tailwind theme tokens) keeps the four accent colours. Each pastel **fill** has a dark
-**ink** companion for legible text on top of it.
-
-| Role | Fill | Ink (text on fill) |
+| Where | Mark | File |
 |---|---|---|
-| Blue | `#7dd3fc` | `#00374a` |
-| Yellow | `#fcdf46` | `#3d3400` |
-| Mint | `#74dd9c` | `#00321b` |
-| Pink | `#f9a8d4` | `#5a1633` |
+| Headers, staff sidebar, footer, sign-in and platform pages | Space Works lockup or symbol (light or reversed per theme) | `frontend/src/components/SpaceWorksLogo.tsx`, importing `vendor/spaceworks-design-system/logo/*.svg` |
+| Browser favicon, Apple touch icon, link previews (`og:image`, `twitter:image`) | Tinker Space Inventory tile | `frontend/public/favicon.png` |
+| Makerspace pages with no logo of their own (runtime favicon) | Tinker Space Inventory tile | `frontend/src/lib/branding.ts` falls back to `/favicon.png` |
+| `/control/` header icon and favicon | Tinker Space Inventory tile | `backend/apps/makerspaces/static/brand/logo.png`, wired in `backend/config/unfold.py` |
+| Repository README header | Space Works banner | `docs/readme/banner.svg` and `banner-dark.svg`, copied from the official project |
 
-Neutrals:
+[`logo.png`](logo.png) (220 × 220 PNG) is the master copy of the tile. To change the tab icon, replace
+`frontend/public/favicon.png` and the `/control/` copy with the new image; they must stay identical.
 
-| Role | Hex |
-|---|---|
-| Ink (near-black bg) | `#0c0d10` |
-| Charcoal | `#16181d` |
-| Cream (light page) | `#faf9f4` |
-| Surface (light panel) | `#efeee9` |
+Use the Space Works logo as the design system supplies it: never recolour it with CSS filters, and keep the
+design system's minimum sizes (lockup at least 180 px wide, symbol at least 48 px).
 
-## Usage
+## Colour and type
+
+Colours, motion and the logo rules come from the design system; see [`DESIGN.md`](../../DESIGN.md) for the
+palette, the old-to-new token map and the components, and [`design-provenance.md`](../design-provenance.md)
+for sources and licences. This edition ships **open-licence fonts only** (Outfit and Unbounded, SIL OFL);
+the design system's Gilroy face is not used.
+
+## Tile usage
 
 **Do**
 - Use the tile as supplied, on any background; its own black square provides the contrast.
