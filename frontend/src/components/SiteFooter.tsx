@@ -22,6 +22,20 @@ export function SiteFooter() {
                   About
                 </Link>
               </li>
+              {/* This deployment runs TinkerHub's fork, so its source link points there; anyone
+                  who wants their own instance is sent to the official Space Works project. */}
+              <li>
+                <a className={linkClasses} href="https://github.com/tinkerhub/SpaceWorks" target="_blank" rel="noopener noreferrer">
+                  GitHub
+                  <span className="sr-only"> (TinkerHub source, opens in a new tab)</span>
+                </a>
+              </li>
+              <li>
+                <a className={linkClasses} href="https://github.com/SpaceWorks-Labs/SpaceWorks" target="_blank" rel="noopener noreferrer">
+                  Host your own Space Works
+                  <span className="sr-only"> (official project, opens in a new tab)</span>
+                </a>
+              </li>
               <li>
                 <a
                   className={linkClasses}

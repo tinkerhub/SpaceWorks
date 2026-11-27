@@ -30,5 +30,7 @@ describe("About and public footer destinations", () => {
     expect(footer.getByRole("link", { name: "About" })).toHaveAttribute("href", "/about");
     expect(footer.getByRole("link", { name: "Open makerspace listing" })).toHaveAttribute("href", "/");
     expectSafeExternal(footer.getByRole("link", { name: /License/i }), "https://github.com/SpaceWorks-Labs/SpaceWorks/blob/main/LICENSE");
+    expectSafeExternal(footer.getByRole("link", { name: /^GitHub/ }), "https://github.com/tinkerhub/SpaceWorks");
+    expectSafeExternal(footer.getByRole("link", { name: /Host your own Space Works/ }), "https://github.com/SpaceWorks-Labs/SpaceWorks");
   });
 });
