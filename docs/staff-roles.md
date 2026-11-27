@@ -80,7 +80,8 @@ history. There is no public cancellation action, and handover actions alone do n
 `/control/` per-request review page requires explicit confirmation; there is no bulk cancellation.
 
 In the API, reject-only staff can read pending and accepted requests and rejected/cancelled history.
-Active loans still require `issue_request`; issue holders retain the full terminal history. A cancellation
+Active loans require `issue_request` or `return_request`, so a return-only role can find what to take
+back; it does not see the handover queue or history. Issue holders retain the full terminal history. A cancellation
 refuses inconsistent or ambiguous pooled stock without making repairs. The reason is protected staff data;
 audit history records who cancelled, when, and that a reason was recorded, without copying the reason.
 

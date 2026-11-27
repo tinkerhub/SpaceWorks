@@ -26,7 +26,9 @@ class CanReviewRequest(BasePermission):
 
 
 class CanViewHandoverQueue(BasePermission):
-    """Accepted-requests (handover) queue: active staff who can issue somewhere.
+    """Active-loans queue: active staff who can issue or take returns somewhere.
+
+    A return-only role needs the loans it may take back, so RETURN_REQUEST counts too.
 
     rbac.can() does not consider access_status, so a restricted/suspended staff user
     would otherwise pass a bare IsAuthenticated gate — this enforces active status too."""
@@ -35,7 +37,9 @@ class CanViewHandoverQueue(BasePermission):
         user = getattr(request, "user", None)
         if not _active_authenticated(user) or not staff_origin_scope_allows(request, view):
             return False
-        return bool(rbac.makerspaces_for_action(user, rbac.Action.ISSUE_REQUEST))
+        return bool(rbac.makerspaces_for_actions(
+            user, rbac.Action.ISSUE_REQUEST, rbac.Action.RETURN_REQUEST,
+        ))
 
 
 class CanViewAcceptedRequestQueue(BasePermission):

@@ -99,9 +99,12 @@ describe("request queues on the handover surface", () => {
     expect(screen.queryByRole("heading", { name: "Pending review" })).not.toBeInTheDocument();
   });
 
-  it("hides Active loans from a return-only handover role without issue authority", () => {
+  it("gives a return-only role Active loans to take back, without lists it cannot load", async () => {
     wrap(<Queues makerspace={space(CORE)} guestOnly canReturnRequest canReviewRequests={false} />);
-    expect(screen.queryByRole("heading", { name: "Active loans" })).not.toBeInTheDocument();
-    expect(staffRequest).not.toHaveBeenCalledWith(expect.stringContaining("/active-loans"));
+    expect(await screen.findByRole("heading", { name: "Active loans" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Return" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Ready for handover" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "History" })).not.toBeInTheDocument();
+    expect(staffRequest).not.toHaveBeenCalledWith(expect.stringContaining("/accepted-requests"));
   });
 });

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { StaffWorkspace } from "./StaffWorkspace";
 import { getStaffAccess } from "./staffAccess";
 import type { StaffAuthUser } from "../../lib/api";
@@ -12,6 +12,9 @@ import {
 // Only the surrounding chrome is irrelevant here. Keep workspace, tab content,
 // lazy RequestsPanel, Queues, permissions and HTTP transport real.
 vi.mock("./shell/StaffShell", () => ({ StaffShell: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
+// StaffTabContent lazy-loads Requests. Warm that chunk once so the first test's 1s findBy
+// window measures the panel, not a cold module transform (which alone can exceed it).
+beforeAll(async () => { await import("./panels/RequestsPanel"); });
 beforeEach(startHardwareTest);
 afterEach(endHardwareTest);
 
@@ -60,11 +63,14 @@ it("reject-only custom membership reaches Requests and forwards cancellation thr
   expect(screen.getByRole("alertdialog", { name: "Cancel request #1?" })).toBeVisible();
 });
 
-it("accept-only membership gets Accept and Set due but no Reject or Cancel", async () => {
-  mountWorkspace(["accept_request"]);
+it("accept-only membership gets Accept and Set due on pending review, and no list its gate refuses", async () => {
+  const { net } = mountWorkspace(["accept_request"]);
   expect(await screen.findByRole("button", { name: "Accept" })).toBeVisible();
-  await screen.findByText("Borrower A");
-  expect(screen.getAllByRole("button", { name: "Set due" })).toHaveLength(2);
+  await screen.findByText("Pending borrower");
+  // The ready and history endpoints need issue or reject; accept alone would only get a 403.
+  expect(screen.getAllByRole("button", { name: "Set due" })).toHaveLength(1);
+  expect(screen.queryByRole("heading", { name: "Ready for handover" })).not.toBeInTheDocument();
+  expect(net.calls.some((call) => call.path.includes("/accepted-requests"))).toBe(false);
   noAction("Reject…"); noAction(/Cancel request/); noAction("Issue");
 });
 
@@ -101,10 +107,12 @@ it("ISSUE alone authorizes the active list but keeps its Return control hidden",
   expect(net.calls.some((call) => call.path.includes("/active-loans"))).toBe(true);
 });
 
-it("RETURN alone never fetches or renders the ISSUE-only active list", async () => {
+it("RETURN alone gets the active list with Return, and nothing it cannot load", async () => {
   const { net } = mountWorkspace(["return_request"]);
-  await screen.findByText("Borrower A");
-  expect(screen.queryByRole("heading", { name: "Active loans" })).not.toBeInTheDocument();
-  expect(net.calls.some((call) => call.path.includes("/active-loans"))).toBe(false);
-  noAction("Return"); noAction("Set due"); noAction(/Cancel request/);
+  const active = await screen.findByRole("heading", { name: "Active loans" });
+  expect(await within(active.closest("section")!).findByText("Active borrower")).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Return" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Ready for handover" })).not.toBeInTheDocument();
+  expect(net.calls.some((call) => call.path.includes("/accepted-requests"))).toBe(false);
+  noAction("Set due"); noAction(/Cancel request/); noAction("Issue");
 });

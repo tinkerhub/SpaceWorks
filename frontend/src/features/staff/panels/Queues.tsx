@@ -72,7 +72,10 @@ export function Queues(props: QueuesProps) {
   return <QueueVisit key={`${props.makerspace.id}:${getSessionGeneration()}:${Boolean(props.canCancelRequests)}:${props.guestOnly}`} {...props} />;
 }
 function QueueVisit({ makerspace, guestOnly, canViewAudit = false, canReturnRequest, canReviewRequests, canIssueRequest = false, canCancelRequests = false }: QueuesProps) {
-  const showActiveLoans = canIssueRequest;
+  // Each list mirrors its endpoint's gate, so a narrow role never sees a section that can only fail:
+  // ready/history need issue or reject; active loans need issue or return.
+  const showReady = canIssueRequest || canCancelRequests;
+  const showActiveLoans = canIssueRequest || canReturnRequest;
   const canCancel = (row: HardwareRequest) => !guestOnly && canCancelRequests && row.status === "accepted" && row.items.every((item) => item.issued_quantity === 0);
   const {
     acceptRow, setAcceptRow, dueRow, setDueRow, rejectRow, setRejectRow, cancelRow, setCancelRow, assignIssueRow, setAssignIssueRow,
@@ -92,9 +95,9 @@ function QueueVisit({ makerspace, guestOnly, canViewAudit = false, canReturnRequ
   });
 
   const pending = usePaginatedQuery<HardwareRequest>(queue("pending", "pending-requests", !guestOnly));
-  const accepted = usePaginatedQuery<HardwareRequest>(queue("accepted", "accepted-requests"));
+  const accepted = usePaginatedQuery<HardwareRequest>(queue("accepted", "accepted-requests", showReady));
   const active = usePaginatedQuery<HardwareRequest>(queue("active", "active-loans", showActiveLoans));
-  const history = usePaginatedQuery<HardwareRequest>(queue("request-history", "request-history", showHistory));
+  const history = usePaginatedQuery<HardwareRequest>(queue("request-history", "request-history", showReady && showHistory));
 
   useEffect(() => {
     setDefaultLoanDays(String(makerspace.default_loan_days ?? 7));
@@ -136,12 +139,15 @@ function QueueVisit({ makerspace, guestOnly, canViewAudit = false, canReturnRequ
           <QueueSection title="Pending review" query={pending} canViewAudit={canViewAudit} emptyDescription={emptyText("New requests from the public page land here.")}
             actions={(row) => <PendingActions row={row} disabled={actionPending} openModal={openModal} setAcceptRow={canReviewRequests ? setAcceptRow : null} setRejectRow={canCancelRequests && !guestOnly ? setRejectRow : null} setDueRow={canReviewRequests ? setDueRow : null} />} />
         ) : null}
+        {showReady ? (
         <QueueSection title="Ready for handover" query={accepted} canViewAudit={canViewAudit} emptyDescription={emptyText("Accepted requests wait here until someone hands them over.")}
           actions={(row) => <AcceptedActions row={row} disabled={actionPending} openModal={openModal} setAssignIssueRow={canIssueRequest ? setAssignIssueRow : null} setDueRow={canReviewRequests ? setDueRow : null} onCancel={canCancel(row) ? () => openCancel(row) : null} />} />
+        ) : null}
         {showActiveLoans ? (
           <QueueSection title="Active loans" query={active} canViewAudit={canViewAudit} emptyDescription={emptyText("Hardware that's out on loan shows up here.")}
             actions={(row) => <ActiveActions row={row} disabled={actionPending} openModal={openModal} setDueRow={canReviewRequests ? setDueRow : null} setReturnRow={canReturnRequest ? setReturnRow : null} />} />
         ) : null}
+        {showReady ? (
         <QueueSection
           title="History"
           description={showHistory ? undefined : "Returned, rejected, cancelled and closed requests."}
@@ -152,6 +158,7 @@ function QueueVisit({ makerspace, guestOnly, canViewAudit = false, canReturnRequ
           headingAction={<HistoryToggle show={showHistory} onToggle={() => setShowHistory((value) => !value)} />}
           actions={() => null}
         />
+        ) : null}
       </div>
       <QueueFormEditContext.Provider value={editable}>
       <div onSubmitCapture={(event) => { if (!editable()) { event.preventDefault(); event.stopPropagation(); } }} onChangeCapture={(event) => { if (!editable()) event.stopPropagation(); }} onClickCapture={(event) => { if (!editable()) { event.preventDefault(); event.stopPropagation(); } }}>

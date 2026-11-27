@@ -128,7 +128,9 @@ class ActiveLoansView(generics.ListAPIView):
     def get_queryset(self):
         makerspace_id = self.kwargs["makerspace_id"]
         require_module(makerspace_id, handover_surface_module(self.request))
-        _require_action(self.request.user, rbac.Action.ISSUE_REQUEST, makerspace_id)
+        _require_any_action(
+            self.request.user, makerspace_id, rbac.Action.ISSUE_REQUEST, rbac.Action.RETURN_REQUEST,
+        )
         return (
             request_queryset().select_related("closed_by")
             .filter(
