@@ -200,6 +200,8 @@ class AssetQrView(APIView):
             )
             actor = current_qr_actor(actor)
             require_action(actor, rbac.Action.MANAGE_QR, initial_makerspace_id)
+            if asset.status == InventoryAsset.Status.RETIRED:
+                raise ValidationError("A retired unit cannot get a new QR code; its old label was revoked on purpose.")
             created = False
             if qr is None:
                 qr, created = QrCode.objects.get_or_create(

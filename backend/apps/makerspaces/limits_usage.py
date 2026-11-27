@@ -32,9 +32,11 @@ def _products(makerspace) -> int:
 def _assets(makerspace) -> int:
     from apps.inventory.models import InventoryAsset
 
+    # Retired units stay only as history (retire, convert back to quantity); they hold
+    # no stock and must not keep eating the quota.
     return InventoryAsset.objects.filter(
         makerspace=makerspace, product__is_archived=False
-    ).count()
+    ).exclude(status=InventoryAsset.Status.RETIRED).count()
 
 
 def _machines(makerspace) -> int:

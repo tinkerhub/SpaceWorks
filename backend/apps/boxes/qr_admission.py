@@ -87,7 +87,7 @@ def create_tool_qr(actor, makerspace_id, target, target_type):
     from apps.audit import services as audit
     from apps.boxes.access import makerspace_for_action
     from apps.boxes.models import QrCode
-    from apps.inventory.models import TrackingMode
+    from apps.inventory.models import InventoryAsset, TrackingMode
     from apps.makerspaces.guards import require_module
 
     actor = current_qr_actor(actor)
@@ -109,6 +109,8 @@ def create_tool_qr(actor, makerspace_id, target, target_type):
         require_module(makerspace, "qr_management")
         if target_type == QrCode.TargetType.PRODUCT and target.tracking_mode == TrackingMode.INDIVIDUAL:
             raise ValidationError("Individual-tracked inventory requires unit QR codes.")
+        if target_type == QrCode.TargetType.ASSET and target.status == InventoryAsset.Status.RETIRED:
+            raise ValidationError("A retired unit cannot get a new QR code; its old label was revoked on purpose.")
         created = False
         if qr is None:
             qr, created = QrCode.objects.get_or_create(

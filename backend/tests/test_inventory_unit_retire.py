@@ -161,3 +161,18 @@ def test_generate_numbers_past_a_unit_that_moved_to_another_product():
 
     tags = sorted(InventoryAsset.objects.filter(product=product).values_list("asset_tag", flat=True))
     assert tags == [f"{product.pk}-0001", f"{product.pk}-0003"]
+
+
+def test_retired_units_free_their_asset_quota_and_never_get_a_new_qr():
+    from apps.makerspaces.limits_usage import _COUNTERS
+
+    space = make_space("retire-quota")
+    manager = make_member("retire-quota-sm", space)
+    product, assets = unit_product(manager, space)
+    assert retire(manager, assets[0]).status_code == 200
+
+    assert _COUNTERS["assets"](space) == 2
+    response = authenticated_client(manager).post(f"/api/v1/admin/assets/{assets[0].pk}/qr")
+    assert response.status_code == 400
+    assert "retired" in str(response.data)
+    assert active_qr(assets[0]) is None
