@@ -605,7 +605,8 @@ objects instead of trusting a declared upload size. Retention keeps the immutabl
 and audit trail after deleting eligible object versions.
 
 Before tenant purge, take a fresh database backup. Purge uses an explicit two-step confirmation/retry
-in `/control/`. The first confirmed attempt commits irreversible purge intent and reports the fixed
+in `/control/` (**Organizations & makerspaces → Makerspaces**; receipts and their retries are under
+**Exports, migration & purge → Purge receipts**). The first confirmed attempt commits irreversible purge intent and reports the fixed
 retry time; it prevents reopening the tenant. A storage outage retains the tenant graph and cleanup
 locators for retry. Successful graph removal creates a read-only purge receipt with the last verified
 storage time. An already-admitted upload can finish after its URL expires, so retain the receipt and
@@ -669,7 +670,8 @@ maintenance roles; updating the host bundle alone does not install this fix.
 source-local receipt. Storage versions are removed before the frozen graph; provider failure keeps
 that graph and its cleanup locators. Pending intents block reinstall, capture and storage recalculation.
 Successful deletion settles only the original verified charge obligations. Explicit late-byte retries
-are available to an active superadmin in `/control/`, grant no additional quota credit, and refuse
+are available to an active superadmin in `/control/` (**Exports, migration & purge → Module purge
+receipts**), grant no additional quota credit, and refuse
 changed tenants, references, recovery generations or storage origins. Receipts are excluded from
 portable exports and invalidated by recovery; never copy one as deletion authority. There is no force
 rebind. A changed frozen graph requires a verified pre-intent recovery point or deliberate whole-tenant

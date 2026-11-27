@@ -72,7 +72,7 @@ The command is idempotent. Confirm container health before provisioning domains.
 Managed fair-use caps (products/assets/machines/events/staff/storage/print/email/API-clients) activate
 automatically once `PLATFORM_DOMAIN_SUFFIX` is set; they stay dormant on self-host. They are protective,
 not a paywall — a superadmin can raise any cap per space via `resource_limit_overrides` in the Django
-`/control/` admin (a numeric key, `-1`/`null` = unlimited; the `custom_domain` boolean grants a managed
+`/control/` admin under **Organizations & makerspaces → Makerspaces** (a numeric key, `-1`/`null` = unlimited; the `custom_domain` boolean grants a managed
 space its own custom domain).
 
 The per-space object-storage counter (`Makerspace.storage_bytes_used`) is maintained incrementally on

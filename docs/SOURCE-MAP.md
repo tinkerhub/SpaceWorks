@@ -24,6 +24,8 @@
   registries (`NESTED_MAKERSPACE_LOOKUPS`, `GLOBAL_ADMIN_MODELS`). `config/admin_audit.py` is the
   `AdminAuditMixin` that writes `control.object_*` audit rows (changed field names, never values) for raw
   `/control/` edits; `config/admin_source_gate.py` gates `/control/` writes, custom views included.
+  `config/unfold.py` is the Unfold theme/branding; `config/unfold_navigation.py` is the task-grouped
+  `/control/` sidebar — one entry per registered admin, enforced by `tests/test_admin_navigation.py`.
 - `backend/apps/accounts/` — custom `User` model (`AUTH_USER_MODEL`), browser JWT auth, attested device
   grants/rotating refresh families, Google/Apple social identities + nonce/JWKS verification, and the
   Auth & RBAC module: thin `rbac.py` import surface/coordinator over `rbac_actions.py`,

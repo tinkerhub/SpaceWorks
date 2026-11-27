@@ -24,14 +24,14 @@ Row actions: **Change role**, **Reset password**, **Revoke**, and (superadmin on
 A superadmin can do the same thing in the Django control plane, which is how the first Space Manager
 of a makerspace is usually created; that Space Manager then adds everyone else from the console.
 
-1. **Users → Add user**: username and password, then **Save and continue editing**.
+1. **People & access → Users → Add user**: username and password, then **Save and continue editing**.
 2. Under **Makerspace memberships**, **Add another**, pick the makerspace and its role
    (for example *Tinker Space · Space Manager*), then **Save**.
 
 The **Role** field on the user page is a legacy label and grants nothing: sign-in is decided only by
 memberships, so a user labelled Space Manager with no membership gets "Staff access is required."
 (`/control/` warns when you save one). A membership can also be added from the makerspace's own page
-or **Makerspace memberships → Add**. Role changes there are audited; to remove someone, select the
+or **People & access → Staff memberships → Add**. Role changes there are audited; to remove someone, select the
 membership and run **Revoke selected memberships** (memberships are not deleted). A saved membership
 cannot be moved to another user or makerspace; revoke it and add a new one. Granting checks the same
 archive and staff-quota rules as **Add staff**. Hidden makerspaces are not listed and refuse this

@@ -1557,8 +1557,9 @@ not module keys** (one app can own several keys — `printing`/`machines`/`machi
 - **A sidebar entry must be omitted, not permission-hidden.** Unfold calls `str(link)` on every item to
   compute `active` **before** consulting the permission callback, so a `reverse_lazy` to a route the
   tombstoned app no longer registers raises `NoReverseMatch` and 500s the whole console.
-  `_item(..., app_label=...)` returns `None` and `_prune_navigation` drops it (and any group left
-  empty). `config/unfold.py` reads the env directly because settings *imports* it.
+  `_item(..., app_label=...)` in `config/unfold_navigation.py` returns `None` and `prune_navigation`
+  drops it (and any group left empty). That module reads the env directly because settings imports
+  `config/unfold.py`, which imports it.
 - **URL includes are spliced in place, never appended** (`config.urls.separable`): resolution is
   order-sensitive. `include()` is evaluated only when the app is active, because a genuinely gutted app
   has no urlconf to import.

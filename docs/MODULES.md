@@ -605,7 +605,7 @@ scripts/spaceworks-compose.sh bundled run --rm --no-deps backend --role manageme
   Unknown historical charges receive no guessed credit. A conservative overcount can be reconciled
   after verifying storage.
 - Keep the receipt. An upload already admitted by storage can finish late; an active superadmin can
-  explicitly retry its cleanup in `/control/`. Completed retries grant no second quota credit. Receipts
+  explicitly retry its cleanup in `/control/` (**Exports, migration & purge → Module purge receipts**). Completed retries grant no second quota credit. Receipts
   never schedule themselves, cannot be rebound to another tenant or storage origin, and are invalidated
   by recovery or a subsequent reinstall. A stale frozen graph requires recovery or an explicitly
   confirmed whole-tenant purge, rather than a force option.
