@@ -107,7 +107,7 @@ export function DirectLoanReturnModal({
   const canSubmit = evidenceId !== null && notes.trim().length > 0 && (!scanRequired || qrPayload.trim().length > 0) && fullyResolved && !pending;
   const missing = [
     evidenceId === null ? "a return photo" : null,
-    !notes.trim() ? "return notes" : null,
+    !notes.trim() ? "a return remark" : null,
     scanRequired && !qrPayload.trim() ? "the return QR scan" : null,
   ].filter(Boolean);
 
@@ -130,14 +130,14 @@ export function DirectLoanReturnModal({
         if (qr.canEdit()) onCancel();
       }}
       title={loan ? `Return ${loan.target_label}` : "Return direct handout"}
-      description="A return needs a photo of what came back and a note on its condition."
+      description="Scan the return QR, record how each unit came back, then add a photo and a remark on its condition."
       size="lg"
       footer={
         <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-end">
           {missing.length ? <p className="text-caption text-ink-muted sm:mr-auto">Still needed: {missing.join(", ")}.</p> : null}
           <Button disabled={pending} onClick={() => { if (qr.canEdit()) onCancel(); }}>Cancel</Button>
           <Button variant="primary" type="submit" form="direct-loan-return-form" disabled={!canSubmit} loading={pending} loadingLabel="Returning…">
-            Submit return
+            Record return
           </Button>
         </div>
       }
@@ -150,7 +150,12 @@ export function DirectLoanReturnModal({
           if (canSubmit && qr.canEdit()) onSubmit(resolutions);
         }}
       >
-        <EvidenceUpload resourceContext={loan?.id} makerspaceId={makerspaceId} evidenceType="return" label="Return photo" disabled={pending} onUploaded={(id) => { if (qr.canEdit()) onEvidenceUploaded(id); }} />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <Field label="Return QR scan" optional={!scanRequired} className="min-w-0 flex-1">
+            <Input className="font-mono text-sm" value={qrPayload} disabled={pending} onChange={(event) => { if (qr.canEdit()) { qr.closeCamera(); setShowScanner(false); onQrPayloadChange(event.target.value); } }} />
+          </Field>
+          <Button startIcon={<ScanLine />} disabled={pending} onClick={() => { if (qr.canEdit()) { qr.openCamera(); setShowScanner(true); } }}>Scan QR</Button>
+        </div>
         <DirectLoanReturnOutcomes
           items={returnItems}
           qtyState={qtyState}
@@ -160,13 +165,8 @@ export function DirectLoanReturnModal({
           onQtyChange={updateQty}
           onAssetChange={updateAsset}
         />
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-          <Field label="Return QR scan" optional={!scanRequired} className="min-w-0 flex-1">
-            <Input className="font-mono text-sm" value={qrPayload} disabled={pending} onChange={(event) => { if (qr.canEdit()) { qr.closeCamera(); setShowScanner(false); onQrPayloadChange(event.target.value); } }} />
-          </Field>
-          <Button startIcon={<ScanLine />} disabled={pending} onClick={() => { if (qr.canEdit()) { qr.openCamera(); setShowScanner(true); } }}>Scan QR</Button>
-        </div>
-        <Field label="Return notes" helperText="What came back, and in what condition.">
+        <EvidenceUpload resourceContext={loan?.id} makerspaceId={makerspaceId} evidenceType="return" label="Return photo" disabled={pending} onUploaded={(id) => { if (qr.canEdit()) onEvidenceUploaded(id); }} />
+        <Field label="Return remark" helperText="What came back, and in what condition.">
           <Textarea value={notes} disabled={pending} onChange={(event) => { if (qr.canEdit()) onNotesChange(event.target.value); }} />
         </Field>
         <ErrorText message={error} />

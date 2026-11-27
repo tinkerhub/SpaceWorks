@@ -59,7 +59,7 @@ it("ordinary same-row refetch preserves the current draft, uploaded photo and co
   expect(screen.getByText("Photo uploaded")).toBeVisible();
   expect(screen.getByRole("button", { name: "Remove UNIT-1" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Remove UNIT-2" })).toBeVisible();
-  fireEvent.click(dialog().getByRole("button", { name: "Issue" }));
+  fireEvent.click(dialog().getByRole("button", { name: /^Issue \d+ units?$/ }));
   await waitFor(() => expect(net.calls.some((call) => call.path === "/admin/requests/1/issue")).toBe(true));
   expect(net.calls.find((call) => call.path === "/admin/requests/1/issue")?.body).toEqual({
     evidence_id: 71, remark: "Keep my draft", rejects: [], asset_qr_payloads: ["UNIT-2", "UNIT-1"],
@@ -92,16 +92,16 @@ it("exact unit count and photo remain required when no container is selected", a
   mountHardware(panel());
   await screen.findByText("Borrower A");
   queueAction("Borrower A");
-  fireEvent.click(dialog().getByRole("button", { name: "Issue" }));
+  fireEvent.click(dialog().getByRole("button", { name: /^Issue \d+ units?$/ }));
   expect(screen.getByText("Upload an issue photo before issuing.")).toBeVisible();
   await uploadPhoto();
   await scanAsset("UNIT-1");
   await screen.findByRole("button", { name: "Remove UNIT-1" });
-  fireEvent.click(dialog().getByRole("button", { name: "Issue" }));
+  fireEvent.click(dialog().getByRole("button", { name: /^Issue \d+ units?$/ }));
   expect(screen.getByText(/Scan exactly 2 asset QR code/)).toBeVisible();
   expect(net.calls.some((call) => call.path.endsWith("/issue"))).toBe(false);
   await scanAsset("UNIT-2");
   await screen.findByRole("button", { name: "Remove UNIT-2" });
-  fireEvent.click(dialog().getByRole("button", { name: "Issue" }));
+  fireEvent.click(dialog().getByRole("button", { name: /^Issue \d+ units?$/ }));
   await waitFor(() => expect(net.calls.filter((call) => call.path.endsWith("/issue"))).toHaveLength(1));
 });

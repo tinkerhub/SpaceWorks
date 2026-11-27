@@ -98,6 +98,7 @@ export function RepeatOffendersTable({ rows, truncated, isSuperadmin, hasAnonymo
         </TBody>
       </Table>
       {truncated ? <p className="text-caption text-ink-muted">Showing the top offenders only.</p> : null}
+      {!isSuperadmin ? <p className="text-caption text-ink-muted">Only a platform admin can restrict or restore a requester's access.</p> : null}
     </div>
   );
 }

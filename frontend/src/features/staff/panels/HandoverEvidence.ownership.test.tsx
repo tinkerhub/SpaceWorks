@@ -33,12 +33,12 @@ it("actual unkeyed issue dialog reuse fences a held presign and requires B's own
   view.rerender(<AssignIssueModal {...modal} row={nextRow} onSubmit={submit} />);
   await release(presignA, json(evidenceContract("PUT", 71)));
   expect(net.calls.some((call) => call.path === storageUrl)).toBe(false);
-  fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
   expect(screen.getByText("Upload an issue photo before issuing.")).toBeVisible();
   expect(submit).not.toHaveBeenCalled();
   chooseFile("Issue photo", photo);
   await screen.findByText("Photo uploaded");
-  fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
   expect(submit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ evidenceId: 72, boxCode: "", assetQrPayloads: [] }));
 });
 
@@ -55,10 +55,10 @@ it.each(["success", "error"])("unkeyed return dialog rejects late A raw %s witho
   await screen.findByText("Photo uploaded");
   await release(rawA, outcome === "success" ? noContent() : new Response(null, { status: 503 }));
   expect(screen.queryByText(/Photo upload failed/)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Submit return" }));
+  fireEvent.click(screen.getByRole("button", { name: "Record return" }));
   expect(screen.getByText("Return remark is required.")).toBeVisible();
   expect(submit).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText(/^Remark/), { target: { value: "All back intact" } });
-  fireEvent.click(screen.getByRole("button", { name: "Submit return" }));
+  fireEvent.change(screen.getByLabelText(/^Return remark/), { target: { value: "All back intact" } });
+  fireEvent.click(screen.getByRole("button", { name: "Record return" }));
   expect(submit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ evidenceId: 72, remark: "All back intact", boxCode: "" }));
 });

@@ -65,16 +65,39 @@ export function AssignIssueModal({ row, open, pending, error, onClose, onSubmit,
     [itemId]: { broken: current[itemId]?.broken ?? 0, disposition },
   }));
 
+  // Live mirror of submitAssign's checks, so staff see what is still missing before they press Issue.
+  const pickedCode = containerSelected ? (assignedContainerCode || boxCode).trim() : "";
+  const overflowItem = (row?.items ?? []).find((item) => (rejects[item.id]?.broken ?? 0) > item.accepted_quantity);
+  const keptScans = scanned.filter((item) => !item.reject);
+  const countedKept = (row?.items ?? []).filter((item) => !item.requires_asset_qr).reduce((sum, item) => sum + item.accepted_quantity - (rejects[item.id]?.broken ?? 0), 0);
+  // Units that leave the desk: counted units not rejected, plus every tracked unit not marked broken.
+  const handingOver = Math.max(0, countedKept + requiredScans - (scanned.length - keptScans.length));
+  const missing = [
+    containerSelected && !pickedCode ? "scan or choose a container" : null,
+    evidenceId === null ? "upload an issue photo" : null,
+    overflowItem ? `reject no more than ${overflowItem.accepted_quantity} of ${overflowItem.product_name}` : null,
+    scanned.length < requiredScans ? `scan ${requiredScans - scanned.length} more asset QR code${requiredScans - scanned.length === 1 ? "" : "s"}` : null,
+    scanned.length > requiredScans ? `remove ${scanned.length - requiredScans} extra asset QR code${scanned.length - requiredScans === 1 ? "" : "s"}` : null,
+    !overflowItem && scanned.length === requiredScans && countedKept + keptScans.length <= 0 ? "leave at least one unit to issue" : null,
+  ].filter(Boolean);
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       size="lg"
       title={row ? `Issue request #${row.id}` : "Issue request"}
-      description="Take the issue photo and scan each individually tracked unit. Use a container if needed."
-      footer={<FormFooter formId="assign-issue-form" pending={pending} submitLabel="Issue" onCancel={onClose} />}
+      description="Check the items, scan each individually tracked unit, add a container if needed, then take the issue photo."
+      footer={(
+        <div className="grid gap-3">
+          <p className="text-body-ui text-ink-muted" aria-live="polite">{missing.length ? `Before issuing: ${missing.join(", ")}.` : "Ready to issue."}</p>
+          <FormFooter formId="assign-issue-form" pending={pending} submitLabel={`Issue ${handingOver} unit${handingOver === 1 ? "" : "s"}`} onCancel={onClose} />
+        </div>
+      )}
     >
       <form id="assign-issue-form" className="grid gap-5" onSubmit={(event) => submitForm(event, () => submitAssign())}>
+        <IssueItems row={row} pending={pending} rejects={rejects} setBroken={setBroken} setDisposition={setDisposition} />
+        {requiredScans > 0 ? <AssetScanList canEdit={qr.canEdit} scanned={scanned} requiredScans={requiredScans} pending={pending} onScan={() => { if (qr.canEdit()) { qr.openCamera(); setShowScanner(true); } }} onManual={(payload) => void handleScan(payload)} onRemove={(payload) => { if (qr.canEdit()) setScanned((items) => items.filter((item) => item.payload !== payload)); }} onReject={(payload, reject) => { if (qr.canEdit()) setScanned((items) => items.map((item) => (item.payload === payload ? { ...item, reject } : item))); }} /> : null}
         <CheckboxField label="Use a container" checked={containerSelected} disabled={pending || hasAssignedContainer} onCheckedChange={(checked) => { if (!qr.canEdit()) return; setUseContainer(checked === true); setValidationError(""); }} description={hasAssignedContainer ? "A container is already assigned to this request." : "Optional. Scan or choose a container to carry the items."} />
         {assignedContainerCode ? (
           <p className="text-caption text-ink-muted">Assigned container: <span className="font-mono text-ink">{assignedContainerCode}</span></p>
@@ -88,8 +111,6 @@ export function AssignIssueModal({ row, open, pending, error, onClose, onSubmit,
         <Field label="Remark">
           <Textarea rows={3} value={remark} disabled={pending} onChange={(event) => { if (qr.canEdit()) setRemark(event.target.value); }} />
         </Field>
-        {requiredScans > 0 ? <AssetScanList canEdit={qr.canEdit} scanned={scanned} requiredScans={requiredScans} pending={pending} onScan={() => { if (qr.canEdit()) { qr.openCamera(); setShowScanner(true); } }} onManual={(payload) => void handleScan(payload)} onRemove={(payload) => { if (qr.canEdit()) setScanned((items) => items.filter((item) => item.payload !== payload)); }} onReject={(payload, reject) => { if (qr.canEdit()) setScanned((items) => items.map((item) => (item.payload === payload ? { ...item, reject } : item))); }} /> : null}
-        <IssueItems row={row} pending={pending} rejects={rejects} setBroken={setBroken} setDisposition={setDisposition} />
         {showScanner ? <QrScanner onScan={(payload) => handleScan(payload, cameraVisit)} onClose={closeScanner} /> : null}
         <ErrorText message={validationError || error} />
       </form>
@@ -136,7 +157,7 @@ function AssetScanList({ scanned, requiredScans, pending, canEdit, onScan, onMan
       {scanned.length ? (
         <ul className="grid gap-2">
           {scanned.map((item) => (
-            <li key={item.payload} className="flex flex-wrap items-center gap-2 rounded-lg border border-line-strong bg-canvas py-1.5 pl-3 pr-1 text-body-ui text-ink">
+            <li key={item.payload} className="flex flex-wrap items-center gap-2 rounded-lg border border-line-strong bg-canvas py-0.5 pl-3 pr-0.5 text-body-ui text-ink">
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.label}</span>
               <Dropdown
                 aria-label={`Condition of ${item.label}`}
@@ -146,15 +167,15 @@ function AssetScanList({ scanned, requiredScans, pending, canEdit, onScan, onMan
                 onChange={(event) => onReject(item.payload, event.target.value === "issue" ? undefined : (event.target.value as Disposition))}
               >
                 <option value="issue">Issue this unit</option>
-                <option value="needs_fix">Broken: to-be-fixed shelf</option>
-                <option value="remove">Broken: mark damaged</option>
+                <option value="needs_fix">Broken: fix shelf</option>
+                <option value="remove">Broken: remove from inventory</option>
               </Dropdown>
               <button
                 type="button"
                 aria-label={`Remove ${item.label}`}
                 disabled={pending}
                 onClick={() => onRemove(item.payload)}
-                className="inline-flex size-7 items-center justify-center rounded-full text-ink-muted hover:bg-emphasis hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-emphasis hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed"
               >
                 <X aria-hidden="true" className="size-4" />
               </button>
@@ -187,16 +208,16 @@ function IssueItems({ row, pending, rejects, setBroken, setDisposition }: { row:
               {item.requires_asset_qr ? <Chip size="sm">Scan each unit</Chip> : null}
             </div>
             {item.requires_asset_qr ? (
-              <p className="text-caption text-ink-muted">Individually tracked - issued by the asset QR scans above, where a broken unit can be marked.</p>
+              <p className="text-caption text-ink-muted">Individually tracked - issued by the asset QR scans below, where a broken unit can be marked.</p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-start">
                 <Field label="Reject as broken">
-                  <Input type="number" min="0" max={item.accepted_quantity} value={rejects[item.id]?.broken ?? 0} disabled={pending} onChange={(event) => setBroken(item.id, Number(event.target.value))} />
+                  <Input type="number" inputMode="numeric" min="0" max={item.accepted_quantity} value={rejects[item.id]?.broken ?? 0} disabled={pending} onChange={(event) => setBroken(item.id, Number(event.target.value))} />
                 </Field>
                 {(rejects[item.id]?.broken ?? 0) > 0 ? (
                   <Field label="Send broken units to">
                     <Dropdown value={rejects[item.id]?.disposition ?? "needs_fix"} disabled={pending} onChange={(event) => setDisposition(item.id, event.target.value as Disposition)}>
-                      <option value="needs_fix">To-be-fixed shelf</option>
+                      <option value="needs_fix">Fix shelf</option>
                       <option value="remove">Remove from inventory</option>
                     </Dropdown>
                   </Field>

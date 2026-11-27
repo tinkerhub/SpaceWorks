@@ -7,7 +7,7 @@ export type DepartedAsset = { asset_id: number; asset_tag: string; status: strin
 export type ReturnItem = DirectLoanReturnItem & { departed_assets?: DepartedAsset[] };
 
 const STATUS_LABEL: Record<string, string> = {
-  available: "back in stock", reserved: "back in stock", maintenance: "on the to-be-fixed shelf",
+  available: "back in stock", reserved: "back in stock", maintenance: "on the fix shelf",
   damaged: "marked damaged", retired: "retired", lost: "marked lost",
 };
 
@@ -74,6 +74,7 @@ export function DirectLoanReturnOutcomes({
                 <Field key={bucket.key} label={bucket.label}>
                   <Input
                     type="number"
+                    inputMode="numeric"
                     min="0"
                     max={item.remaining_quantity}
                     value={(qtyState[item.item_id] ?? { returned: 0, damaged: 0, missing: 0 })[bucket.key]}
@@ -86,6 +87,7 @@ export function DirectLoanReturnOutcomes({
           </div>
         ),
       )}
+      <p className="text-caption text-ink-muted">Damaged or missing units are recorded against the borrower in Accountability; the handout itself is marked returned.</p>
       {!fullyResolved ? <p className="text-caption text-warning-fg">Resolve every outstanding unit before submitting.</p> : null}
     </fieldset>
   );

@@ -95,3 +95,34 @@ describe("DirectLoans with member accounts but no membership", () => {
     expect(screen.queryByText("Member claim code")).toBeNull();
   });
 });
+
+describe("DirectLoans page order", () => {
+  const before = (first: HTMLElement, second: HTMLElement) =>
+    expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  it("asks for the borrower, then items, QR codes and the container, then the photo", async () => {
+    renderPanel([...CORE, "containers"]);
+
+    const container = await screen.findByRole("button", { name: "Scan container" });
+    const borrower = screen.getByRole("combobox", { name: "Borrower" });
+    const items = screen.getByRole("heading", { name: "Items" });
+    const codes = screen.getByRole("heading", { name: "QR codes" });
+    const photo = screen.getByLabelText("Issue photo");
+    before(borrower, items);
+    before(items, codes);
+    before(codes, container);
+    before(container, photo);
+  });
+
+  it("lists handout loans right under the form, with claim codes last and open loans read as on loan", async () => {
+    renderPanel([...CORE, "membership", "member_accounts"]);
+
+    const claim = await screen.findByText("Member claim code");
+    const loans = screen.getByRole("heading", { name: "Handout loans" });
+    before(screen.getByRole("heading", { name: "New handout" }), loans);
+    before(loans, claim);
+    const table = screen.getByRole("region", { name: "Handout loans" });
+    expect(await within(table).findByText("On loan")).toBeVisible();
+    expect(within(table).queryByText("Lent")).toBeNull();
+  });
+});

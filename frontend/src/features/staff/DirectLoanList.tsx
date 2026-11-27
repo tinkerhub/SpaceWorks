@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Button, EmptyState, ErrorText, SectionHeading, SkeletonRows, Table, TBody, TD, TH, THead, TR, useToast } from "../../components/ui";
 import { staffRequest } from "../../lib/api";
+import { useMediaQuery } from "../../lib/useMediaQuery";
 import { evidenceErrorText } from "./evidenceUi";
 import { StatusWord } from "./panels/shared";
 
@@ -45,6 +46,9 @@ export function DirectLoanList({
   onReturn: (loan: DirectLoan) => void;
 }) {
   const { showToast } = useToast();
+  // Below sm each handout is a card (QueuesList pattern): its Return and photo buttons sit under it
+  // instead of past an 840px table's sideways scroll. Only one structure is rendered.
+  const phone = useMediaQuery("(max-width: 639.98px)");
   const [evidenceError, setEvidenceError] = useState<{ loanId: number; message: string } | null>(null);
   const openEvidence = async (loanId: number, evidenceId: number) => {
     setEvidenceError(null);
@@ -58,6 +62,33 @@ export function DirectLoanList({
     }
   };
 
+  const summary = (loan: DirectLoan, returned: boolean) => (
+    <>
+      <p className="font-semibold text-ink">{loan.target_label}</p>
+      <p className="mt-0.5 text-caption text-ink-muted">
+        {loan.items.map((item) => `${item.product_name} ×${item.quantity}`).join(", ")}
+        {loan.container_label ? `${loan.items.length ? " · " : ""}Given in ${loan.container_label}` : ""}
+      </p>
+      {returned && loan.return_notes ? <p className="mt-1 text-caption text-ink-secondary">Return remark: {loan.return_notes}</p> : null}
+      {evidenceError?.loanId === loan.id ? <p className="mt-1 text-caption text-danger-fg" role="alert">{evidenceError.message}</p> : null}
+    </>
+  );
+  const photos = (loan: DirectLoan, returned: boolean) => (
+    <>
+      {loan.issue_evidence_id ? (
+        <Button variant="quiet" size="sm" onClick={() => void openEvidence(loan.id, loan.issue_evidence_id as number)}>View issue photo</Button>
+      ) : null}
+      {returned && loan.return_evidence_id ? (
+        <Button variant="quiet" size="sm" onClick={() => void openEvidence(loan.id, loan.return_evidence_id as number)}>View return photo</Button>
+      ) : null}
+      {!loan.issue_evidence_id && !(returned && loan.return_evidence_id) ? <span className="text-ink-muted">—</span> : null}
+    </>
+  );
+  const status = (loan: DirectLoan) => (
+    <StatusWord status={loan.status} label={directLoanStatusLabel(loan.status)} tone={loan.status === "checked_out" ? "info" : loan.status === "returned" ? "success" : undefined} />
+  );
+  const dueText = (loan: DirectLoan) => (loan.due_at ? dateTime.format(new Date(loan.due_at)) : "No due date");
+
   return (
     <section className="grid gap-3">
       <SectionHeading title="Handout loans" description="Tools lent from the desk. Return them here when they come back." />
@@ -65,57 +96,77 @@ export function DirectLoanList({
       {!loading && !loans.length ? (
         <EmptyState title="No handouts yet" description="Issue a handout above and it will show up here until it's returned." />
       ) : (
-        <Table label="Handout loans" className="min-w-[840px]" aria-busy={loading}>
-          <THead>
-            <tr>
-              <TH>Handout</TH>
-              <TH>Borrower</TH>
-              <TH>Status</TH>
-              <TH>Due</TH>
-              <TH>Issued by</TH>
-              <TH>Photos</TH>
-              <TH><span className="sr-only">Actions</span></TH>
-            </tr>
-          </THead>
-          <TBody>
-            {loading ? <SkeletonRows rows={4} cols={7} /> : loans.map((loan) => {
-              const returned = loan.status !== "checked_out";
-              return (
-                <TR key={loan.id}>
-                  <TD className="min-w-56">
-                    <p className="font-semibold text-ink">{loan.target_label}</p>
-                    <p className="mt-0.5 text-caption text-ink-muted">
-                      {loan.items.map((item) => `${item.product_name} ×${item.quantity}`).join(", ")}
-                      {loan.container_label ? `${loan.items.length ? " · " : ""}Given in ${loan.container_label}` : ""}
-                    </p>
-                    {returned && loan.return_notes ? <p className="mt-1 text-caption text-ink-secondary">Return notes: {loan.return_notes}</p> : null}
-                    {evidenceError?.loanId === loan.id ? <p className="mt-1 text-caption text-danger-fg" role="alert">{evidenceError.message}</p> : null}
-                  </TD>
-                  <TD className="min-w-32 text-ink [overflow-wrap:anywhere]">{loan.borrower_name || "—"}</TD>
-                  <TD>
-                    <StatusWord status={loan.status} label={directLoanStatusLabel(loan.status)} tone={loan.status === "checked_out" ? "info" : loan.status === "returned" ? "success" : undefined} />
-                  </TD>
-                  <TD className="whitespace-nowrap text-ink-secondary">{loan.due_at ? dateTime.format(new Date(loan.due_at)) : "No due date"}</TD>
-                  <TD className="text-ink-secondary">{loan.issued_by?.username ?? "—"}</TD>
-                  <TD>
-                    <div className="flex flex-wrap gap-x-3">
-                      {loan.issue_evidence_id ? (
-                        <Button variant="quiet" size="sm" onClick={() => void openEvidence(loan.id, loan.issue_evidence_id as number)}>View issue photo</Button>
-                      ) : null}
-                      {returned && loan.return_evidence_id ? (
-                        <Button variant="quiet" size="sm" onClick={() => void openEvidence(loan.id, loan.return_evidence_id as number)}>View return photo</Button>
-                      ) : null}
-                      {!loan.issue_evidence_id && !(returned && loan.return_evidence_id) ? <span className="text-ink-muted">—</span> : null}
-                    </div>
-                  </TD>
-                  <TD className="text-right">
-                    {loan.status === "checked_out" ? <Button size="sm" onClick={() => onReturn(loan)}>Return</Button> : null}
-                  </TD>
-                </TR>
-              );
-            })}
-          </TBody>
-        </Table>
+        phone ? (
+          loading ? (
+            <p className="rounded-lg border border-line bg-canvas p-4 text-body-ui text-ink-muted" aria-busy="true">Loading handouts…</p>
+          ) : (
+            <ul aria-label="Handout loans" className="grid gap-3">
+              {loans.map((loan) => {
+                const returned = loan.status !== "checked_out";
+                return (
+                  <li key={loan.id} className="grid min-w-0 gap-3 rounded-lg border border-line bg-canvas p-4 [overflow-wrap:anywhere]">
+                    <div className="min-w-0">{summary(loan, returned)}</div>
+                    <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-body-ui">
+                      <dt className="text-ink-muted">Borrower</dt>
+                      <dd className="min-w-0 text-ink">{loan.borrower_name || "—"}</dd>
+                      <dt className="text-ink-muted">Status</dt>
+                      <dd className="min-w-0">{status(loan)}</dd>
+                      <dt className="text-ink-muted">Due</dt>
+                      <dd className="min-w-0 text-ink-secondary">{dueText(loan)}</dd>
+                      <dt className="text-ink-muted">Issued by</dt>
+                      <dd className="min-w-0 text-ink-secondary">{loan.issued_by?.username ?? "—"}</dd>
+                      <dt className="text-ink-muted">Photos</dt>
+                      <dd className="flex min-w-0 flex-wrap gap-x-3">{photos(loan, returned)}</dd>
+                    </dl>
+                    {loan.status === "checked_out" ? (
+                      <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+                        <Button size="sm" onClick={() => onReturn(loan)}>Return</Button>
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )
+        ) : (
+          <Table label="Handout loans" className="min-w-[840px]" aria-busy={loading}>
+            <THead>
+              <tr>
+                <TH>Handout</TH>
+                <TH>Borrower</TH>
+                <TH>Status</TH>
+                <TH>Due</TH>
+                <TH>Issued by</TH>
+                <TH>Photos</TH>
+                <TH><span className="sr-only">Actions</span></TH>
+              </tr>
+            </THead>
+            <TBody>
+              {loading ? <SkeletonRows rows={4} cols={7} /> : loans.map((loan) => {
+                const returned = loan.status !== "checked_out";
+                return (
+                  <TR key={loan.id}>
+                    <TD className="min-w-56">
+                      {summary(loan, returned)}
+                    </TD>
+                    <TD className="min-w-32 text-ink [overflow-wrap:anywhere]">{loan.borrower_name || "—"}</TD>
+                    <TD>
+                      {status(loan)}
+                    </TD>
+                    <TD className="whitespace-nowrap text-ink-secondary">{dueText(loan)}</TD>
+                    <TD className="text-ink-secondary">{loan.issued_by?.username ?? "—"}</TD>
+                    <TD>
+                      <div className="flex flex-wrap gap-x-3">{photos(loan, returned)}</div>
+                    </TD>
+                    <TD className="text-right">
+                      {loan.status === "checked_out" ? <Button size="sm" onClick={() => onReturn(loan)}>Return</Button> : null}
+                    </TD>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </Table>
+        )
       )}
     </section>
   );
@@ -124,7 +175,7 @@ export function DirectLoanList({
 function directLoanStatusLabel(status: string) {
   switch (status) {
     case "checked_out":
-      return "Lent";
+      return "On loan";
     case "returned":
       return "Returned";
     default: {

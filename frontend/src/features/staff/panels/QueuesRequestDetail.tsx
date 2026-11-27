@@ -6,6 +6,7 @@ import { StatusStepper } from "../../../components/ui/StatusStepper";
 import { staffRequest } from "../../../lib/api";
 import { evidenceErrorText } from "../evidenceUi";
 import type { HardwareRequest, RequestItem } from "./Queues";
+import { remainingCount } from "./QueuesReturnRequestModal";
 import { RequestTimelineBlock } from "./LoanTimeline";
 import { StatusWord } from "./shared";
 
@@ -18,7 +19,7 @@ type RequestAttributionFields = {
 const REQUEST_STATUS: Record<string, { label: string; tone: StatusTone }> = {
   draft: { label: "Draft", tone: "neutral" },
   pending_approval: { label: "Pending review", tone: "warning" },
-  accepted: { label: "Approved", tone: "info" },
+  accepted: { label: "Accepted", tone: "info" },
   issued: { label: "On loan", tone: "info" },
   partially_returned: { label: "Partly returned", tone: "warning" },
   returned: { label: "Returned", tone: "success" },
@@ -36,6 +37,23 @@ export function RequestStatus({ status }: { status: string }) {
 /** Date + time without seconds, in the viewer's locale. */
 export function formatWhen(value: string) {
   return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+/**
+ * The count that matters at this stage of the request: what was asked for while it waits
+ * for review, what was accepted once approved, and what is still out once handed over.
+ */
+export function itemQuantityText(item: RequestItem, status: string) {
+  if (status === "accepted") {
+    return item.accepted_quantity === item.requested_quantity
+      ? `×${item.accepted_quantity}`
+      : `×${item.accepted_quantity} of ${item.requested_quantity} requested`;
+  }
+  if (status === "issued" || status === "partially_returned") {
+    const out = remainingCount(item);
+    return out === item.issued_quantity ? `×${out} out` : `×${out} of ${item.issued_quantity} still out`;
+  }
+  return `×${item.requested_quantity}`;
 }
 
 export function hasItemIssues(item: RequestItem) {
@@ -96,7 +114,7 @@ export function RequestDetailDrawer({ row, canViewAudit, onClose }: { row: Hardw
             ) : null}
             {attributed?.accepted_by ? <DetailRow label="Accepted by">{formatActor(attributed.accepted_by)}</DetailRow> : null}
             {attributed?.issued_by ? <DetailRow label="Issued by">{formatActor(attributed.issued_by)}</DetailRow> : null}
-            {row.assigned_box_label ? <DetailRow label="Box">{row.assigned_box_label}</DetailRow> : null}
+            {row.assigned_box_label ? <DetailRow label="Container">{row.assigned_box_label}</DetailRow> : null}
             <DetailRow label="Return due">
               {row.return_due_at ? formatWhen(row.return_due_at) : "Not set"}
               {row.return_reminder_sent_at ? ` · reminder sent ${formatWhen(row.return_reminder_sent_at)}` : ""}
@@ -117,7 +135,7 @@ export function RequestDetailDrawer({ row, canViewAudit, onClose }: { row: Hardw
             <ul className="grid gap-2">
               {row.items.map((item) => (
                 <li key={item.id} className="rounded-lg border border-line px-4 py-3 text-body-ui">
-                  <p className="font-semibold text-ink">{item.product_name} <span className="font-normal text-ink-muted">×{item.requested_quantity}</span></p>
+                  <p className="font-semibold text-ink">{item.product_name} <span className="font-normal text-ink-muted">{itemQuantityText(item, row.status)}</span></p>
                   {item.storage_location ? <p className="text-caption text-ink-muted">Shelf: {item.storage_location}</p> : null}
                 </li>
               ))}

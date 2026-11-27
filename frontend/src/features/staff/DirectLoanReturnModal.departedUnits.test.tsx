@@ -36,7 +36,7 @@ it("lists units staff already moved off the loan as recorded automatically", () 
     departed_assets: [{ asset_id: 62, asset_tag: "UNIT-B", status: "maintenance" }],
   }));
 
-  expect(screen.getByText(/No longer out on this loan, recorded automatically: UNIT-B \(on the to-be-fixed shelf\)/)).toBeVisible();
+  expect(screen.getByText(/No longer out on this loan, recorded automatically: UNIT-B \(on the fix shelf\)/)).toBeVisible();
   expect(screen.queryByRole("alert")).toBeNull();
 });
 

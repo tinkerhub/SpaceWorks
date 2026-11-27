@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button, Chip, EmptyState, Table, TBody, TD, TH, THead, TR } from "../../../components/ui";
 import { useMediaQuery } from "../../../lib/useMediaQuery";
 import type { HardwareRequest } from "./Queues";
-import { formatWhen, hasItemIssues, RequestDetailDrawer, RequestStatus } from "./QueuesRequestDetail";
+import { formatWhen, hasItemIssues, itemQuantityText, RequestDetailDrawer, RequestStatus } from "./QueuesRequestDetail";
 
 const ON_LOAN = new Set(["issued", "partially_returned"]);
 
@@ -107,7 +107,7 @@ function RequestItems({ row }: { row: HardwareRequest }) {
     <ul className="grid gap-1">
       {row.items.map((item) => (
         <li key={item.id} className="min-w-0">
-          <span className="text-ink">{item.product_name}</span> <span className="text-ink-muted">×{item.requested_quantity}</span>
+          <span className="text-ink">{item.product_name}</span> <span className="text-ink-muted">{itemQuantityText(item, row.status)}</span>
           {item.storage_location ? <span className="block text-caption text-ink-muted">Shelf: {item.storage_location}</span> : null}
         </li>
       ))}

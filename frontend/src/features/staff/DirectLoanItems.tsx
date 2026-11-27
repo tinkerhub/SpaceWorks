@@ -34,7 +34,7 @@ type DirectLoanItemsProps = {
 };
 
 /**
- * What goes out: an optional container, counted items, and scanned unit/item QR codes.
+ * What goes out: counted items, scanned unit/item QR codes, and an optional container.
  * The parent remounts this (key) after each issue, which also clears scanner state.
  */
 export function DirectLoanItems(props: DirectLoanItemsProps) {
@@ -111,23 +111,6 @@ export function DirectLoanItems(props: DirectLoanItemsProps) {
 
   return (
     <div className="grid gap-6">
-      {containers ? <div className="grid gap-2">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-          <Field label="Container" optional className="min-w-0 flex-1">
-            <Dropdown id="direct-loan-container" value={containerId} disabled={disabled || containersLoading} onChange={(event) => { if (qr.canEdit()) { qr.closeCamera(); setScanner(null); onContainerChange(event.target.value); } }}>
-              <option value="">No container</option>
-              {containers.map((container) => (
-                <option key={container.id} value={container.id}>{container.label}</option>
-              ))}
-            </Dropdown>
-          </Field>
-          <Button startIcon={<ScanLine />} disabled={disabled} onClick={() => { if (qr.canEdit()) { setContainerScanError(""); openScanner("container"); } }}>
-            Scan container
-          </Button>
-        </div>
-        <ErrorText message={containerScanError} />
-      </div> : null}
-
       <div className="grid gap-3">
         <SectionHeading as="h3" title="Items" action={<Button size="sm" startIcon={<Plus />} disabled={disabled} onClick={addLine}>Add item</Button>} />
         {lines.length === 0 ? <p className="text-body-ui text-ink-muted">No counted items. Add one, or scan QR codes below.</p> : null}
@@ -177,6 +160,23 @@ export function DirectLoanItems(props: DirectLoanItemsProps) {
           <Textarea className="font-mono text-sm" rows={3} placeholder="One QR payload per line" value={qrPayloads} disabled={disabled} onChange={(event) => { if (qr.canEdit()) onQrPayloadsChange(event.target.value); }} />
         </Field>
       </div>
+
+      {containers ? <div className="grid gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <Field label="Container" optional className="min-w-0 flex-1">
+            <Dropdown id="direct-loan-container" value={containerId} disabled={disabled || containersLoading} onChange={(event) => { if (qr.canEdit()) { qr.closeCamera(); setScanner(null); onContainerChange(event.target.value); } }}>
+              <option value="">No container</option>
+              {containers.map((container) => (
+                <option key={container.id} value={container.id}>{container.label}</option>
+              ))}
+            </Dropdown>
+          </Field>
+          <Button startIcon={<ScanLine />} disabled={disabled} onClick={() => { if (qr.canEdit()) { setContainerScanError(""); openScanner("container"); } }}>
+            Scan container
+          </Button>
+        </div>
+        <ErrorText message={containerScanError} />
+      </div> : null}
 
       {scanner === "items" ? <QrScanner onScan={(payload) => handleScan(payload, cameraVisit)} onClose={closeScanner} /> : null}
       {scanner === "container" ? <QrScanner onScan={(payload) => handleContainerScan(payload, cameraVisit)} onClose={closeScanner} /> : null}

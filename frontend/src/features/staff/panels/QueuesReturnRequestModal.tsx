@@ -5,6 +5,7 @@ import { staffRequest } from "../../../lib/api";
 import { evidenceErrorText } from "../evidenceUi";
 import { EvidenceUpload } from "./EvidenceUpload";
 import { BoxCodeField, FormFooter, ShelfLine, submitForm } from "./QueuesModalShared";
+import type { RequestItem } from "./Queues";
 import type { AssetReturnOutcome, FormModalProps, ReturnRequestValues } from "./QueuesModalTypes";
 
 type PendingOutcome = AssetReturnOutcome | "pending";
@@ -79,10 +80,13 @@ export function ReturnRequestModal({ row, open, pending, error, onClose, onSubmi
       onClose={onClose}
       size="lg"
       title={row ? `Return request #${row.id}` : "Return request"}
-      description="Photograph what came back, note its condition, then record each item."
-      footer={<FormFooter formId="return-request-form" pending={pending} submitLabel="Submit return" onCancel={onClose} />}
+      description="Scan the container if one was used, record how each item came back, then photograph it and note its condition."
+      footer={<FormFooter formId="return-request-form" pending={pending} submitLabel="Record return" onCancel={onClose} />}
     >
       <form id="return-request-form" className="grid gap-5" onSubmit={(event) => submitForm(event, submitReturn)}>
+        {hasAssignedContainer && row?.assigned_box_label ? <p className="text-caption text-ink-muted">Assigned container: <span className="font-semibold text-ink">{row.assigned_box_label}</span></p> : null}
+        {hasAssignedContainer ? <BoxCodeField value={boxCode} onChange={setBoxCode} makerspaceId={makerspaceId} pending={pending} /> : null}
+        <ReturnItems row={row} resolutions={resolutions} assetOutcomes={assetOutcomes} pending={pending} onQuantityChange={updateResolution} onAssetOutcomeChange={updateAssetOutcome} />
         <div className="grid gap-4 sm:grid-cols-2">
           {issueUrl ? (
             <figure className="grid min-w-0 gap-1.5">
@@ -93,12 +97,9 @@ export function ReturnRequestModal({ row, open, pending, error, onClose, onSubmi
           {issueError ? <p className="text-caption text-warning-fg" role="status">{issueError}</p> : null}
           <EvidenceUpload resourceContext={row?.id} makerspaceId={makerspaceId} evidenceType="return" label="Return photo" disabled={pending} onUploaded={setEvidenceId} />
         </div>
-        {hasAssignedContainer && row?.assigned_box_label ? <p className="text-caption text-ink-muted">Assigned container: <span className="font-semibold text-ink">{row.assigned_box_label}</span></p> : null}
-        {hasAssignedContainer ? <BoxCodeField value={boxCode} onChange={setBoxCode} makerspaceId={makerspaceId} pending={pending} /> : null}
-        <Field label="Remark" helperText="Required. Note the condition of what came back.">
+        <Field label="Return remark" helperText="Required. Note the condition of what came back.">
           <Textarea rows={3} value={remark} disabled={pending} onChange={(event) => setRemark(event.target.value)} />
         </Field>
-        <ReturnItems row={row} resolutions={resolutions} assetOutcomes={assetOutcomes} pending={pending} onQuantityChange={updateResolution} onAssetOutcomeChange={updateAssetOutcome} />
         <ErrorText message={validationError || error} />
       </form>
     </Modal>
@@ -132,6 +133,7 @@ function ReturnItems({ row, resolutions, assetOutcomes, pending, onQuantityChang
     <section className="grid gap-3">
       <SectionHeading as="h3" title="Return outcomes" />
       {row?.items.map((item) => item.requires_asset_qr ? <SerializedReturnItem key={item.id} item={item} outcomes={assetOutcomes[item.id] ?? {}} pending={pending} onChange={onAssetOutcomeChange} /> : <QuantityReturnItem key={item.id} item={item} resolution={resolutions.find((entry) => entry.item_id === item.id)} pending={pending} onChange={onQuantityChange} />)}
+      <p className="text-caption text-ink-muted">Damaged or missing units are recorded against the borrower in Accountability, and the request closes with an issue once every unit is resolved.</p>
     </section>
   );
 }
@@ -169,7 +171,7 @@ function QuantityReturnItem({ item, resolution, pending, onChange }: { item: Non
       <div className="grid gap-3 sm:grid-cols-3">
         {(["returned", "damaged", "missing"] as const).map((key) => (
           <Field key={key} label={OUTCOME_LABELS[key]}>
-            <Input type="number" min="0" max={remainingCount(item)} value={resolution?.[key] ?? 0} disabled={pending} onChange={(event) => onChange(item.id, key, event.target.value)} />
+            <Input type="number" inputMode="numeric" min="0" max={remainingCount(item)} value={resolution?.[key] ?? 0} disabled={pending} onChange={(event) => onChange(item.id, key, event.target.value)} />
           </Field>
         ))}
       </div>
@@ -199,6 +201,7 @@ function countAssetOutcomes(assets: Array<{ outcome: AssetReturnOutcome }>) {
   };
 }
 
-function remainingCount(item: NonNullable<FormModalProps<ReturnRequestValues>["row"]>["items"][number]) {
+/** Units of one line still out on loan: issued minus everything already resolved. */
+export function remainingCount(item: Pick<RequestItem, "issued_quantity" | "returned_quantity" | "damaged_quantity" | "missing_quantity">) {
   return item.issued_quantity - item.returned_quantity - item.damaged_quantity - item.missing_quantity;
 }

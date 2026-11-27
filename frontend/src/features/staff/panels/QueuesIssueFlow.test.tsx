@@ -107,7 +107,7 @@ describe("Queues issue flow with the real handover form", () => {
     }
     await uploadPhoto();
     fireEvent.change(modal.getByLabelText(/^Remark/), { target: { value: "Handed over loose." } });
-    fireEvent.click(modal.getByRole("button", { name: "Issue" }));
+    fireEvent.click(modal.getByRole("button", { name: /^Issue \d+ units?$/ }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(handoverCalls()).toEqual([{
@@ -129,10 +129,10 @@ describe("Queues issue flow with the real handover form", () => {
     fireEvent.change(modal.getByLabelText(/^Asset QR code/), { target: { value: "asset-payload" } });
     fireEvent.click(modal.getByRole("button", { name: "Add code" }));
     expect(await modal.findByText("Asset QR codes (1/1)")).toBeVisible();
-    fireEvent.click(modal.getByRole("button", { name: "Issue" }));
+    fireEvent.click(modal.getByRole("button", { name: /^Issue \d+ units?$/ }));
 
     expect(await modal.findByText(/Container assigned, but issue failed: Issue temporarily unavailable/)).toBeVisible();
-    await waitFor(() => expect(modal.getByRole("button", { name: "Issue" })).toBeEnabled());
+    await waitFor(() => expect(modal.getByRole("button", { name: /^Issue \d+ units?$/ })).toBeEnabled());
     // Assignment also refetches the queue with a changed row. The open form must stay intact.
     await waitFor(() => expect(queryClient.getQueryData<{ results: HardwareRequest[] }>(["accepted", 7, 1, 24, ""])?.results[0].assigned_box_id).toBe(1));
     const toggle = modal.getByRole("checkbox", { name: /^Use a container/ });
@@ -152,7 +152,7 @@ describe("Queues issue flow with the real handover form", () => {
       { path: "/admin/requests/4/issue", body: issueBody },
     ]);
 
-    fireEvent.click(modal.getByRole("button", { name: "Issue" }));
+    fireEvent.click(modal.getByRole("button", { name: /^Issue \d+ units?$/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(handoverCalls()).toEqual([
       { path: "/admin/requests/4/assign-box", body: { box_code: "bin-code" } },

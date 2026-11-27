@@ -189,11 +189,11 @@ function DirectLoanVisit({ makerspace }: { makerspace: Makerspace }) {
             </Button>
           </div>
         </Card>
-        {claimCodesOn ? <MemberClaimCodes makerspaceId={makerspace.id} members={memberOptions} membershipOn={membershipOn} /> : null}
         <div className="grid gap-3">
           <DirectLoanList loans={loans.results} loading={loans.isLoading} error={loans.error} onReturn={openReturnModal} />
           <Pagination page={loans.page} totalPages={loans.totalPages} onChange={loans.setPage} count={loans.count} pageSize={loans.pageSize} />
         </div>
+        {claimCodesOn ? <MemberClaimCodes makerspaceId={makerspace.id} members={memberOptions} membershipOn={membershipOn} /> : null}
       </div>
       <DirectLoanReturnModal
         key={returnVisit}

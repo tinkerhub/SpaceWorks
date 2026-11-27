@@ -6,13 +6,17 @@ import { staffRequest } from "../../../lib/api";
 import { OUTCOME_OPTIONS, type ProblemReport, type TriageOutcome } from "./AccountabilityPanelTypes";
 import { errorText, type Makerspace } from "./shared";
 
+// Radix leaves every segment off for "", so nothing reads as chosen until staff pick.
+const NO_OUTCOME = "" as TriageOutcome;
+
 /** One open problem report from a public return, with its triage form. */
 export function ProblemReportCard({ row, makerspace, onTriaged }: { row: ProblemReport; makerspace: Makerspace; onTriaged: () => void }) {
   const { showToast } = useToast();
-  const [outcome, setOutcome] = useState<TriageOutcome>("no_issue");
+  // No outcome is preselected: staff must pick one deliberately before triage can be saved.
+  const [outcome, setOutcome] = useState<TriageOutcome | null>(null);
   const [quantities, setQuantities] = useState<Record<number, string>>({});
   const [note, setNote] = useState("");
-  const actionable = outcome !== "no_issue";
+  const actionable = outcome !== null && outcome !== "no_issue";
   const resolutions = actionable
     ? row.items
         .map((item) => ({ item_id: item.id, quantity: Number(quantities[item.id] || 0) }))
@@ -40,7 +44,7 @@ export function ProblemReportCard({ row, makerspace, onTriaged }: { row: Problem
       <SegmentedControl<TriageOutcome>
         ariaLabel={`Outcome for ${row.label || "this report"}`}
         size="sm"
-        value={outcome}
+        value={outcome ?? NO_OUTCOME}
         onValueChange={setOutcome}
         options={OUTCOME_OPTIONS}
         className="w-max max-w-full flex-wrap"
@@ -51,6 +55,7 @@ export function ProblemReportCard({ row, makerspace, onTriaged }: { row: Problem
             <Field key={item.id} label={`${item.product_name} (${item.issued_quantity} issued)`}>
               <Input
                 type="number"
+                inputMode="numeric"
                 min={0}
                 max={item.issued_quantity}
                 value={quantities[item.id] ?? ""}
@@ -64,8 +69,9 @@ export function ProblemReportCard({ row, makerspace, onTriaged }: { row: Problem
       <Field label="Triage note" optional><Textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} /></Field>
       {triage.error ? <ErrorText message={errorText(triage.error, "Could not save triage.")} /> : null}
       <div className="flex flex-wrap items-center justify-end gap-3">
+        {outcome === null ? <span className="text-caption text-ink-muted">Choose an outcome to save triage.</span> : null}
         {actionable && resolutions.length === 0 ? <span className="text-caption text-ink-muted">Enter how many units this applies to.</span> : null}
-        <Button size="sm" loading={triage.isPending} loadingLabel="Saving…" disabled={actionable && resolutions.length === 0} onClick={() => triage.mutate()}>
+        <Button size="sm" loading={triage.isPending} loadingLabel="Saving…" disabled={outcome === null || (actionable && resolutions.length === 0)} onClick={() => { if (outcome !== null) triage.mutate(); }}>
           Save triage
         </Button>
       </div>

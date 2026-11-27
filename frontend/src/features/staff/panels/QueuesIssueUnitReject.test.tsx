@@ -59,9 +59,9 @@ async function markBroken(tag: string, option: string) {
 describe("AssignIssueModal per-unit broken reject", () => {
   it("sends a broken unit as a reject by its QR and issues the rest", async () => {
     const onSubmit = await setUp();
-    await markBroken("OSC-B", "Broken: to-be-fixed shelf");
+    await markBroken("OSC-B", "Broken: fix shelf");
 
-    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
 
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
       boxCode: "", evidenceId: 9, remark: "Issued from staff app.",
@@ -72,10 +72,10 @@ describe("AssignIssueModal per-unit broken reject", () => {
 
   it("refuses to issue when every scanned unit is marked broken", async () => {
     const onSubmit = await setUp();
-    await markBroken("OSC-A", "Broken: mark damaged");
-    await markBroken("OSC-B", "Broken: mark damaged");
+    await markBroken("OSC-A", "Broken: remove from inventory");
+    await markBroken("OSC-B", "Broken: remove from inventory");
 
-    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
 
     expect(screen.getByText("Every unit is marked broken, so nothing would be issued.")).toBeVisible();
     expect(onSubmit).not.toHaveBeenCalled();
