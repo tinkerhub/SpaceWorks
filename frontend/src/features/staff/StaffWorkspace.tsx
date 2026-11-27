@@ -17,11 +17,13 @@ import type { StaffAuthUser } from "../../lib/api";
 import type { Makerspace } from "./panels/shared";
 import { canManagePlatform, isGlobalStaffAdmin } from "./staffSelection";
 import { moduleEnabled } from "../../lib/modules";
+import { ORGANIZATION_CONSOLE_PATH, organizationConsoleAvailable } from "../organizations/StaffOrganizationPage";
 
 export function StaffWorkspace({
   activeMakerspace,
   actions,
   isMachineOnly,
+  canSeeMachines = true,
   canConfigureMachineTypes,
   guestOnly,
   isSuperadmin,
@@ -37,6 +39,8 @@ export function StaffWorkspace({
   activeMakerspace?: Makerspace;
   actions: readonly string[];
   isMachineOnly: boolean;
+  /** Auth payload `can_see_machines`; omitted means no narrowing. */
+  canSeeMachines?: boolean;
   canConfigureMachineTypes: boolean;
   guestOnly: boolean;
   isSuperadmin: boolean;
@@ -58,6 +62,7 @@ export function StaffWorkspace({
     canIssueDirectLoan,
     canIssueRequest,
     canReturnRequest,
+    canViewEvidence,
     canReviewRequests,
     canCancelRequests,
     canCollectServiceRequests,
@@ -73,7 +78,10 @@ export function StaffWorkspace({
     defaultTab,
     handoutOnly,
     printingOnly,
-  } = getStaffAccess(actions, isSuperadmin, singleTenantLocked, isMachineOnly);
+  } = getStaffAccess(
+    actions, isSuperadmin, singleTenantLocked, isMachineOnly,
+    user.makerspaces.find((item) => item.id === selected)?.source === "organization", canSeeMachines,
+  );
   const visibleMakerspaces =
     singleTenantLocked && activeMakerspace
       ? [activeMakerspace]
@@ -166,6 +174,12 @@ export function StaffWorkspace({
         {activeMakerspace ? (
           <Chip size="sm" tone="outline" className="font-mono">{activeMakerspace.public_code ?? activeMakerspace.slug}</Chip>
         ) : null}
+        {/* Only for actors whose auth payload lists an organization role; ordinary staff see nothing new. */}
+        {!guestOnly && organizationConsoleAvailable(user, singleTenantLocked) ? (
+          <Button asChild variant="secondary" size="sm" className={canPickMakerspace ? undefined : "ml-auto"}>
+            <Link to={ORGANIZATION_CONSOLE_PATH}>Organization</Link>
+          </Button>
+        ) : null}
         {canPickMakerspace ? (
           <Button variant="secondary" size="sm" className="ml-auto hidden md:inline-flex" onClick={() => setSelected(null)}>
             Switch makerspace
@@ -199,6 +213,7 @@ export function StaffWorkspace({
           canIssueDirectLoan={canIssueDirectLoan}
           canIssueRequest={canIssueRequest}
           canReturnRequest={canReturnRequest}
+          canViewEvidence={canViewEvidence}
           canReviewRequests={canReviewRequests}
           canCancelRequests={canCancelRequests}
           canCollectServiceRequests={canCollectServiceRequests}

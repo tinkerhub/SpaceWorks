@@ -19,7 +19,7 @@ const loan = {
   items: [{ product_name: "Soldering Station", quantity: 1 }],
 };
 
-function renderPanel(modules: string[]) {
+function renderPanel(modules: string[], access: { canIssue?: boolean; canReturn?: boolean } = {}) {
   const makerspace = { id: 7, name: "Lab", public_code: "lab", slug: "lab", enabled_modules: modules } as Makerspace;
   staffRequest.mockImplementation(async (path: string) => {
     if (path.includes("/direct-loan-members")) return { results: [{ membership_id: 1, user_id: 11, display_name: "Ravi Kumar", username: "walkin_ravi", is_walk_in: true }] };
@@ -29,7 +29,7 @@ function renderPanel(modules: string[]) {
   });
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DirectLoans makerspace={makerspace} />
+      <DirectLoans makerspace={makerspace} {...access} />
     </QueryClientProvider>,
   );
 }
@@ -124,5 +124,20 @@ describe("DirectLoans page order", () => {
     const table = screen.getByRole("region", { name: "Handout loans" });
     expect(await within(table).findByText("On loan")).toBeVisible();
     expect(within(table).queryByText("Lent")).toBeNull();
+  });
+});
+
+describe("DirectLoans for a return-only role", () => {
+  it("lists the handouts with Return but offers no new-handout form or issue-only lookups", async () => {
+    renderPanel([...CORE, "containers", "membership", "member_accounts"], { canIssue: false, canReturn: true });
+
+    const table = await screen.findByRole("region", { name: "Handout loans" });
+    expect(await within(table).findByRole("button", { name: "Return" })).toBeVisible();
+    expect(screen.getByText("Take back tools lent from the desk.")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "New handout" })).toBeNull();
+    expect(screen.queryByText("Member claim code")).toBeNull();
+    // Each of these needs ISSUE_DIRECT_LOAN or VIEW_INVENTORY and would only 403.
+    const paths = staffRequest.mock.calls.map(([path]) => String(path));
+    expect(paths.some((path) => /direct-loan-members|\/inventory|\/containers|claim/.test(path))).toBe(false);
   });
 });

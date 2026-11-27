@@ -38,7 +38,7 @@ export function RequestsPagination({ page, count, size, busy = false, hasNext, o
   page: number; count: number; size: number; busy?: boolean; hasNext: boolean; onPage: (page: number) => void;
 }) {
   return <nav aria-label="Request pages" className="flex flex-wrap items-center justify-between gap-3">
-    <p className="text-caption text-ink-muted">{count} requests · Page {page} · Up to {size} per page</p>
+    <p className="text-caption text-ink-muted">{count} {count === 1 ? "request" : "requests"} · Page {page} · Up to {size} per page</p>
     <div className="flex gap-2">
       <Button variant="quiet" disabled={busy || page <= 1} onClick={() => onPage(page - 1)}>Previous</Button>
       <Button variant="quiet" disabled={busy || !hasNext} onClick={() => onPage(page + 1)}>Next</Button>

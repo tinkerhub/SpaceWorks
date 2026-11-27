@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Button, ErrorBlock, SectionHeading, Skeleton } from "../../../components/ui";
 import { StatusWord, useStaffGet } from "./shared";
+import { formatActor } from "./actorLabel";
 
 type Actor = { username: string; role: string };
 type TimelineEvent = {
@@ -131,10 +132,6 @@ function DetailText({ detail }: { detail: Record<string, unknown> }) {
     .filter((value) => value !== undefined && value !== null && value !== "")
     .map(String);
   return parts.length ? <span> · {parts.join(" · ")}</span> : null;
-}
-
-function formatActor(actor: Actor) {
-  return actor.role ? `${actor.username} (${actor.role})` : actor.username;
 }
 
 function humanize(value: string) {

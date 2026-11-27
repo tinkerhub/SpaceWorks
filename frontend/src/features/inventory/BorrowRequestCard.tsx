@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { Button, Callout, Card, Chip, ErrorText, Field, Input, Textarea } from "../../components/ui";
@@ -18,6 +19,8 @@ type BorrowRequestCardProps = {
   items: RequestCartItem[];
   requestedFor: string;
   submitError?: string;
+  /** Replaces the plain error when the failure has a fix the borrower can take here. */
+  submitErrorAction?: ReactNode;
   submitPending: boolean;
   submitted: boolean;
   totalItems: number;
@@ -50,6 +53,7 @@ export function BorrowRequestCard({
   items,
   requestedFor,
   submitError,
+  submitErrorAction,
   submitPending,
   submitted,
   totalItems,
@@ -161,6 +165,7 @@ export function BorrowRequestCard({
           Submit request
         </Button>
         <ErrorText message={submitError} />
+        {submitErrorAction}
         {submitted ? (
           <Callout tone="success" role="status" title="Request submitted">
             {tokenOnly ? (

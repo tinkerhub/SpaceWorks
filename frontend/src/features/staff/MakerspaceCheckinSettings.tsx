@@ -40,6 +40,12 @@ function formFrom(data: CheckinSettings): Form {
   };
 }
 
+/** A blank field's server fallback, spelled out under the field rather than faked as a typed value. */
+function withDefault(help: string | undefined, fallback: string) {
+  const note = fallback ? `Server default: ${fallback}` : "";
+  return [help, note].filter(Boolean).join(" ") || undefined;
+}
+
 function fieldError(error: unknown, field: string) {
   if (!(error instanceof StructuredApiError)) return undefined;
   const value = error.body[field];
@@ -48,7 +54,7 @@ function fieldError(error: unknown, field: string) {
 
 /**
  * Who may submit borrow requests, and -- in check-in mode -- which roster admits them.
- * Blank roster fields fall back to the deployment's settings, shown as placeholders.
+ * Blank roster fields fall back to the deployment's settings, named under each field.
  * Hidden from staff who cannot change it unless the makerspace already runs check-in.
  */
 export function MakerspaceCheckinSettings({ makerspace, canManageMakerspace }: { makerspace: Makerspace; canManageMakerspace: boolean }) {
@@ -125,16 +131,16 @@ export function MakerspaceCheckinSettings({ makerspace, canManageMakerspace }: {
             </Field>
           </SettingsRow>
           {checkedIn ? (
-            <SettingsRow title="Roster" description="Leave a field blank to use this server's default, shown in grey.">
+            <SettingsRow title="Roster" description="Leave a field blank to use this server's default, named under the field.">
               <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                <Field label="Roster URL" className="sm:col-span-2" helperText="Public https:// address that lists who is checked in now." error={fieldError(save.error, "checkin_api_url")}>
-                  <Input type="url" inputMode="url" maxLength={500} value={form.url} placeholder={deployment.api_url || "https://"} onChange={(event) => set({ url: event.target.value })} />
+                <Field label="Roster URL" className="sm:col-span-2" helperText={withDefault("Public https:// address that lists who is checked in now.", deployment.api_url)} error={fieldError(save.error, "checkin_api_url")}>
+                  <Input type="url" inputMode="url" maxLength={500} value={form.url} placeholder={deployment.api_url ? "Server default" : "https://"} onChange={(event) => set({ url: event.target.value })} />
                 </Field>
-                <Field label="Required purpose" error={fieldError(save.error, "checkin_required_purpose")}>
-                  <Input maxLength={200} value={form.purpose} placeholder={deployment.required_purpose} onChange={(event) => set({ purpose: event.target.value })} />
+                <Field label="Required purpose" helperText={withDefault(undefined, deployment.required_purpose)} error={fieldError(save.error, "checkin_required_purpose")}>
+                  <Input maxLength={200} value={form.purpose} placeholder={deployment.required_purpose ? "Server default" : undefined} onChange={(event) => set({ purpose: event.target.value })} />
                 </Field>
-                <Field label="Check-in system name" helperText="Shown to borrowers." error={fieldError(save.error, "checkin_provider_name")}>
-                  <Input maxLength={100} value={form.provider} placeholder={deployment.provider_name} onChange={(event) => set({ provider: event.target.value })} />
+                <Field label="Check-in system name" helperText={withDefault("Shown to borrowers.", deployment.provider_name)} error={fieldError(save.error, "checkin_provider_name")}>
+                  <Input maxLength={100} value={form.provider} placeholder={deployment.provider_name ? "Server default" : undefined} onChange={(event) => set({ provider: event.target.value })} />
                 </Field>
                 <Field label="Upstream space ID" helperText="This space's number in the check-in system." error={fieldError(save.error, "checkin_space_id")}>
                   <Input type="number" min={1} inputMode="numeric" value={form.spaceId} onChange={(event) => set({ spaceId: event.target.value })} />

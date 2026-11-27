@@ -7,6 +7,7 @@ import { MakerspacePicker } from "./MakerspacePicker";
 import { StaffAccessDenied } from "./StaffAccessDenied";
 import { StaffWorkspace } from "./StaffWorkspace";
 import { StaffPlatformPage } from "./StaffPlatformPage";
+import { ORGANIZATION_CONSOLE_PATH, organizationConsoleAvailable, StaffOrganizationPage } from "../organizations/StaffOrganizationPage";
 import { RecoveryQuarantinePanel } from "./RecoveryQuarantinePanel";
 import { useStaffSession } from "./useStaffSession";
 import { canManagePlatform, hasOperationalOverride, isGlobalStaffAdmin } from "./staffSelection";
@@ -131,6 +132,16 @@ export function StaffApp({ guestOnly = false }: { guestOnly?: boolean }) {
       onRetry={retryMakerspaces} onSelect={chooseMakerspace} />;
   }
 
+  // Organizations span makerspaces, so their page sits outside any workspace -- reachable
+  // even by an org admin who holds no makerspace role. Offered only to actors whose auth
+  // payload lists an organization role; anyone else is sent back to the console.
+  const organizationAvailable = !guestOnly && organizationConsoleAvailable(user, singleTenantLocked);
+  if (!guestOnly && tabFromStaffPath(location.pathname, false) === "organization") {
+    if (!organizationAvailable) return <Navigate replace to="/admin" />;
+    if (location.pathname !== ORGANIZATION_CONSOLE_PATH) return <Navigate replace to={ORGANIZATION_CONSOLE_PATH} />;
+    return <StaffOrganizationPage user={user} onSignOut={signOut} />;
+  }
+
   const globalPicker = !guestOnly && !singleTenantLocked && isSuperadmin && location.pathname.replace(/\/+$/, "") === "/admin";
   if (selection.kind === "loading" && !(globalPicker && makerspacesLoading)) {
     return <StaffLoading message="Checking makerspace access…" />;
@@ -169,6 +180,7 @@ export function StaffApp({ guestOnly = false }: { guestOnly?: boolean }) {
         unavailable={selection.kind === "unavailable"}
         globalAdmin={isSuperadmin}
         platformAvailable={!guestOnly && platformAvailable}
+        organizationAvailable={organizationAvailable}
         originLocked={originLocked}
         onRetry={retryMakerspaces}
         username={user.username}
@@ -189,6 +201,7 @@ export function StaffApp({ guestOnly = false }: { guestOnly?: boolean }) {
       actions={activeActions}
       canConfigureMachineTypes={activeMembership?.can_configure_machine_types ?? operationalSuperadmin}
       isMachineOnly={activeMembership?.is_machine_only ?? false}
+      canSeeMachines={activeMembership?.can_see_machines ?? true}
       guestOnly={guestOnly}
       isSuperadmin={operationalSuperadmin}
       makerspaces={makerspaceList}

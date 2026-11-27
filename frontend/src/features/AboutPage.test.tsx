@@ -14,8 +14,8 @@ function expectSafeExternal(link: HTMLElement, href: string) {
 describe("About and public footer destinations", () => {
   it("routes usage to Labs, contribution to this fork, and both license links to the Labs AGPL", () => {
     render(<RegressionProviders client={regressionClient()} path="/about"><AboutPage /></RegressionProviders>);
-    expectSafeExternal(screen.getByRole("link", { name: /Use SpaceWorks for your space/i }), "https://github.com/SpaceWorks-Labs/SpaceWorks");
-    expectSafeExternal(screen.getByRole("link", { name: /Contribute to TinkerSpace's SpaceWorks/i }), "https://github.com/tinkerhub/SpaceWorks");
+    expectSafeExternal(screen.getByRole("link", { name: /Use Space Works for your space/i }), "https://github.com/SpaceWorks-Labs/SpaceWorks");
+    expectSafeExternal(screen.getByRole("link", { name: /Contribute to TinkerSpace's edition of Space Works/i }), "https://github.com/tinkerhub/SpaceWorks");
     expectSafeExternal(screen.getByRole("link", { name: /GNU Affero General Public License v3/i }), "https://github.com/SpaceWorks-Labs/SpaceWorks/blob/main/LICENSE");
     expectSafeExternal(within(screen.getByRole("contentinfo")).getByRole("link", { name: /License/i }), "https://github.com/SpaceWorks-Labs/SpaceWorks/blob/main/LICENSE");
     expect(screen.getByText(/Free to use, study, share and modify under the terms of the AGPL/i)).toBeInTheDocument();

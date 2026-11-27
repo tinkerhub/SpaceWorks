@@ -59,7 +59,7 @@ export const managerUser: StaffAuthUser = {
     id: makerspace.id, slug: makerspace.slug, role: "space_manager", role_id: makerspace.id * 100 + 9,
     role_name: "Space Manager", role_slug: "space_manager", source: "membership",
     actions: ["manage_makerspace", "edit_inventory", "view_audit"], can_configure_machine_types: false,
-    is_machine_only: false, can_refer: false, can_verify: false, verified_at: null, referrals_enabled: false, currency: "inr",
+    is_machine_only: false, can_see_machines: false, can_refer: false, can_verify: false, verified_at: null, referrals_enabled: false, currency: "inr",
   })),
 };
 export const superadminUser: StaffAuthUser = {

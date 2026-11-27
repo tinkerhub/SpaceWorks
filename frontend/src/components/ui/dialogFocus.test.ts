@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   consumePendingRestore,
+  focusFirstDialogElement,
   getSnapshot,
   isTopmost,
   popDialog,
@@ -118,5 +119,33 @@ describe("dialog focus store", () => {
     popDialog(token);
 
     expect(bodyFocus).toHaveBeenCalledOnce();
+  });
+});
+
+describe("initial dialog focus", () => {
+  function panelWithField() {
+    const panel = document.createElement("div");
+    panel.tabIndex = -1;
+    const input = document.createElement("input");
+    panel.append(input);
+    document.body.append(panel);
+    return { panel, input };
+  }
+
+  it("focuses the first field where a keyboard is attached", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const { input } = panelWithField();
+    focusFirstDialogElement(input.parentElement!);
+    expect(input).toHaveFocus();
+    vi.unstubAllGlobals();
+  });
+
+  it("focuses the dialog itself on touch or phone screens so the keyboard stays down", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("pointer: coarse") }));
+    const { panel, input } = panelWithField();
+    focusFirstDialogElement(panel);
+    expect(panel).toHaveFocus();
+    expect(input).not.toHaveFocus();
+    vi.unstubAllGlobals();
   });
 });

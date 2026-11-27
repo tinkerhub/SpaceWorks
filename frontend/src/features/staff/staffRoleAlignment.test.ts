@@ -27,11 +27,18 @@ describe("Notifications tab follows notifications.views._makerspace_for_manager"
   });
 });
 
-describe("Reports tab follows the report catalog's VIEW_INVENTORY / VIEW_AUDIT scoping", () => {
-  it("is offered to view_inventory or view_audit holders and superadmins", () => {
-    expect(tabsFor(["view_inventory"])).toContain("reports");
+describe("Reports tab follows the report catalog's required-action union", () => {
+  // `_makerspace_for_catalog` unions the reports' required actions: VIEW_AUDIT,
+  // EDIT_INVENTORY and MANAGE_MAKERSPACE. VIEW_INVENTORY alone resolves to a 404.
+  it("is offered to view_audit, edit_inventory or manage_makerspace holders and superadmins", () => {
     expect(tabsFor(["view_audit"])).toContain("reports");
+    expect(tabsFor(["edit_inventory"])).toContain("reports");
+    expect(tabsFor(["manage_makerspace"])).toContain("reports");
     expect(tabsFor([], true)).toContain("reports");
+  });
+
+  it("is withheld from a view_inventory-only role, whose catalog request 404s", () => {
+    expect(tabsFor(["view_inventory"])).not.toContain("reports");
   });
 
   it("is withheld from machine and printing roles, which would land on a 404", () => {

@@ -1,6 +1,6 @@
 import { Badge } from "./Badge";
 
-export type StatusBadgeTone = "success" | "warn" | "danger" | "neutral";
+export type StatusBadgeTone = "success" | "warn" | "danger" | "accent" | "neutral";
 
 export const statusToneMap: Record<string, StatusBadgeTone> = {
   accepted: "success",
@@ -12,10 +12,11 @@ export const statusToneMap: Record<string, StatusBadgeTone> = {
   partially_returned: "warn",
   pending_approval: "warn",
   reserved: "warn",
-  checked_out: "danger",
+  // Out on loan is the normal state of a lend, not a fault (DS brand spec H.7): accent, not danger.
+  checked_out: "accent",
   closed_with_issue: "danger",
   damaged: "danger",
-  issued: "danger",
+  issued: "accent",
   lost: "danger",
   rejected: "danger",
 };

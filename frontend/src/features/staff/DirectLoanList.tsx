@@ -39,11 +39,18 @@ export function DirectLoanList({
   loading = false,
   error = null,
   onReturn,
+  canIssue = true,
+  canViewEvidence = true,
 }: {
   loans: DirectLoan[];
   loading?: boolean;
   error?: Error | null;
-  onReturn: (loan: DirectLoan) => void;
+  /** Omitted for a role without RETURN_REQUEST: the list stays, the Return buttons go. */
+  onReturn?: (loan: DirectLoan) => void;
+  /** A return-only role has no form above the list to point at. */
+  canIssue?: boolean;
+  /** Opening a photo needs UPLOAD_EVIDENCE; without it the list only says one is on file. */
+  canViewEvidence?: boolean;
 }) {
   const { showToast } = useToast();
   // Below sm each handout is a card (QueuesList pattern): its Return and photo buttons sit under it
@@ -73,7 +80,9 @@ export function DirectLoanList({
       {evidenceError?.loanId === loan.id ? <p className="mt-1 text-caption text-danger-fg" role="alert">{evidenceError.message}</p> : null}
     </>
   );
-  const photos = (loan: DirectLoan, returned: boolean) => (
+  const photos = (loan: DirectLoan, returned: boolean) => !canViewEvidence ? (
+    <span className="text-ink-muted">{loan.issue_evidence_id || (returned && loan.return_evidence_id) ? "On file" : "—"}</span>
+  ) : (
     <>
       {loan.issue_evidence_id ? (
         <Button variant="quiet" size="sm" onClick={() => void openEvidence(loan.id, loan.issue_evidence_id as number)}>View issue photo</Button>
@@ -94,7 +103,7 @@ export function DirectLoanList({
       <SectionHeading title="Handout loans" description="Tools lent from the desk. Return them here when they come back." />
       <ErrorText message={error?.message} />
       {!loading && !loans.length ? (
-        <EmptyState title="No handouts yet" description="Issue a handout above and it will show up here until it's returned." />
+        <EmptyState title="No handouts yet" description={canIssue ? "Issue a handout above and it will show up here until it's returned." : "Handouts given out at the desk show up here until they're returned."} />
       ) : (
         phone ? (
           loading ? (
@@ -118,7 +127,7 @@ export function DirectLoanList({
                       <dt className="text-ink-muted">Photos</dt>
                       <dd className="flex min-w-0 flex-wrap gap-x-3">{photos(loan, returned)}</dd>
                     </dl>
-                    {loan.status === "checked_out" ? (
+                    {onReturn && loan.status === "checked_out" ? (
                       <div className="flex flex-wrap gap-2 border-t border-line pt-3">
                         <Button size="sm" onClick={() => onReturn(loan)}>Return</Button>
                       </div>
@@ -159,7 +168,7 @@ export function DirectLoanList({
                       <div className="flex flex-wrap gap-x-3">{photos(loan, returned)}</div>
                     </TD>
                     <TD className="text-right">
-                      {loan.status === "checked_out" ? <Button size="sm" onClick={() => onReturn(loan)}>Return</Button> : null}
+                      {onReturn && loan.status === "checked_out" ? <Button size="sm" onClick={() => onReturn(loan)}>Return</Button> : null}
                     </TD>
                   </TR>
                 );

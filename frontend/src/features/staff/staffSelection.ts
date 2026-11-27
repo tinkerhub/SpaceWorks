@@ -60,7 +60,10 @@ export function resolveStaffSelection({
 /** Carry a tab only when this target grants it; machine type ids never cross spaces. */
 export function staffChoicePath(space: Makerspace, user: StaffAuthUser, guestOnly: boolean, pathname: string) {
   const membership = user.makerspaces.find((item) => item.id === space.id);
-  const access = getStaffAccess(membership?.actions ?? [], hasOperationalOverride(user, space), false, membership?.is_machine_only);
+  const access = getStaffAccess(
+    membership?.actions ?? [], hasOperationalOverride(user, space), false, membership?.is_machine_only,
+    membership?.source === "organization", membership?.can_see_machines ?? true,
+  );
   const tabs = filterTabsByEnabledModules(access.allowedTabs, space);
   // Global settings are not a target-space preference. Enter the allowed default.
   const routeHint = tabFromStaffPath(pathname, guestOnly);

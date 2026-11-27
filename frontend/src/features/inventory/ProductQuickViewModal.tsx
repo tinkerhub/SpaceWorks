@@ -1,12 +1,14 @@
 import { Button, Chip, Modal } from "../../components/ui";
 import type { Product } from "../../types/inventory";
 import { AvailabilityBadge } from "./AvailabilityBadge";
-import { ProductInitials, productCode } from "./ProductCard";
+import { ProductInitials, ProductQuantityStepper, productCode } from "./ProductCard";
 
 type ProductQuickViewModalProps = {
   product: Product | null;
   open: boolean;
   onClose: () => void;
+  /** The same cart the catalog cards edit; without it the view is read-only. */
+  cart?: { quantity: number; onDecrement: () => void; onIncrement: () => void };
 };
 
 function trackingLabel(product: Product): string {
@@ -16,7 +18,7 @@ function trackingLabel(product: Product): string {
 }
 
 /** Item detail: large image beside the name, code, availability, chips and full description. */
-export function ProductQuickViewModal({ product, open, onClose }: ProductQuickViewModalProps) {
+export function ProductQuickViewModal({ product, open, onClose, cart }: ProductQuickViewModalProps) {
   if (!product) return null;
 
   const description = product.description.trim() || "No description provided.";
@@ -49,9 +51,14 @@ export function ProductQuickViewModal({ product, open, onClose }: ProductQuickVi
             <h3 className="text-label text-ink">Description</h3>
             <p className="mt-2 whitespace-pre-wrap break-words text-body-ui text-ink-secondary">{description}</p>
           </section>
-          <p className="text-caption text-ink-muted">
-            Add this item from the catalog to include it in a borrow request.
-          </p>
+          {cart ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <ProductQuantityStepper product={product} {...cart} />
+              <p className="text-caption text-ink-muted">
+                {cart.quantity > 0 ? "In your borrow request." : "Add it to your borrow request."}
+              </p>
+            </div>
+          ) : null}
         </div>
       </div>
     </Modal>

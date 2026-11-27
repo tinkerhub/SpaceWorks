@@ -4,8 +4,9 @@ import { ChartColumn } from "lucide-react";
 import { documentTitle, useDocumentTitle } from "../../lib/useDocumentTitle";
 import { MakerspaceBrand } from "../MakerspaceBrand";
 import { SpaceWorksLogo } from "../SpaceWorksLogo";
-import { IconLink } from "../ui";
+import { Avatar, IconLink } from "../ui";
 import { SiteHeader, type SiteNavLink } from "./SiteHeader";
+import { useSignedInUsername } from "./useSignedInUsername";
 
 const brandLinkClasses =
   "inline-flex min-w-0 max-w-full items-center rounded-md pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
@@ -25,6 +26,8 @@ type MakerspaceSiteHeaderProps = {
 /** Header for one makerspace's public pages: its brand, its enabled sections, sign-in links. */
 export function MakerspaceSiteHeader({ homePath, name, logoUrl, moduleEnabled, statsEnabled, page }: MakerspaceSiteHeaderProps) {
   useDocumentTitle(documentTitle(page, name));
+  const memberAccounts = moduleEnabled("member_accounts");
+  const username = useSignedInUsername(memberAccounts);
   const base = homePath.replace(/\/+$/, "");
   const at = (subpath: string) => `${base}/${subpath}`;
   const sections: (SiteNavLink & { module?: string })[] = [
@@ -51,7 +54,12 @@ export function MakerspaceSiteHeader({ homePath, name, logoUrl, moduleEnabled, s
       ) : null}
       actions={[
         // The member area is a 404 when member accounts are off, so it is not linked.
-        ...(moduleEnabled("member_accounts") ? [{ to: at("member"), label: "Member area", variant: "quiet" as const }] : []),
+        ...(memberAccounts ? [username ? {
+          // Signed in: say so, with who, on the way into the member area.
+          to: at("member"), label: username, variant: "quiet" as const,
+          ariaLabel: `Member area, signed in as ${username}`,
+          icon: <Avatar name={username} size="xs" tone="accent" decorative />,
+        } : { to: at("member"), label: "Member area", variant: "quiet" as const }] : []),
         { to: "/admin", label: "Staff login", variant: "secondary" },
       ]}
     />

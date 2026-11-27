@@ -152,7 +152,6 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
                 type="file"
                 accept=".csv,.tsv,.xlsx"
                 disabled={pending}
-                className="file:mr-3 file:rounded-control file:border-0 file:bg-emphasis file:px-3 file:py-1 file:text-sm file:font-semibold file:text-ink"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   if (file) { setSelectedFile(file); bump("table"); parseFileSample(file).then(loadRows).catch((exc: Error) => setError(exc.message)); }

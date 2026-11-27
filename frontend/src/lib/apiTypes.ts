@@ -64,6 +64,8 @@ export type StaffAuthUser = {
     actions: string[];
     can_configure_machine_types: boolean;
     is_machine_only: boolean;
+    /** Server-derived `machines.access.can_see_machines`; false for a machine role scoped to nothing. */
+    can_see_machines: boolean;
     can_refer: boolean;
     can_verify: boolean;
     verified_at: string | null;
@@ -71,6 +73,20 @@ export type StaffAuthUser = {
     /** Lowercase ISO code every staff member labels prices with. */
     currency: string;
   }[];
+  /**
+   * Organizations whose console pages this actor may be offered (governance or organizer
+   * authority). Navigation only -- every org endpoint re-authorizes. Empty for superadmins
+   * and for device, claim and origin-pinned sessions; optional for older servers.
+   */
+  organizations?: StaffOrganizationRole[];
+};
+
+export type StaffOrganizationRole = {
+  id: number;
+  name: string;
+  slug: string;
+  governance_actions: string[];
+  organizes_events: boolean;
 };
 
 export type PasswordLoginRequestedSurface = "member" | "staff";

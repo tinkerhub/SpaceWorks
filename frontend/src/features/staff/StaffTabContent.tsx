@@ -57,6 +57,7 @@ export function StaffTabContent({
   canIssueDirectLoan,
   canIssueRequest = false,
   canReturnRequest,
+  canViewEvidence = false,
   canReviewRequests,
   canCancelRequests = false,
   canCollectServiceRequests,
@@ -87,6 +88,7 @@ export function StaffTabContent({
   canIssueDirectLoan: boolean;
   canIssueRequest?: boolean;
   canReturnRequest: boolean;
+  canViewEvidence?: boolean;
   canReviewRequests: boolean;
   canCancelRequests?: boolean;
   canCollectServiceRequests: boolean;
@@ -130,6 +132,7 @@ export function StaffTabContent({
           canReviewRequests={canReviewRequests}
           canIssueRequest={canIssueRequest}
           canCancelRequests={canCancelRequests}
+          canViewEvidence={canViewEvidence}
         />
       ) : null}
       {activeTab === "inventory" ? (
@@ -212,7 +215,7 @@ export function StaffTabContent({
         />
       ) : null}
       {activeTab === "accountability" && canViewAudit ? (
-        <AccountabilityPanel key={makerspaceKey} makerspace={activeMakerspace} isSuperadmin={isSuperadmin} />
+        <AccountabilityPanel key={makerspaceKey} makerspace={activeMakerspace} isSuperadmin={isSuperadmin} canTriage={canEditInventory} />
       ) : null}
       {activeTab === "reports" ? (
         <OperationsReports
@@ -227,7 +230,9 @@ export function StaffTabContent({
           singleTenantLocked={singleTenantLocked}
         />
       ) : null}
-      {activeTab === "direct" && canIssueDirectLoan ? <DirectLoans key={makerspaceKey} makerspace={activeMakerspace} /> : null}
+      {activeTab === "direct" && (canIssueDirectLoan || canReturnRequest) ? (
+        <DirectLoans key={makerspaceKey} makerspace={activeMakerspace} canIssue={canIssueDirectLoan} canReturn={canReturnRequest} canViewEvidence={canViewEvidence} />
+      ) : null}
       {activeTab === "handover" && canCollectServiceRequests ? (
         <HandoverConsole key={makerspaceKey} makerspaceId={makerspaceKey} enabled />
       ) : null}

@@ -7,8 +7,17 @@
   "[tabindex]:not([tabindex='-1'])",
 ].join(",");
 
+// On a touch or phone-width screen, focusing the first field pops the on-screen keyboard over
+// half the dialog before it has been read. There the dialog container takes focus instead (it is
+// labelled by the title, so screen readers still announce it) and the user taps the field they want.
+const containerFocusQuery = "(pointer: coarse), (max-width: 639.98px)";
+
+function prefersContainerFocus() {
+  return typeof window.matchMedia === "function" && window.matchMedia(containerFocusQuery).matches;
+}
+
 export function focusFirstDialogElement(panel: HTMLElement) {
-  const target = panel.querySelector<HTMLElement>(focusableSelector) ?? panel;
+  const target = prefersContainerFocus() ? panel : panel.querySelector<HTMLElement>(focusableSelector) ?? panel;
   target.focus();
 }
 

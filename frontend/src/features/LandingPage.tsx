@@ -63,7 +63,7 @@ export function LandingPage() {
         <form className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center" role="search" onSubmit={(event) => event.preventDefault()}>
           <Field className="min-w-0 flex-1 sm:max-w-[520px]" label="Search makerspaces" hideLabel id="makerspace-search">
             <SearchInput
-              placeholder="Search by name, code, slug or location"
+              placeholder="Name, code or location"
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
               onClear={() => setSearchInput("")}

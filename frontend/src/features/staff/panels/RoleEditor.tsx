@@ -6,7 +6,15 @@ import { StructuredApiError } from "../../../lib/api";
 import { createRole, updateRole, type Capability, type StaffRole } from "./rolesApi";
 import { RoleMachineScopeEditor } from "./RoleMachineScopeEditor";
 import { errorText } from "./shared";
-import { impliedBy } from "../impliedActions";
+import { expandImpliedActions, impliedBy } from "../impliedActions";
+
+// Every issue and return is refused without an uploaded photo (a Hard Rule), and the upload
+// needs UPLOAD_EVIDENCE. A role granted a handover action without it can never finish one.
+const HANDOVER_ACTIONS = ["issue_request", "issue_direct_loan", "return_request"];
+function lacksHandoverEvidence(actions: Iterable<string>) {
+  const effective = expandImpliedActions(actions);
+  return HANDOVER_ACTIONS.some((action) => effective.has(action)) && !effective.has("upload_evidence");
+}
 
 const presets: { label: string; actions: string[] }[] = [
   { label: "Space Manager", actions: ["view_inventory", "edit_inventory", "manage_qr", "accept_request", "reject_request", "assign_box", "issue_request", "issue_direct_loan", "return_request", "upload_evidence", "manage_machines", "view_audit", "manage_events", "manage_bookings", "manage_makerspace"] },
@@ -156,6 +164,11 @@ export function RoleEditor({ msId, role, capabilities, loading = false, actorAct
             </div>
           </fieldset>
         ))}
+        {!loading && lacksHandoverEvidence(checked) ? (
+          <Callout tone="warning" title="This role can't complete a handover">
+            Issuing and returning need a photo — add Upload evidence or this role can&apos;t complete a handover.
+          </Callout>
+        ) : null}
         {checked.has("manage_machines") && !role?.granted_actions.includes("manage_machines") && !checked.has("manage_makerspace") ? (
           <Callout tone="info" title="Save, then choose machine scope">
             Save this role, then reopen it to select machine types (including 3D Printer) or individual machines

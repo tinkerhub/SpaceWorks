@@ -111,3 +111,34 @@ describe("RoleEditor shows implied view_inventory", () => {
     expect(view()).not.toBeDisabled();
   });
 });
+
+describe("RoleEditor warns when a handover role cannot take its photo", () => {
+  const WARNING = "This role can't complete a handover";
+  const catalog = [
+    ...capabilities,
+    capability("issue_request", "Issue requests"),
+    capability("return_request", "Take returns"),
+    capability("upload_evidence", "Upload evidence"),
+  ];
+  const bare: StaffRole = { ...role, granted_actions: ["view_inventory"] };
+
+  it.each([["Issue requests"], ["Take returns"]])("warns for %s without Upload evidence, and clears once it is added", (action) => {
+    renderEditor(bare, catalog);
+    expect(screen.queryByText(WARNING)).toBeNull();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: new RegExp(action) }));
+    expect(screen.getByText(WARNING)).toBeInTheDocument();
+    expect(screen.getByText(/add Upload evidence or this role can.t complete a handover/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Upload evidence/ }));
+    expect(screen.queryByText(WARNING)).toBeNull();
+  });
+
+  it("only warns: saving stores exactly the ticked actions", async () => {
+    renderEditor(bare, catalog);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Issue requests/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save role" }));
+    await waitFor(() => expect(staffRequest).toHaveBeenCalledTimes(1));
+    expect([...patchBody().granted_actions].sort()).toEqual(["issue_request", "view_inventory"]);
+  });
+});

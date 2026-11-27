@@ -8,7 +8,7 @@ export function DefaultReference({ subject, text, typeOverride }: { subject: str
   return (
     <div className="grid gap-4">
       <p className="text-body-ui text-ink-muted">
-        {typeOverride ? "What this machine type sends when its override is off." : "What SpaceWorks sends when the custom template is off."}
+        {typeOverride ? "What this machine type sends when its override is off." : "What Space Works sends when the custom template is off."}
       </p>
       <ReferenceBlock title="Subject" value={subject} />
       <ReferenceBlock title="Plain text" value={text} tall />

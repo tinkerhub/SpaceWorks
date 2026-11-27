@@ -64,7 +64,7 @@ export function MakerspaceSettingsPanel({
       <div className="grid min-w-0 gap-4">
         <SearchInput
           aria-label="Search settings"
-          placeholder="Search settings, e.g. smtp, domain, roles"
+          placeholder="Search settings, e.g. smtp, roles"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onClear={() => setQuery("")}

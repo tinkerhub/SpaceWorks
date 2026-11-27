@@ -106,7 +106,7 @@ function PublicInventoryContent({ space }: { space: ReturnType<typeof useMakersp
               <form className="flex flex-col gap-2.5 sm:flex-row" role="search" onSubmit={submitSearch}>
                 <Field className="min-w-0 flex-1" label="Search inventory" hideLabel>
                   <SearchInput
-                    placeholder="Search tools, machines, kits or materials"
+                    placeholder="Search tools, kits or materials"
                     value={searchInput}
                     onChange={(event) => setSearchInput(event.target.value)}
                     onClear={searchInput || query ? clearSearch : undefined}
@@ -164,7 +164,16 @@ function PublicInventoryContent({ space }: { space: ReturnType<typeof useMakersp
       </PublicContainer>
 
       {moduleEnabled("request_workflow") ? <RequestCartBar count={selectedCount} targetId="request-desk" /> : null}
-      <ProductQuickViewModal product={selectedProduct} open={Boolean(selectedProduct)} onClose={() => setSelectedProduct(null)} />
+      <ProductQuickViewModal
+        product={selectedProduct}
+        open={Boolean(selectedProduct)}
+        onClose={() => setSelectedProduct(null)}
+        cart={selectedProduct && moduleEnabled("request_workflow") ? {
+          quantity: cart[selectedProduct.id]?.quantity ?? 0,
+          onDecrement: () => decrementItem(selectedProduct),
+          onIncrement: () => incrementItem(selectedProduct),
+        } : undefined}
+      />
     </PublicShell>
   );
 }

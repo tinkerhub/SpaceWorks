@@ -29,7 +29,7 @@ function mountWorkspace(actions: string[], superadmin = false, guestOnly = false
     username: "custom-staff", email_verified: true, role: "custom", is_superuser: superadmin,
     must_change_password: false, makerspaces: [{
       id: maker.id, slug: maker.slug, role: null, role_id: 91, role_name: "Custom reviewer", role_slug: "reviewer",
-      source: "membership", actions, can_configure_machine_types: false, is_machine_only: false,
+      source: "membership", actions, can_configure_machine_types: false, is_machine_only: false, can_see_machines: false,
       can_refer: false, can_verify: false, verified_at: null, referrals_enabled: false, currency: "inr",
     }],
   };

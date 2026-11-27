@@ -53,7 +53,7 @@ export function space(id: number, slug: string, extra: Partial<Makerspace> = {})
 export function membership(target: Makerspace, actions: string[] = ["manage_machines"]): StaffAuthUser["makerspaces"][number] {
   return { id: target.id, slug: target.slug, role: null, role_id: 10 + target.id,
     role_name: "Laser operator", role_slug: "laser-operator", source: "membership", actions,
-    can_configure_machine_types: false, is_machine_only: true, can_refer: false,
+    can_configure_machine_types: false, is_machine_only: true, can_see_machines: true, can_refer: false,
     can_verify: false, verified_at: null, referrals_enabled: false, currency: "inr" };
 }
 export function staff(extra: Partial<StaffAuthUser> = {}): StaffAuthUser {

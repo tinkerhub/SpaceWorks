@@ -26,10 +26,27 @@ type View = {
   name: string;
   matches: CheckinMatch[] | null;
   // "not_configured": the space has no roster set up, so retrying cannot help; ask the desk.
-  error: false | "unavailable" | "not_configured";
+  // "rate_limited": the per-IP lookup throttle answered 429; the roster itself is fine.
+  error: false | "unavailable" | "not_configured" | "rate_limited";
+  retryAfter: number | null;
   pending: boolean;
 };
-const emptyView = (context: Context): View => ({ context, name: "", matches: null, error: false, pending: false });
+const emptyView = (context: Context): View => ({
+  context, name: "", matches: null, error: false, retryAfter: null, pending: false,
+});
+
+/** DRF's throttle body says "Expected available in N seconds"; the header is not CORS-exposed. */
+function retryAfterSeconds(error: StructuredApiError): number | null {
+  const match = /(\d+)\s*second/.exec(error.detail ?? "");
+  return match ? Number(match[1]) : null;
+}
+
+function lookupError(error: unknown): Pick<View, "error" | "retryAfter"> {
+  if (!(error instanceof StructuredApiError)) return { error: "unavailable", retryAfter: null };
+  if (error.status === 429) return { error: "rate_limited", retryAfter: retryAfterSeconds(error) };
+  if (error.body.reason === "not_configured") return { error: "not_configured", retryAfter: null };
+  return { error: "unavailable", retryAfter: null };
+}
 
 /** Each lookup belongs to one tenant visit, typed intent and mounted lifetime. */
 function useCheckinLookup(
@@ -76,14 +93,13 @@ function useCheckinLookup(
     },
     onSuccess: (matches, input) => {
       if (!isCurrent(input) || latest.current.disabled) return;
-      setView((current) => ({ ...current, matches, error: false }));
+      setView((current) => ({ ...current, matches, error: false, retryAfter: null }));
       // Examine the full result: eligible namesakes must never be silently preferred.
       latest.current.onConfirm(matches.length === 1 && matches[0].eligible ? matches[0] : null);
     },
     onError: (error, input) => {
       if (!isCurrent(input) || latest.current.disabled) return;
-      const notConfigured = error instanceof StructuredApiError && error.body.reason === "not_configured";
-      setView((current) => ({ ...current, error: notConfigured ? "not_configured" : "unavailable" }));
+      setView((current) => ({ ...current, ...lookupError(error) }));
     },
     onSettled: (_data, _error, input) => {
       // Disabled blocks acceptance, but must not leave this lookup's input locked.
@@ -112,7 +128,7 @@ function useCheckinLookup(
       context, slug, name: view.name.trim(), generation, lifetime: lifetime.current,
     };
     active.current = input;
-    setView({ ...view, matches: null, error: false, pending: true });
+    setView({ ...view, matches: null, error: false, retryAfter: null, pending: true });
     mutation.mutate(input);
   }
 
@@ -206,7 +222,8 @@ export function CheckinIdentityStep({
           }}
         />
         <Button
-          className="shrink-0"
+          // Wide enough for the spinner + "Checking…" overlay, which takes the idle label's width.
+          className="min-w-32 shrink-0"
           disabled={disabled || pending || !name.trim()}
           loading={pending}
           loadingLabel="Checking…"
@@ -219,6 +236,12 @@ export function CheckinIdentityStep({
       {lookup.error === "not_configured" ? (
         <p role="alert" className="text-caption text-danger-fg">
           Check-in is not set up for this makerspace yet. Please ask the staff at the desk.
+        </p>
+      ) : lookup.error === "rate_limited" ? (
+        <p role="alert" className="text-caption text-danger-fg">
+          {lookup.retryAfter && lookup.retryAfter > 60
+            ? `Too many lookups from this network. Wait ${Math.ceil(lookup.retryAfter / 60)} minutes and try again.`
+            : "Too many lookups from this network. Wait a minute and try again."}
         </p>
       ) : lookup.error ? (
         <p role="alert" className="text-caption text-danger-fg">

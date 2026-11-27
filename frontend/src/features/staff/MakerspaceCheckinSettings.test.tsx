@@ -55,13 +55,17 @@ beforeEach(() => {
 });
 
 describe("Check-in settings card", () => {
-  it("shows the roster fields with the deployment defaults as placeholders", async () => {
+  it("names the deployment defaults as help text, not as look-alike typed values", async () => {
     respond(settings());
     renderCard();
 
     const url = await screen.findByLabelText("Roster URL");
-    expect(url).toHaveAttribute("placeholder", "https://checkin.example.org/active");
-    expect(screen.getByLabelText("Required purpose")).toHaveAttribute("placeholder", "Working on a project");
+    expect(url).toHaveValue("");
+    expect(url).toHaveAttribute("placeholder", "Server default");
+    expect(screen.getByText(/Server default: https:\/\/checkin\.example\.org\/active/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Required purpose")).toHaveAttribute("placeholder", "Server default");
+    expect(screen.getByText("Server default: Working on a project")).toBeInTheDocument();
+    expect(screen.getByText("Shown to borrowers. Server default: Maker Gate")).toBeInTheDocument();
     expect(screen.getByLabelText("Upstream space ID")).toHaveValue(3);
   });
 

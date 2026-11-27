@@ -50,7 +50,7 @@ export function AboutPage() {
             rel="noopener noreferrer"
           >
             <span>
-              <span className="block text-h4 text-ink">Use SpaceWorks for your space</span>
+              <span className="block text-h4 text-ink">Use Space Works for your space</span>
               <span className="mt-1 block text-body-ui text-ink-secondary">Get the official project and installation guide for your makerspace.</span>
               <span className="sr-only"> (opens in a new tab)</span>
             </span>
@@ -63,7 +63,7 @@ export function AboutPage() {
             rel="noopener noreferrer"
           >
             <span>
-              <span className="block text-h4 text-ink">Contribute to TinkerSpace's SpaceWorks</span>
+              <span className="block text-h4 text-ink">Contribute to TinkerSpace's edition of Space Works</span>
               <span className="mt-1 block text-body-ui text-ink-secondary">Help improve this community's setup with ideas, bug reports, code or documentation.</span>
               <span className="sr-only"> (opens in a new tab)</span>
             </span>

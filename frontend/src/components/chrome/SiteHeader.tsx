@@ -19,6 +19,9 @@ export type SiteAction = {
   to: string;
   label: string;
   variant: "primary" | "secondary" | "quiet";
+  /** Accessible name when the visible label alone is not enough (e.g. a username). */
+  ariaLabel?: string;
+  icon?: ReactNode;
 };
 
 type SiteHeaderProps = {
@@ -82,7 +85,8 @@ export function SiteHeader({ brand, links, actions, extra }: SiteHeaderProps) {
           <ThemeToggle variant="icon" />
           <div className="hidden items-center gap-2 md:flex">
             {actions.map((action) => (
-              <Link key={action.to + action.label} to={action.to} className={buttonClasses({ variant: action.variant, size: "sm" })}>
+              <Link key={action.to + action.label} to={action.to} aria-label={action.ariaLabel} className={buttonClasses({ variant: action.variant, size: "sm" })}>
+                {action.icon}
                 {action.label}
               </Link>
             ))}
@@ -136,9 +140,11 @@ export function SiteHeader({ brand, links, actions, extra }: SiteHeaderProps) {
                       <Link
                         key={action.to + action.label}
                         to={action.to}
+                        aria-label={action.ariaLabel}
                         onClick={() => setMenuOpen(false)}
                         className={buttonClasses({ variant: action.variant === "quiet" ? "secondary" : action.variant, fullWidth: true })}
                       >
+                        {action.icon}
                         {action.label}
                       </Link>
                     ))}
