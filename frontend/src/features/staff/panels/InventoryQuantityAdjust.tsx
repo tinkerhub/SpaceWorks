@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Button, Dropdown, ErrorText, Field, Input, Metric, SectionHeading, SegmentedControl } from "../../../components/ui";
 import type { AdminProduct } from "./inventoryForm";
 import {
@@ -12,10 +14,13 @@ import {
   type MoveKind,
 } from "./inventoryAdjust";
 
-export function QuantityAdjust({ product, form, setForm, pending, error, onSubmit }: { product: AdminProduct; form: AdjustmentForm; setForm: (updater: (current: AdjustmentForm) => AdjustmentForm) => void; pending: boolean; error?: string; onSubmit: () => void }) {
+// `unitControls` is the Add units control, passed in only for staff who may add units
+// (manage QR, with the asset_units module on); everyone else gets the guidance alone.
+export function QuantityAdjust({ product, form, setForm, pending, error, onSubmit, unitControls }: { product: AdminProduct; form: AdjustmentForm; setForm: (updater: (current: AdjustmentForm) => AdjustmentForm) => void; pending: boolean; error?: string; onSubmit: () => void; unitControls?: ReactNode }) {
   if (product.tracking_mode === "individual") return (
     <section className="grid gap-3 border-t border-line pt-5">
-      <SectionHeading as="h3" title="Unit stock" description="Individual counts come from unit assets. Verify physical stock, then use QR Tools to generate units, or change a unit's status in the list below." />
+      <SectionHeading as="h3" title="Unit stock" description="Individual counts come from unit assets. Add units when new stock arrives (this needs QR management access), retire a unit or change its status in the list below, and print unit labels in QR Tools." />
+      {unitControls}
     </section>
   );
   const set = <K extends keyof AdjustmentForm>(key: K, value: AdjustmentForm[K]) => setForm((current) => ({ ...current, [key]: value }));
@@ -33,10 +38,11 @@ export function QuantityAdjust({ product, form, setForm, pending, error, onSubmi
       </div>
       <SegmentedControl<AdjustMode> ariaLabel="Adjustment type" size="sm" options={ADJUST_MODES} value={form.mode} onValueChange={(mode) => set("mode", mode)} />
       {form.mode === "delta" ? (
+        // Deltas may be negative: no inputMode="numeric", whose phone keypad has no minus key.
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Change available" helperText="New stock in, or stock gone for good."><Input type="number" inputMode="numeric" value={form.delta_available} onChange={(e) => set("delta_available", e.target.value)} /></Field>
-          <Field label="Change damaged"><Input type="number" inputMode="numeric" value={form.delta_damaged} onChange={(e) => set("delta_damaged", e.target.value)} /></Field>
-          <Field label="Change lost"><Input type="number" inputMode="numeric" value={form.delta_lost} onChange={(e) => set("delta_lost", e.target.value)} /></Field>
+          <Field label="Change available" helperText="New stock in, or stock gone for good."><Input type="number" value={form.delta_available} onChange={(e) => set("delta_available", e.target.value)} /></Field>
+          <Field label="Change damaged"><Input type="number" value={form.delta_damaged} onChange={(e) => set("delta_damaged", e.target.value)} /></Field>
+          <Field label="Change lost"><Input type="number" value={form.delta_lost} onChange={(e) => set("delta_lost", e.target.value)} /></Field>
         </div>
       ) : null}
       {form.mode === "set" ? (

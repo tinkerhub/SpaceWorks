@@ -22,7 +22,7 @@ const VIEW_OPTIONS = [{ value: "active", label: "Active" }, { value: "archived",
 // Every mutation here (create, PATCH, archive, adjust, needs-fix, image, export) is
 // EDIT_INVENTORY on the server; the list, QR history and asset list are VIEW_INVENTORY.
 // A view-only role therefore gets a read-only panel rather than buttons that 403.
-export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = false, canEditInventory = false }: { makerspace: Makerspace; canViewAudit?: boolean; canUseToBuy?: boolean; canEditInventory?: boolean }) {
+export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = false, canEditInventory = false, canManageQr = false }: { makerspace: Makerspace; canViewAudit?: boolean; canUseToBuy?: boolean; canEditInventory?: boolean; canManageQr?: boolean }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const fail = (fallback: string) => (error: Error) => showToast(errorText(error, fallback), { tone: "error" });
@@ -252,7 +252,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
         {exportInventory.error ? <ErrorText message={errorText(exportInventory.error, "Could not export inventory.")} /> : null}
       </div>
       <ItemModal title="Add item" open={addOpen} onClose={() => setAddOpen(false)} form={form} setForm={setForm} categories={categoryRows} includeQuantities pending={create.isPending} error={create.error?.message} onSubmit={() => create.mutate()} />
-      {liveEditing ? <InventoryEditModal key={liveEditing.id} makerspace={makerspace} product={liveEditing} onClose={() => setEditing(null)} form={form} setForm={setForm} categories={categoryRows} canEditInventory={canEditInventory} canViewAudit={canViewAudit} pending={update.isPending} error={update.error?.message} onSubmit={() => update.mutate()} refresh={invalidate} /> : null}
+      {liveEditing ? <InventoryEditModal key={liveEditing.id} makerspace={makerspace} product={liveEditing} onClose={() => setEditing(null)} form={form} setForm={setForm} categories={categoryRows} canEditInventory={canEditInventory} canManageQr={canManageQr} canViewAudit={canViewAudit} pending={update.isPending} error={update.error?.message} onSubmit={() => update.mutate()} refresh={invalidate} /> : null}
       {showToBuy ? <ToBuyDialog target={toBuyTarget} quantity={toBuyQty} setQuantity={setToBuyQty} pending={toBuy.isPending} error={toBuy.error?.message} onClose={() => setToBuyTarget(null)} onSubmit={() => toBuy.mutate()} /> : null}
       <FixShelfDialog target={fixTarget} quantity={fixQty} setQuantity={setFixQty} pending={moveToFix.isPending} error={moveToFix.error?.message} onClose={() => setFixTarget(null)} onSubmit={() => moveToFix.mutate()} />
       <Modal open={Boolean(assetFixTarget)} onClose={() => setAssetFixTarget(null)} size="lg" title="Choose an asset to fix" description={assetFixTarget ? `Pick the ${assetFixTarget.name} unit that needs repair.` : undefined} footer={<div className="flex justify-end"><Button onClick={() => setAssetFixTarget(null)}>Close</Button></div>}>

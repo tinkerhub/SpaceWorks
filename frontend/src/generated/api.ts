@@ -852,6 +852,7 @@ export type AssetGenerate = {
   "serial_numbers"?: Array<string>;
   "print_batch_id"?: number | null;
   "create_print_batch"?: boolean;
+  "add_units"?: boolean;
 };
 
 export type AssetGenerateItem = {

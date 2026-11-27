@@ -148,7 +148,9 @@ def generate_assets_with_qr(actor, product, data, *, native=False):
             )
         serials = data.get("serial_numbers") or []
         name_prefix = data.get("name_prefix") or product.name
-        missing_qr_assets = _assets_missing_active_qr(product, data["count"])
+        # add_units: `count` is new stock, so every unlabelled unit is labelled on top of it.
+        add_units = data.get("add_units", False)
+        missing_qr_assets = _assets_missing_active_qr(product, None if add_units else data["count"])
 
         for asset in missing_qr_assets:
             qr = _create_asset_qr(actor, asset)
@@ -156,7 +158,7 @@ def generate_assets_with_qr(actor, product, data, *, native=False):
                 add_qr_to_batch(actor, batch, qr, label_text=_label_with_suffix(name_prefix, f" {asset.asset_tag}"))
             created.append({"asset": asset, "qr": qr})
 
-        remaining_count = data["count"] - len(missing_qr_assets)
+        remaining_count = data["count"] if add_units else data["count"] - len(missing_qr_assets)
         limits.check_quota(product.makerspace, "assets", adding=remaining_count)
         for idx, (next_number, asset_tag) in enumerate(next_asset_tags(product, remaining_count)):
             asset = InventoryAsset.objects.create(
@@ -173,7 +175,10 @@ def generate_assets_with_qr(actor, product, data, *, native=False):
             created.append({"asset": asset, "qr": qr})
 
         availability.reconcile_individual_product_from_assets(product)
-        audit.record(actor, "asset_units.generated", makerspace=product.makerspace, target=product, meta={"count": data["count"]})
+        meta = {"count": data["count"]}
+        if add_units:
+            meta.update(add_units=True, labelled_existing=len(missing_qr_assets), created=remaining_count)
+        audit.record(actor, "asset_units.generated", makerspace=product.makerspace, target=product, meta=meta)
     return created, batch
 
 

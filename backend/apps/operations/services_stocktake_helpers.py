@@ -60,8 +60,12 @@ def _asset_new_status(line):
 def _validate_line_scope(stocktake, line):
     if line.product_id and line.product.makerspace_id != stocktake.makerspace_id:
         raise ValidationError("Stocktake line product belongs to another makerspace.")
-    if line.product_id and not line.asset_id:
-        _validate_product_count(line.product)
+    if line.product_id and not line.asset_id and line.product.tracking_mode == TrackingMode.INDIVIDUAL:
+        # The count refuses product lines on unit-tracked items, so the item was converted
+        # after it was counted: skip the line rather than write it onto unit-backed buckets.
+        raise StocktakeLineSkipped(
+            "The item was converted to unit tracking after it was counted; count its units instead."
+        )
     if line.asset_id:
         if line.asset.makerspace_id != stocktake.makerspace_id:
             # Only an asset move after the count can cause this; the count checked it.

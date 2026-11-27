@@ -69,15 +69,37 @@ def test_unknown_condition_line_no_longer_blocks_apply():
     assert product.available_quantity == 3
 
 
-def test_malformed_line_still_refuses_the_whole_apply():
-    # A product counted by bucket while individual-tracked is invalid, not stale.
-    makerspace, actor, stocktake = _setup("stocktake-partial-malformed")
+def test_product_line_on_a_since_converted_item_is_skipped_not_refusing_the_apply():
+    # Product lines on unit-tracked items are refused at count time, so at apply time such a
+    # line means the item was converted after it was counted: skipped, like any stale line.
+    makerspace, actor, stocktake = _setup("stocktake-partial-converted")
     good = make_product(makerspace, name="Good", total_quantity=5, available_quantity=5)
     individual = make_product(
         makerspace, name="Units", tracking_mode=TrackingMode.INDIVIDUAL, total_quantity=1, available_quantity=1,
     )
     _line(stocktake, product=good, expected_quantity=5, counted_quantity=4, variance_quantity=-1)
-    _line(stocktake, product=individual, expected_quantity=1, counted_quantity=2, variance_quantity=1)
+    converted = _line(stocktake, product=individual, expected_quantity=1, counted_quantity=2, variance_quantity=1)
+
+    applied = services.apply_stocktake_adjustments(actor, stocktake)
+
+    assert applied.status == StocktakeSession.Status.APPLIED
+    assert [line["line_id"] for line in applied.skipped_lines] == [converted.pk]
+    assert "unit tracking" in applied.skipped_lines[0]["reason"]
+    good.refresh_from_db()
+    individual.refresh_from_db()
+    assert good.available_quantity == 4
+    assert (individual.total_quantity, individual.available_quantity) == (1, 1)
+    assert not StocktakeLedgerEntry.objects.filter(line=converted).exists()
+
+
+def test_malformed_line_still_refuses_the_whole_apply():
+    # A line naming another makerspace's product is malformed, not stale: the count
+    # refuses it and nothing after the count can produce it.
+    makerspace, actor, stocktake = _setup("stocktake-partial-malformed")
+    good = make_product(makerspace, name="Good", total_quantity=5, available_quantity=5)
+    foreign = make_product(make_space("stocktake-partial-foreign"), name="Foreign", total_quantity=2, available_quantity=2)
+    _line(stocktake, product=good, expected_quantity=5, counted_quantity=4, variance_quantity=-1)
+    _line(stocktake, product=foreign, expected_quantity=2, counted_quantity=1, variance_quantity=-1)
 
     with pytest.raises(ValidationError):
         services.apply_stocktake_adjustments(actor, stocktake)
@@ -87,3 +109,5 @@ def test_malformed_line_still_refuses_the_whole_apply():
     assert good.available_quantity == 5
     assert stocktake.status == StocktakeSession.Status.APPROVED
     assert not StocktakeLedgerEntry.objects.exists()
+    foreign.refresh_from_db()
+    assert foreign.available_quantity == 2

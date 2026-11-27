@@ -6873,7 +6873,7 @@
                                 }
                             }
                         },
-                        "description": "tracking_mode_locked: already quantity-tracked, a unit is reserved, issued or on an open loan, or an open request holds the item."
+                        "description": "tracking_mode_locked: already quantity-tracked, a unit is reserved, issued or on an open loan, an open request holds the item, or a problem report on it awaits triage."
                     }
                 }
             }
@@ -6929,7 +6929,7 @@
                                 }
                             }
                         },
-                        "description": "tracking_mode_locked: already individual, units reserved or issued, an open request holds the item, leftover unit records, counts that do not add up, or more units than one conversion may create."
+                        "description": "tracking_mode_locked: already individual, units reserved or issued, an open request holds the item, a problem report on it awaits triage, leftover unit records, counts that do not add up, or more units than one conversion may create."
                     }
                 }
             }
@@ -29191,6 +29191,7 @@
         "/api/v1/admin/products/{id}/assets/generate": {
             "post": {
                 "operationId": "api_v1_admin_products_assets_generate_create",
+                "description": "Gives units of the product an active QR code. By default (QR Tools) units that have none -- such as units just converted from quantity tracking -- are labelled first and only the rest of `count` creates new units. With `add_units: true` (the item editor's Add units) exactly `count` new units are created, and every unlabelled existing unit is labelled as well without using up the count. New units count against the asset quota. `assets` lists every unit labelled or created.",
                 "summary": "Generate asset units",
                 "parameters": [
                     {
@@ -31986,7 +31987,7 @@
         "/api/v1/admin/stocktakes/{id}/apply-adjustments": {
             "post": {
                 "operationId": "api_v1_admin_stocktakes_apply_adjustments_create",
-                "description": "Applies every counted line atomically, except lines whose item changed since the count (reserved/issued unit, moved stock, unknown condition): those are skipped and listed in `skipped_lines` with a reason. A malformed line still refuses the whole apply.",
+                "description": "Applies every counted line atomically, except lines whose item changed since the count (reserved/issued unit, moved stock, item converted to unit tracking, unknown condition): those are skipped and listed in `skipped_lines` with a reason. A malformed line still refuses the whole apply.",
                 "summary": "Apply stocktake adjustments",
                 "parameters": [
                     {
@@ -44356,6 +44357,11 @@
                     "create_print_batch": {
                         "type": "boolean",
                         "default": false
+                    },
+                    "add_units": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "false (QR Tools): label units that have no active QR first; only the rest of `count` creates new units. true (Add units): create exactly `count` new units; unlabelled existing units are labelled too but do not use up the count."
                     }
                 },
                 "required": [

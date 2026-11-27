@@ -182,7 +182,7 @@ export function QrTools({ makerspace }: { makerspace: Makerspace }) {
                     Generate missing/new unit QRs
                   </Button>
                 </div>
-                <p className="text-caption text-ink-muted">Units without a QR label, such as units just converted from quantity tracking, are labelled first; only the rest of the count creates new units.</p>
+                <p className="text-caption text-ink-muted">Units without a QR label, such as units just converted from quantity tracking, are labelled first; only the rest of the count creates new units. To add an exact number of new units, use Add units in the item's edit window in Inventory.</p>
                 <div className="grid items-end gap-3 border-t border-line pt-4 sm:grid-cols-[minmax(0,1fr)_auto]">
                   <Field label="Existing unit to reprint">
                     <Dropdown value={assetId} disabled={!hasBatch || assets.isLoading} onChange={(event) => setAssetId(event.target.value)}>

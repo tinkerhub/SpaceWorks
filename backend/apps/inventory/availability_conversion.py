@@ -9,8 +9,9 @@ rewrites the backing so the bucket counts survive the switch unchanged.
 * individual -> quantity keeps the asset-derived counters, retires every unit row and
   revokes its active QR, so no label keeps resolving to a unit nobody counts.
 
-Neither may run while stock is reserved or out: a reservation or loan is tied to the
-current backing (asset rows for individual, plain counters for quantity).
+Neither may run while stock is reserved or out, or while a self-checkout problem report
+on the item awaits triage: a reservation, loan or pending triage is tied to the current
+backing (asset rows for individual, plain counters for quantity).
 
 Both run inside the caller's transaction.atomic(), after the caller took the
 makerspace module lock (`require_module_locked`). Refusals raise
@@ -64,6 +65,21 @@ def _refuse_open_request(product, verb):
         )
 
 
+def _refuse_untriaged_problem_report(product, verb):
+    # Triage settles a report's units on the backing the item had when they came back
+    # (counters for quantity, the loan's unit rows for individual); converting in between
+    # would leave triage nothing to move.
+    from apps.hardware_requests.models import PublicProblemReport
+
+    if PublicProblemReport.objects.filter(
+        resolved_at__isnull=True, request__items__product_id=product.pk
+    ).exists():
+        raise TrackingModeChangeRefused(
+            f"{product.name} has a problem report awaiting triage. "
+            f"Triage it in Accountability first, then {verb.lower()}."
+        )
+
+
 def convert_to_individual(product, actor):
     """Give every counted unit its own asset row; returns the locked product."""
     from apps.audit import services as audit
@@ -86,6 +102,7 @@ def convert_to_individual(product, actor):
             "Convert after they are returned."
         )
     _refuse_open_request(locked, "Convert")
+    _refuse_untriaged_problem_report(locked, "Convert")
     live = (
         InventoryAsset.objects.filter(product_id=locked.pk)
         .exclude(status=InventoryAsset.Status.RETIRED)
@@ -174,6 +191,7 @@ def convert_to_quantity(product, actor):
         error=TrackingModeChangeRefused,
     )
     _refuse_open_request(locked, "Convert")
+    _refuse_untriaged_problem_report(locked, "Convert")
     reconcile_individual_product_from_assets(locked)
     if locked.reserved_quantity or locked.issued_quantity:
         raise TrackingModeChangeRefused(

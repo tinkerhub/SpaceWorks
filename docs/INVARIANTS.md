@@ -1382,14 +1382,24 @@ account-less requester at once — and the read-side exclusion is the backstop f
 - **Tracking mode** changes only through `availability_tracking.change_tracking_mode` (locked; empty product
   only: no non-zero bucket, no assets, no open loan). A refusal is `TrackingModeChangeRefused` -> 409
   `tracking_mode_locked`. Product PATCH, bulk-import update and asset generation all use it; the `/control/`
-  change form shows `tracking_mode` and the quantity buckets read-only.
+  change form shows `tracking_mode` and the quantity buckets read-only. A **stocked** product converts only
+  through `availability_conversion` (`convert-to-units` / `convert-to-quantity`), which also refuses (409
+  `tracking_mode_locked`) while a self-checkout problem report on the product awaits triage: triage settles
+  the report's units on the backing they came back on, so converting first would leave it nothing to move.
 - **Individual-tracked reservations** are never recomputed from asset rows: `reserved_quantity` is owned by
   the request workflow, so reconciliation must keep it.
 - **Stock transfers** may only move an asset to `available`, `maintenance` or `damaged`, and refuse issued or
   loan-linked assets (checked under the lock).
 - **Product stocktake lines are quantity-only.** Individual-tracked tools must be counted through
-  asset rows/QRs; creation and application both reject aggregate product adjustments, including legacy
-  lines. Batched asset generation also rechecks `qr_print_batches` under the makerspace lock.
+  asset rows/QRs. Creation refuses an aggregate line (400); application **skips** one (legacy, or counted
+  before the item was converted to unit tracking) and lists it in `skipped_lines` with a reason, applying
+  the rest — it never writes an aggregate count onto unit-backed buckets. Batched asset generation also
+  rechecks `qr_print_batches` under the makerspace lock.
+- **Asset generation has two count semantics** (`POST /admin/products/<pk>/assets/generate`). Default
+  (QR Tools): units without an active QR are labelled first and only the rest of `count` creates units.
+  `add_units: true` (the item editor's Add units): exactly `count` new units are created and every
+  unlabelled live unit is labelled on top, so the stock always grows by `count`; the quota check covers only
+  the new units and the audit meta records `labelled_existing`/`created`. Retired units never get a QR.
 - **Cross-makerspace quantity transfers** match destination categories by their local slug, never a
   foreign category FK. A missing destination match remains uncategorized. Missing/foreign stock
   references return scoped 404s and roll back the entire operation.

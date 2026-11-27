@@ -139,6 +139,7 @@ export function StaffTabContent({
           canViewAudit={canViewAudit}
           canUseToBuy={canUseToBuy}
           canEditInventory={canEditInventory}
+          canManageQr={canManageQr}
         />
       ) : null}
       {activeTab === "needsfix" && canEditInventory ? <NeedsFixShelf key={makerspaceKey} makerspace={activeMakerspace} /> : null}

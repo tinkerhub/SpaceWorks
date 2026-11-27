@@ -139,7 +139,8 @@ class StocktakeApplyAdjustmentsView(APIView):
         tags=["Stocktake"],
         summary="Apply stocktake adjustments",
         description="Applies every counted line atomically, except lines whose item changed since "
-        "the count (reserved/issued unit, moved stock, unknown condition): those are skipped and "
+        "the count (reserved/issued unit, moved stock, item converted to unit tracking, unknown "
+        "condition): those are skipped and "
         "listed in `skipped_lines` with a reason. A malformed line still refuses the whole apply.",
         request=EmptySerializer,
         responses={200: StocktakeApplyResultSerializer, **REVIEW_ERROR_RESPONSES},

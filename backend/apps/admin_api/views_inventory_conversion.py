@@ -72,8 +72,9 @@ class InventoryConvertToUnitsView(APIView):
             409: OpenApiResponse(
                 ErrorSerializer,
                 description="tracking_mode_locked: already individual, units reserved or issued, "
-                "an open request holds the item, leftover unit records, counts that do not add "
-                "up, or more units than one conversion may create.",
+                "an open request holds the item, a problem report on it awaits triage, leftover "
+                "unit records, counts that do not add up, or more units than one conversion may "
+                "create.",
             ),
         },
     )
@@ -102,7 +103,8 @@ class InventoryConvertToQuantityView(APIView):
             409: OpenApiResponse(
                 ErrorSerializer,
                 description="tracking_mode_locked: already quantity-tracked, a unit is reserved, "
-                "issued or on an open loan, or an open request holds the item.",
+                "issued or on an open loan, an open request holds the item, or a problem report "
+                "on it awaits triage.",
             ),
         },
     )
