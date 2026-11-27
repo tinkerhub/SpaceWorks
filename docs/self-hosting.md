@@ -413,6 +413,14 @@ fingerprints only `.env` and the selected Compose files.
 
 ### Upgrade notes: manual steps per release
 
+**2026-11: check-in limits and restricted returns (unreleased).** No migration and no manual step.
+`THROTTLE_CHECKIN_MID` / `THROTTLE_CHECKIN_MID_UPLOAD` now count only submissions whose typed name matched
+the roster person, so a stranger who reads someone's roster entry can no longer use up their limit; wrong
+guesses fall under the existing per-IP limits. A **restricted** borrower (check-in person or member) can
+now return a tool they self-checked-out, with the usual photo and remark; checkout stays refused and
+suspended accounts are unchanged. Staff request lists now mark account-less requests whose contact was
+never verified with **Unverified contact**. See [check-in mode](checkin-mode.md#6-what-staff-see).
+
 **2026-11: Space Works design system (unreleased).** Hosts that pull release images need nothing. If you
 build the frontend from a git checkout (Docker build, Netlify or `npm run build`), run
 `git submodule update --init` first: colours, fonts, logos and motion now come from the pinned

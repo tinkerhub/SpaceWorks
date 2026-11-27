@@ -84,7 +84,10 @@ export const SPACE_CARDS: SettingsCardEntry[] = [
     // repeats that so a card that would render nothing is never offered in search.
     kind: "card", id: "checkin", group: "members", title: "Check-in",
     description: "Let people borrow by checking in, verified against a live roster.",
-    keywords: ["check in", "roster", "presence", "request access", "who can borrow", "requests", "attendance", "api"],
+    // This card also holds the account-less ("anyone") and account-required switches, so
+    // it must be findable by those words, not only by "check-in".
+    keywords: ["check in", "checkin", "roster", "presence", "request access", "who can borrow", "requests", "attendance", "api",
+      "anyone", "no account", "account-less", "anonymous", "public requests", "borrow requests", "account required"],
     gate: (ctx) => ctx.canManage || ctx.checkinMode === "checked_in",
     render: (ctx) => <MakerspaceCheckinSettings makerspace={ctx.makerspace} canManageMakerspace={ctx.canManage} />,
   },

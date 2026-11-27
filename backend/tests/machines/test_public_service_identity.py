@@ -55,7 +55,7 @@ def test_identity_and_membership_guards_run_before_setup(service_lab, object_io,
 
 
 @pytest.mark.parametrize("action", ["submit", "upload"])
-def test_checked_in_principal_replaces_logged_in_account_and_mid_is_throttled_first(service_lab, object_io, monkeypatch, action):
+def test_checked_in_principal_replaces_logged_in_account_and_mid_is_throttled_after_verify(service_lab, object_io, monkeypatch, action):
     cache.clear()
     space, actor, client, generic, _ = service_lab
     space.public_request_mode, space.checkin_space_id = "checked_in", 1
@@ -75,7 +75,7 @@ def test_checked_in_principal_replaces_logged_in_account_and_mid_is_throttled_fi
     monkeypatch.setattr("apps.checkin.client.fetch_roster", roster)
     response = client.post(endpoint(space, action), {**body(generic, action), "checkin_mid": 443, "name": "ada   example"}, format="json")
     assert response.status_code == 201, response.data
-    assert order == [("throttle", 443, space.pk), ("roster", False)]
+    assert order == [("roster", False), ("throttle", 443, space.pk)]
     principal = CheckinIdentity.objects.get(makerspace=space)
     assert principal.user_id != actor.pk
     assert not MakerspaceMembership.objects.filter(user_id=principal.user_id).exists()
@@ -110,8 +110,11 @@ def test_checked_in_policy_fails_closed_without_account_identity_bypass(service_
     response = client.post(endpoint(space, action), payload, format="json")
     expected = 503 if failure == "unavailable" else 429 if failure == "throttled" else 403 if failure in {"mismatch", "absent"} else 400
     assert response.status_code == expected, response.data
-    if failure in {"missing_mid", "missing_name", "throttled"}:
+    if failure in {"missing_mid", "missing_name"}:
         roster.assert_not_called()
+    if failure == "throttled":
+        # The per-person budget is charged only once the roster verified the name.
+        roster.assert_called_once()
     assert not ServiceQueue.objects.exists() and not ServiceRequestFile.objects.exists()
     assert not MachineServiceRequest.objects.exists() and not CheckinIdentity.objects.exists()
     assert object_io[1].mock_calls == object_io[2].mock_calls == []

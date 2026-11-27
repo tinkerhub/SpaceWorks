@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ImageIcon } from "lucide-react";
 
-import { Button, DetailDrawer, ErrorBlock, SectionHeading, type StatusTone } from "../../../components/ui";
+import { Button, Chip, DetailDrawer, ErrorBlock, SectionHeading, type StatusTone } from "../../../components/ui";
 import { StatusStepper } from "../../../components/ui/StatusStepper";
 import { staffRequest } from "../../../lib/api";
 import { evidenceErrorText } from "../evidenceUi";
@@ -60,6 +60,19 @@ export function hasItemIssues(item: RequestItem) {
   return Boolean(item.damaged_quantity || item.missing_quantity || item.needs_fix_quantity);
 }
 
+/**
+ * An account-less submission whose typed email/phone nobody has confirmed. Check-in requests are
+ * unverified too, but their identity is the roster match (shown as "Checked in"), so they are excluded.
+ */
+export function hasUnverifiedContact(row: HardwareRequest) {
+  return row.requester_contact_verified === false && !row.checkin_verified_at && !row.checkin_purpose;
+}
+
+/** Neutral word pill, so staff know a reply may not reach this requester before relying on it. */
+export function UnverifiedContactChip({ row }: { row: HardwareRequest }) {
+  return hasUnverifiedContact(row) ? <Chip tone="neutral" size="sm">Unverified contact</Chip> : null;
+}
+
 function formatActor(actor: RequestActor) {
   return actor.role ? `${actor.username} (${actor.role})` : actor.username;
 }
@@ -99,6 +112,7 @@ export function RequestDetailDrawer({ row, canViewAudit, onClose }: { row: Hardw
           <div className="flex flex-wrap items-center gap-2">
             <RequestStatus status={row.status} />
             <span className="text-body-ui text-ink-secondary">{row.requester_display || row.requester_username}</span>
+            <UnverifiedContactChip row={row} />
           </div>
           <StatusStepper status={row.status} />
           <dl className="grid gap-3 rounded-lg border border-line p-4 text-body-ui sm:grid-cols-[max-content_minmax(0,1fr)] sm:gap-x-6">

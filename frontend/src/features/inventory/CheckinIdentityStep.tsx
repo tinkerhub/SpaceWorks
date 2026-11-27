@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 
 import { Button, Input, initials } from "../../components/ui";
+import { StructuredApiError } from "../../lib/apiErrors";
 import { lookupCheckin, type CheckinMatch } from "./api";
 import { useCheckinProvider } from "./useCheckinProvider";
 
@@ -24,7 +25,8 @@ type View = {
   context: Context;
   name: string;
   matches: CheckinMatch[] | null;
-  error: boolean;
+  // "not_configured": the space has no roster set up, so retrying cannot help; ask the desk.
+  error: false | "unavailable" | "not_configured";
   pending: boolean;
 };
 const emptyView = (context: Context): View => ({ context, name: "", matches: null, error: false, pending: false });
@@ -78,9 +80,10 @@ function useCheckinLookup(
       // Examine the full result: eligible namesakes must never be silently preferred.
       latest.current.onConfirm(matches.length === 1 && matches[0].eligible ? matches[0] : null);
     },
-    onError: (_error, input) => {
+    onError: (error, input) => {
       if (!isCurrent(input) || latest.current.disabled) return;
-      setView((current) => ({ ...current, error: true }));
+      const notConfigured = error instanceof StructuredApiError && error.body.reason === "not_configured";
+      setView((current) => ({ ...current, error: notConfigured ? "not_configured" : "unavailable" }));
     },
     onSettled: (_data, _error, input) => {
       // Disabled blocks acceptance, but must not leave this lookup's input locked.
@@ -213,7 +216,11 @@ export function CheckinIdentityStep({
         </Button>
       </div>
 
-      {lookup.error ? (
+      {lookup.error === "not_configured" ? (
+        <p role="alert" className="text-caption text-danger-fg">
+          Check-in is not set up for this makerspace yet. Please ask the staff at the desk.
+        </p>
+      ) : lookup.error ? (
         <p role="alert" className="text-caption text-danger-fg">
           We could not check the check-in list just now. Please try again.
         </p>

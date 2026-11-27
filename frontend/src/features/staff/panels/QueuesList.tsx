@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button, Chip, EmptyState, Table, TBody, TD, TH, THead, TR } from "../../../components/ui";
 import { useMediaQuery } from "../../../lib/useMediaQuery";
 import type { HardwareRequest } from "./Queues";
-import { formatWhen, hasItemIssues, itemQuantityText, RequestDetailDrawer, RequestStatus } from "./QueuesRequestDetail";
+import { formatWhen, hasItemIssues, itemQuantityText, RequestDetailDrawer, RequestStatus, hasUnverifiedContact, UnverifiedContactChip } from "./QueuesRequestDetail";
 
 const ON_LOAN = new Set(["issued", "partially_returned"]);
 
@@ -98,6 +98,7 @@ function RequestWho({ row }: { row: HardwareRequest }) {
         <span className="font-mono text-ink-muted">#{row.id}</span> {row.requester_display || row.requester_username}
       </p>
       <p className="mt-0.5 line-clamp-2 text-caption text-ink-muted">{row.requested_for || "No note"}</p>
+      {hasUnverifiedContact(row) ? <div className="mt-1"><UnverifiedContactChip row={row} /></div> : null}
     </div>
   );
 }

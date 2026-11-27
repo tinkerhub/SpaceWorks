@@ -1385,6 +1385,9 @@ loan shows the contact the borrower gave rather than the principal's internal `m
 the principal is refused at the write side by
 `accounts.principal_guards.refuse_anonymous_requester_access_mutation` — it would restrict every future
 account-less requester at once — and the read-side exclusion is the backstop for rows predating that guard.
+The staff console marks an account-less request's row and drawer **Unverified contact** when
+`requester_contact_verified` is false (`QueuesRequestDetail.hasUnverifiedContact`); check-in requests are
+excluded because their identity is the roster match, shown as **Checked in**, not the absent contact.
 ## Inventory and stocktake integrity (D2)
 
 - **Tracking mode** changes only through `availability_tracking.change_tracking_mode` (locked; empty product
@@ -3170,6 +3173,14 @@ freezes whichever object the attribute held at that moment.
 AND re-matches the submitted name to it. Both halves must agree, or a caller could pair someone
 else's mid — freely readable from the public roster — with their own name.
 
+**The per-person (mid) budget is charged only AFTER the fresh roster matched the name.**
+`CheckinMidThrottle`/`CheckinMidUploadThrottle` are charged by `checkin.throttles.charge_verified_mid`,
+called from `principal.resolve_request_principal` and `checkin_submit.verify_and_resolve` between
+`verification.verify` and principal resolution -- never by a view before verification. Every mid is
+readable from the public roster, so a bucket charged on an unverified mid let anyone exhaust a named
+person's budget from rotating IPs. What stands in front of the upstream call is each view's per-IP /
+per-account throttle (DRF `initial()`), which must stay on every check-in surface.
+
 **Replay is checked BEFORE the upstream call.** A retry of an already-accepted submission must
 still return the original request after the person has checked out or while upstream is down.
 The idempotency payload fingerprint MUST include the mid: two people sharing a display name would
@@ -3210,6 +3221,16 @@ environment (positive `CHECKIN_TIMEOUT` always; non-blank `CHECKIN_REQUIRED_PURP
 `CHECKIN_API_URL` is set) and never queries. A `checked_in` makerspace whose roster resolves to nothing,
 or whose purpose resolves blank, fails closed at request time with `checkin_unavailable` and the
 "not set up for this makerspace" detail.
+
+**Restriction stops new borrowing, not giving hardware back.** A RESTRICTED check-in principal or member
+may still return their OWN public self-checkout loan (and obtain the return-evidence upload URL for it):
+`identity.resolve_principal(..., allow_restricted=True)` and
+`require_active_member_presence(..., allow_restricted=True)` are passed only by the self-checkout return
+view and the evidence-URL view for `evidence_type="return"`. Checkout, issue evidence, borrow requests
+and machine jobs stay refused. SUSPENDED and inactive accounts stay refused everywhere. The return keeps
+every other rule unchanged: return photo, remark, loan ownership (`RequesterBlocked`), scans and the
+`public_tool.returned` audit entry. A restricted MEMBER still cannot sign in or refresh, so in practice
+only an access token issued before the restriction reaches this path; the desk remains their route.
 
 **Principals are per-person, never the shared anonymous sentinel.** `CheckinIdentity` maps one
 upstream mid to one walk-in `User`. This is not a preference — four mechanisms break without it:

@@ -43,6 +43,8 @@ export type HardwareRequest = {
   requester_display?: string;
   requester_contact_email?: string;
   requester_contact_phone?: string;
+  // False for account-less and check-in submissions: nobody confirmed the email/phone.
+  requester_contact_verified?: boolean;
   // Verified upstream check-in context, present only on a `checked_in` submission.
   checkin_purpose?: string;
   checkin_project_name?: string;

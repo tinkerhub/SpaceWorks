@@ -6,6 +6,8 @@ different disclosure rules: everything here is reachable without staff authority
 a field added to this module is a field shown to the public.
 """
 
+from collections.abc import Mapping
+
 from rest_framework import serializers
 
 
@@ -57,6 +59,11 @@ class RequestSubmitSerializer(serializers.Serializer):
     )
 
     def to_internal_value(self, data):
+        if not isinstance(data, Mapping):
+            # A JSON array or scalar body has no keys to drop; DRF's own check turns it
+            # into a 400 "Invalid data" instead of the AttributeError/TypeError a
+            # `.copy()`/`.pop(key, None)` on it would raise as a 500.
+            return super().to_internal_value(data)
         if self.context.get("checkin_submission", False):
             # No contact name, email or phone is collected on this policy: identity
             # comes from the roster match. Dropping them before child validation

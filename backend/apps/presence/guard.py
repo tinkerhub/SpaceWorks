@@ -48,7 +48,7 @@ def require_active_account(user, makerspace):
     return ActiveMemberPresence(None, None, None)
 
 
-def require_active_member(user, makerspace):
+def require_active_member(user, makerspace, *, allow_restricted=False):
     """Identity, membership and waiver -- the half that is not about being here.
 
     Split out of `require_active_member_presence` for the flows where physical presence
@@ -63,7 +63,7 @@ def require_active_member(user, makerspace):
     Keeping it as the single implementation of the membership and waiver rules is the
     point: two copies would drift, and the copy that drifted would be an auth rule.
     """
-    _require_active_identity(user, makerspace)
+    _require_active_identity(user, makerspace, allow_restricted=allow_restricted)
     membership = MakerspaceMembership.objects.filter(
         user=user, makerspace=makerspace, status="active"
     ).select_related("accepted_waiver").first()
@@ -80,18 +80,21 @@ def require_active_member(user, makerspace):
     return ActiveMemberPresence(membership, waiver, None)
 
 
-def _require_active_identity(user, makerspace):
+def _require_active_identity(user, makerspace, *, allow_restricted=False):
+    allowed = {User.AccessStatus.ACTIVE}
+    if allow_restricted:
+        allowed.add(User.AccessStatus.RESTRICTED)
     if not is_servable(makerspace) or not (
         user
         and user.is_authenticated
         and user.pk
         and user.is_active
-        and user.access_status == User.AccessStatus.ACTIVE
+        and user.access_status in allowed
     ):
         raise MemberPresenceRequired()
 
 
-def require_active_member_presence(user, makerspace):
+def require_active_member_presence(user, makerspace, *, allow_restricted=False):
     """Membership, then waiver, then an open check-in session.
 
     **The session requirement is skipped when `apps.presence` is tombstoned, and only
@@ -119,8 +122,13 @@ def require_active_member_presence(user, makerspace):
     -- see `require_active_member`. These are all hardware and facility actions, where
     "is this member here right now" is the whole question; registering for a future event
     is not.
+
+    `allow_restricted` admits a RESTRICTED (never suspended or inactive) account and is
+    for giving hardware BACK only -- the self-checkout return and its return-evidence
+    upload. Restriction stops new borrowing; refusing a return would only keep the
+    tool out longer. Membership, waiver and presence still apply unchanged.
     """
-    active = require_active_member(user, makerspace)
+    active = require_active_member(user, makerspace, allow_restricted=allow_restricted)
     if not runtime_active("presence"):
         return active
     session = PresenceSession.objects.filter(

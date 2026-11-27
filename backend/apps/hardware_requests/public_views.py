@@ -164,9 +164,6 @@ class RequestSubmitView(APIView):
         checkin_mid = None
         if checkin_submission:
             checkin_mid = checkin_submit.require_mid(data)
-            checkin_submit.charge_mid_throttle(
-                request, self, makerspace, checkin_mid, _enforce_throttles
-            )
             idempotency_key_fingerprint = _idempotency_fingerprint(request)
             payload_fingerprint = checkin_submit.payload_fingerprint(data, checkin_mid)
             replay = anonymous_idempotency_replay(
@@ -203,7 +200,7 @@ class RequestSubmitView(APIView):
         if checkin_submission:
             # The only upstream call, and only for a genuinely new request.
             entry, identity = checkin_submit.verify_and_resolve(
-                makerspace, mid=checkin_mid, typed_name=data.get("name", ""),
+                request, self, makerspace, mid=checkin_mid, typed_name=data.get("name", ""),
             )
             requester_principal = identity.user
             contact_snapshot = checkin_submit.snapshot(entry, identity)

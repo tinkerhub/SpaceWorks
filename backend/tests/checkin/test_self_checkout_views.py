@@ -187,9 +187,10 @@ def test_checked_in_walk_in_can_check_out_and_return(monkeypatch):
     product.refresh_from_db()
     assert product.available_quantity == 1
     assert product.issued_quantity == 0
+    # The per-person budget is charged only after the fresh roster verified the name.
     assert order == [
-        ("throttle", 443, space.pk),
         ("upstream", False),
+        ("throttle", 443, space.pk),
     ] * 4
 
 

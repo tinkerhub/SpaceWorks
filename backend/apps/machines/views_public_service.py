@@ -13,7 +13,6 @@ from apps.apiclients.throttling import MemberPrincipalRateThrottle
 from apps.checkin.principal import resolve_request_principal
 from apps.hardware_requests import checkin_submit
 from apps.hardware_requests.exceptions import ErrorSerializer
-from apps.hardware_requests.public_view_helpers import _enforce_throttles
 from apps.machines.printer_capabilities import is_printer_type
 from apps.machines.public_service_catalog import resolve_public_service_type
 from apps.machines.public_service_intake import submit_typed_request
@@ -98,13 +97,7 @@ class PublicMachineServiceSubmitView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        if checkin_submission:
-            checkin_mid = checkin_submit.require_mid(data)
-            checkin_submit.charge_mid_throttle(
-                request, self, makerspace, checkin_mid, _enforce_throttles
-            )
-        else:
-            checkin_mid = None
+        checkin_mid = checkin_submit.require_mid(data) if checkin_submission else None
         if "machine_type_id" in data:
             machine_type = resolve_public_service_type(makerspace, data["machine_type_id"])
             if not is_printer_type(machine_type) and PRINTER_INPUT_FIELDS.intersection(request.data):
@@ -121,6 +114,7 @@ class PublicMachineServiceSubmitView(APIView):
             request,
             mid=checkin_mid,
             typed_name=data.get("name", ""),
+            view=self,
         )
         actor = principal.user if principal is not None else request.user
         if "machine_type_id" in data:

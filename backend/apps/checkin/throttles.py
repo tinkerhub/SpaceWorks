@@ -13,7 +13,7 @@ import hashlib
 from rest_framework.throttling import SimpleRateThrottle
 
 from apps.apiclients.throttling import MemberPrincipalRateThrottle
-from apps.hardware_requests.throttles import _AnonymousIpThrottle
+from apps.hardware_requests.throttles import _AnonymousIpThrottle, enforce_throttles
 
 
 class CheckinLookupMemberThrottle(MemberPrincipalRateThrottle):
@@ -36,6 +36,12 @@ class CheckinLookupIpHourThrottle(_AnonymousIpThrottle):
 
 class CheckinMidThrottle(SimpleRateThrottle):
     """Per-person budget, so one roster identity cannot flood from rotating IPs.
+
+    Charged only by `charge_verified_mid`, AFTER the fresh roster has matched the typed
+    name to this mid. Every mid is readable from the public roster, so a bucket charged
+    before the match would let anyone exhaust a named person's budget from many IPs.
+    The per-IP/per-account throttles on each view are what still stand in front of the
+    upstream call.
 
     Keyed on a DIGEST of makerspace + mid, never the raw mid: cache keys reach
     Redis, `MONITOR`, and any operator with `KEYS *`, and the mid is the one
@@ -63,3 +69,15 @@ class CheckinMidUploadThrottle(CheckinMidThrottle):
     """
 
     scope = "checkin_mid_upload"
+
+
+def charge_verified_mid(request, view, makerspace, mid, throttles=(CheckinMidThrottle,)):
+    """Charge the per-person budget of a mid the roster has just VERIFIED.
+
+    The mid is stamped onto the request rather than passed, because DRF throttles only
+    receive `(request, view)`. Calling this before `verification.verify` succeeds
+    re-opens the lockout described on `CheckinMidThrottle`.
+    """
+    request.checkin_mid = mid
+    request.checkin_makerspace_id = makerspace.id
+    enforce_throttles(request, view, throttles)

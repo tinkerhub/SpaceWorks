@@ -172,7 +172,7 @@ def test_non_checkin_policies_keep_the_unauthenticated_401(view_name, payload):
     }
 
 
-def test_mid_throttle_is_charged_before_the_upstream_roster_call(monkeypatch):
+def test_mid_throttle_is_charged_only_after_the_roster_verifies_the_name(monkeypatch):
     from apps.checkin.throttles import CheckinMidThrottle
 
     space = _space("checkin-machine-throttle")
@@ -207,4 +207,4 @@ def test_mid_throttle_is_charged_before_the_upstream_roster_call(monkeypatch):
     )
 
     assert response.status_code == 201, response.content
-    assert order == [("throttle", 443, space.pk), ("upstream", False)]
+    assert order == [("upstream", False), ("throttle", 443, space.pk)]

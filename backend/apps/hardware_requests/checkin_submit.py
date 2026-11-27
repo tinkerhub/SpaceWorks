@@ -11,12 +11,17 @@ runs before the one expensive, externally-dependent step.
       -> policy refusal
       -> honeypot
       -> serializer
-      -> per-mid throttle
       -> idempotency replay
       -> product validation
       -> FRESH roster verification      <-- the only upstream call
+      -> per-mid throttle               <-- only once the name has matched the mid
       -> principal resolution
       -> workflow
+
+The per-mid budget is charged after verification, never before: every mid is
+readable from the public roster, so a bucket charged on an unverified mid lets
+anyone lock a named person out from rotating IPs. The IP budget is what stands in
+front of the upstream call.
 
 Replay lookup precedes the upstream call deliberately: a legitimate retry of a
 request we already accepted must still succeed after the person has checked out, and
@@ -30,7 +35,7 @@ from apps.accounts.audit_events import fingerprint
 from apps.checkin import verification
 from apps.checkin.config import checkin_config
 from apps.checkin.identity import resolve_principal
-from apps.checkin.throttles import CheckinMidThrottle
+from apps.checkin.throttles import charge_verified_mid
 from apps.hardware_requests.request_workflow import RequesterSnapshot
 
 
@@ -39,25 +44,6 @@ def require_mid(data):
     if mid is None:
         raise ValidationError({"checkin_mid": "This field is required."})
     return mid
-
-
-def charge_mid_throttle(
-    request,
-    view,
-    makerspace,
-    mid,
-    enforce,
-    *,
-    throttles=(CheckinMidThrottle,),
-):
-    """Budget the verified person before anything upstream is touched.
-
-    The mid is stamped onto the request rather than passed, because DRF throttles
-    only receive `(request, view)`.
-    """
-    request.checkin_mid = mid
-    request.checkin_makerspace_id = makerspace.id
-    enforce(request, view, throttles)
 
 
 def payload_fingerprint(data, mid):
@@ -79,9 +65,10 @@ def payload_fingerprint(data, mid):
     return fingerprint(json.dumps(canonical, sort_keys=True, separators=(",", ":")))
 
 
-def verify_and_resolve(makerspace, *, mid, typed_name):
-    """Fresh-roster verification, then the durable per-person principal."""
+def verify_and_resolve(request, view, makerspace, *, mid, typed_name):
+    """Fresh-roster verification, the per-person budget, then the durable principal."""
     entry = verification.verify(makerspace, mid=mid, typed_name=typed_name)
+    charge_verified_mid(request, view, makerspace, mid)
     identity = resolve_principal(makerspace, entry)
     return entry, identity
 

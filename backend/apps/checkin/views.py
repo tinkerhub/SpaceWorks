@@ -27,7 +27,7 @@ from apps.checkin.throttles import (
     CheckinLookupIpHourThrottle,
     CheckinLookupMemberThrottle,
 )
-from apps.checkin.verification import unavailable_detail
+from apps.checkin.verification import unavailable_detail, unavailable_reason
 from apps.hardware_requests.view_helpers import PUBLIC_ERROR_RESPONSES
 from apps.makerspaces.lookup import get_public_makerspace
 from apps.makerspaces.request_access import checkin_requests_allowed
@@ -73,7 +73,7 @@ class CheckinLookupView(APIView):
             roster = client.fetch_roster(makerspace, cached=True)
         except CheckinUnavailable as exc:
             return Response(
-                {"detail": unavailable_detail(exc), "code": "checkin_unavailable"},
+                {"detail": unavailable_detail(exc), "code": "checkin_unavailable", "reason": unavailable_reason(exc)},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
