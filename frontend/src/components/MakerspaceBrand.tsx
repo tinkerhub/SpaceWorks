@@ -17,9 +17,9 @@ const LOGO_SIZE: Record<NonNullable<MakerspaceBrandProps["size"]>, string> = {
 
 const NAME_SIZE: Record<NonNullable<MakerspaceBrandProps["size"]>, string> = {
   sm: "text-base font-bold",
-  md: "text-xl font-extrabold tracking-[-0.01em]",
-  lg: "text-[28px] font-extrabold tracking-[-0.02em] sm:text-[32px]",
-  xl: "text-[30px] font-extrabold tracking-[-0.02em] sm:text-[38px]",
+  md: "text-xl font-bold tracking-[-0.01em]",
+  lg: "text-[28px] font-bold tracking-[-0.02em] sm:text-[32px]",
+  xl: "text-[30px] font-bold tracking-[-0.02em] sm:text-[38px]",
 };
 
 /**

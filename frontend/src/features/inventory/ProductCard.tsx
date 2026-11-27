@@ -23,7 +23,7 @@ export function productCode(product: Pick<Product, "id" | "item_code">) {
 export function ProductInitials({ product, className }: { product: Product; className?: string }) {
   return (
     <div aria-hidden="true" className={cn("grid h-full w-full place-items-center", catalogPresentation(product.id).tint, className)}>
-      <span className="font-display text-4xl font-extrabold opacity-60">{product.name.slice(0, 2)}</span>
+      <span className="font-display text-4xl font-bold opacity-60">{product.name.slice(0, 2)}</span>
     </div>
   );
 }

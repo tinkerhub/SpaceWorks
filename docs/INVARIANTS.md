@@ -1215,10 +1215,11 @@ from `index.css` and `tailwind.config.ts`.
   decorative second colour; `success`/`warn`/`info` keep their status meaning; `danger` is the only red.
   See `/DESIGN.md` for the full old-to-new map.
 - **The display face was never unused — it was suppressed.** `@layer base` maps every `h1`–`h6` to the
-  display face (Gilroy ExtraBold 800 since the DS adoption; Outfit 400-700 is the UI/body face and also sets
+  display face (Outfit Bold 700: open-licence fonts only, Gilroy is deliberately not shipped and
+  `frontend/postcss.config.js` strips its `@font-face`; Outfit 400-700 is also the UI/body face and sets
   codes, IDs and QR values with tabular figures — the DS has no monospace family, so `font-mono` resolves to
   Outfit; Unbounded is `font-accent`. All come from the submodule's `fonts/` through tokens.css's
-  `@font-face` rules; never request Gilroy at 400-700, `font-synthesis: none` is on). The scale lives in `frontend/src/styles/type.css` as `text-display-*`, `text-h1..h4`,
+  `@font-face` rules; `font-synthesis: none` is on). The scale lives in `frontend/src/styles/type.css` as `text-display-*`, `text-h1..h4`,
   `text-title`, `text-body*`, `text-label`, `text-caption`, `text-overline`, `text-mono`; the legacy
   `.title-page` / `.title-panel` / `.title-section` / `.eyebrow` names share those rules (h1 / h3 / h4-ish /
   overline) so the decision sits in one place, not in 450 class strings. `lib/cn.ts` registers the custom

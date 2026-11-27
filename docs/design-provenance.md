@@ -14,7 +14,7 @@ it is copied into this repository. A summary of what the app takes from it is in
   (`canvas`, `subtle`, `line-strong`, `success-bg`/`-fg`, `overlay`, `inverse` ...) at DS roles, and
   `tailwind.config.ts` exposes both the DS names and the old ones, so existing class strings keep working.
   `backend/tests/test_frontend_theme_contrast.py` checks the submodule's triplets against the DS contrast matrix.
-- **Type:** Gilroy ExtraBold 800 (display and headings), Outfit 400-700 (UI, body, and IDs/codes with tabular
+- **Type:** open-licence fonts only. Outfit Bold 700 (display and headings), Outfit 400-700 (UI, body, and IDs/codes with tabular
   figures: the DS has no monospace family) and Unbounded 500-600 (one accent phrase). The `@font-face` rules
   are the submodule's own (in `tokens.css`); Vite bundles the `.woff2` files from `vendor/.../fonts/`.
 - **Motion:** the DS motion tokens (120/180/240 ms; standard, enter and exit curves; enter, pop and slide
@@ -35,13 +35,11 @@ it is copied into this repository. A summary of what the app takes from it is in
 | Design-system tokens, motion CSS and logo artwork | AGPL-3.0-or-later (the DS repository licence) | `LICENSE`, `README.md` "License" |
 | Outfit (variable) | SIL Open Font License 1.1 | `fonts/LICENSES/OFL-Outfit.txt` |
 | Unbounded (variable) | SIL Open Font License 1.1 | `fonts/LICENSES/OFL-Unbounded.txt` |
-| Gilroy Light and ExtraBold (free weights only) | Radomir Tinkov Free Font EULA (2016) | `fonts/LICENSES/Gilroy-Free-Font-EULA.txt` |
 
-The Gilroy EULA permits web-font use through `@font-face` (clause h) and embedding in software (clauses d, i),
-but forbids redistributing the font or making it available to third parties (clause f). This repository does
-not redistribute it: the file stays in the design-system submodule, whose owners publish it. Builds of the app
-do serve it as a web font. Only the two free weights may ever be used; the paid Gilroy weights are not licensed
-(DS decision SW-299).
+**Gilroy is not used.** The design system's display face ships under a free EULA that forbids redistributing the
+font (clause f), and serving it from this AGPL app's builds would do exactly that. The owner decided on
+2026-11-27 to ship open-weight fonts only, so `frontend/postcss.config.js` removes the Gilroy `@font-face` rules
+that the submodule's `tokens.css` declares, and headings use Outfit Bold 700 instead. Do not re-add Gilroy.
 
 ## Earlier designs
 

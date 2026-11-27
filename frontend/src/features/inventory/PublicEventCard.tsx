@@ -41,7 +41,7 @@ function DateBlock({ iso }: { iso: string }) {
       <div className="bg-accent py-0.5 text-xs font-bold uppercase tracking-[0.08em] text-on-accent">
         {date.toLocaleString(undefined, { month: "short" })}
       </div>
-      <div className="py-1 font-display text-2xl font-extrabold leading-tight text-ink">{date.getDate()}</div>
+      <div className="py-1 font-display text-2xl font-bold leading-tight text-ink">{date.getDate()}</div>
     </div>
   );
 }

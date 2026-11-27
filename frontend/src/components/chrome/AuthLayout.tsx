@@ -41,7 +41,7 @@ export function AuthLayout({ kicker, title, description, children }: AuthLayoutP
       <aside aria-hidden="true" className="relative hidden p-4 md:block">
         <div className="relative flex h-full min-h-[520px] flex-col justify-between overflow-hidden rounded-3xl bg-accent-soft p-12">
           <div aria-hidden="true" className="absolute -right-16 -top-16 size-64 rounded-full bg-emphasis-soft" />
-          <p className="relative max-w-[440px] font-display text-[40px] font-extrabold leading-[1.02] tracking-[-0.03em] text-ink">
+          <p className="relative max-w-[440px] font-display text-[40px] font-bold leading-[1.02] tracking-[-0.03em] text-ink">
             Every tool, every handover,
             <br />
             accounted for.

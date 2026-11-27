@@ -176,7 +176,7 @@ export function StatusStepper({ status }: { status: PrintStatus }) {
       </ol>
       {status.queue_position != null ? (
         <div aria-live="polite" className="rounded-lg bg-subtle px-4 py-3 text-center">
-          <p className="font-display text-2xl font-extrabold text-ink">#{status.queue_position} in the queue</p>
+          <p className="font-display text-2xl font-bold text-ink">#{status.queue_position} in the queue</p>
           <p className="mt-0.5 text-caption text-ink-muted">{queuePositionDetail(status)}</p>
         </div>
       ) : null}

@@ -1,8 +1,9 @@
 @import "tailwindcss";
 /* Space Works Design System v2.6.0 @ 5225d59, vendored as the git submodule frontend/vendor/spaceworks-design-system.
    tokens.css carries the whole palette (light `:root`, dark `:root.dark`, RGB triplets), the brand hex constants,
-   the chart series, the motion tokens and the @font-face rules for Gilroy, Outfit and Unbounded (Tailwind rebases
-   its relative font URLs, so Vite bundles the woff2 files straight out of the submodule). Imported into the base
+   the chart series and the motion tokens. Its own @font-face rules are dropped by postcss.config.js (their
+   `../fonts/` URLs are never rebased, and its Gilroy faces must not ship: Gilroy's licence forbids
+   redistribution); the open-licence faces are declared below the imports instead. Imported into the base
    layer so anything this app declares later, and every utility, still wins. */
 @import "../vendor/spaceworks-design-system/tokens/tokens.css" layer(base);
 /* DS motion templates that are plain, skin-free CSS: collapse + chevrons and the still skeleton + progress. Each
@@ -18,6 +19,22 @@
 @import "./styles/controls.css";
 @import "./styles/chrome.css";
 @import "./styles/motion.css";
+/* The design-system fonts, declared here so Vite resolves the URLs from this file and bundles the woff2
+   files from the submodule (tokens.css's own faces are dropped by postcss.config.js). Open licences only. */
+@font-face {
+  font-family: "Outfit";
+  src: url("../vendor/spaceworks-design-system/fonts/Outfit-Variable.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Unbounded";
+  src: url("../vendor/spaceworks-design-system/fonts/Unbounded-Variable.woff2") format("woff2");
+  font-weight: 500 600;
+  font-style: normal;
+  font-display: swap;
+}
 @config "../tailwind.config.ts";
 /* The submodule ships demo pages and scripts full of class strings; keep them out of the generated CSS. */
 @source not "../vendor";
@@ -32,13 +49,15 @@
  * 2. App roles (`--sw-*` in styles/roles.css) keep the names this app's ~3,000 call sites already use
  *    (canvas, subtle, fill, line-strong, success-bg/fg, overlay, inverse...) and point them at DS roles.
  *
- * Fonts: Gilroy ExtraBold 800 (display/headings), Outfit 400-700 (everything else, including IDs and codes with
+ * Fonts: open licences only (SIL OFL). Outfit 700 for display/headings (the DS display face, Gilroy, is not shipped:
+ * its free licence forbids redistribution; postcss.config.js drops its @font-face rules), Outfit 400-700 for everything else, including IDs and codes with
  * tabular figures: the DS has no monospace family), Unbounded 500-600 (one accent phrase, `font-accent`).
  * Light is the default; the persisted Light/Dark toggle adds `.dark` on <html>.
  */
 
 @layer base {
-  :root { color-scheme: light; }
+  /* tokens.css names Gilroy as the display family; this app ships open-licence fonts only. */
+  :root { color-scheme: light; --font-display: "Outfit", sans-serif; }
   :root.dark { color-scheme: dark; }
 
   html {
@@ -50,14 +69,14 @@
   body {
     @apply bg-bg text-ink antialiased;
     font-family: "Outfit", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    /* DS CR-TYPE-01: never synthesise a missing face (Gilroy ships 300 and 800 only). */
+    /* DS CR-TYPE-01: never synthesise a missing face. */
     font-synthesis: none;
     -moz-osx-font-smoothing: grayscale;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: "Gilroy", "Outfit", ui-sans-serif, system-ui, sans-serif;
-    font-weight: 800;
+    font-family: "Outfit", ui-sans-serif, system-ui, sans-serif;
+    font-weight: 700;
   }
 
   /* DS D.4: codes and IDs use Outfit with tabular, slashed-zero figures, not a monospace family. */

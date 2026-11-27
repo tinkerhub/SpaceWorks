@@ -7,7 +7,7 @@ export function Metric({ label, value, danger = false }: {
   return (
     <div className="min-w-0 rounded-lg border border-line bg-canvas p-3">
       <p className="text-sm text-ink-muted">{label}</p>
-      <p className={`mt-0.5 font-display text-2xl font-extrabold leading-tight tracking-[-0.02em] ${danger ? "text-danger-fg" : "text-ink"}`}>
+      <p className={`mt-0.5 font-display text-2xl font-bold leading-tight tracking-[-0.02em] ${danger ? "text-danger-fg" : "text-ink"}`}>
         {value ?? 0}
       </p>
     </div>

@@ -12,6 +12,8 @@ vite.config.d.ts
 vendor/spaceworks-design-system/*
 !vendor/spaceworks-design-system/tokens
 !vendor/spaceworks-design-system/fonts
+# Gilroy's free licence forbids redistribution; the app ships open-licence fonts only.
+vendor/spaceworks-design-system/fonts/Gilroy-*
 !vendor/spaceworks-design-system/logo
 !vendor/spaceworks-design-system/motion
 !vendor/spaceworks-design-system/LICENSE

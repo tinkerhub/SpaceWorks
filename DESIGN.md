@@ -45,10 +45,12 @@ New names: `hover`, `boundary-strong`, `state-indicator`, `accent-soft`, the `br
 
 ## Type
 
-Gilroy ExtraBold 800 for display and headings (`h1`-`h6`, `text-h1`, `text-h2`, `text-display-*`); Outfit 400-700
-for everything else, with page/panel/section titles at 600; IDs, codes and QR values are Outfit with tabular,
+Open-licence fonts only (SIL OFL). Outfit Bold 700 for display and headings (`h1`-`h6`, `text-h1`, `text-h2`,
+`text-display-*`); Outfit 400-700 for everything else, with page/panel/section titles at 600; IDs, codes and QR values are Outfit with tabular,
 slashed-zero figures (`font-mono` maps to Outfit: the DS has no monospace family); Unbounded is `font-accent`, one
-phrase per layout. `font-synthesis: none`: never request Gilroy at 400-700.
+phrase per layout. `font-synthesis: none` is on. The DS display face, Gilroy, is **not shipped**: its free
+licence forbids redistributing the font, so `frontend/postcss.config.js` drops the submodule's Gilroy `@font-face`
+rules and the build never bundles the file.
 
 ## Motion
 

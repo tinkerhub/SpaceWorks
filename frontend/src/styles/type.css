@@ -1,18 +1,18 @@
 /* Type scale, from Space Works Design System D.3 (docs/ui-brand-spec.md) and CR-TYPE-01. Mobile sizes first,
-   desktop from 640px. Display and heading roles are Gilroy ExtraBold 800; page/panel/section titles, body, labels
+   desktop from 640px. Display and heading roles are Outfit Bold 700 (open licence; Gilroy is not shipped); page/panel/section titles, body, labels
    and controls are Outfit 400-700; IDs and codes are Outfit with tabular figures (no monospace family). These live
    in @layer components so any utility (`text-ink`, `font-sans`, `text-sm`) still wins. The legacy `title-*` /
    `eyebrow` / `text-h*` names share the rules so existing call sites follow. */
 @layer components {
   .text-display-xl, .text-display-l, .text-display-m, .text-h1, .text-h2 {
-    font-family: "Gilroy", "Outfit", ui-sans-serif, system-ui, sans-serif;
-    font-weight: 800;
+    font-family: "Outfit", ui-sans-serif, system-ui, sans-serif;
+    font-weight: 700;
   }
   /* DS `text-display` 44/48 -> 72/76, -0.02em. */
   .text-display-xl { font-size: 44px; line-height: 48px; letter-spacing: -0.02em; }
   .text-display-l { font-size: 40px; line-height: 44px; letter-spacing: -0.02em; }
   .text-display-m { font-size: 36px; line-height: 40px; letter-spacing: -0.02em; }
-  /* Gilroy 800 at the app's established h1/h2 sizes (PageHeader and auth titles use them). */
+  /* Outfit 700 at the app's established h1/h2 sizes (PageHeader and auth titles use them). */
   .text-h1 { font-size: 30px; line-height: 36px; letter-spacing: -0.015em; }
   .text-h2 { font-size: 24px; line-height: 30px; letter-spacing: -0.01em; }
 

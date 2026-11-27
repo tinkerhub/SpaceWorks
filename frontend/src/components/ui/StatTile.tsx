@@ -52,7 +52,7 @@ export function StatTile({ label, value, hint, progress, tone = "default", to, c
       <span className={cn("block text-sm", tone === "attention" ? "text-warning-fg" : "text-ink-muted")}>{label}</span>
       <span
         className={cn(
-          "mt-1 block font-display text-[32px] font-extrabold leading-tight tracking-[-0.02em]",
+          "mt-1 block font-display text-[32px] font-bold leading-tight tracking-[-0.02em]",
           tone === "attention" ? "text-warning-fg" : tone === "danger" ? "text-danger-fg" : "text-ink",
         )}
       >

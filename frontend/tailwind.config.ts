@@ -90,8 +90,8 @@ export default {
         "on-inverse": role("on-inverse"),
       },
       fontFamily: {
-        /* Gilroy ships only Light 300 / ExtraBold 800 (free weights); Outfit carries 400-700 text. */
-        display: ['"Gilroy"', '"Outfit"', "ui-sans-serif", "system-ui", "sans-serif"],
+        /* Open-licence fonts only: Gilroy (the DS display face) is not shipped, so display is Outfit. */
+        display: ['"Outfit"', "ui-sans-serif", "system-ui", "sans-serif"],
         sans: ['"Outfit"', "ui-sans-serif", "system-ui", "-apple-system", '"Segoe UI"', "sans-serif"],
         accent: ['"Unbounded"', '"Outfit"', "ui-sans-serif", "system-ui", "sans-serif"],
         /* The DS has no monospace family: IDs and codes are Outfit with tabular figures (styles/type.css). */

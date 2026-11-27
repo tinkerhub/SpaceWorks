@@ -51,7 +51,7 @@ export function NotFoundPage() {
   return (
     <PublicShell header={header}>
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col items-center justify-center px-4 py-16 text-center sm:px-6">
-        <p aria-hidden="true" className="font-display text-[72px] font-extrabold leading-none tracking-[-0.04em] text-accent-ink sm:text-[96px]">
+        <p aria-hidden="true" className="font-display text-[72px] font-bold leading-none tracking-[-0.04em] text-accent-ink sm:text-[96px]">
           404
         </p>
         <h1 className="mt-4 text-h2 text-ink">Page not found</h1>
