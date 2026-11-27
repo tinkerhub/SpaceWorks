@@ -43,6 +43,8 @@
   CORS, module guards, `module_registry.py` (canonical module definitions — all module lists derive from
   it), `platform.py` (origin helpers), `limits.py` (fair-use quotas), `lifecycle.py` (archive/purge barrel
   over `lifecycle_archive.py`, `lifecycle_purge.py` and `lifecycle_storage.py`).
+  `membership_rejoin.py` owns invitation acceptance (`require_invitation_claimed`), staff-revoked rejoin
+  and join-while-invited refusal; `views_member_verifications.py` is the delegated verifier queue.
   `purge_intent.py`/`purge_locks.py` own irreversible intent and the dedicated source/host boundary;
   `purge_object_closure.py`/`purge_storage.py` own exact namespace and version cleanup.
   `models_purge_receipt.py`, `purge_receipts.py` and `admin_purge_receipts.py` retain immutable
@@ -292,6 +294,8 @@
   there is none, so it cannot serve that case. Both re-check the `payments` module under the makerspace
   lock first (`availability.new_charges_allowed_locked`). Everything still lands on one `Payment` row — the legacy
   `MachineServiceRequest.payment_*` columns stay read-only historic.
+  `refunds.py` is the ONLY money step for a cancelled booking/registration (cancel a pending charge, or
+  mark a paid one refund-owed) and the "Mark refunded" bookkeeping; it never calls a provider.
 - `backend/apps/printing/` — **TOMBSTONED** (Project B): only an `AppConfig` and an empty `models.py`, kept
   in `INSTALLED_APPS` so its historical migrations remain installed. 3D printing is now a `MachineType`
   inside `apps/machines/` — look there, not here.
@@ -424,5 +428,8 @@
 - `frontend/src/features/organizations/` — public organization presentation and invitation redemption:
   `PublicOrganizationPage.tsx` renders the public profile and paginated cross-makerspace event catalogue,
   `OrganizationInvitationRedeemPage.tsx` binds a single-use invitation after member sign-in, and
-  `publicOrganizationsApi.ts` owns their TanStack Query keys and public API calls. Staff profile,
-  membership, invitation and event-organizer controls remain under `frontend/src/features/staff/`.
+  `publicOrganizationsApi.ts` owns their TanStack Query keys and public API calls. It also holds the
+  staff console's cross-makerspace **Organization** page (`StaffOrganizationPage.tsx` at
+  `/admin/organization`, offered only when the auth payload's `organizations` is non-empty) with its
+  profile, invitations, members and organized-events cards and `organizationConsoleApi.ts` (keys under
+  `["organizations"]`). The event-organizer picker stays under `frontend/src/features/staff/`.

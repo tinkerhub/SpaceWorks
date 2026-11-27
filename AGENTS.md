@@ -334,7 +334,11 @@ that moved.
 The four entry points worth knowing without opening it: `apps/hardware_requests/workflow.py` is the **only**
 place request state transitions happen, `apps/inventory/availability.py` is the **only** place quantity
 counts change, `apps/makerspaces/module_registry.py` is the single source of truth for module keys, and
-`apps/accounts/rbac.py` is the Auth & RBAC module every scoped query must go through.
+`apps/accounts/rbac.py` is the Auth & RBAC module every scoped query must go through. On the frontend,
+`inventoryViewKeys()` in `frontend/src/features/staff/queryInvalidation.ts` is the **single list of stock
+screens**: every stock-changing mutation calls `invalidateInventoryViews`, a new screen that shows stock adds
+its query key there (not at each call site), and `stockMutationGuard.test.ts` fails any file that hits a
+stock endpoint without it.
 
 **Adding or changing a module key means editing `docs/MODULES.md` in the same commit** — it is the
 user-facing page the README links every module name into (what the module is, what it adds, what

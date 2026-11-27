@@ -335,7 +335,8 @@ who may submit a borrow request, installing `events` also switches borrowing to 
   with optional approval and waitlists, QR check-in at the door, post-event feedback and attendance
   certificates, and cross-makerspace collaborative events.
 - **What it adds** — the events console, the public event list, member and staff-side registration,
-  registration approval and waitlist promotion, QR check-in, printable attendee badges, post-event
+  registration approval and waitlist promotion, cancellation (members before the event starts, staff
+  from the roster; a paid charge becomes *refund owed*), draft cancel/delete, QR check-in, printable attendee badges, post-event
   feedback surveys with the attendance certificates they issue, per-member calendar feeds,
   organization-hosted events, collaborators and host waivers, and attended events on the maker profile.
 - **Without it** — the space runs no events in-app: no public listing, no registrations, no check-in, no
@@ -357,8 +358,9 @@ member with a presence session. As with `events`, that also switches borrowing t
 [membership](#membership).
 
 - **What it is** — bookable resources and the bookings against them, including public self-booking.
-- **What it adds** — bookable spaces, booking rules, the admin booking screens, the public booking page,
-  and bookings in member activity.
+- **What it adds** — bookable spaces (with a public photo; deactivate and reactivate), booking rules,
+  the admin booking screens, the public booking page, and bookings in member activity, where members
+  can cancel their own future bookings (a paid charge becomes *refund owed*).
 - **Without it** — nothing in the system reserves a resource for a time slot; `payments.bookings`
   becomes inert.
 - **Data** — purgeable: bookable spaces and their bookings (bookings hold PII).
@@ -380,7 +382,10 @@ Required by `events` and `bookings`.
   *enrolment and community* layer — no join requests to approve, no waivers, no referrals, no profiles,
   no directory. `payments.membership` becomes inert. A community invitation sent before the module went
   off can no longer be claimed. **Staff invitations keep working** — invite, claim and approve — because a
-  role granting actions is staff administration, not community membership.
+  role granting actions is staff administration, not community membership (an invitation, staff or
+  community, can only be approved after its invitee accepted it). A member's own **presence check-in and
+  waiver read/accept** close too — unless **self-checkout** is on, which still needs a presence session and
+  an accepted waiver, so a space running self-checkout keeps them.
 - **Deliberately does not require `member_accounts`.** Identity can come from external OIDC or a staff-created
   person record, so the two are independent switches.
 - **It decides who may submit a borrow request, and installing it closes account-less and check-in
@@ -505,12 +510,16 @@ stored credential**, so re-enabling needs no re-entry.
 **On by default.**
 
 - **What it is** — taking money online, through Stripe or Razorpay behind one provider seam.
-- **What it adds** — the payment surfaces, charges, receipts, reconciliation and (with `mobile`) the
-  in-app payment sheet.
+- **What it adds** — the payment surfaces, charges, receipts, reconciliation (paginated), refund-owed
+  bookkeeping for paid bookings/registrations that were cancelled (**Mark refunded** records money the
+  space paid back by hand — there is no automatic provider refund) and (with `mobile`) the in-app
+  payment sheet.
 - **Without it** — no payment surfaces exist and **no new charge is raised**, online or at the counter;
   money is handled outside the system. What already exists stays settleable: provider webhooks still
   settle a retained charge, staff can still mark one paid offline or waive it, and members keep their
-  receipts, payment history and archived-payment discovery.
+  receipts, payment history and archived-payment discovery. **Mark refunded is not a survivor**: it is
+  refused with `payments` off (refund-owed rows only arise from paid booking/event charges); switch the
+  module back on to record a refund.
 - **Installed ≠ charging.** The module being on means the *surfaces* exist. No charge can be created
   until a Space Manager turns on a `payments.<area>` feature **and** valid credentials resolve.
 - **Data** — **payments are never purged by a module purge.** A charge is the record of money that really

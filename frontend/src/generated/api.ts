@@ -47,6 +47,7 @@ export const openApiTags = [
   "Ledger",
   "Makerspaces",
   "Member activity",
+  "Member bookings",
   "Member events",
   "Member profile",
   "Memberships",
@@ -110,6 +111,7 @@ export const openApiPaths = [
   "/api/v1/admin/event-collaborations/{id}/remove/",
   "/api/v1/admin/event-collaborations/{id}/respond/",
   "/api/v1/admin/event-registrations/{id}/approve/",
+  "/api/v1/admin/event-registrations/{id}/cancel/",
   "/api/v1/admin/event-registrations/{id}/correct-attendance/",
   "/api/v1/admin/event-registrations/{id}/mark-attended/",
   "/api/v1/admin/event-registrations/{id}/promote/",
@@ -286,6 +288,7 @@ export const openApiPaths = [
   "/api/v1/admin/makerspace/{makerspace_id}/payments/bulk/mark-offline",
   "/api/v1/admin/makerspace/{makerspace_id}/payments/bulk/waive",
   "/api/v1/admin/makerspace/{makerspace_id}/payments/{payment_id}/mark-offline",
+  "/api/v1/admin/makerspace/{makerspace_id}/payments/{payment_id}/mark-refunded",
   "/api/v1/admin/makerspace/{makerspace_id}/payments/{payment_id}/waive",
   "/api/v1/admin/makerspace/{makerspace_id}/pending-requests",
   "/api/v1/admin/makerspace/{makerspace_id}/presence-sessions/current",
@@ -404,6 +407,7 @@ export const openApiPaths = [
   "/api/v1/admin/spaces/{id}/image/",
   "/api/v1/admin/spaces/{id}/image/finalize/",
   "/api/v1/admin/spaces/{id}/image/presign/",
+  "/api/v1/admin/spaces/{id}/reactivate/",
   "/api/v1/admin/stock-transfers/{id}",
   "/api/v1/admin/stocktakes/{id}",
   "/api/v1/admin/stocktakes/{id}/apply-adjustments",
@@ -471,6 +475,7 @@ export const openApiPaths = [
   "/api/v1/internal/tls-check",
   "/api/v1/member/archived-payments",
   "/api/v1/member/makerspaces/{makerspace_id}/activity",
+  "/api/v1/member/makerspaces/{makerspace_id}/bookings/{id}/cancel/",
   "/api/v1/member/makerspaces/{makerspace_id}/collaborative-events/",
   "/api/v1/member/makerspaces/{makerspace_id}/collaborative-events/{id}/register/",
   "/api/v1/member/makerspaces/{makerspace_id}/directory",
@@ -478,6 +483,7 @@ export const openApiPaths = [
   "/api/v1/member/makerspaces/{makerspace_id}/event-calendar-feed/",
   "/api/v1/member/makerspaces/{makerspace_id}/event-certificates/{id}/download/",
   "/api/v1/member/makerspaces/{makerspace_id}/event-registrations/calendar.ics",
+  "/api/v1/member/makerspaces/{makerspace_id}/event-registrations/{id}/cancel/",
   "/api/v1/member/makerspaces/{makerspace_id}/event-registrations/{id}/feedback/",
   "/api/v1/member/makerspaces/{makerspace_id}/event-registrations/{id}/qr",
   "/api/v1/member/makerspaces/{makerspace_id}/payments",
@@ -486,6 +492,8 @@ export const openApiPaths = [
   "/api/v1/member/makerspaces/{makerspace_id}/profile",
   "/api/v1/member/makerspaces/{makerspace_id}/profile/image",
   "/api/v1/member/makerspaces/{makerspace_id}/referrals",
+  "/api/v1/member/makerspaces/{makerspace_id}/verifications",
+  "/api/v1/member/makerspaces/{makerspace_id}/verifications/{membership_id}/verify",
   "/api/v1/member/makerspaces/{makerspace_id}/waiver",
   "/api/v1/member/makerspaces/{makerspace_id}/waiver/accept",
   "/api/v1/memberships/invitations",
@@ -655,6 +663,7 @@ export type AdminRequestItem = {
   "product_name": string;
   "storage_location": string;
   "tracking_mode": string;
+  "product_is_archived": boolean;
   "requires_asset_qr": boolean;
   "requested_quantity": number;
   "accepted_quantity": number;
@@ -914,6 +923,7 @@ export type AuthMembership = {
   "actions": Array<string>;
   "can_configure_machine_types": boolean;
   "is_machine_only": boolean;
+  "can_see_machines": boolean;
   "can_refer": boolean;
   "can_verify": boolean;
   "verified_at": string | null;
@@ -922,6 +932,14 @@ export type AuthMembership = {
 };
 
 export type AuthMembershipSourceEnum = "membership" | "organization";
+
+export type AuthOrganization = {
+  "id": number;
+  "name": string;
+  "slug": string;
+  "governance_actions": Array<string>;
+  "organizes_events": boolean;
+};
 
 export type AuthUserPayload = {
   "id": number;
@@ -934,6 +952,7 @@ export type AuthUserPayload = {
   "is_superuser": boolean;
   "must_change_password": boolean;
   "makerspaces": Array<AuthMembership>;
+  "organizations": Array<AuthOrganization>;
   "staff_context"?: StaffContext;
 };
 
@@ -1973,6 +1992,7 @@ export type EventSeriesDetail = {
   "created_by_id": number | null;
   "created_at": string;
   "image_url": string;
+  "can_complete": boolean;
 };
 
 export type EventSeriesListResponse = {
@@ -2516,6 +2536,9 @@ export type InventoryQuantityAdjustment = {
   "delta_damaged"?: number;
   "delta_lost"?: number;
   "reason": string;
+  "expected_available"?: number;
+  "expected_damaged"?: number;
+  "expected_lost"?: number;
 };
 
 export type Invitation = {
@@ -3216,6 +3239,10 @@ export type MemberActivityRow = {
   "verified_members": number;
 };
 
+export type MemberBookingCancelResponse = {
+  "status": Status88cEnum;
+};
+
 export type MemberCalendarFeedIssue = {
   "confirm_bearer_risk": boolean;
 };
@@ -3312,6 +3339,22 @@ export type MemberPayment = {
   "status"?: Status66aEnum;
   "checkout_url": string;
   "created_at": string;
+  "refund_due_at"?: string | null;
+  "refunded_at"?: string | null;
+};
+
+export type MemberPendingVerification = {
+  "membership_id": number;
+  "username": string;
+  "display_name": string;
+  "activated_at": string | null;
+};
+
+export type MemberPendingVerificationPage = {
+  "count": number;
+  "next": string | null;
+  "previous": string | null;
+  "results": Array<MemberPendingVerification>;
 };
 
 export type MemberPresenceActivity = {
@@ -3334,6 +3377,10 @@ export type MemberPrintActivity = {
   "queue_position": number | null;
   "queue_approved_ahead": number | null;
   "queue_awaiting_review_ahead": number | null;
+};
+
+export type MemberRegistrationCancelResponse = {
+  "status": Status88cEnum;
 };
 
 export type MembershipCreate = {
@@ -3379,6 +3426,8 @@ export type MembershipRequest = {
   "decision_note"?: string;
   "created_at": string;
   "decided_at"?: string | null;
+  "claimed": boolean;
+  "approvable": boolean;
 };
 
 export type MembershipRequestCreate = {
@@ -3419,6 +3468,11 @@ export type MemberSignUp = {
 
 export type MemberVerificationAck = {
   "detail": string;
+};
+
+export type MemberVerificationResult = {
+  "membership_id": number;
+  "verified_at": string;
 };
 
 export type MemberWaiverResponse = {
@@ -3524,6 +3578,7 @@ export type MyMembershipRequest = {
 };
   "state": string;
   "kind": string;
+  "claimed": boolean;
 };
 
 export type MyMembershipRow = {
@@ -4566,8 +4621,17 @@ export type PaymentReconciliation = {
   "status": Status66aEnum;
   "amount": string;
   "currency": string;
+  "refund_due_at": string | null;
+  "refunded_at": string | null;
   "created_at": string;
   "updated_at": string;
+};
+
+export type PaymentReconciliationPage = {
+  "count": number;
+  "next": string | null;
+  "previous": string | null;
+  "results": Array<PaymentReconciliation>;
 };
 
 export type PaymentReconciliationReport = {
@@ -6076,6 +6140,18 @@ export type SpaceImageFinalizeRequest = {
   "object_key": string;
 };
 
+export type SpaceImageFlatPresignResponse = {
+  "url": string;
+  "method"?: MethodEnum;
+  "fields"?: {
+  [key: string]: unknown;
+};
+  "headers"?: {
+  [key: string]: unknown;
+};
+  "object_key": string;
+};
+
 export type SpaceImagePresignRequest = {
   "filename": string;
   "content_type": string;
@@ -6121,6 +6197,8 @@ export type StaffPayment = {
   "status"?: Status66aEnum;
   "checkout_url": string;
   "created_at": string;
+  "refund_due_at"?: string | null;
+  "refunded_at"?: string | null;
   "amount": string;
   "currency": string;
 };
@@ -6130,6 +6208,8 @@ export type StaffPaymentSummary = {
   "status": Status66aEnum;
   "amount": string;
   "currency": string;
+  "refund_due_at": string | null;
+  "refunded_at": string | null;
 };
 
 export type StageEnum = "requested" | "claimed" | "preflight" | "quiesced" | "db_restoring" | "objects_restoring" | "validating" | "completed" | "restored_quarantined" | "rolling_back" | "failed" | "aborted";
@@ -6170,6 +6250,8 @@ export type Status37fEnum = "active" | "revoked";
 export type Status66aEnum = "pending" | "paid_online" | "paid_offline" | "waived" | "canceled";
 
 export type Status83eEnum = "ok" | "warn" | "error" | "unknown";
+
+export type Status88cEnum = "cancelled";
 
 export type StatusA39Enum = "pending" | "verified" | "failed";
 

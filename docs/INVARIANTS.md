@@ -738,7 +738,13 @@ them.
 RBAC state, so gating it wholesale would lock a makerspace out of its own staff administration.
 **Never gated:** membership list/create, role assignment, revoke, capabilities, staff roster,
 `memberships/me`. **Gated by `membership`:** public join request, request queue/approve/revoke,
-verify/unverify, member waiver + accept, member activity, referrals. The queue/approve/revoke gate applies
+verify/unverify (and the member-area verify queue), member activity, referrals. **Member waiver
+read/accept and presence start/current** are gated by `guards.require_member_self_service`:
+`membership` **OR** the `inventory.self_checkout` feature, because self-checkout calls
+`require_active_member_presence` (session + accepted waiver) even with the module off -- gating them on
+`membership` alone would make every self-checkout refuse forever on the account-less profile. With
+neither on, nothing consumes them and they 400. Presence **end** is never gated (it only removes
+authority), and staff waiver publish/witness stay core liability controls (2026-11). The queue/approve/revoke gate applies
 to **community rows only** (a join request, or an invitation whose role grants no actions —
 `membership_activation.is_community_request`) and is re-checked under the makerspace lock inside the
 service, at claim and activation too: a community invitation sent before the module went off can no
@@ -749,8 +755,29 @@ intent down **one** path in `membership_services.invite_membership`, discriminat
 role granting actions is a staff invitation and must keep working with the module off. Module gates are
 **additive `AND`s** — `refer_membership` still checks `referrals_enabled` and `can_refer`.
 
+**Membership consent and re-admission rules (2026-11, `membership_rejoin.py`).**
+- **An invitation is approvable only once its invitee accepted it, staff roles included.**
+  `approve_request` calls `require_invitation_claimed`: `requested_by == user` (the marker a claim
+  writes) or, for invitations claimed before that marker existed, an append-only
+  `membership.invitation_claimed` audit row. A `user` bound at invite time because the address matched
+  an existing account is NOT acceptance. Sole exception, the pre-existing no-SMTP escape hatch: an
+  invitee whose email is unverified cannot claim through any surface, so a manager may still approve
+  them (pinned by `test_membership_m2`/`test_membership_j1`). The admin request row exposes
+  server-derived `claimed`/`approvable`; the console never infers approvability from `user`.
+- **A staff-revoked member never rejoins instantly.** `staff_revoked` = a revoked row whose revoker is
+  not the member. On an OPEN space `request_membership` turns their Join into a `requested` row
+  (audit meta `rejoin_after_revocation`); a referral claim for them waits for approval instead of
+  auto-activating. A Join is refused outright while an unaccepted invitation waits for the person
+  (`invitation_pending`) -- accept it instead.
+- **Dues are per activation period.** `membership_payments._get_or_create` reuses an open (pending)
+  dues charge and otherwise raises a new one at the CURRENT `membership_dues_amount`; older
+  cancelled/paid charges stay as immutable history. The database allows several membership-dues rows per
+  membership but at most one pending (`payment_one_open_membership_dues`); every other subject keeps
+  `payment_one_per_subject`. `scoped_payment_context` orders oldest-first so the roster shows the newest.
+
 **Payments (Stripe, C.2/C.3; dormant until configured).** `apps/payments.Payment` is the **single payment
-authority** (one row per subject via unique `(makerspace, subject_type, subject_id)`; positive amount;
+authority** (one row per subject via unique `(makerspace, subject_type, subject_id)` -- except
+membership dues, one row per activation period with at most one pending, see above; positive amount;
 statuses pending/paid_online/paid_offline/waived/canceled; terminal rows immutable — **enforced by a Postgres
 BEFORE UPDATE/DELETE trigger that blocks terminal-row mutation AND blocks DELETE unless the purge GUC
 `app.allow_immutable_delete='on'` is set; `Payment`+`ProcessedStripeEvent` are in the lifecycle purge graph**).
@@ -786,6 +813,21 @@ settlement is a `Payment` act it carries Payment's authority — `_require_subje
 `_require_machine_scope` — so a handout-only desk role can mark a job **collected** but needs payment
 authority granted before it can record cash; that is a role-configuration task, not a code change. Amounts are staff-private (serializer split); requesters/members see status + own
 checkout link only.
+
+**Refund owed is bookkeeping beside a terminal charge, never a status change (2026-11).** Cancelling a
+booking or an event registration (member, staff, space deactivation, or a whole-event cancel) routes
+money through `payments.refunds.release_for_cancelled_subject`: a PENDING charge is cancelled as before;
+a PAID (`paid_online`/`paid_offline`) charge gets `refund_due_at` and a `payment.refund_due` audit entry;
+waived/cancelled need nothing. Staff close it with **Mark refunded**
+(`POST admin/makerspace/<id>/payments/<pid>/mark-refunded`, `refunds.mark_refunded`: same
+`_require_subject_authority` as mark-offline, idempotent on repeat, 409 `refund_not_due` otherwise),
+which sets `refunded_at` and audits `payment.refunded`. **No gateway refund is ever issued.** Both
+markers are write-once in `Payment.save()` and in the terminal-guard trigger (`payments/0015`), and two
+check constraints keep `refund_due_at` on paid rows only and `refunded_at` behind `refund_due_at`. Who
+set each marker lives only in the append-only audit log — deliberately no new `accounts.User` FK on the
+ledger. Unlike mark-offline/waive, Mark refunded is **gated on the `payments` module** (owner directive:
+nothing new runs with the module off). The staff payment list is DRF-paginated (24) with a
+`refund_owed=true` filter.
 
 **Payment credentials, subjects, and reconciliation (Phase C final tracks).** Self-hosted makerspaces
 may manage their own encrypted Stripe credentials; managed hosting resolves through platform Stripe
@@ -1432,6 +1474,42 @@ excluded because their identity is the roster match, shown as **Checked in**, no
   individual create/topup atomically. No automatic repair of existing counts is performed: verify
   physical units before generating assets. Reservation errors distinguish missing unit rows from
   unavailable/reserved units and identify the product.
+
+- **Manual quantity adjustments carry optional preconditions** (`POST /admin/inventory/<pk>/adjust-quantity`).
+  Each delta is bounded to ±1,000,000 (`serializers_inventory_assets.MAX_ADJUSTMENT`; the buckets are
+  32-bit, so a typo is a 400, never an overflow 500) and at least one delta must be non-zero.
+  `expected_available` / `expected_damaged` / `expected_lost` are the counts the client computed its
+  deltas from (the console's "Set available 5" is a delta from the count on screen);
+  `availability_manual_adjustments.adjust_manual_quantities` compares them **under the product row
+  lock** and refuses a mismatch with `StaleStockCount` -> 409 `stale_count`, writing nothing. That turns
+  a stale screen or a double submit into a reload prompt instead of a wrong number. Omitted fields are
+  not checked. The `/control/` **Adjust quantities** action validates with the same
+  `InventoryQuantityAdjustmentSerializer` (it does not send expectations) — never a parallel form with
+  its own bounds.
+- **Archived items** (`InventoryProduct.is_archived`) leave the lending catalogue but never strand stock.
+  `request_workflow.accept_request` refuses (400 `validation_error`) a line with a non-zero accepted
+  quantity whose product is archived, reading the flag from product rows it locks in pk order first
+  (the order `reserve_for_request` re-locks them in); declining that line with 0 is allowed. A request
+  accepted **before** the archive still issues and returns, and archiving stays allowed while stock is
+  reserved or on loan — the console's archive confirmation states those counts. Direct handout and
+  self-checkout already refuse archived items. Staff request rows expose `product_is_archived` so review
+  shows an **Archived** chip. The fix shelf keeps listing archived items (broken units must still be
+  repaired or scrapped) and marks them; container contents list no **retired** units (history keeps them).
+- **Reports: history includes archived items, shelf figures do not.** `taken-items`, `most-lent`,
+  `top-borrowers` (and the organization-wide borrower ranking) count past loans of archived items. The
+  summary's shelf figures (`products`, `assets`, `available`/`damaged`/`missing_quantity`) exclude them;
+  its loan figures (`active_loans`, `issued_quantity`) include them, so the two always agree — an open
+  loan is not ended by an archive.
+- **Unarchiving is a quota event.** An archived item and its live units are outside the `products` /
+  `assets` counters, so `inventory/archive_quota.lock_product` (makerspace row, then product row) checks
+  both before an unarchive. The staff PATCH and the `/control/` change form (`InventoryProductAdminForm.clean`,
+  inside the admin's atomic change view) both go through it.
+- **Every product/asset creation point checks `limits.check_quota`**, including the ones that are not a
+  "create" in the UI: a stock-transfer **split row** (`services_transfer_splits`), a **cross-makerspace
+  destination product** (destination's quota) and a **cross-makerspace asset move** (`boxes/asset_rebind`:
+  one asset, plus one product when no same-name destination item exists — checked before the product row
+  locks). Managed limits are dormant on self-hosts (`resource_limit` returns `None`), so these are no-ops
+  there.
 
 ## Handover roles and the retired Guest Admin
 
@@ -2111,6 +2189,12 @@ Load-bearing console details:
     tab is **omitted**, not permission-hidden, and the unread badge lives inside that link so it
     stops polling with it. The flag defaults permissive so a caller that has not loaded it yet does
     not flicker the tab away.
+  - **`can_see_machines` rides the same payload** and gates the Machines tab the same way. It is
+    `machines.access_payload.machines_visible`, the batched twin of `access.can_see_machines`
+    (role scope EXEMPT or non-empty, a directly stored type `managing_action`, or a live operator
+    row), so the two must change together; `tests/machines/test_can_see_machines_payload.py`
+    pins the parity. It only narrows (`canSeePrinting && canSeeMachines`) and defaults `true` when
+    absent; organization-only entries are always `false`.
 - **`ToBuyItem.machine_type` narrows procurement, and `NULL` means LEGACY — never "shared"
   (phase 6b).** `MANAGE_MACHINES` implies `MANAGE_PRINTING`, and `procurement/access.py` keys the
   PRINTING stream off that action, so a laser-scoped role read **every** printing To Buy row in the
@@ -2324,6 +2408,26 @@ Load-bearing console details:
   that ships no events app — caught by the tombstone suite.
 - **Purging `events` at a collaborator must clear `registered_via_makerspace` on registrations hosted
   elsewhere**, or reinstalling resurrects supposedly purged activity and profile history.
+- **A re-registration after a cancellation is a NEW `EventRegistration` row, never a revived one
+  (2026-11).** Reviving the cancelled row also revived its subject id, and `Payment` is one row per
+  subject, so `_get_or_create` found the CANCELLED charge and raised nothing — a free seat. Email
+  uniqueness (`uniq_event_registration_email_live` / `_email_hash_live`, `events/0023`) now applies to
+  non-cancelled rows only; `_existing_registration` ignores cancelled rows, so a live duplicate is still
+  `DuplicateRegistration` and a rejected one still `RegistrationRejected`. The cancelled row keeps its
+  provenance, QR token, calendar UID, audit trail and cancelled charge as history. Anything that looks a
+  registration up by `(event, member)` must exclude cancelled rows (the collaborative retry path does).
+- **Cancellation has two callers and one service.** `cancel_registration` serves the member route
+  (`member/makerspaces/<id>/event-registrations/<pk>/cancel/`, ownership via `registrations_for_space`
+  with `include_disabled_hosts=True` so a host with `events` off answers 400, not 404) and the staff
+  route (`admin/event-registrations/<pk>/cancel/`, `_manageable_registration`). It re-checks the module
+  under the event lock (event → makerspace order). `before_start=True` (member route only) refuses once
+  `event.starts_at` has passed; staff may still cancel. Ported from upstream `8491a867`.
+- **Drafts: cancel, or delete only when unreferenced.** `cancel()` accepts DRAFT (no notification —
+  it was never public). `delete_draft` refuses a non-draft, a series date (the series schedule owns
+  those) and any draft with a registration or check-in event, releasing the image key on commit under
+  `storage_lifecycle`; the audit entry (`event.deleted`) is written before the row goes.
+- **`EventSeriesDetailSerializer.can_complete` mirrors `complete_series` exactly** (published,
+  `recurrence_exhausted`, no published date), so the console never offers a button that can only 409.
 - **`MemberProfile.show_attended_events` is consent, not configurability.** `is_visible` publishes the
   fields the member typed into the profile form; attendance is neither typed nor on that form. The
   `activity` payload is now a typed nested serializer that **omits** absent keys — a zero says
@@ -3058,6 +3162,14 @@ encoder always emits canonical output, so stored envelopes are unaffected.
   has `role`, `role_id` and `role_slug` null with `role_name` naming the organization; a makerspace
   reached both ways appears **once**, as the membership entry, with the actions unioned. `user_payload`
   is deliberately O(1) in queries — resolve org spaces in one batched query, never per makerspace.
+- **`organizations` in the auth payload is console NAVIGATION, never authority** (2026-11).
+  `org_payload.organization_console_entries` (one query) lists an active membership of an active
+  organization only when it carries a known governance action or an organizer grant (an action
+  satisfying `manage_events`); superadmins get `[]` (they use `/control/`), and device, claim and
+  origin-pinned sessions get `[]` because the org endpoints are cross-tenant and a pinned staff origin
+  refuses them. The staff console's `/admin/organization` page (profile, invitations, members,
+  organized events) renders only for a non-empty list and outside any makerspace workspace; every
+  call re-authorizes server-side. Ordinary staff must see no new navigation.
 - **Purge scoping is the cross-tenant footgun.** Purging makerspace C deletes only
   `OrganizationMakerspace(makerspace=C)` and only `EventOrganizer` rows whose **event is hosted by C**.
   Never delete organizers via `organization__makerspaces=C`, and never delete the shared `Organization`
@@ -3282,6 +3394,19 @@ against the roster for borrow requests, self-checkout and print requests; a sign
 public borrow request under the account (owner decision 2026-10-22). The desk copy mirrors this. Membership, waiver and presence wording appears only when the
 `membership` module is on. Pinned by `tests/checkin/test_public_desk_contract.py` and
 `frontend/src/features/inventory/PublicRequestHeader.test.ts`.
+
+**The lookup fails closed with the submit's own refusal (2026-11).** `CheckinLookupView` answers the
+borrow submit's exact 400 (`{"module": "request_workflow is disabled ..."}`) before any upstream fetch
+when no consumer of a roster identity is on -- `request_workflow`, `machine_service`, `printing` or
+`inventory.self_checkout`. Any one of them keeps it available (self-checkout and machine requests use the
+same identity).
+
+**A body shaped for the OTHER account-less mode is a typed 409 `request_mode_changed`**
+(`checkin_submit.mode_changed_response`, borrow submit only): on `anyone`, a `checkin_mid` with no
+`contact_email`; on `checked_in`, a `contact_email` with no `checkin_mid`. It exists for a form left open
+while the operator switched modes. Deliberately narrow: a body carrying its own mode's identity field is
+never matched, stray fields or not, so a correct submission cannot trip it. The public form shows the
+detail with a Reload button.
 
 **Direct handouts require presence only when membership is on.** `direct_loan_workflow.require_eligible_borrower`
 applies the membership + waiver + presence check with `membership` installed and an active-account check

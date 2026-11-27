@@ -68,8 +68,55 @@ without `machines`, no Stocktake without `stocktake`, no Members without `member
 module back on brings the section and its data back.
 
 **Email templates** lists only the messages a role may edit: hardware messages for `edit_inventory`,
-printing and maintenance messages for `manage_machines` (limited to the machine types in its scope).
+printing and maintenance messages for `manage_machines` (limited to the machine types in its scope),
+event messages for `manage_events` and booking messages for `manage_bookings`.
 A machine role whose scope reaches none of them sees "No templates to edit".
+
+**Reports** needs `view_audit`, `edit_inventory` or `manage_makerspace`; `view_inventory` alone does not
+open it. **Overdue & problems** needs `view_audit`, and triaging a problem report there also needs
+`edit_inventory`. **Direct handout** shows for `issue_direct_loan` or `return_request`: the new-handout
+form needs `issue_direct_loan`, the Return button needs `return_request`, so a return-only role sees just
+the handout list with Return. Someone who reaches a
+makerspace only through an **organization** (no membership of their own there) gets no Dashboard,
+Notifications or Machines in it; those pages follow makerspace membership.
+
+**Settings** opens for `manage_makerspace` alone; it no longer also needs `view_inventory`. **Machines**
+is hidden from a machine role whose machine scope reaches nothing (no type, machine or personal type
+selected), because the server refuses its machine list; select a scope and the tab returns. **View
+issue photo** / **View return photo** buttons, and the issue photo shown for comparison during a return,
+appear only for roles holding `upload_evidence` — opening a stored photo needs it.
+
+## Invitations, revoked members and verifiers
+
+**An invitation must be accepted before you can approve it** — staff roles included. An address
+that happened to match an existing account at invite time is not acceptance, so the request queue
+(**Members → Requests**, or **Users → Invitations** with `membership` off) shows **Waiting for the
+invitee to accept** and no Approve button until the invitee signs in and claims it. One exception
+keeps no-SMTP self-hosts working: an invitee whose account email is unverified cannot claim at all,
+so you can still approve them directly. Join requests are unaffected.
+
+**A member you revoked cannot rejoin on their own.** On an *open* makerspace their Join becomes a
+join request in your queue (marked as a rejoin in the audit log); approve or revoke it as usual. A
+peer's referral cannot bring them back either. Re-admitting a revoked member raises a **fresh
+membership dues charge** at the current price; earlier charges stay as history.
+
+**Delegated verifiers.** Turning on *can verify* for a member gives them a **Verify members** section
+in their member area: the space's unverified active members (name and username only, never their
+own row) with a Verify button. Each verification is audited as `membership.verified`.
+
+## Organization admins and organized events
+
+People who hold an organization role see an **Organization** button in the console header (and on
+the makerspace picker, even with no makerspace role at all). It opens a page outside any makerspace:
+
+- **Profile** — editable with *manage organization profile*.
+- **Invitations** and **Members** — with *manage organization members*: create a single-use invitation
+  link (shown once; copy it then), revoke unused ones, and see who holds a role.
+- **Organized events** — for an organization granted event management: every event your
+  organizations organize, at every host makerspace.
+
+It never appears for staff without an organization role, for superadmins (they use `/control/`), or on
+a site pinned to one makerspace, whose staff session cannot reach organization data.
 
 ## Cancelling an accepted hardware request
 
@@ -137,6 +184,10 @@ handout actions you want:
 | `issue_direct_loan` | Make a direct handout without a request |
 | `return_request`, `upload_evidence` | Take returns with a photo and remark |
 | `collect_service_request` | Hand finished machine jobs to their owners |
+
+Issuing and returning always need a photo, so a role with `issue_request`, `issue_direct_loan` or
+`return_request` but no `upload_evidence` can never finish a handover; the role editor warns when you
+build one. It is a warning, not an automatic grant.
 
 A role holding only these actions gets a narrow console at `/guest-admin` with just **Requests**,
 **Direct handout** and **Job handover**. Add any other action (for example `accept_request`) and the

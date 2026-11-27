@@ -413,6 +413,82 @@ fingerprints only `.env` and the selected Compose files.
 
 ### Upgrade notes: manual steps per release
 
+**2026-11: events, bookings and payments gaps (unreleased).** Two migrations run through the
+normal update flow: `payments/0015_payment_refund_markers` (two nullable columns, two check
+constraints, and the payment trigger made to keep them write-once; no row is rewritten) and
+`events/0023_registration_uniqueness_live_rows` (swaps two unique indexes; no row is read or
+written). No new setting or environment variable. On a space with `events`, `bookings` and
+`payments` off — or a deployment that ships those apps tombstoned — nothing below appears or runs
+and the account-less request modes are untouched. What changes:
+
+- **Cancelling registrations.** Members can cancel their own event registration from the member area
+  until the event starts; staff with event management can cancel any live registration from the
+  roster. The seat goes to the waitlist (automatic events) and an unpaid charge is cancelled.
+- **Re-registering charges again.** Registering after a cancellation now creates a new registration
+  with a **new pending charge**; the cancelled one keeps its cancelled charge. Previously the second
+  attendance was free.
+- **Refund owed.** Cancelling a booking or registration whose charge was already **paid** (by the
+  member, by staff, by closing bookings at deactivation, or by cancelling the whole event) now marks
+  the charge **Refund owed** instead of leaving it looking settled. Nothing is refunded through the
+  payment provider: pay the money back yourself, then press **Mark refunded** in Payments (filter
+  **Refund owed**). Members see *Refund due from the space* / *Refunded* in their payments list.
+- **Payments list is paginated** (24 per page); `GET .../payments` now returns
+  `{count, next, previous, results}` instead of a bare list — update any script that reads it.
+- **Draft events** can be cancelled, and deleted while nobody has registered (series dates are
+  changed through the series instead). **Deactivated spaces can be reactivated**; bookings closed at
+  deactivation stay closed. **Members can cancel their own future bookings** (pending or confirmed)
+  from the member area.
+- **Space photos** can be set in the space drawer. **Complete series** only appears once every date
+  is finished and the schedule has run out.
+
+See [modules](MODULES.md) for events, bookings and payments.
+
+**2026-11: membership, check-in and organization gaps (unreleased).** Run migration
+`payments/0016_membership_dues_per_activation` through the normal update flow (it depends on
+`payments/0015_payment_refund_markers`). It only swaps a unique index on payments and rewrites no
+rows, so on a space that never charged membership dues it changes nothing. Deploy the frontend and
+backend together (`/auth/me` gains `organizations`). What changes, all only where the `membership`
+module is installed unless stated:
+
+- **Dues on reactivation.** Re-admitting a revoked member now raises a fresh dues charge at the
+  current price; the earlier cancelled or paid charge stays in history.
+- **Revoked members rejoin by request.** On an *open* space, a member staff revoked who clicks Join
+  sends a join request for staff to approve instead of rejoining at once. A peer referral cannot
+  bring them back either.
+- **Invitations need the invitee's acceptance** before staff can approve them, staff roles included
+  (this one also applies with `membership` off). The queue shows **Waiting for the invitee to
+  accept** until they do. The self-host escape hatch stays: an invitee whose email is unverified
+  (no SMTP) can still be approved directly. A person with an open invitation is shown **Accept
+  invitation** instead of Join.
+- **Presence check-in and member waiver read/accept** now refuse with `membership` off **unless
+  self-checkout is on** (self-checkout needs a presence session and an accepted waiver). Self-checkout
+  is on by default, so a space running self-checkout sees no change. Ending a session always works.
+- **Delegated verifiers** (members with *can verify*) get a **Verify members** section in the member area.
+- **Check-in lookup** now refuses (same message as the borrow form) when the borrow, self-checkout,
+  machine-service and printing surfaces are all off. A visitor whose open form belongs to the other
+  account-less mode (the space switched between *anyone* and *checked in*) gets "This makerspace
+  changed how requests work. Reload the page." with a Reload button. Correct submissions are unchanged.
+- **Organization console.** Organization admins and org-only event managers get an **Organization**
+  page in the staff console (profile, invitation links, members, organized events). It never
+  appears for other staff or on a site pinned to one makerspace.
+
+See [staff roles](staff-roles.md) and [check-in mode](checkin-mode.md).
+
+**2026-11: archived inventory items (unreleased).** No migration, no manual step, and no stock number
+changes. A pending request line for an **archived** item can no longer be accepted (the review shows an
+**Archived** chip and the accept dialog declines that line); unarchive the item first if you still want
+to lend it. Requests accepted before the archive still issue and return as usual. The archive
+confirmation now says how many units are reserved or on loan. The fix shelf keeps listing archived items,
+marked **Archived**, and container contents no longer list retired units. The `taken-items`,
+`most-lent` and `top-borrowers` reports now include loans of items archived later, and the summary's
+`issued_quantity` counts units still on loan from archived items (matching `active_loans`). In
+`/control/`, **Adjust quantities** now enforces the console's limits (each change at most ±1,000,000,
+and at least one non-zero), and unarchiving an item checks the item and unit quotas. Managed-platform
+quotas now also cover stock-transfer split rows and items or units moved into another makerspace;
+self-hosts have no quotas, so nothing changes there. On narrower screens the staff inventory table
+hides the Tracking, Damaged and Lost columns (damaged/lost appear under Available; tracking is in the
+item's edit view).
+
 **2026-11: check-in limits and restricted returns (unreleased).** No migration and no manual step.
 `THROTTLE_CHECKIN_MID` / `THROTTLE_CHECKIN_MID_UPLOAD` now count only submissions whose typed name matched
 the roster person, so a stranger who reads someone's roster entry can no longer use up their limit; wrong
@@ -420,6 +496,15 @@ guesses fall under the existing per-IP limits. A **restricted** borrower (check-
 now return a tool they self-checked-out, with the usual photo and remark; checkout stays refused and
 suspended accounts are unchanged. Staff request lists now mark account-less requests whose contact was
 never verified with **Unverified contact**. See [check-in mode](checkin-mode.md#6-what-staff-see).
+
+**2026-11: staff role placement fixes (unreleased).** No migration and no manual step; deploy the
+frontend and backend together (`/auth/me` gains `can_see_machines`). No stored role is rewritten.
+Read access widens in two places only: a role holding `manage_makerspace` without `view_inventory` can
+now open **Settings**, and a role holding `return_request` can list **Direct handout** loans to take them
+back (issuing still needs `issue_direct_loan`). Two controls now hide instead of failing: **Machines** for
+a machine role whose scope reaches nothing, and photo buttons for roles without `upload_evidence`. The role
+editor warns when a role can issue or return but lacks `upload_evidence`. See
+[staff roles](staff-roles.md).
 
 **2026-11: Space Works design system (unreleased).** Hosts that pull release images need nothing. If you
 build the frontend from a git checkout (Docker build, Netlify or `npm run build`), run

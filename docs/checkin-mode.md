@@ -200,6 +200,13 @@ per-person limit counts only submissions whose typed name matched that person on
 who reads a person's roster entry cannot use up that person's limit with wrong names. Wrong guesses
 count against the per-IP limits instead, which are checked before the roster is read.
 
+**Switching modes while someone has the form open.** If you change between *anyone* and *checked in*
+while a visitor's form is open, their submit is refused with *This makerspace changed how requests
+work. Reload the page.* and a **Reload** button, instead of errors about fields they were never shown.
+A correct submission for the current mode is never affected. **Find me** also refuses, with the same
+message the borrow form would give, when the borrow form, self-checkout, machine-service and printing
+are all switched off, rather than matching a name nothing can use.
+
 Borrower-facing text names your check-in system with the makerspace's **check-in system name**, else
 `CHECKIN_PROVIDER_NAME` ("Confirm your name as it appears in *Maker Gate*"). Unset, it falls back to
 "TinkerHub" only when the roster URL in use is TinkerHub's, and otherwise reads "as it appears on the
