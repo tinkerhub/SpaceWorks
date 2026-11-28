@@ -345,10 +345,10 @@ def test_cancelled_email_reregisters_and_active_duplicate_matches_generic_respon
     assert cancelled.status == EventRegistration.Status.CANCELLED
     assert cancelled.created_at == original_created_at
     assert event.registrations.filter(email='guest@example.com').count() == 2
-    fresh = event.registrations.exclude(pk=cancelled.pk).get(email='guest@example.com')
-    assert fresh.status == EventRegistration.Status.REGISTERED
+    fresh_row = event.registrations.exclude(pk=cancelled.pk).get(email='guest@example.com')
+    assert fresh_row.status == EventRegistration.Status.REGISTERED
     assert {
-        'registration_id': fresh.pk,
+        'registration_id': fresh_row.pk,
         'status': EventRegistration.Status.REGISTERED,
     } in AuditLog.objects.filter(
         action='event.registration_created',

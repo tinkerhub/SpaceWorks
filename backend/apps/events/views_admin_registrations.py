@@ -222,15 +222,23 @@ class EventRegistrationPromoteView(_RegistrationActionView):
         return self.execute(request, pk)
 
 
+def _staff_cancel(registration, *, actor):
+    # Staff cancelling someone's place emails them; member self-cancel does not.
+    return services.cancel_registration(registration, actor=actor, notify_registrant=True)
+
+
 class EventRegistrationCancelView(_RegistrationActionView):
-    operation = staticmethod(services.cancel_registration)
+    operation = staticmethod(_staff_cancel)
 
     @extend_schema(
         tags=['Admin events'],
         summary='Cancel an event registration',
         description=(
             'Frees the seat (promoting the waitlist under the event policy), cancels a '
-            'pending charge and marks a settled charge refund-owed. No gateway refund.'
+            'pending charge and marks a settled charge refund-owed. No gateway refund. '
+            'After commit the registrant is emailed (events member template '
+            'registration_cancelled, noting a refund is owed when it is) unless the '
+            'email module is off.'
         ),
         request=EmptyActionSerializer,
         responses={200: EventRegistrationAdminSerializer, **REGISTRATION_ACTION_ERRORS},

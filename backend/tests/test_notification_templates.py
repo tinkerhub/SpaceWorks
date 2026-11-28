@@ -43,9 +43,9 @@ FABLAB_ENTRIES = [
 # --- D6: 24 events x both audiences, all rendering -----------------------------------
 
 
-def test_the_registry_covers_twenty_four_events_in_both_audiences():
-    assert sum(len(keys) for keys in FABLAB_STREAM_KEYS.values()) == 24
-    assert len(FABLAB_ENTRIES) == 48
+def test_the_registry_covers_twenty_eight_events_in_both_audiences():
+    assert sum(len(keys) for keys in FABLAB_STREAM_KEYS.values()) == 28
+    assert len(FABLAB_ENTRIES) == 56
     for coordinates in FABLAB_ENTRIES:
         assert get_entry(*coordinates) is not None, coordinates
 

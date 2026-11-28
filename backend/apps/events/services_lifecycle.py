@@ -9,6 +9,7 @@ from apps.events.models import (
     EventAttendanceCertificate,
     EventFeedbackSurvey,
 )
+from apps.events.notifications_registrant import schedule_event_cancelled
 from apps.events.service_payments import cancel_for_event
 from apps.events.services_calendar import calendar_event_changed
 from apps.events.services_certificates import revoke
@@ -105,6 +106,12 @@ def cancel(event, *, actor, notify=True):
     )
     if notify and old_status == Event.Status.PUBLISHED:
         services.notify_event_lifecycle(locked, "cancelled")
+    if old_status == Event.Status.PUBLISHED:
+        # Every person holding or awaiting a place is emailed, independent of `notify`:
+        # that flag only collapses the STAFF alert for a series into one message, and a
+        # date nobody registered for emails nobody. After `cancel_for_event`, so a paid
+        # place reads as refund-owed.
+        schedule_event_cancelled(locked)
     return services._refresh(locked)
 
 

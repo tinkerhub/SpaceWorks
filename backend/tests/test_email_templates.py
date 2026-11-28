@@ -87,8 +87,8 @@ def test_render_uses_active_db_row_and_default_when_missing():
         "text_body": f"Hello {hardware_request.requester_username}",
         "html_body": f"<p>{makerspace.name}</p>",
     }
-    assert default_rendered["subject"] == f"{makerspace.name} request approved"
-    assert "has been approved" in default_rendered["text_body"]
+    assert default_rendered["subject"] == f"{makerspace.name} request accepted"
+    assert "has been accepted" in default_rendered["text_body"]
 
 
 def test_render_falls_back_to_default_when_stored_row_raises():

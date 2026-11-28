@@ -44,6 +44,12 @@ EVENTS_KEYS = (
     "registration_cancelled",
     "registration_promoted",
     "registration_attended",
+    # Fired by registration approval (`FEATURE_EVENTS`); without registry rows their staff
+    # emails raised KeyError in render() and notify_lifecycle silently dropped them.
+    "registration_pending_approval",
+    "registration_waitlisted",
+    "registration_approved",
+    "registration_rejected",
     "series_published",
     "series_cancelled",
     "series_completed",
@@ -93,6 +99,7 @@ EVENTS_FIELDS = [
     {"name": "registration.name", "description": "Registrant name, when one applies."},
     {"name": "registration.status", "description": "Registration status."},
     {"name": "next_steps", "description": "Default guidance sentence for this event."},
+    {"name": "refund_owed", "description": "True when a cancelled paid place is owed a refund."},
     *MAKERSPACE_FIELDS,
 ]
 
@@ -158,6 +165,7 @@ def _events_sample(bag, key):
         ),
         registration=bag(id=5, name="Alex Maker", status="confirmed"),
         next_steps=EVENTS_REQUESTER_BODIES[key],
+        refund_owed=False,
     )
 
 

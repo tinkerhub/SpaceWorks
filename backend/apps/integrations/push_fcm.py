@@ -34,7 +34,7 @@ def send_fcm(settings_row, token, title, body, data):
         }, timeout=10)
         access_token = oauth.json().get("access_token") if oauth.status_code == 200 else None
         if not access_token:
-            raise PushProviderError("FCM authorization failed.")
+            raise PushProviderError("FCM authorisation failed.")
         response = requests.post(
             f"https://fcm.googleapis.com/v1/projects/{required['project_id']}/messages:send",
             headers={"Authorization": f"Bearer {access_token}"},

@@ -20,10 +20,12 @@ function notStarted(startsAt: string) {
  * (`activity.event_registrations` / `activity.bookings` are omitted by the API otherwise),
  * so with events or bookings switched off this control never appears.
  */
-function CancelControl({ path, makerspaceSlug, label, message, success, extraKeys }: {
+function CancelControl({ path, makerspaceSlug, label, keepLabel, message, success, extraKeys }: {
   path: string;
   makerspaceSlug: string;
   label: string;
+  // Names the safe choice; a bare "Cancel" beside "Cancel booking" reads as the same action.
+  keepLabel: string;
   message: string;
   success: string;
   extraKeys: readonly (readonly unknown[])[];
@@ -56,6 +58,7 @@ function CancelControl({ path, makerspaceSlug, label, message, success, extraKey
       title={`${label}?`}
       message={message}
       confirmLabel={label}
+      cancelLabel={keepLabel}
       tone="danger"
       pending={cancel.isPending}
       onCancel={() => setConfirming(false)}
@@ -74,6 +77,7 @@ export function MemberEventCancel({ makerspaceId, makerspaceSlug, registrationId
     path={`/member/makerspaces/${makerspaceId}/event-registrations/${registrationId}/cancel/`}
     makerspaceSlug={makerspaceSlug}
     label="Cancel registration"
+    keepLabel="Keep registration"
     message={`Your place is released to the next person waiting. ${MONEY_NOTE}`}
     success="Registration cancelled"
     extraKeys={[["public-events", makerspaceSlug]]}
@@ -88,6 +92,7 @@ export function MemberBookingCancel({ makerspaceId, makerspaceSlug, bookingId, s
     path={`/member/makerspaces/${makerspaceId}/bookings/${bookingId}/cancel/`}
     makerspaceSlug={makerspaceSlug}
     label="Cancel booking"
+    keepLabel="Keep booking"
     message={`The time slot is released. ${MONEY_NOTE}`}
     success="Booking cancelled"
     extraKeys={[["public-spaces", makerspaceSlug], ["public-space-availability", makerspaceSlug]]}

@@ -7,7 +7,7 @@ from apps.events.capacity import (
     effective_registration_cutoff,
     registration_is_open,
 )
-from apps.events.models import Event, EventCollaborator
+from apps.events.models import Event, EventCollaborator, EventRegistration
 from apps.events.serializers_public import (
     EventOrganizerSummarySerializer,
     PublicEventRegistrationInputSerializer,
@@ -108,6 +108,7 @@ class CollaborativeEventSerializer(serializers.Serializer):
     host_waiver = serializers.SerializerMethodField()
     organizers = EventOrganizerSummarySerializer(many=True, read_only=True)
     series = serializers.SerializerMethodField()
+    my_registration_status = serializers.SerializerMethodField()
 
     @extend_schema_field(
         {"type": "string", "enum": ["Available", "Limited", "Full"]}
@@ -150,3 +151,28 @@ class CollaborativeEventSerializer(serializers.Serializer):
         else:
             waiver = waivers.get(obj.makerspace_id)
         return HostWaiverSerializer(waiver).data if waiver else None
+
+    # A plain string in the schema: a second enum over the same choices would make
+    # drf-spectacular rename the existing registration status enum.
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_my_registration_status(self, obj):
+        """The caller's live registration on this event, so the list shows it, not Register.
+
+        Built once per response (the context dict is shared by every row of a list) so an
+        unpaginated list costs one query, not one per event. Cancelled and rejected rows
+        don't count: the member may register again.
+        """
+        member = self.context.get("member")
+        if member is None:
+            return None
+        statuses = self.context.get("_my_registration_statuses")
+        if statuses is None:
+            statuses = dict(
+                EventRegistration.objects.filter(member=member)
+                .exclude(status__in=(
+                    EventRegistration.Status.CANCELLED, EventRegistration.Status.REJECTED,
+                ))
+                .values_list("event_id", "status")
+            )
+            self.context["_my_registration_statuses"] = statuses
+        return statuses.get(obj.id)
