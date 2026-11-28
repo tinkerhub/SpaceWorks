@@ -30,10 +30,10 @@ def test_individual_procurement_refusal_is_atomic(mode, entry):
     if entry == "api":
         response = authenticated_client(actor).post(move_inventory_url(item), payload, format="json")
         assert response.status_code == 400
-        assert "QR Tools" in str(response.data)
+        assert "Convert to individual units" in str(response.data)
     else:
         args = {**create_payload(), **payload}
-        with pytest.raises(ValidationError, match="QR Tools"):
+        with pytest.raises(ValidationError, match="Convert to individual units"):
             move_to_inventory(actor, item, **args)
     assert type(item).objects.filter(pk=item.pk).values().get() == before_item
     assert InventoryProduct.objects.filter(pk=existing.pk).values().get() == before_product

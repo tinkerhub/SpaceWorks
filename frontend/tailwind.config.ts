@@ -1,6 +1,15 @@
 import type { Config } from "tailwindcss";
 
+/* Colours come from the Space Works Design System palette (vendor/spaceworks-design-system/tokens/tokens.css,
+   RGB triplets) and the app role layer (src/styles/roles.css). Names are additive: every class the app already
+   used keeps resolving, and the DS role names are available beside them. */
 const rgb = (name: string) => `rgb(var(--color-${name}) / <alpha-value>)`;
+const chart = (name: string) => `rgb(var(--chart-${name}) / <alpha-value>)`;
+const role = (name: string) => `var(--sw-${name})`;
+
+/* DS fill families: fill, -hover, -active, on-fill, -soft and the readable -ink where the DS defines one. */
+const family = (name: string, extras: string[]) =>
+  Object.fromEntries([name, `${name}-hover`, `${name}-active`, `on-${name}`, ...extras].map((key) => [key, rgb(key)]));
 
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
@@ -14,91 +23,123 @@ export default {
         lg: "75rem",
       },
       colors: {
-        /* Palette: the SpaceWorks colours (index.css `--color-*`). */
-        accent: rgb("accent"),
-        "accent-ink": rgb("accent-ink"),
-        "accent-bright": rgb("accent-bright"),
-        "on-accent": rgb("on-accent"),
-        "on-success": rgb("on-success"),
-        "on-warn": rgb("on-warn"),
-        "on-info": rgb("on-info"),
-        "on-secondary": rgb("on-secondary"),
-        secondary: rgb("secondary"),
-        "secondary-ink": rgb("secondary-ink"),
-        ink: rgb("ink"),
+        /* DS neutrals and text. */
         bg: rgb("bg"),
         surface: rgb("surface"),
         panel: rgb("panel"),
-        muted: rgb("muted"),
+        hover: rgb("hover"),
+        line: rgb("line"),
         outline: rgb("outline"),
+        ink: rgb("ink"),
+        muted: rgb("muted"),
         focus: rgb("focus"),
-        success: rgb("success"),
-        "success-ink": rgb("success-ink"),
-        danger: rgb("danger"),
-        warn: rgb("warn"),
-        "warn-ink": rgb("warn-ink"),
-        info: rgb("info"),
-        "info-ink": rgb("info-ink"),
+        scrim: rgb("scrim"),
+        "boundary-strong": role("boundary-strong"),
+        "state-indicator": rgb("accent-ink"),
 
-        /* Roles (index.css `--sw-*`). Alpha modifiers work through color-mix. */
+        /* DS fills. `emphasis` itself is the app's neutral role (below); Workshop Orange is `emphasis-fill`. */
+        ...family("accent", ["accent-soft", "accent-ink"]),
+        ...family("brand", ["brand-soft", "brand-ink", "brand-boundary"]),
+        ...family("emphasis", ["emphasis-soft"]),
+        "emphasis-fill": rgb("emphasis"),
+        ...family("success", ["success-soft", "success-ink"]),
+        ...family("warn", ["warn-soft", "warn-ink"]),
+        ...family("info", ["info-soft", "info-ink"]),
+        ...family("danger", ["danger-line"]),
+        sidebar: rgb("sidebar"),
+        "sidebar-hover": rgb("sidebar-hover"),
+        "sidebar-active": rgb("sidebar-active"),
+        "chart-1": chart("1"),
+        "chart-2": chart("2"),
+        "chart-3": chart("3"),
+        "chart-4": chart("4"),
+        "chart-5": chart("5"),
+        "chart-edge": chart("edge"),
+
+        /* Pre-DS names, re-pointed. `secondary` (the old pink) is the app's decorative second colour (loader and
+           empty-state dots, avatar/chip/stat tones, auth tiles), so it becomes DS emphasis, Workshop Orange, as
+           brand spec H.4 remaps those staff/shared sites; orange has no text ink, so `secondary-ink` is brand-ink.
+           The one stranger-facing main action, `.desk-button-secondary`, uses `brand` in components.css. */
+        "accent-bright": rgb("accent-hover"),
+        secondary: rgb("emphasis"),
+        "secondary-ink": rgb("brand-ink"),
+        "on-secondary": rgb("on-emphasis"),
+
+        /* App roles. */
         canvas: rgb("panel"),
         subtle: rgb("bg"),
         fill: rgb("surface"),
-        emphasis: "var(--sw-emphasis)",
-        line: "var(--sw-line)",
-        "line-strong": "var(--sw-line-strong)",
-        "ink-secondary": "var(--sw-ink-secondary)",
+        emphasis: rgb("hover"),
+        "line-strong": role("boundary-strong"),
+        "ink-secondary": rgb("ink"),
         "ink-muted": rgb("muted"),
-        "ink-disabled": "var(--sw-ink-disabled)",
+        "ink-disabled": rgb("muted"),
         primary: rgb("accent"),
         "on-primary": rgb("on-accent"),
-        "success-bg": "var(--sw-success-bg)",
-        "success-fg": "var(--sw-success-fg)",
-        "warning-bg": "var(--sw-warning-bg)",
-        "warning-fg": "var(--sw-warning-fg)",
-        "danger-bg": "var(--sw-danger-bg)",
-        "danger-fg": "var(--sw-danger-fg)",
-        "danger-border": "var(--sw-danger-border)",
-        "info-bg": "var(--sw-info-bg)",
-        "info-fg": "var(--sw-info-fg)",
-        overlay: "var(--sw-overlay)",
-        inverse: "var(--sw-inverse)",
-        "on-inverse": "var(--sw-on-inverse)",
+        "success-bg": role("success-bg"),
+        "success-fg": role("success-fg"),
+        "warning-bg": role("warning-bg"),
+        "warning-fg": role("warning-fg"),
+        "danger-bg": role("danger-bg"),
+        "danger-fg": rgb("danger"),
+        "danger-border": rgb("danger-line"),
+        "info-bg": role("info-bg"),
+        "info-fg": role("info-fg"),
+        overlay: role("overlay"),
+        inverse: role("inverse"),
+        "on-inverse": role("on-inverse"),
       },
       fontFamily: {
-        display: ['"Bricolage Grotesque Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
-        sans: ['"Figtree Variable"', "ui-sans-serif", "system-ui", "-apple-system", '"Segoe UI"', "sans-serif"],
-        mono: ['"JetBrains Mono"', "ui-monospace", "SFMono-Regular", "monospace"],
+        /* Open-licence fonts only: Gilroy (the DS display face) is not shipped, so display is Outfit. */
+        display: ['"Outfit"', "ui-sans-serif", "system-ui", "sans-serif"],
+        sans: ['"Outfit"', "ui-sans-serif", "system-ui", "-apple-system", '"Segoe UI"', "sans-serif"],
+        accent: ['"Unbounded"', '"Outfit"', "ui-sans-serif", "system-ui", "sans-serif"],
+        /* The DS has no monospace family: IDs and codes are Outfit with tabular figures (styles/type.css). */
+        mono: ['"Outfit"', "ui-sans-serif", "system-ui", "sans-serif"],
       },
       boxShadow: {
-        raised: "var(--sw-shadow-raised)",
-        float: "var(--sw-shadow-float)",
-        segment: "var(--sw-shadow-segment)",
-        soft: "0 1px 2px rgb(var(--shadow-color) / 0.06), 0 6px 16px rgb(var(--shadow-color) / 0.07)",
-        "soft-lg": "0 2px 4px rgb(var(--shadow-color) / 0.07), 0 12px 28px rgb(var(--shadow-color) / 0.10)",
-        "elev-1": "0 1px 2px rgb(var(--shadow-color) / 0.04), 0 2px 6px rgb(var(--shadow-color) / 0.05)",
-        "elev-2": "0 2px 4px rgb(var(--shadow-color) / 0.05), 0 8px 20px rgb(var(--shadow-color) / 0.08)",
-        "elev-3": "0 4px 8px rgb(var(--shadow-color) / 0.06), 0 16px 40px rgb(var(--shadow-color) / 0.12)",
-        /* Retired hard offset shadows, aliased so old class strings stay flat/raised. */
+        overlay: role("shadow-overlay"),
+        float: role("shadow-overlay"),
+        segment: role("shadow-segment"),
+        /* Cards are flat in the DS; the old elevation names resolve to flat or to the overlay shadow. */
+        raised: "0 0 #0000",
+        soft: "0 0 #0000",
+        "soft-lg": role("shadow-overlay"),
+        "elev-1": "0 0 #0000",
+        "elev-2": role("shadow-overlay"),
+        "elev-3": role("shadow-overlay"),
         "brutal-sm": "0 0 #0000",
-        brutal: "var(--sw-shadow-raised)",
-        "brutal-lg": "var(--sw-shadow-float)",
-        "hardsoft-warn": "var(--sw-shadow-raised)",
-        "hardsoft-success": "var(--sw-shadow-raised)",
-        "hardsoft-secondary": "var(--sw-shadow-raised)",
-        "hardsoft-accent": "var(--sw-shadow-raised)",
+        brutal: "0 0 #0000",
+        "brutal-lg": role("shadow-overlay"),
+        "hardsoft-warn": "0 0 #0000",
+        "hardsoft-success": "0 0 #0000",
+        "hardsoft-secondary": "0 0 #0000",
+        "hardsoft-accent": "0 0 #0000",
       },
       borderRadius: {
         sm: "8px",
         DEFAULT: "8px",
-        md: "12px",
+        /* DS control radius (10) for inputs, nav items and other `rounded-md` controls. */
+        md: "var(--radius-control)",
+        /* DS card radius (16). */
         lg: "16px",
         xl: "20px",
         "2xl": "24px",
         "3xl": "28px",
+        control: "var(--radius-control)",
+        card: "16px",
+      },
+      /* DS motion tokens (tokens.css); reduced motion zeroes the durations there. */
+      transitionDuration: {
+        fast: "var(--sw-dur-fast)",
+        base: "var(--sw-dur-base)",
+        slow: "var(--sw-dur-slow)",
       },
       transitionTimingFunction: {
-        standard: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+        standard: "var(--sw-ease-standard)",
+        enter: "var(--sw-ease-enter)",
+        exit: "var(--sw-ease-exit)",
+        "out-soft": "cubic-bezier(0.32, 0.72, 0, 1)",
         "ease-out-soft": "cubic-bezier(0.32, 0.72, 0, 1)",
       },
       backgroundSize: {

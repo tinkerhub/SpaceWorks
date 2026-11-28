@@ -13,7 +13,8 @@ class StocktakeLineInputSerializer(serializers.Serializer):
     product_id = serializers.IntegerField(required=False)
     asset_id = serializers.IntegerField(required=False)
     container_id = serializers.IntegerField(required=False, allow_null=True)
-    counted_quantity = serializers.IntegerField(min_value=0)
+    # Bounded so a typo is a 400 here, not a 32-bit bucket overflow when the count is applied.
+    counted_quantity = serializers.IntegerField(min_value=0, max_value=1_000_000)
     condition = serializers.ChoiceField(choices=StocktakeLine.Condition.choices, default=StocktakeLine.Condition.AVAILABLE)
     notes = serializers.CharField(required=False, allow_blank=True)
 
@@ -91,3 +92,22 @@ class StocktakeSerializer(serializers.ModelSerializer):
     def _can_review(self, obj):
         request = self.context.get("request")
         return bool(request) and can_review_stocktake(request.user, obj)
+
+
+class StocktakeSkippedLineSerializer(serializers.Serializer):
+    line_id = serializers.IntegerField()
+    product_id = serializers.IntegerField(allow_null=True)
+    asset_id = serializers.IntegerField(allow_null=True)
+    label = serializers.CharField(allow_blank=True)
+    reason = serializers.CharField()
+
+
+class StocktakeApplyResultSerializer(StocktakeSerializer):
+    """The applied stocktake plus the lines apply skipped because they changed since the count.
+
+    Skipped lines are also kept in the `stocktake.adjustments_applied` audit entry."""
+
+    skipped_lines = StocktakeSkippedLineSerializer(many=True, read_only=True)
+
+    class Meta(StocktakeSerializer.Meta):
+        fields = [*StocktakeSerializer.Meta.fields, "skipped_lines"]

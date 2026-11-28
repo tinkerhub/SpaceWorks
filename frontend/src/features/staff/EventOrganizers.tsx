@@ -25,13 +25,13 @@ export function EventOrganizers({ event, makerspaceId, disabled }: {
   }
 
   const save = () => replace.mutate(selected, {
-    onSuccess: () => showToast("Organizers saved", { tone: "success" }),
+    onSuccess: () => showToast("Organisers saved", { tone: "success" }),
     onError: (error) => showToast(eventErrorText(error), { tone: "error" }),
   });
 
   return (
-    <section className="grid gap-3" aria-label="Organization organizers">
-      <SectionHeading as="h3" title="Organization organizers" description="Attribution and event-specific authority only. The host makerspace remains the owner." />
+    <section className="grid gap-3" aria-label="Organisation organisers">
+      <SectionHeading as="h3" title="Organisation organisers" description="Attribution and event-specific authority only. The host makerspace remains the owner." />
       {organizations.isLoading ? <Skeleton className="h-16 w-full" /> : null}
       <ErrorText message={organizations.error ? organizations.error.message : null} />
       {assignable.length || retained.length ? (
@@ -47,14 +47,14 @@ export function EventOrganizers({ event, makerspaceId, disabled }: {
             />
           ))}
           {retained.map((organization) => (
-            <CheckboxCard key={organization.id} label={organization.name} description="Retained co-organizer" checked disabled />
+            <CheckboxCard key={organization.id} label={organization.name} description="Retained co-organiser" checked disabled />
           ))}
         </div>
       ) : null}
       {!assignable.length && !retained.length && !organizations.isLoading ? (
-        <p className="rounded-lg border-[1.5px] border-dashed border-line-strong px-4 py-3 text-body-ui text-ink-muted">No active organization memberships are available to assign.</p>
+        <p className="rounded-lg border-[1.5px] border-dashed border-line-strong px-4 py-3 text-body-ui text-ink-muted">No active organisation memberships are available to assign.</p>
       ) : null}
-      {!disabled ? <div><Button onClick={save} loading={replace.isPending} loadingLabel="Saving…">Save organizers</Button></div> : null}
+      {!disabled ? <div><Button onClick={save} loading={replace.isPending} loadingLabel="Saving…">Save organisers</Button></div> : null}
       <ErrorText message={replace.error ? replace.error.message : null} />
     </section>
   );

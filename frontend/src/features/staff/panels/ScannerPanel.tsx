@@ -59,8 +59,9 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
     Boolean(destMakerspaceId),
   );
   const currentUser = useStaffGet<StaffAuthUser>(["staff", "me"], "/auth/me");
-  const productRows = useMemo(() => rows(products.data), [products.data]);
-  const destinationProductRows = useMemo(() => rows(destinationProducts.data).filter((product) => product.tracking_mode === "individual"), [destinationProducts.data]);
+  // The server refuses to bind a QR to, or move a unit into, an archived item.
+  const productRows = useMemo(() => rows(products.data).filter((product) => !product.is_archived), [products.data]);
+  const destinationProductRows = useMemo(() => rows(destinationProducts.data).filter((product) => product.tracking_mode === "individual" && !product.is_archived), [destinationProducts.data]);
 
   const resolve = useMutation({
     mutationFn: (value: string) => staffRequest<Resolved>("/admin/qr/resolve", { method: "POST", body: JSON.stringify({ payload: value.trim() }) }),
@@ -104,12 +105,12 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
       setShowMove(false);
       showToast("QR revoked", { tone: "success" });
     },
-    onError: (error) => showToast(errorText(error, "Could not revoke the QR"), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't revoke the QR"), { tone: "error" }),
   });
   const loadContents = useMutation({
     mutationFn: (boxId: number) => staffRequest<BoxContents>(`/admin/containers/${boxId}/contents`),
     onSuccess: setContents,
-    onError: (error) => showToast(errorText(error, "Could not load the box contents"), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't load the container contents"), { tone: "error" }),
   });
   const rebind = useMutation({
     mutationFn: () =>
@@ -125,7 +126,7 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
       showToast("QR rebound", { tone: "success" });
       reResolve(data.qr.payload, "Rebound.");
     },
-    onError: (error) => showToast(errorText(error, "Could not rebind the QR"), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't rebind the QR"), { tone: "error" }),
   });
   const moveAsset = useMutation({
     mutationFn: () => {
@@ -152,7 +153,7 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
       showToast("Asset moved", { tone: "success" });
       reResolve(data.qr.payload, "Moved.");
     },
-    onError: (error) => showToast(errorText(error, "Could not move the asset"), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't move the asset"), { tone: "error" }),
   });
 
   useEffect(() => {
@@ -194,7 +195,7 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
   return (
     <Panel
       title="Scanner"
-      description="Scan or paste a QR payload to find a box, product or asset and act on it."
+      description="Scan or paste a QR payload to find a container, product or asset and act on it."
       actions={<Button variant="primary" startIcon={<Camera />} onClick={() => { setScanNote(""); setShowScanner(true); }}>Scan camera</Button>}
     >
       <div className="grid gap-4">

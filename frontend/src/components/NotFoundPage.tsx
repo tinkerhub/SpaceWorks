@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { useTenantBootstrap } from "../features/inventory/usePublicInventory";
 import { formatSlug } from "../features/inventory/useMakerspacePublic";
 import { useTenant } from "../lib/tenant";
+import { PatchMascot } from "./chrome/PatchMascot";
 import { MakerspaceSiteHeader, PlatformSiteHeader } from "./chrome/PublicHeaders";
 import { PublicShell } from "./chrome/PublicShell";
 import { Button, buttonClasses } from "./ui";
@@ -51,10 +52,11 @@ export function NotFoundPage() {
   return (
     <PublicShell header={header}>
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col items-center justify-center px-4 py-16 text-center sm:px-6">
-        <p aria-hidden="true" className="font-display text-[72px] font-extrabold leading-none tracking-[-0.04em] text-accent-ink sm:text-[96px]">
-          404
-        </p>
-        <h1 className="mt-4 text-h2 text-ink">Page not found</h1>
+        {/* Patch is this page's one bold moment (DS mascot README, SW-57/SW-306), so the status code
+            steps down from a display numeral to a quiet eyebrow. */}
+        <PatchMascot />
+        <p aria-hidden="true" className="mt-6 text-overline text-ink-muted">404</p>
+        <h1 className="mt-2 text-h2 text-ink">Page not found</h1>
         <p className="mt-3 text-body-ui text-ink-secondary">
           {inMakerspace
             ? `This page doesn't exist, or ${name} hasn't turned this section on. The inventory is still open.`

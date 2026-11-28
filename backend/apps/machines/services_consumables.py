@@ -37,6 +37,21 @@ def _decimal(value, field):
     return value
 
 
+def count_product_problem(product):
+    """Why a COUNT consumable's linked product cannot be debited, or None if it can.
+
+    The link is checked when it is made, but the product can change afterwards: it may
+    be archived or switched to asset tracking. (It cannot be deleted: the FK is PROTECT
+    and a count row must keep a product.) Debiting then hits the inventory ledger with
+    nothing valid to debit, so refuse with a reason staff can act on instead.
+    """
+    if product.is_archived:
+        return f"{product.name} is archived. Update this consumable's link before logging use."
+    if product.tracking_mode != TrackingMode.QUANTITY:
+        return f"{product.name} is no longer quantity-tracked. Update this consumable's link before logging use."
+    return None
+
+
 @transaction.atomic
 def link_consumable(
     machine,
@@ -156,6 +171,8 @@ def log_consumption(machine, actor, consumable, quantity):
     if row.measurement == MachineConsumable.Measurement.COUNT:
         if quantity != quantity.to_integral_value():
             raise ValidationError({"quantity": "Count consumption must be a whole number."})
+        if problem := count_product_problem(row.product):
+            raise ValidationError({"product_id": problem})
         row.product = availability.consume_available(
             row.product,
             int(quantity),

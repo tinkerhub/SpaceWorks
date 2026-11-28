@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import {
   BulkActionToolbar,
@@ -9,24 +9,30 @@ import {
   DataTable,
   Dropdown,
   Field,
+  Pagination,
   StatusChip,
   useToast,
   type DataTableColumn,
 } from "../../components/ui";
-import { StructuredApiError, staffRequest } from "../../lib/api";
+import { StructuredApiError } from "../../lib/api";
+import { usePaginatedQuery } from "../../lib/usePaginatedQuery";
 import {
   PAYMENT_STATUSES,
   PAYMENT_SUBJECTS,
+  REFUND_OWED_FILTER,
   formatMoney,
   invalidatePaymentViews,
+  markPaymentRefunded,
   paymentListKey,
   paymentListPath,
   paymentStatusLabel,
   paymentStatusTone,
   reconcilePayment,
+  refundLabel,
   type PaymentRow,
 } from "./paymentsApi";
 import { Panel, errorText } from "./panels/shared";
+import { formatDateTime } from "../../lib/format";
 
 type Action = "mark-offline" | "waive";
 type Run = { action: Action; ids: number[]; bulk: boolean };
@@ -39,9 +45,21 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
   const [selected, setSelected] = useState<number[]>([]);
   const [conflict, setConflict] = useState("");
   const [waiving, setWaiving] = useState<Omit<Run, "action"> | null>(null);
-  const payments = useQuery({
-    queryKey: paymentListKey(makerspaceId, status, subject),
-    queryFn: () => staffRequest<PaymentRow[]>(paymentListPath(makerspaceId, status, subject)),
+  // Server-paginated (24 per page). The key prefix stays ["payments", id, ...] so
+  // `invalidatePaymentViews` still reaches every page; a filter change resets to page 1.
+  const payments = usePaginatedQuery<PaymentRow>({
+    key: [...paymentListKey(makerspaceId, status, subject)],
+    path: paymentListPath(makerspaceId, status, subject),
+    resetKey: `${makerspaceId}:${status}:${subject}`,
+  });
+  const refund = useMutation({
+    mutationFn: (paymentId: number) => markPaymentRefunded(makerspaceId, paymentId),
+    onSuccess: () => {
+      invalidatePaymentViews(queryClient, makerspaceId);
+      queryClient.invalidateQueries({ queryKey: ["event"] });
+      showToast("Refund recorded", { tone: "success" });
+    },
+    onError: (error) => showToast(errorText(error, "Couldn't record the refund"), { tone: "error" }),
   });
   const mutation = useMutation({
     mutationFn: ({ action, ids, bulk }: Run) => reconcilePayment(makerspaceId, action, ids, bulk),
@@ -49,6 +67,8 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
       setConflict("");
       setSelected([]);
       invalidatePaymentViews(queryClient, makerspaceId);
+      // Rows here can be any event's registration; event rosters are keyed by event id.
+      queryClient.invalidateQueries({ queryKey: ["event"] });
       const count = ids.length === 1 ? "Payment" : `${ids.length} payments`;
       showToast(action === "waive" ? `${count} waived` : `${count} marked as paid offline`, { tone: "success" });
     },
@@ -71,14 +91,29 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
     {
       key: "status",
       header: "Status",
-      render: (row) => <StatusChip tone={paymentStatusTone(row.status)} size="sm">{paymentStatusLabel(row.status)}</StatusChip>,
+      phone: "status",
+      render: (row) => (
+        <div className="flex flex-wrap gap-1">
+          <StatusChip tone={paymentStatusTone(row.status)} size="sm">{paymentStatusLabel(row.status)}</StatusChip>
+          {refundLabel(row) ? <StatusChip tone={row.refunded_at ? "neutral" : "warning"} size="sm">{refundLabel(row)}</StatusChip> : null}
+        </div>
+      ),
     },
     { key: "amount", header: "Amount", render: (row) => formatMoney(row.amount, row.currency), className: "font-semibold tabular-nums" },
-    { key: "created_at", header: "Created", render: (row) => new Date(row.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) },
+    { key: "created_at", header: "Created", render: (row) => formatDateTime(row.created_at) },
     {
       key: "actions",
       header: <span className="sr-only">Actions</span>,
-      render: (row) => (
+      // Only a pending charge can be reconciled; the server answers 409 for every other
+      // status, so a settled or canceled row offers no buttons that cannot succeed. A
+      // settled charge whose booking/registration was cancelled offers "Mark refunded".
+      render: (row) => row.refund_due_at && !row.refunded_at ? (
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button size="sm" variant="secondary" disabled={refund.isPending} onClick={() => refund.mutate(row.id)}>
+            Mark refunded
+          </Button>
+        </div>
+      ) : row.status !== "pending" ? null : (
         <div className="flex flex-wrap justify-end gap-2">
           <Button size="sm" variant="secondary" disabled={mutation.isPending} onClick={() => run("mark-offline", [row.id], false)}>
             Mark offline
@@ -91,15 +126,17 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
     },
   ];
   const waiveCount = waiving?.ids.length ?? 0;
+  const pendingIds = new Set(payments.results.filter((row) => row.status === "pending").map((row) => row.id));
 
   return (
-    <Panel title="Payments" description="Settle payments taken outside the app, or waive what nobody needs to pay.">
+    <Panel title="Payments" description="Settle payments taken outside the app, waive what nobody needs to pay, and record refunds owed on cancelled bookings and registrations.">
       <div className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,220px)_minmax(0,220px)]">
           <Field label="Status">
             <Dropdown value={status} onChange={(event) => { setStatus(event.target.value); setSelected([]); }}>
               <option value="">All statuses</option>
               {PAYMENT_STATUSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              <option value={REFUND_OWED_FILTER}>Refund owed</option>
             </Dropdown>
           </Field>
           <Field label="Subject">
@@ -124,14 +161,15 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
         {mutation.error && !conflict ? <Callout tone="danger" role="alert">{mutation.error.message}</Callout> : null}
         <DataTable
           columns={columns}
-          data={payments.data ?? []}
+          data={payments.results}
           loading={payments.isLoading}
           skeletonCols={6}
           selectedIds={selected}
-          onSelectionChange={(ids) => setSelected(ids.map(Number))}
+          onSelectionChange={(ids) => setSelected(ids.map(Number).filter((id) => pendingIds.has(id)))}
           emptyTitle="No matching payments"
           emptyDescription={status || subject ? "Try another status or subject." : "Payments appear here when someone books, registers or pays dues."}
         />
+        <Pagination page={payments.page} totalPages={payments.totalPages} onChange={(page) => { payments.setPage(page); setSelected([]); }} count={payments.count} pageSize={payments.pageSize} disabled={payments.isFetching} />
       </div>
       <ConfirmDialog
         open={waiving !== null}

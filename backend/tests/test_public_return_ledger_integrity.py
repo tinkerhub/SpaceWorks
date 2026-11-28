@@ -183,8 +183,10 @@ def test_canonical_secondary_qr_returns_whole_batch_exactly_once(monkeypatch, se
     items = list(loan.request.items.all())
     assert len(items) == 2
     assert all(item.returned_quantity == item.issued_quantity == 1 for item in items)
+    # A reported problem parks the returned units on the needs-fix shelf until triage.
+    returned = (7, 0, 0, 0, 0, 1) if report_problem else (8, 0, 0, 0, 0, 0)
     for product in lab.batch_products:
-        assert buckets(product) == (8, 0, 0, 0, 0, 0)
+        assert buckets(product) == returned
     assert list(QrScanEvent.objects.filter(request=loan.request, context="return").values_list(
         "qr_code_id", "actor_id",
     )) == [(qrs[1].pk, lab.borrower.pk)]

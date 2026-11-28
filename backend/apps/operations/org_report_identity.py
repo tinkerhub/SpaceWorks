@@ -12,10 +12,8 @@ from apps.operations.report_scope import ReportScope, scope_queryset
 
 def globally_ranked_borrowers(scope: ReportScope, *, date_range, limit):
     items = scope_queryset(
-        HardwareRequestItem.objects.filter(
-            issued_quantity__gt=0,
-            product__is_archived=False,
-        ),
+        # Lending history keeps archived items, matching the per-space ranking.
+        HardwareRequestItem.objects.filter(issued_quantity__gt=0),
         scope,
         makerspace_field="request__makerspace_id",
     )
@@ -81,7 +79,6 @@ def _requester_labels(scope, requester_ids, date_range):
         HardwareRequest.objects.filter(
             requester_id__in=requester_ids,
             items__issued_quantity__gt=0,
-            items__product__is_archived=False,
         ).select_related("requester"),
         scope,
         makerspace_field="makerspace_id",

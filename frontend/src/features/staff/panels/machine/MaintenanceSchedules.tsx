@@ -28,7 +28,7 @@ function ScheduleFields({ value, onChange, prefix }: {
         <Input aria-label={`${prefix} description`} value={value.description} onChange={(event) => onChange({ ...value, description: event.target.value })} required />
       </Field>
       <Field label="Every (days)">
-        <Input type="number" min={1} value={value.interval_days} onChange={(event) => onChange({ ...value, interval_days: Number(event.target.value) })} required />
+        <Input type="number" inputMode="numeric" min={1} value={value.interval_days} onChange={(event) => onChange({ ...value, interval_days: Number(event.target.value) })} required />
       </Field>
       <Field label="Next due">
         <Input type="date" value={value.next_due} onChange={(event) => onChange({ ...value, next_due: event.target.value })} required />

@@ -21,10 +21,13 @@ ERRORS = {400: ErrorSerializer, 401: ErrorSerializer, 403: ErrorSerializer, 404:
 def _claimable_invitations(user):
     if not user.email_verified_at or not user.email:
         return MembershipRequest.objects.none()
+    # A claimed invitation (requested_by set) is waiting for a manager, not for the
+    # invitee: listing it again offered a Claim button that changed nothing.
     return servable_queryset(MembershipRequest.objects.filter(
         kind=MembershipRequest.Kind.INVITE,
         state=MembershipRequest.State.INVITED,
         invite_email=normalized_email(user.email),
+        requested_by__isnull=True,
     ), relation="makerspace").select_related("makerspace", "invited_by", "assigned_role")
 
 

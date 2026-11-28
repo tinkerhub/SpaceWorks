@@ -6,6 +6,15 @@ import { StructuredApiError } from "../../../lib/api";
 import { createRole, updateRole, type Capability, type StaffRole } from "./rolesApi";
 import { RoleMachineScopeEditor } from "./RoleMachineScopeEditor";
 import { errorText } from "./shared";
+import { expandImpliedActions, impliedBy } from "../impliedActions";
+
+// Every issue and return is refused without an uploaded photo (a Hard Rule), and the upload
+// needs UPLOAD_EVIDENCE. A role granted a handover action without it can never finish one.
+const HANDOVER_ACTIONS = ["issue_request", "issue_direct_loan", "return_request"];
+function lacksHandoverEvidence(actions: Iterable<string>) {
+  const effective = expandImpliedActions(actions);
+  return HANDOVER_ACTIONS.some((action) => effective.has(action)) && !effective.has("upload_evidence");
+}
 
 const presets: { label: string; actions: string[] }[] = [
   { label: "Space Manager", actions: ["view_inventory", "edit_inventory", "manage_qr", "accept_request", "reject_request", "assign_box", "issue_request", "issue_direct_loan", "return_request", "upload_evidence", "manage_machines", "view_audit", "manage_events", "manage_bookings", "manage_makerspace"] },
@@ -36,6 +45,7 @@ export function RoleEditor({ msId, role, capabilities, loading = false, actorAct
     capabilities.forEach((capability) => groups.set(capability.group, [...(groups.get(capability.group) ?? []), capability]));
     return groups;
   }, [capabilities]);
+  const labels = useMemo(() => new Map(capabilities.map((item) => [item.value, item.label])), [capabilities]);
 
   useEffect(() => {
     setName(role?.name ?? "");
@@ -124,26 +134,41 @@ export function RoleEditor({ msId, role, capabilities, loading = false, actorAct
           <fieldset key={group} className="grid gap-2">
             <legend className="mb-2 text-title text-ink">{group}</legend>
             <div className="grid gap-2 md:grid-cols-2">
-              {items.map((item) => (
-                <CheckboxCard
-                  key={item.value}
-                  checked={checked.has(item.value)}
-                  disabled={!item.grantable}
-                  onCheckedChange={() => toggle(item.value, item.grantable)}
-                  label={item.label}
-                  description={(
-                    <>
-                      {item.description}
-                      {!item.grantable ? (
-                        <span className="block text-danger-fg">{item.lock_reason ?? "Your role can't grant this capability."}</span>
-                      ) : null}
-                    </>
-                  )}
-                />
-              ))}
+              {items.map((item) => {
+                // Shown ticked and locked while a checked grant implies it, so the editor
+                // never claims a role lacks an action the server will give it anyway. The
+                // implied action is not added to the saved list: unticking its source
+                // takes it away again, exactly as the server resolves it.
+                const includedWith = impliedBy(item.value, checked).map((grant) => labels.get(grant) ?? grant);
+                const implied = includedWith.length > 0;
+                return (
+                  <CheckboxCard
+                    key={item.value}
+                    checked={checked.has(item.value) || implied}
+                    disabled={!item.grantable || implied}
+                    onCheckedChange={() => toggle(item.value, item.grantable && !implied)}
+                    label={item.label}
+                    description={(
+                      <>
+                        {item.description}
+                        {implied ? (
+                          <span className="block text-ink-muted">Included with {includedWith.join(" and ")}.</span>
+                        ) : !item.grantable ? (
+                          <span className="block text-danger-fg">{item.lock_reason ?? "Your role can't grant this capability."}</span>
+                        ) : null}
+                      </>
+                    )}
+                  />
+                );
+              })}
             </div>
           </fieldset>
         ))}
+        {!loading && lacksHandoverEvidence(checked) ? (
+          <Callout tone="warning" title="This role can't complete a handover">
+            Issuing and returning need a photo — add Upload evidence or this role can&apos;t complete a handover.
+          </Callout>
+        ) : null}
         {checked.has("manage_machines") && !role?.granted_actions.includes("manage_machines") && !checked.has("manage_makerspace") ? (
           <Callout tone="info" title="Save, then choose machine scope">
             Save this role, then reopen it to select machine types (including 3D Printer) or individual machines

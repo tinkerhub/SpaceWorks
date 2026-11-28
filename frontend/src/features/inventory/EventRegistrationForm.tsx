@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { useDelightTouch } from "../../components/delight/useDelight";
 import { Button, Callout, ErrorText, useToast } from "../../components/ui";
 import type { ApiPath } from "../../generated/api";
 import { StructuredApiError, tenantPublicRequest } from "../../lib/api";
@@ -25,12 +26,12 @@ function registerPath(slug: string, token: string) {
 }
 
 function failureMessage(error: StructuredApiError | null) {
-  if (!error) return "The registration could not be submitted.";
+  if (!error) return "The registration couldn't be submitted.";
   if (error.status === 401) return "Sign in to register for this event.";
   if (error.status === 403 && error.code === "membership_required") return "Join this makerspace before registering.";
   if (error.status === 403 && error.code === "waiver_acceptance_required") return "Accept the current waiver before registering.";
   if (error.status === 403 && error.code === "presence_required") return "Start a presence session before registering.";
-  if (error.status === 429) return "Too many registration attempts. Please wait and try again.";
+  if (error.status === 429) return "Too many registration attempts. Wait a moment, then try again.";
   if (error.status === 409 && error.code === "registration_closed") return "Registration for this event is closed.";
   if (error.status === 409 && error.code === "registration_rejected") return "Your application was not approved and cannot be resubmitted.";
   return error.detail ?? error.message;
@@ -47,6 +48,7 @@ export function EventRegistrationForm({ makerspaceSlug, signInHref, publicToken,
   const [answers, setAnswers] = useState<CustomAnswers>({});
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
   const successRef = useRef<HTMLDivElement>(null);
+  const arrive = useDelightTouch("result");
   const registration = useMutation({
     mutationFn: async () => {
       const rawTransportBody = { website, custom_answers: answers };
@@ -59,6 +61,9 @@ export function EventRegistrationForm({ makerspaceSlug, signInHref, publicToken,
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["public-events", makerspaceSlug] }),
         queryClient.invalidateQueries({ queryKey: ["member", makerspaceSlug, "activity"] }),
+        // A paid event raises a pending charge on registration; without this the member's
+        // Payments list keeps showing nothing to pay until the cache goes stale.
+        queryClient.invalidateQueries({ queryKey: ["member", makerspaceSlug, "payments"] }),
       ]);
     },
     onError: () => showToast("Registration didn't go through", { tone: "error" }),
@@ -70,6 +75,7 @@ export function EventRegistrationForm({ makerspaceSlug, signInHref, publicToken,
     return (
       <div ref={successRef} className="rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" role="status" tabIndex={-1}>
         <Callout
+          className={arrive}
           tone={status === "registered" ? "success" : "info"}
           title={status === "pending_approval" ? "Application awaiting approval" : status === "waitlisted" ? "You’re on the waitlist" : "Registration received"}
         >

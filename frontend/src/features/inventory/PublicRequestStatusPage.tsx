@@ -10,12 +10,13 @@ import { useModules } from "../../lib/modules";
 import { HardwareRequestItems } from "../requests/HardwareRequestItems";
 import { fetchRequestStatus } from "./api";
 import { useMakerspacePublic } from "./useMakerspacePublic";
+import { formatDateTime } from "../../lib/format";
 
 const STATUS_COPY: Record<string, string> = {
   draft: "The request has not been sent yet.",
   pending_approval: "Waiting for staff to review it.",
-  accepted: "Approved. Collect it from the desk.",
-  rejected: "Staff could not approve this request.",
+  accepted: "Accepted. Collect it from the desk.",
+  rejected: "Staff didn't accept this request.",
   cancelled: "This request has been cancelled.",
   issued: "Handed over. Return it when you are done.",
   partially_returned: "Some items are back; the rest are still out.",
@@ -63,7 +64,7 @@ export function PublicRequestStatusPage() {
             <Card className="space-y-4">
               <div className="flex flex-wrap items-center gap-3">
                 <StatusBadge status={status.data.status} />
-                <p className="text-caption text-ink-muted">Submitted {new Date(status.data.created_at).toLocaleString()}</p>
+                <p className="text-caption text-ink-muted">Submitted {formatDateTime(status.data.created_at)}</p>
               </div>
               {STATUS_COPY[status.data.status] ? <p className="text-body-ui text-ink-secondary">{STATUS_COPY[status.data.status]}</p> : null}
               <HardwareRequestItems items={status.data.items} />

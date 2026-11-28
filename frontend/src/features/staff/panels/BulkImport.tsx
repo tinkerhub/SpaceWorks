@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Button, Card, CardHeader, ErrorText, Field, Input, Textarea, useToast } from "../../../components/ui";
@@ -31,6 +31,15 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
   const [jobId, setJobId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const settledJobs = useRef(new Set<number>());
+  // Apply unlocks only after a preview of exactly what would be applied. Every change to the
+  // table/file data or its mapping (or to the JSON) bumps a revision; a preview records the
+  // revision it was sent with, so a late response for older input never unlocks Apply.
+  const [revision, setRevision] = useState({ table: 0, json: 0 });
+  const [previewed, setPreviewed] = useState<{ table: number | null; json: number | null }>({ table: null, json: null });
+  const jobRevisions = useRef(new Map<number, number>());
+  const bump = (source: Source) => setRevision((current) => ({ ...current, [source]: current[source] + 1 }));
+  const markPreviewed = (source: Source, value: number | null) => setPreviewed((current) => ({ ...current, [source]: value }));
+  const changeMapping: Dispatch<SetStateAction<Mapping>> = (update) => { setMapping(update); bump("table"); };
 
   // An applied import changes inventory (and may add categories), so every inventory view is stale.
   const refreshInventory = () => {
@@ -38,28 +47,30 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
     queryClient.invalidateQueries({ queryKey: ["categories", makerspace.id] });
   };
   const syncMutation = useMutation({
-    mutationFn: ({ apply, rows }: { apply: boolean; rows: RawRow[] }) =>
+    mutationFn: ({ apply, rows }: { apply: boolean; rows: RawRow[]; source: Source; rev: number }) =>
       staffRequest<ImportResult>(`/admin/makerspace/${makerspace.id}/inventory/import/${apply ? "apply" : "preview"}`, {
         method: "POST",
         body: JSON.stringify({ rows }),
       }),
     onMutate: () => setJobId(null),
-    onSuccess: (_result, { apply }) => {
+    onSuccess: (_result, { apply, source, rev }) => {
+      // An applied import changes inventory, so the old preview no longer describes a re-apply.
+      markPreviewed(source, apply ? null : rev);
       if (apply) refreshInventory();
       showToast(apply ? "Import applied" : "Preview ready", { tone: "success" });
     },
-    onError: (failure, { apply }) => showToast(errorText(failure, apply ? "Could not apply the import" : "Could not preview the import"), { tone: "error" }),
+    onError: (failure, { apply }) => showToast(errorText(failure, apply ? "Couldn't apply the import" : "Couldn't preview the import"), { tone: "error" }),
   });
   const jobMutation = useMutation({
-    mutationFn: ({ file, mode }: { file: File; mode: "preview" | "apply" }) => {
+    mutationFn: ({ file, mode }: { file: File; mode: "preview" | "apply"; rev: number }) => {
       const body = new FormData();
       body.append("mode", mode);
       body.append("file", file);
       body.append("mapping", JSON.stringify(mapping));
       return staffRequest<BulkImportJob>(`/admin/makerspace/${makerspace.id}/inventory/import/jobs`, { method: "POST", body });
     },
-    onSuccess: (job) => setJobId(job.id),
-    onError: (failure) => showToast(errorText(failure, "Could not start the import"), { tone: "error" }),
+    onSuccess: (job, { rev }) => { jobRevisions.current.set(job.id, rev); setJobId(job.id); },
+    onError: (failure) => showToast(errorText(failure, "Couldn't start the import"), { tone: "error" }),
   });
   const jobQuery = useQuery({
     queryKey: ["bulk-import-job", makerspace.id, jobId],
@@ -79,15 +90,16 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
       showToast(activeJob.error || "Import job failed", { tone: "error" });
       return;
     }
+    markPreviewed("table", activeJob.mode === "apply" ? null : jobRevisions.current.get(activeJob.id) ?? null);
     if (activeJob.mode === "apply") refreshInventory();
     showToast(activeJob.mode === "apply" ? "Import applied" : "Preview ready", { tone: "success" });
     // Keyed on the job only: the settled-id set makes this fire once per job.
   }, [activeJob]);
 
   const mappedRows = () => sourceRows.map((row) => mapRow(row, mapping));
-  const submitRows = (apply: boolean, rows: RawRow[]) => {
+  const submitRows = (apply: boolean, rows: RawRow[], source: Source) => {
     setError("");
-    syncMutation.mutate({ apply, rows });
+    syncMutation.mutate({ apply, rows, source, rev: revision[source] });
   };
   const startFileJob = (mode: "preview" | "apply") => {
     if (!selectedFile) {
@@ -95,11 +107,11 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
       return;
     }
     setError("");
-    jobMutation.mutate({ file: selectedFile, mode });
+    jobMutation.mutate({ file: selectedFile, mode, rev: revision.table });
   };
   // A chosen file is only SAMPLED for the mapping (first 256 KB of a CSV), so preview and
   // apply must run as a file job over the whole file; pasted rows go through the sync path.
-  const run = (apply: boolean) => (selectedFile ? startFileJob(apply ? "apply" : "preview") : submitRows(apply, mappedRows()));
+  const run = (apply: boolean) => (selectedFile ? startFileJob(apply ? "apply" : "preview") : submitRows(apply, mappedRows(), "table"));
   const submitJson = (apply: boolean) => {
     try {
       const parsed = JSON.parse(rawJson);
@@ -107,9 +119,9 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
         setError("Advanced JSON must be an array of row objects.");
         return;
       }
-      submitRows(apply, parsed as RawRow[]);
+      submitRows(apply, parsed as RawRow[], "json");
     } catch {
-      setError("Advanced JSON could not be parsed. Check commas, quotes, and brackets.");
+      setError("Advanced JSON couldn't be parsed. Check commas, quotes, and brackets.");
     }
   };
   const loadRows = (rows: RawRow[]) => {
@@ -121,10 +133,13 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
     setSourceRows(rows);
     setHeaders(nextHeaders);
     setMapping(suggestMapping(nextHeaders));
+    bump("table");
     setMappingOpen(true);
     setError("");
   };
   const hasData = Boolean(sourceRows.length || selectedFile);
+  const tableReady = hasData && previewed.table === revision.table;
+  const jsonReady = previewed.json === revision.json;
 
   return (
     <Panel title="Bulk import" description="Add or update many inventory items at once from a spreadsheet or pasted table.">
@@ -137,33 +152,34 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
                 type="file"
                 accept=".csv,.tsv,.xlsx"
                 disabled={pending}
-                className="file:mr-3 file:rounded-full file:border-0 file:bg-emphasis file:px-3 file:py-1 file:text-sm file:font-semibold file:text-ink"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
-                  if (file) { setSelectedFile(file); parseFileSample(file).then(loadRows).catch((exc: Error) => setError(exc.message)); }
+                  if (file) { setSelectedFile(file); bump("table"); parseFileSample(file).then(loadRows).catch((exc: Error) => setError(exc.message)); }
                 }}
               />
             </Field>
             <Field label="Or paste a table">
-              <Textarea rows={5} value={tableText} onChange={(event) => { setSelectedFile(null); setTableText(event.target.value); }} />
+              <Textarea rows={5} value={tableText} onChange={(event) => { setSelectedFile(null); setTableText(event.target.value); bump("table"); }} />
             </Field>
             <div className="flex flex-wrap gap-2.5">
               <Button disabled={pending || !tableText.trim()} onClick={() => { setSelectedFile(null); loadRows(parseDelimited(tableText)); }}>Map pasted table</Button>
               <Button disabled={pending || !sourceRows.length} onClick={() => setMappingOpen(true)}>Edit mapping</Button>
-              <Button disabled={pending || !hasData} onClick={() => run(false)}>Preview</Button>
-              <Button variant="primary" disabled={pending || !hasData} onClick={() => run(true)}>Apply import</Button>
+              <Button variant={tableReady ? "secondary" : "primary"} disabled={pending || !hasData} onClick={() => run(false)}>Preview</Button>
+              <Button variant={tableReady ? "primary" : "secondary"} disabled={pending || !tableReady} onClick={() => run(true)}>Apply import</Button>
             </div>
+            {hasData && !tableReady ? <p className="text-caption text-ink-muted">Preview the current data and mapping to enable Apply import.</p> : null}
           </div>
         </Card>
 
         <details className="rounded-lg border border-line bg-canvas p-4" open={advancedOpen} onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}>
           <summary className="cursor-pointer text-label text-ink">Advanced JSON</summary>
           <div className="mt-4 grid gap-3">
-            <Field label="JSON rows"><Textarea rows={6} className="font-mono text-sm" value={rawJson} onChange={(event) => setRawJson(event.target.value)} /></Field>
+            <Field label="JSON rows"><Textarea rows={6} className="font-mono text-sm" value={rawJson} onChange={(event) => { setRawJson(event.target.value); bump("json"); }} /></Field>
             <div className="flex flex-wrap gap-2.5">
-              <Button disabled={pending} onClick={() => submitJson(false)}>Preview JSON</Button>
-              <Button disabled={pending} onClick={() => submitJson(true)}>Apply JSON</Button>
+              <Button variant={jsonReady ? "secondary" : "primary"} disabled={pending} onClick={() => submitJson(false)}>Preview JSON</Button>
+              <Button variant={jsonReady ? "primary" : "secondary"} disabled={pending || !jsonReady} onClick={() => submitJson(true)}>Apply JSON</Button>
             </div>
+            {jsonReady ? null : <p className="text-caption text-ink-muted">Preview the current JSON to enable Apply JSON.</p>}
           </div>
         </details>
 
@@ -179,13 +195,15 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
         open={mappingOpen}
         headers={headers}
         mapping={mapping}
-        setMapping={setMapping}
+        setMapping={changeMapping}
         onClose={() => setMappingOpen(false)}
         onPreview={() => { setMappingOpen(false); run(false); }}
       />
     </Panel>
   );
 }
+
+type Source = "table" | "json";
 
 function isRunning(job?: BulkImportJob) {
   return job?.status === "pending" || job?.status === "running";

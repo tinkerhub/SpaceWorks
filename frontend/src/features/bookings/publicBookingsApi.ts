@@ -81,9 +81,15 @@ export function useSubmitPublicBooking(slug: string, token: string) {
       { method: "POST", body: JSON.stringify(payload) },
     ),
     onSuccess: async (result) => {
-      if (result.status === "confirmed") {
-        await queryClient.invalidateQueries({ queryKey: publicBookingKeys.availabilityPrefix(slug, token) });
-      }
+      await Promise.all([
+        ...(result.status === "confirmed"
+          ? [queryClient.invalidateQueries({ queryKey: publicBookingKeys.availabilityPrefix(slug, token) })]
+          : []),
+        // The member area lists the booker's bookings, and a priced instant booking
+        // raises a charge in their payments, both cached under the makerspace slug.
+        queryClient.invalidateQueries({ queryKey: ["member", slug, "activity"] }),
+        queryClient.invalidateQueries({ queryKey: ["member", slug, "payments"] }),
+      ]);
     },
   });
 }

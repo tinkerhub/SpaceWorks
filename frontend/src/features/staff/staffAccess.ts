@@ -1,3 +1,5 @@
+import { expandImpliedActions } from "./impliedActions";
+
 const ALL_TABS = [
   "dashboard", "notifications", "requests", "direct", "handover", "inventory", "needsfix", "categories", "machines", "events", "bookings", "members", "tobuy", "transfers",
   "stocktake", "containers", "ledger", "reports", "accountability", "warranty", "bulk", "qr", "scanner", "api", "settings", "emailtemplates", "users", "platform", "audit",
@@ -15,7 +17,7 @@ export const TAB_LABELS: Record<string, string> = {
   ledger: "Ledger",
   inventory: "Inventory",
   categories: "Categories",
-  needsfix: "To-be-fixed",
+  needsfix: "Fix shelf",
   stocktake: "Stocktake",
   transfers: "Transfers",
   containers: "Containers",
@@ -28,7 +30,7 @@ export const TAB_LABELS: Record<string, string> = {
   members: "Members",
   tobuy: "To Buy",
   reports: "Reports",
-  accountability: "Accountability",
+  accountability: "Overdue & problems",
   warranty: "Warranties",
   audit: "Audit log",
   users: "Users",
@@ -44,14 +46,18 @@ export const TAB_LABELS: Record<string, string> = {
   migration: "Tenant migration",
 };
 
+// Grouped by desk task: what staff do at the counter (Operate), keeping stock right
+// (Inventory), the occasional catalogue/label setup (Inventory setup), and read-only
+// oversight (Insights). Group labels are also the keys `useNavGroupsOpen` remembers.
 export const TAB_GROUPS: { label: string; tabs: string[] }[] = [
-  { label: "Operate", tabs: ["dashboard", "notifications", "requests", "direct", "handover", "payments", "ledger", "transfers", "stocktake", "tobuy"] },
-  { label: "Inventory", tabs: ["inventory", "categories", "needsfix", "containers", "bulk", "qr", "scanner"] },
+  { label: "Operate", tabs: ["dashboard", "notifications", "requests", "direct", "handover", "accountability", "payments"] },
+  { label: "Inventory", tabs: ["inventory", "stocktake", "needsfix", "transfers", "tobuy", "ledger"] },
+  { label: "Inventory setup", tabs: ["categories", "containers", "qr", "scanner", "bulk"] },
   { label: "Machines", tabs: ["machines"] },
   { label: "Events", tabs: ["events"] },
   { label: "Bookings", tabs: ["bookings"] },
   { label: "Members", tabs: ["members"] },
-  { label: "Insights", tabs: ["reports", "accountability", "warranty", "audit"] },
+  { label: "Insights", tabs: ["reports", "warranty", "audit"] },
   { label: "Admin", tabs: ["users", "settings", "emailtemplates", "email-logs", "api", "exports", "backups", "migration", "modules", "platform"] },
 ];
 
@@ -64,17 +70,34 @@ export const TAB_GROUPS: { label: string; tabs: string[] }[] = [
  * cannot be expressed here, and holding `manage_machines` is a different question from
  * being narrowed by machine scope. The backend refuses the notification inbox for exactly
  * this actor, so a locally-guessed value would render a tab that 403s on every request.
+ *
+ * `organizationOnly` is the auth payload's `source === "organization"`: the actor reaches
+ * this space through an organization grant and holds no local membership. Organization
+ * grants confer actions, never identity, so the membership-scoped surfaces refuse them --
+ * the dashboard and notification inbox (`rbac.scope_by_makerspace`) and every machine
+ * surface (`machines.access.can_see_machines` reads the local role or operator row).
+ *
+ * `canSeeMachines` is the auth payload's `can_see_machines`, also server-derived: a machine
+ * role whose scope reaches nothing is refused the machine list, so its tab would only 403.
+ * It only ever narrows the Machines tab; absent (no membership row) it narrows nothing.
  */
 export function getStaffAccess(
   actions: readonly string[],
   isSuperadmin: boolean,
   singleTenantLocked: boolean,
   isMachineOnly = false,
+  organizationOnly = false,
+  canSeeMachines = true,
 ) {
-  const has = (action: string) => isSuperadmin || actions.includes(action);
+  // Expanded through the backend's implications so a tab never depends on whether the list
+  // came pre-expanded: edit_inventory, manage_qr and issue_direct_loan each carry
+  // view_inventory, which every one of their tabs loads first.
+  const effective = expandImpliedActions(actions);
+  const has = (action: string) => isSuperadmin || effective.has(action);
   const canEditInventory = has("edit_inventory");
   const canViewInventory = has("view_inventory");
-  const canSeePrinting = has("manage_printing") || has("manage_machines");
+  const localMembership = isSuperadmin || !organizationOnly;
+  const canSeePrinting = localMembership && (has("manage_printing") || has("manage_machines"));
   const canManageMachines = has("manage_machines");
   const canManageEvents = has("manage_events");
   const canManageBookings = has("manage_bookings");
@@ -84,6 +107,9 @@ export function getStaffAccess(
   const canIssueDirectLoan = has("issue_direct_loan");
   const canIssueRequest = has("issue_request");
   const canReturnRequest = has("return_request");
+  // Opening a stored issue/return photo needs UPLOAD_EVIDENCE (the evidence endpoint's gate,
+  // a Hard Rule), so a reviewer without it gets no "View photo" buttons that only fail.
+  const canViewEvidence = has("upload_evidence");
   const canReviewRequests = has("accept_request");
   const canCancelRequests = has("reject_request");
   const canSeeHardware = isSuperadmin || ["accept_request", "reject_request", "assign_box", "issue_request", "issue_direct_loan", "return_request"].some((action) => actions.includes(action));
@@ -102,21 +128,24 @@ export function getStaffAccess(
   const printingOnly = canSeePrinting && !canEditInventory && !canManageMakerspace;
   const baseTabs = handoutOnly ? (["requests", "direct", "handover"] as const) : ALL_TABS;
   const allowedTabs: readonly string[] = baseTabs.filter((tabName) => {
-    if (tabName === "dashboard") return !handoutOnly && (isSuperadmin || canSeeDashboard);
+    // Dashboard and inbox resolve the space through `rbac.scope_by_makerspace`, which only
+    // a local membership widens -- an organization grant alone is a 404 there.
+    if (tabName === "dashboard") return !handoutOnly && localMembership && (isSuperadmin || canSeeDashboard);
     // The inbox has no machine provenance and its read state is makerspace-wide, so the
     // backend withholds it from a per-type maintainer entirely. Omit the tab rather than
     // render one that 403s — the same reason a tombstoned app's sidebar entry is dropped.
     // Past those two refusals the inbox still needs VIEW_INVENTORY, MANAGE_PRINTING (which
     // MANAGE_MACHINES implies) or MANAGE_MAKERSPACE -- `_makerspace_for_manager` on the server.
     if (tabName === "notifications") {
-      return !handoutOnly && !isMachineOnly && (canViewInventory || canSeePrinting || canManageMakerspace);
+      return !handoutOnly && !isMachineOnly && localMembership && (canViewInventory || canSeePrinting || canManageMakerspace);
     }
     if (tabName === "tobuy") return canUseToBuy;
     if (tabName === "needsfix") return canEditInventory;
     if (tabName === "categories") return canEditInventory;
     if (tabName === "bulk") return canEditInventory;
     if (tabName === "stocktake") return canEditInventory;
-    if (tabName === "direct") return canIssueDirectLoan;
+    // A return-only role lists the handouts it may take back (no new-handout form).
+    if (tabName === "direct") return canIssueDirectLoan || canReturnRequest;
     if (tabName === "handover") return canCollectServiceRequests;
     if (tabName === "inventory") return canViewInventory;
     if (tabName === "ledger") return canViewInventory;
@@ -126,13 +155,20 @@ export function getStaffAccess(
     if (tabName === "scanner") return canManageQr;
     if (tabName === "audit") return canViewAudit;
     if (tabName === "accountability") return canViewAudit;
-    // The report catalog and every per-makerspace report are scoped by VIEW_INVENTORY or
-    // VIEW_AUDIT; a printing/machine-only role would land on a page that 404s.
-    if (tabName === "reports") return canViewInventory || canViewAudit;
+    // `_makerspace_for_catalog` resolves the space through the union of the reports'
+    // `required_action`s -- VIEW_AUDIT (the default), EDIT_INVENTORY (coverage reports) and
+    // MANAGE_MAKERSPACE. VIEW_INVENTORY alone is in none of them, so an inventory viewer
+    // (and a printing/machine-only role) would land on a catalog that 404s.
+    if (tabName === "reports") return canViewAudit || canEditInventory || canManageMakerspace;
     if (tabName === "warranty") return canEditInventory || canSeePrinting;
     if (tabName === "users") return canManageMakerspace;
     if (tabName === "settings") return canManageMakerspace;
-    if (tabName === "emailtemplates") return canEditInventory || canSeePrinting;
+    // `STREAM_ACTIONS` in views_email_templates_common: hardware, printing, maintenance,
+    // events, bookings and membership streams, each reachable by its own action (or
+    // MANAGE_MAKERSPACE). An events- or bookings-only role edits its own stream's wording.
+    if (tabName === "emailtemplates") {
+      return canEditInventory || has("manage_printing") || canManageEvents || canManageBookings || canManageMakerspace;
+    }
     if (tabName === "email-logs") return canManageMakerspace;
     if (tabName === "api") return canManageMakerspace;
     if (tabName === "platform") return isSuperadmin && !singleTenantLocked;
@@ -142,7 +178,7 @@ export function getStaffAccess(
     if (tabName === "modules") return isSuperadmin;
     // `machines.access.can_see_machines` also admits a role that holds a machine type's
     // `managing_action` (manage_printing for the built-in 3D printer type) outright.
-    if (tabName === "machines") return canSeePrinting;
+    if (tabName === "machines") return canSeePrinting && canSeeMachines;
     if (tabName === "events") return canManageEvents;
     if (tabName === "bookings") return canManageBookings;
     if (tabName === "members") return canManageMakerspace;
@@ -166,6 +202,7 @@ export function getStaffAccess(
     canIssueDirectLoan,
     canIssueRequest,
     canReturnRequest,
+    canViewEvidence,
     canReviewRequests,
     canCancelRequests,
     canViewAudit,

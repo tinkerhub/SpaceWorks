@@ -3,12 +3,17 @@ import { AlertCircle } from "lucide-react";
 
 import { cn } from "../../lib/cn";
 
-/** Shared look for text inputs, textareas and select triggers (label above, 12px radius). */
+/**
+ * Shared look for text inputs, textareas and select triggers (DS text-field, tokens component.input): 44px
+ * minimum, 10px control radius, a boundary-strong edge that turns ink on hover and accent (plus the focus ring) on
+ * focus, panel fill in light and surface in dark, 16px ink text with a muted placeholder, danger edge when invalid,
+ * explicit opaque disabled state.
+ */
 export const controlClasses =
-  "block min-h-11 w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3.5 py-2.5 text-base leading-snug text-ink placeholder:text-ink-muted transition-colors duration-180 ease-standard hover:border-outline focus:border-focus focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-ink-muted aria-[invalid=true]:border-danger-fg";
+  "block min-h-11 w-full min-w-0 rounded-md border border-line-strong bg-panel dark:bg-surface px-3.5 py-2.5 text-base leading-snug text-ink placeholder:text-muted hover:border-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-surface disabled:text-ink-muted aria-[invalid=true]:border-danger-fg";
 
 /** Read-only text fields read as values, not inputs. Not part of controlClasses: a button is :read-only too. */
-export const readOnlyClasses = "read-only:border-line read-only:bg-subtle";
+export const readOnlyClasses = "read-only:border-line read-only:bg-surface";
 
 /** Controls Field may wire with `id` / `aria-*` directly. Anything else is wrapped in a <label>. */
 const WIRABLE_INTRINSICS = new Set(["input", "select", "textarea"]);
@@ -44,7 +49,7 @@ export type FieldProps = {
 };
 
 /**
- * Label above, control, then helper or error text. A single input/select/textarea (or a
+ * Label above, control, then helper or error text, 8px apart (DS Field: grid gap-2). A single input/select/textarea (or a
  * primitive marked with `markFieldControl`) gets `id`, `aria-invalid` and
  * `aria-describedby` wired to the text below it. Any other content is wrapped in the
  * label element so it stays labelled.
@@ -62,7 +67,7 @@ export function Field({ label, helperText, hint, error, optional, hideLabel, req
 
   if (!isWirable(children)) {
     return (
-      <label className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1.5", className)}>
+      <label className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2", className)}>
         {labelText}
         {children}
         <FieldMessage error={hasError ? error : undefined} helper={helper} />
@@ -79,7 +84,7 @@ export function Field({ label, helperText, hint, error, optional, hideLabel, req
     required: required ?? children.props.required,
   });
   return (
-    <div className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1.5", className)}>
+    <div className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2", className)}>
       <label htmlFor={controlId} className="min-w-0">{labelText}</label>
       {control}
       <FieldMessage id={messageId} error={hasError ? error : undefined} helper={helper} />

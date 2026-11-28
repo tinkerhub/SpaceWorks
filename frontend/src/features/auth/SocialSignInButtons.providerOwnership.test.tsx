@@ -64,7 +64,7 @@ describe("actual social components and SDK ownership", () => {
     await act(async () => { sdk.popup.resolve({ authorization: { id_token: "obsolete-apple-credential" } }); });
     expect(network.exchanges()).toHaveLength(0);
     expect(view.success).not.toHaveBeenCalled();
-    expect(screen.queryByText("Sign-in is no longer active. Please try again.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sign-in is no longer active. Try again.")).not.toBeInTheDocument();
   });
 
   it("SP03 current Google retains client, nonce, surface and width and completes once", async () => {

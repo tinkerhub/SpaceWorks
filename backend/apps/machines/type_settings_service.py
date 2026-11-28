@@ -22,6 +22,17 @@ def _active_type_pools(machine_type, makerspace_id):
     )
 
 
+def lock_type_pools(machine_type, makerspace_id):
+    """Row-lock every active pool of the type before the in-flight check below.
+
+    A job reserving stock locks its pool and only then reads the unit, so the two
+    serialize: a start that got in first is seen by the busy check, and one that waits
+    re-reads the new unit and is refused instead of reserving in the old one. Every
+    path that changes a type's unit or consumables switch must call this first.
+    """
+    list(_active_type_pools(machine_type, makerspace_id).select_for_update(of=("self",)).order_by("pk").values_list("pk", flat=True))
+
+
 def assert_settings_change_allowed(machine_type, makerspace_id, old, new):
     """Refuse a change that would strand stock or a running job in the old unit."""
     if new["metering_unit"] != old["metering_unit"]:
@@ -65,11 +76,7 @@ def set_type_override(machine_type, makerspace, actor, values):
         makerspace=makerspace, machine_type=machine_type, defaults={"created_by": actor}
     )
     row = MakerspaceMachineTypePricing.objects.select_for_update().get(pk=row.pk)
-    # Lock every active pool of the type before the in-flight check. A job reserving stock
-    # locks its pool and only then reads the unit, so the two now serialize: a start that
-    # got in first is seen by the busy check below, and one that waits re-reads the new
-    # unit and is refused instead of reserving in the old one.
-    list(_active_type_pools(machine_type, makerspace.pk).select_for_update(of=("self",)).order_by("pk").values_list("pk", flat=True))
+    lock_type_pools(machine_type, makerspace.pk)
     old = effective_type_config(machine_type, makerspace.pk, row=row)
     for key, column in OVERRIDE_COLUMNS.items():
         if key in values:

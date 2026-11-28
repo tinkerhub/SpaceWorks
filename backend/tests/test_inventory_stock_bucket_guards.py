@@ -39,7 +39,7 @@ def test_inventory_create_seeds_initial_total_and_available_quantities():
             "name": "Bench Supply",
             "tracking_mode": "quantity",
             "total_quantity": 4,
-            "available_quantity": 3,
+            "available_quantity": 4,
         },
         format="json",
     )
@@ -47,7 +47,7 @@ def test_inventory_create_seeds_initial_total_and_available_quantities():
     assert response.status_code == 201
     product = InventoryProduct.objects.get(makerspace=makerspace, name="Bench Supply")
     assert product.total_quantity == 4
-    assert product.available_quantity == 3
+    assert product.available_quantity == 4
     assert product.reserved_quantity == 0
     assert product.issued_quantity == 0
 
@@ -99,7 +99,8 @@ def test_bulk_import_create_seeds_total_and_available_but_refuses_workflow_bucke
 
     seeded = authenticated_client(admin).post(
         url,
-        {"rows": [{"name": "Loan Kit", "total_quantity": "6", "available_quantity": "2"}]},
+        # A new item has nothing on loan yet, so total and available must match.
+        {"rows": [{"name": "Loan Kit", "total_quantity": "6", "available_quantity": "6"}]},
         format="json",
     )
 
@@ -107,7 +108,7 @@ def test_bulk_import_create_seeds_total_and_available_but_refuses_workflow_bucke
     assert seeded.data["created"] == 1
     product = InventoryProduct.objects.get(makerspace=makerspace, name="Loan Kit")
     assert product.total_quantity == 6
-    assert product.available_quantity == 2
+    assert product.available_quantity == 6
 
     refused = authenticated_client(admin).post(
         url,

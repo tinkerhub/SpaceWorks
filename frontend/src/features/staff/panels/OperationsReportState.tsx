@@ -1,6 +1,7 @@
 import type React from "react";
 
 import { Card, CardHeader, EmptyState, ErrorText, Skeleton, SkeletonRows, StatTile, Table, TBody } from "../../../components/ui";
+import { formatDateTime, formatNumber as formatLocaleNumber } from "../../../lib/format";
 
 export type ReportCell = string | number | boolean | null;
 export type TypedReportRow = Record<string, ReportCell | undefined>;
@@ -102,13 +103,13 @@ export function formatReportCell(value: ReportCell | undefined) {
   if (typeof value === "number") return formatNumber(value);
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (/^\d{4}-\d{2}-\d{2}T/.test(value)) {
-    return new Date(value).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+    return formatDateTime(value);
   }
   return value;
 }
 
 export function formatNumber(value: number) {
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value);
+  return formatLocaleNumber(value, { maximumFractionDigits: 1 });
 }
 
 /** `damaged_quantity` → "Damaged quantity". */

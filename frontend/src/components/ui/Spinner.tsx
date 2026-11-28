@@ -1,4 +1,5 @@
 import { cn } from "../../lib/cn";
+import { BoxArt, LogoLoader } from "../brand/BoxLoader";
 
 type SpinnerProps = {
   className?: string;
@@ -6,42 +7,28 @@ type SpinnerProps = {
   label?: string;
   /** Hide from assistive tech, e.g. inside a button that already says "Saving…". */
   decorative?: boolean;
+  /** Draw the box in the surrounding text colour (DS mono variant, for buttons). */
+  mono?: boolean;
 };
 
-/** Ring spinner. A bare `<Spinner />` announces "Loading" as a status. */
-export function Spinner({ className, label = "Loading", decorative = false }: SpinnerProps) {
-  const ring = (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={cn("size-8 animate-spin text-accent-ink motion-reduce:animate-none", className)}>
-      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
-      <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-    </svg>
-  );
-  if (decorative) return ring;
+/**
+ * Inline busy state: the DS box-open spinner (motion/box-open `BoxSpinner`), 20 px by default; size it with
+ * height classes. A bare `<Spinner />` announces "Loading" as a status. The DS allows no generic spinner.
+ */
+export function Spinner({ className, label = "Loading", decorative = false, mono = false }: SpinnerProps) {
+  const box = <BoxArt mono={mono} className={cn("aspect-[136/126] h-5", className)} />;
+  if (decorative) return box;
   return (
-    <span role="status" className="inline-flex items-center gap-3 text-muted">
-      {ring}
+    <span role="status" aria-label={label} className="inline-flex items-center gap-3 text-muted">
+      {box}
       <span className="sr-only">{label}</span>
     </span>
   );
 }
 
-const DOTS = ["bg-accent", "bg-secondary", "bg-ink"] as const;
-
-/** Three dots (sky, pink, ink) hopping in turn. For page and panel loading; rests with reduced motion. */
+/** Page and panel loading: the DS box-open loader (`LogoLoader`, 72 px), centred; the still open logo under reduced motion. */
 export function Loader({ label = "Loading", className }: { label?: string; className?: string }) {
-  return (
-    <span role="status" className={cn("inline-flex items-end gap-1.5 py-2", className)}>
-      {DOTS.map((tone, index) => (
-        <span
-          key={tone}
-          aria-hidden="true"
-          className={cn("sw-dot-jump block size-2.5 rounded-full", tone)}
-          style={{ animationDelay: `${index * 160}ms` }}
-        />
-      ))}
-      <span className="sr-only">{label}</span>
-    </span>
-  );
+  return <LogoLoader label={label} className={cn("py-2", className)} />;
 }
 
 /** Loader centred in the viewport, for route-level loading screens. */

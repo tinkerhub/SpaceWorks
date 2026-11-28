@@ -59,8 +59,8 @@ describe("ReturnRequestModal", () => {
     const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], "back.jpg", { type: "image/jpeg" });
     fireEvent.change(screen.getByLabelText("Return photo"), { target: { files: [file] } });
     expect(await screen.findByText("Photo uploaded")).toBeVisible();
-    fireEvent.change(screen.getByLabelText(/^Remark/), { target: { value: "All back." } });
-    fireEvent.click(screen.getByRole("button", { name: "Submit return" }));
+    fireEvent.change(screen.getByLabelText(/^Return remark/), { target: { value: "All back." } });
+    fireEvent.click(screen.getByRole("button", { name: "Record return" }));
 
     expect(await screen.findByText("Scan or choose the loan's container before submitting.")).toBeVisible();
     expect(onSubmit).not.toHaveBeenCalled();
@@ -72,18 +72,18 @@ describe("ReturnRequestModal", () => {
 
     expect(screen.queryByText("Container")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Scan" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Submit return" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record return" }));
     expect(screen.getByText("Upload a return photo before submitting.")).toBeVisible();
     expect(onSubmit).not.toHaveBeenCalled();
     await uploadPhoto("Return photo");
-    fireEvent.change(screen.getByLabelText(/^Remark/), { target: { value: "   " } });
-    fireEvent.click(screen.getByRole("button", { name: "Submit return" }));
+    fireEvent.change(screen.getByLabelText(/^Return remark/), { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: "Record return" }));
     expect(screen.getByText("Return remark is required.")).toBeVisible();
     expect(onSubmit).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText(/^Remark/), { target: { value: "  Cracked casing.  " } });
+    fireEvent.change(screen.getByLabelText(/^Return remark/), { target: { value: "  Cracked casing.  " } });
     fireEvent.change(screen.getByLabelText("Returned"), { target: { value: "0" } });
     fireEvent.change(screen.getByLabelText("Damaged"), { target: { value: "1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Submit return" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record return" }));
 
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
       evidenceId: 9, boxCode: "", remark: "Cracked casing.",
@@ -99,10 +99,10 @@ describe("ReturnRequestModal", () => {
     }] };
     render(<ReturnRequestModal row={row} open pending={false} error="" onClose={() => {}} onSubmit={onSubmit} makerspaceId={7} />);
     await uploadPhoto("Return photo");
-    fireEvent.change(screen.getByLabelText(/^Remark/), { target: { value: "One damaged, one still out." } });
+    fireEvent.change(screen.getByLabelText(/^Return remark/), { target: { value: "One damaged, one still out." } });
     await chooseOption("OSC-01", "Damaged");
     await chooseOption("OSC-02", "Not returned now");
-    fireEvent.click(screen.getByRole("button", { name: "Submit return" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record return" }));
 
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
       evidenceId: 9, boxCode: "", remark: "One damaged, one still out.",
@@ -114,8 +114,8 @@ describe("ReturnRequestModal", () => {
     const onSubmit = vi.fn();
     render(<ReturnRequestModal row={{ ...issued, assigned_box_label: "" }} open pending={false} error="" onClose={() => {}} onSubmit={onSubmit} makerspaceId={7} />);
     await uploadPhoto("Return photo");
-    fireEvent.change(screen.getByLabelText(/^Remark/), { target: { value: "All back." } });
-    fireEvent.click(screen.getByRole("button", { name: "Submit return" }));
+    fireEvent.change(screen.getByLabelText(/^Return remark/), { target: { value: "All back." } });
+    fireEvent.click(screen.getByRole("button", { name: "Record return" }));
     expect(screen.getByText("Scan or choose the loan's container before submitting.")).toBeVisible();
     expect(onSubmit).not.toHaveBeenCalled();
   });
@@ -141,7 +141,7 @@ describe("AssignIssueModal", () => {
   it("names the container step in its own words", async () => {
     render(<AssignIssueModal row={{ ...issued, status: "accepted" }} open pending={false} error="" onClose={() => {}} onSubmit={() => {}} makerspaceId={7} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
 
     expect(await screen.findByText("Scan or choose a container before issuing.")).toBeVisible();
   });
@@ -151,11 +151,11 @@ describe("AssignIssueModal", () => {
     render(<AssignIssueModal row={acceptedWithoutContainer} open pending={false} error="" onClose={() => {}} onSubmit={onSubmit} makerspaceId={7} />);
     expect(screen.getByRole("checkbox", { name: /^Use a container/ })).not.toBeChecked();
     expect(screen.queryByText("Container")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
     expect(screen.getByText("Upload an issue photo before issuing.")).toBeVisible();
     expect(onSubmit).not.toHaveBeenCalled();
     await uploadPhoto("Issue photo");
-    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
       boxCode: "", evidenceId: 9, remark: "Issued from staff app.", rejects: [], assetQrPayloads: [],
     });
@@ -166,11 +166,11 @@ describe("AssignIssueModal", () => {
     render(<AssignIssueModal row={acceptedWithoutContainer} open pending={false} error="" onClose={() => {}} onSubmit={onSubmit} makerspaceId={7} />);
     await uploadPhoto("Issue photo");
     fireEvent.click(screen.getByRole("checkbox", { name: /^Use a container/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
     expect(screen.getByText("Scan or choose a container before issuing.")).toBeVisible();
     expect(onSubmit).not.toHaveBeenCalled();
     await chooseOption("Available container", "Kit bin");
-    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ boxCode: "bin-code", evidenceId: 9 }));
   });
 
@@ -182,7 +182,7 @@ describe("AssignIssueModal", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /^Use a container/ }));
     expect(screen.queryByLabelText("Available container")).not.toBeInTheDocument();
     await uploadPhoto("Issue photo");
-    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ boxCode: "", evidenceId: 9 }));
   });
 
@@ -191,13 +191,13 @@ describe("AssignIssueModal", () => {
     const row = { ...acceptedWithoutContainer, items: [{ ...item, tracking_mode: "individual", requires_asset_qr: true }] };
     render(<AssignIssueModal row={row} open pending={false} error="" onClose={() => {}} onSubmit={onSubmit} makerspaceId={7} />);
     await uploadPhoto("Issue photo");
-    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
     expect(screen.getByText("Scan exactly 1 asset QR code(s) for the individually-tracked items (scanned 0).")).toBeVisible();
     expect(onSubmit).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText(/^Asset QR code/), { target: { value: "asset-payload" } });
     fireEvent.click(screen.getByRole("button", { name: "Add code" }));
     expect(await screen.findByText("Asset QR codes (1/1)")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ boxCode: "", evidenceId: 9, assetQrPayloads: ["asset-payload"] }));
   });
 
@@ -208,7 +208,7 @@ describe("AssignIssueModal", () => {
     expect(toggle).toBeChecked();
     expect(toggle).toBeDisabled();
     await uploadPhoto("Issue photo");
-    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
     expect(screen.getByText("Scan or choose a container before issuing.")).toBeVisible();
     expect(onSubmit).not.toHaveBeenCalled();
   });

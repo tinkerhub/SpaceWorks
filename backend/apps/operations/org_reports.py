@@ -96,7 +96,7 @@ def _validate_inputs(definition, scope, limit):
         )
     if len(scope.makerspace_ids) > MAX_ORGANIZATION_SCOPE_SPACES:
         raise InvalidOrganizationAggregationScope(
-            "This organization owns more makerspaces than one aggregate request may "
+            "This organisation owns more makerspaces than one aggregate request may "
             f"span ({len(scope.makerspace_ids)} > {MAX_ORGANIZATION_SCOPE_SPACES}). "
             "Narrow the request or wait for scope-batched aggregates."
         )

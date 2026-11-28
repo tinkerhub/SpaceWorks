@@ -18,6 +18,7 @@ import {
   TR,
   type StatusTone,
 } from "../../../components/ui";
+import { useMediaQuery } from "../../../lib/useMediaQuery";
 import { MemberMachineScopeModal } from "./MemberMachineScopeModal";
 import { roleManagesMakerspace, type StaffMembershipRow, type StaffRole } from "./rolesApi";
 
@@ -46,6 +47,8 @@ export function UsersTable({ rows, makerspaceNames, loading, assignableRoles, ro
   const [assignPending, setAssignPending] = useState(false);
   const [assignError, setAssignError] = useState("");
   const [machineTarget, setMachineTarget] = useState<StaffMembershipRow | null>(null);
+  // Below sm each person is a card (QueuesList pattern) instead of an 860px table scrolled sideways.
+  const phone = useMediaQuery("(max-width: 639.98px)");
   const openChange = (membership: StaffMembershipRow) => {
     setAssignError("");
     setChangeTarget(membership);
@@ -57,11 +60,63 @@ export function UsersTable({ rows, makerspaceNames, loading, assignableRoles, ro
     setAssignPending(true);
     onChangeRole(changeTarget, roleId)
       .then(() => setChangeTarget(null))
-      .catch((error) => setAssignError(error instanceof Error ? error.message : "Unable to change role"))
+      .catch((error) => setAssignError(error instanceof Error ? error.message : "Couldn't change role"))
       .finally(() => setAssignPending(false));
   };
   if (!loading && !rows.length) {
     return <EmptyState title="No staff here yet" description="No one matches this filter. Try another role, or add a staff member." />;
+  }
+  const person = (membership: StaffMembershipRow) => (
+    <div className="flex min-w-0 items-center gap-3">
+      <span aria-hidden="true"><Avatar name={membership.user.username} size="sm" /></span>
+      <div className="min-w-0">
+        <span className="block max-w-48 break-words font-semibold text-ink">{membership.user.username}</span>
+        {membership.user.email ? <span className="block max-w-56 break-all text-caption text-ink-muted">{membership.user.email}</span> : null}
+      </div>
+    </div>
+  );
+  const actions = (membership: StaffMembershipRow) => {
+    const own = membership.user.username === currentUsername;
+    const isProtected = own || (!isSuperadmin && roleManagesMakerspace(roles, membership.assigned_role?.id, membership.role));
+    return isProtected ? <span className="text-caption text-ink-muted">{own ? "You" : "Managed by a platform admin"}</span> : <>
+      <Button size="sm" disabled={!assignableRoles.length} onClick={() => openChange(membership)}>Change role</Button>
+      {machinesOn ? <Button size="sm" onClick={() => setMachineTarget(membership)}>Machine types</Button> : null}
+      {isSuperadmin ? <Button size="sm" variant="danger" onClick={() => onRestrict(membership)}>Restrict…</Button> : null}
+      <Button size="sm" onClick={() => onResetPassword(membership)}>Reset password</Button>
+      {isSuperadmin && membership.user.access_status !== "active" ? <Button size="sm" onClick={() => onRestore(membership)}>Restore</Button> : null}
+      <Button size="sm" variant="danger-quiet" onClick={() => onRevoke(membership)}>Revoke…</Button>
+    </>;
+  };
+  const modals = (
+    <>
+      <ChangeRoleModal target={changeTarget} roleId={roleId} roles={assignableRoles} pending={assignPending} error={assignError} onClose={() => setChangeTarget(null)} onChange={setRoleId} onSubmit={submitChange} />
+      {machineTarget ? <MemberMachineScopeModal target={machineTarget} onClose={() => setMachineTarget(null)} /> : null}
+    </>
+  );
+  if (phone) {
+    return (
+      <>
+        {loading ? <p className="rounded-lg border border-line bg-canvas p-4 text-body-ui text-ink-muted" aria-busy="true">Loading staff…</p> : (
+          <ul aria-label="Staff" className="grid gap-3">
+            {rows.map((membership) => (
+              <li key={membership.id} className="grid min-w-0 gap-3 rounded-lg border border-line bg-canvas p-4 [overflow-wrap:anywhere]">
+                {person(membership)}
+                <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-body-ui">
+                  <dt className="text-ink-muted">Role</dt>
+                  <dd className="min-w-0 text-ink">{roleLabel(membership)}</dd>
+                  <dt className="text-ink-muted">Makerspace</dt>
+                  <dd className="min-w-0 text-ink-secondary">{makerspaceNames.get(membership.makerspace_id) ?? membership.makerspace_slug}</dd>
+                  <dt className="text-ink-muted">Access</dt>
+                  <dd className="min-w-0"><AccessChip status={membership.user.access_status} /></dd>
+                </dl>
+                <div className="flex flex-wrap gap-2 border-t border-line pt-3">{actions(membership)}</div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {modals}
+      </>
+    );
   }
   return (
     <>
@@ -77,32 +132,17 @@ export function UsersTable({ rows, makerspaceNames, loading, assignableRoles, ro
         </THead>
         <TBody>
           {loading ? <SkeletonRows rows={4} cols={5} /> : rows.map((membership) => {
-            const own = membership.user.username === currentUsername;
-            const isProtected = own || (!isSuperadmin && roleManagesMakerspace(roles, membership.assigned_role?.id, membership.role));
             return (
               <TR key={membership.id}>
                 <TD>
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span aria-hidden="true"><Avatar name={membership.user.username} size="sm" /></span>
-                    <div className="min-w-0">
-                      <span className="block max-w-48 break-words font-semibold text-ink">{membership.user.username}</span>
-                      {membership.user.email ? <span className="block max-w-56 break-all text-caption text-ink-muted">{membership.user.email}</span> : null}
-                    </div>
-                  </div>
+                  {person(membership)}
                 </TD>
                 <TD>{roleLabel(membership)}</TD>
                 <TD className="text-ink-secondary">{makerspaceNames.get(membership.makerspace_id) ?? membership.makerspace_slug}</TD>
                 <TD><AccessChip status={membership.user.access_status} /></TD>
                 <TD>
                   <div className="flex flex-wrap justify-end gap-2">
-                    {isProtected ? <span className="text-caption text-ink-muted">{own ? "You" : "Managed by a platform admin"}</span> : <>
-                      <Button size="sm" disabled={!assignableRoles.length} onClick={() => openChange(membership)}>Change role</Button>
-                      {machinesOn ? <Button size="sm" onClick={() => setMachineTarget(membership)}>Machine types</Button> : null}
-                      {isSuperadmin ? <Button size="sm" variant="danger" onClick={() => onRestrict(membership)}>Restrict…</Button> : null}
-                      <Button size="sm" onClick={() => onResetPassword(membership)}>Reset password</Button>
-                      {isSuperadmin && membership.user.access_status !== "active" ? <Button size="sm" onClick={() => onRestore(membership)}>Restore</Button> : null}
-                      <Button size="sm" variant="danger-quiet" onClick={() => onRevoke(membership)}>Revoke…</Button>
-                    </>}
+                    {actions(membership)}
                   </div>
                 </TD>
               </TR>
@@ -110,8 +150,7 @@ export function UsersTable({ rows, makerspaceNames, loading, assignableRoles, ro
           })}
         </TBody>
       </Table>
-      <ChangeRoleModal target={changeTarget} roleId={roleId} roles={assignableRoles} pending={assignPending} error={assignError} onClose={() => setChangeTarget(null)} onChange={setRoleId} onSubmit={submitChange} />
-      {machineTarget ? <MemberMachineScopeModal target={machineTarget} onClose={() => setMachineTarget(null)} /> : null}
+      {modals}
     </>
   );
 }

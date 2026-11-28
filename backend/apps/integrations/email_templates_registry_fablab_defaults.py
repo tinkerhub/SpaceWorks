@@ -67,9 +67,11 @@ EVENTS_REQUESTER_BODIES = {
     "registration_rejected": (
         "Your application was not approved. You were not charged."
     ),
+    # Sent only when STAFF cancel a registration; a member cancelling their own gets no
+    # email (`apps.events.notifications_registrant`).
     "registration_cancelled": (
-        "Your registration has been cancelled. You can register again while places "
-        "remain."
+        "The makerspace team cancelled your registration. If you think this is a "
+        "mistake, contact the makerspace."
     ),
     "registration_promoted": (
         "You were on the waiting list and a place has opened up. Your registration is "
@@ -81,6 +83,13 @@ EVENTS_REQUESTER_BODIES = {
     "series_completed": "The recurring schedule is complete.",
     "series_generation_failed": "Automatic occurrence generation needs staff attention.",
 }
+
+# Appended to `next_steps` in a registrant's cancellation email when their settled charge
+# was marked refund-owed. No apostrophes: bodies render with autoescape on.
+EVENTS_REFUND_OWED_NOTE = (
+    "You paid for this place, so a refund is owed to you. The makerspace arranges "
+    "refunds directly; contact them if you have questions about yours."
+)
 
 EVENTS_REQUESTER_TEXT = """Hello {{ registration.name|default:"there" }},
 

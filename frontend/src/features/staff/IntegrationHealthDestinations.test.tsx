@@ -191,7 +191,7 @@ describe("IntegrationHealthPanel destination diagnostics", () => {
     await screen.findByRole("row", { name: /slack fabrication/ });
 
     expect(screen.getByRole("link", { name: "Email log" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Telegram test" })).toHaveAttribute("href", "#telegram-settings-title");
+    expect(screen.getByRole("link", { name: "Telegram test" })).toHaveAttribute("href", expect.stringContaining("?group=notifications&section=telegram"));
     expect(screen.getByText("Platform sender")).toBeInTheDocument();
     expect(screen.getByRole("row", { name: /Deliveries by stream/ })).not.toHaveTextContent("Printing");
     expect(screen.getByText("Email-only failure")).toBeInTheDocument();

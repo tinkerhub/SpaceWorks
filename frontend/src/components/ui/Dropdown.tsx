@@ -17,7 +17,12 @@ import { Check, ChevronDown } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { controlClasses, markFieldControl } from "./Field";
 
-/** Custom listbox parts for rich options (descriptions, groups). Plain lists use `Dropdown`. */
+/**
+ * Custom listbox parts for rich options (descriptions, groups). Plain lists use `Dropdown`. The trigger is the DS
+ * select field (44px, panel fill, boundary-strong edge, ink value, muted placeholder and chevron); the open list is
+ * a floating panel with the overlay shadow and 44px options at the control radius. Keys follow the listbox
+ * pattern: arrows and type-ahead choose, Enter/Space commit, Escape closes and returns focus to the trigger.
+ */
 export const Select = SelectPrimitive.Root;
 export const SelectGroup = SelectPrimitive.Group;
 export const SelectValue = SelectPrimitive.Value;
@@ -32,7 +37,7 @@ export const SelectTrigger = forwardRef<ElementRef<typeof SelectPrimitive.Trigge
       >
         <span className="min-w-0 truncate">{children}</span>
         <SelectPrimitive.Icon asChild>
-          <ChevronDown aria-hidden="true" className="size-[18px] shrink-0 text-ink-muted" />
+          <ChevronDown aria-hidden="true" className="size-5 shrink-0 text-ink-muted" />
         </SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
     );
@@ -48,12 +53,12 @@ export const SelectContent = forwardRef<ElementRef<typeof SelectPrimitive.Conten
           position={position}
           sideOffset={6}
           className={cn(
-            "z-[120] max-h-[min(420px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg border border-line bg-canvas text-ink shadow-float",
+            "sw-menu z-[120] max-h-[min(420px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg border border-line bg-panel text-ink shadow-overlay",
             className,
           )}
           {...props}
         >
-          <SelectPrimitive.Viewport className="p-1.5">{children}</SelectPrimitive.Viewport>
+          <SelectPrimitive.Viewport className="p-1">{children}</SelectPrimitive.Viewport>
         </SelectPrimitive.Content>
       </SelectPrimitive.Portal>
     );
@@ -68,7 +73,7 @@ export const SelectItem = forwardRef<
     <SelectPrimitive.Item
       ref={ref}
       className={cn(
-        "relative flex min-h-10 cursor-pointer select-none items-start gap-2 rounded-md py-2 pl-3 pr-9 text-body-ui focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus data-[disabled]:pointer-events-none data-[disabled]:text-ink-disabled data-[highlighted]:bg-emphasis",
+        "relative flex min-h-11 cursor-pointer select-none items-start gap-2 rounded-md py-2 pl-3 pr-9 text-body-ui focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus data-[disabled]:pointer-events-none data-[disabled]:text-muted data-[highlighted]:bg-hover",
         className,
       )}
       {...props}

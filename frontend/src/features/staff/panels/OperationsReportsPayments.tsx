@@ -61,7 +61,7 @@ function PaymentChart({ rows }: { rows: PaymentReportRow[] }) {
 
 function PaymentTable({ rows }: { rows: PaymentReportRow[] }) {
   return (
-    <Table containerClassName="mt-4">
+    <Table label="Payment totals" containerClassName="mt-4">
       <THead><tr>
         <TH>Currency</TH><TH>Subject</TH><TH>Status</TH>
         <TH className="text-right">Payments</TH><TH className="text-right">Total</TH><TH className="text-right">Outstanding</TH>

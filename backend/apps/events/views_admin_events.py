@@ -228,6 +228,16 @@ class EventDetailView(APIView):
         )
         return Response(EventAdminSerializer(event).data)
 
+    @extend_schema(
+        tags=['Admin events'],
+        summary='Delete a draft event nothing references',
+        request=None,
+        responses={204: None, 400: EVENT_ERROR_400, 409: EVENT_ERROR_409},
+    )
+    def delete(self, request, pk, *args, **kwargs):
+        services.delete_draft(_manageable_event(request.user, pk), actor=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 class _EventActionView(APIView):
     permission_classes = [IsActiveStaff]
@@ -258,7 +268,7 @@ class EventCancelView(_EventActionView):
 
     @extend_schema(
         tags=['Admin events'],
-        summary='Cancel an event',
+        summary='Cancel a draft or published event',
         request=EmptyActionSerializer,
         responses={200: EventAdminSerializer, 409: EVENT_ERROR_409},
     )

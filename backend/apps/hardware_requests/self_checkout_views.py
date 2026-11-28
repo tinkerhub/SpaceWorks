@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 from django.conf import settings
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -11,7 +13,6 @@ from apps.audit import services as audit
 from apps.checkin.principal import resolve_request_principal
 from apps.checkin.throttles import CheckinMidUploadThrottle
 from apps.hardware_requests import checkin_submit, self_checkout_workflow
-from apps.hardware_requests.public_view_helpers import _enforce_throttles
 from apps.hardware_requests.self_checkout_serializers import (
     PublicToolCheckoutSerializer,
     PublicToolEvidenceUrlRequestSerializer,
@@ -51,10 +52,20 @@ class PublicToolEvidenceUploadUrlView(APIView):
         makerspace = get_public_makerspace(makerspace_slug)
         require_feature(makerspace, "inventory.self_checkout")
         checkin_submission = checkin_requests_allowed(makerspace)
+        # A restricted borrower may still photograph a RETURN (see the return view); the
+        # issue photo is the first step of new borrowing and stays refused. Read from the
+        # raw body so the member guard keeps running before validation; the serializer's
+        # choice field then admits only a genuine "return".
+        returning = (
+            isinstance(request.data, Mapping)
+            and request.data.get("evidence_type") == EvidencePhoto.EvidenceType.RETURN
+        )
         if not checkin_submission:
             if not request.user.is_authenticated:
                 raise NotAuthenticated()
-            require_active_member_presence(request.user, makerspace)
+            require_active_member_presence(
+                request.user, makerspace, allow_restricted=returning
+            )
         serializer = PublicToolEvidenceUrlRequestSerializer(
             data=request.data,
             context={"checkin_submission": checkin_submission},
@@ -63,23 +74,14 @@ class PublicToolEvidenceUploadUrlView(APIView):
         data = serializer.validated_data
         if data["content_type"] not in settings.EVIDENCE_ALLOWED_MIME:
             raise ValidationError({"content_type": "Unsupported evidence content type."})
-        if checkin_submission:
-            checkin_mid = checkin_submit.require_mid(data)
-            checkin_submit.charge_mid_throttle(
-                request,
-                self,
-                makerspace,
-                checkin_mid,
-                _enforce_throttles,
-                throttles=(CheckinMidUploadThrottle,),
-            )
-        else:
-            checkin_mid = None
         principal = resolve_request_principal(
             makerspace,
             request,
-            mid=checkin_mid,
+            mid=checkin_submit.require_mid(data) if checkin_submission else None,
             typed_name=data.get("name", ""),
+            view=self,
+            throttles=(CheckinMidUploadThrottle,),
+            allow_restricted=returning,
         )
         actor = principal.user if principal is not None else request.user
         object_key = evidence_object_key(makerspace.id, data["evidence_type"])
@@ -142,18 +144,12 @@ class PublicToolCheckoutView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        if checkin_submission:
-            checkin_mid = checkin_submit.require_mid(data)
-            checkin_submit.charge_mid_throttle(
-                request, self, makerspace, checkin_mid, _enforce_throttles
-            )
-        else:
-            checkin_mid = None
         principal = resolve_request_principal(
             makerspace,
             request,
-            mid=checkin_mid,
+            mid=checkin_submit.require_mid(data) if checkin_submission else None,
             typed_name=data.get("name", ""),
+            view=self,
         )
         actor = principal.user if principal is not None else request.user
         loan = self_checkout_workflow.checkout_tool(
@@ -185,28 +181,27 @@ class PublicToolReturnView(APIView):
         makerspace = get_public_makerspace(makerspace_slug)
         require_feature(makerspace, "inventory.self_checkout")
         checkin_submission = checkin_requests_allowed(makerspace)
+        # `allow_restricted`: restriction stops new borrowing, not giving hardware back,
+        # so a RESTRICTED (never suspended) borrower may return their own loan here.
+        # Evidence, remark, ownership and audit are enforced by `return_tool` exactly
+        # as for anyone else.
         if not checkin_submission:
             if not request.user.is_authenticated:
                 raise NotAuthenticated()
-            require_active_member_presence(request.user, makerspace)
+            require_active_member_presence(request.user, makerspace, allow_restricted=True)
         serializer = PublicToolScanSerializer(
             data=request.data,
             context={"checkin_submission": checkin_submission},
         )
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        if checkin_submission:
-            checkin_mid = checkin_submit.require_mid(data)
-            checkin_submit.charge_mid_throttle(
-                request, self, makerspace, checkin_mid, _enforce_throttles
-            )
-        else:
-            checkin_mid = None
         principal = resolve_request_principal(
             makerspace,
             request,
-            mid=checkin_mid,
+            mid=checkin_submit.require_mid(data) if checkin_submission else None,
             typed_name=data.get("name", ""),
+            view=self,
+            allow_restricted=True,
         )
         actor = principal.user if principal is not None else request.user
         loan = self_checkout_workflow.return_tool(
@@ -219,8 +214,3 @@ class PublicToolReturnView(APIView):
             problem_note=data["problem_note"],
         )
         return Response(PublicToolLoanSerializer(loan).data)
-
-
-def _require_module(makerspace, module_key):
-    if not module_enabled(makerspace, module_key):
-        raise ValidationError({"module": f"{module_key} is disabled for this makerspace."})

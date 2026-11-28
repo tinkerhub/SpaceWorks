@@ -240,10 +240,24 @@ def test_failed_request_records_actual_partial_consumption_and_assigned_history(
     assert row.assigned_machine_id == grams.machine_id
 
 
+@pytest.mark.parametrize("state", [Machine.Status.RUNNING, Machine.Status.RESERVED])
+def test_submit_queues_for_a_busy_machine_and_start_waits_for_it_to_idle(state):
+    space = make_space(f"service-busy-{state}")
+    target = machine(space, status=state)
+    row = request(space, target=target)
+    assert (row.status, row.assigned_machine_id, row.bucket.machine_id) == (
+        MachineServiceRequest.Status.PENDING, target.pk, target.pk,
+    )
+    accept(row, None)
+    with pytest.raises(ServiceMachineUnavailable):
+        start(row, None, role_scope.EXEMPT, machine_id=target.pk)
+    Machine.objects.filter(pk=target.pk).update(status=Machine.Status.IDLE)
+    started = start(MachineServiceRequest.objects.get(pk=row.pk), None, role_scope.EXEMPT, machine_id=target.pk)
+    assert started.status == MachineServiceRequest.Status.IN_PROGRESS
+
+
 @pytest.mark.parametrize("changes", [
     pytest.param({"is_active": False}, id="retired"),
-    pytest.param({"status": Machine.Status.RUNNING}, id="running"),
-    pytest.param({"status": Machine.Status.RESERVED}, id="reserved"),
     pytest.param({"status": Machine.Status.MAINTENANCE}, id="maintenance"),
     pytest.param({"status": Machine.Status.OFFLINE}, id="offline"),
 ])

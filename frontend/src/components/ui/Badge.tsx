@@ -2,10 +2,10 @@ import type { PropsWithChildren } from "react";
 
 import { Chip, type ChipTone } from "./Chip";
 
-// `accent` and `secondary` exist so a caller that distributes the palette across a
-// repeating set (categories, machine types, sections) has the brand pastels here rather
-// than hand-rolling a span. Status tones use the soft bg + strong fg pairs.
-type BadgeTone = "success" | "warn" | "danger" | "accent" | "secondary" | "neutral";
+// The DS status-pill tones (CR-STATUS-01). `accent` and `secondary` also let a caller that distributes
+// the palette across a repeating set (categories, machine types, sections) use the brand colours here
+// rather than hand-rolling a span; `secondary` is the older name for `emphasis` (Workshop Orange).
+type BadgeTone = "success" | "warn" | "danger" | "accent" | "info" | "emphasis" | "secondary" | "neutral";
 
 type BadgeProps = PropsWithChildren<{
   tone: BadgeTone;
@@ -17,6 +17,8 @@ const toneMap: Record<BadgeTone, ChipTone> = {
   warn: "warning",
   danger: "danger",
   accent: "accent",
+  info: "info",
+  emphasis: "emphasis",
   secondary: "secondary",
   neutral: "neutral",
 };

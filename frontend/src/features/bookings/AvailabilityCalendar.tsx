@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Button, Skeleton } from "../../components/ui";
 import { usePublicAvailability } from "./publicBookingsApi";
+import { formatDate, formatDateTime } from "../../lib/format";
 
 const WINDOW_DAYS = 14;
 
@@ -17,14 +18,12 @@ function windowDates(offset: number) {
 }
 
 function rangeLabel(startsAt: string, endsAt: string) {
-  const format = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
   const inclusiveEnd = new Date(new Date(endsAt).getTime() - 1);
-  return `${format.format(new Date(startsAt))} – ${format.format(inclusiveEnd)}`;
+  return `${formatDate(startsAt)} – ${formatDate(inclusiveEnd)}`;
 }
 
 function intervalLabel(startsAt: string, endsAt: string) {
-  const format = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-  return `${format.format(new Date(startsAt))} – ${format.format(new Date(endsAt))}`;
+  return `${formatDateTime(startsAt)} – ${formatDateTime(endsAt)}`;
 }
 
 export function AvailabilityCalendar({ makerspaceSlug, publicToken }: {
@@ -56,7 +55,7 @@ export function AvailabilityCalendar({ makerspaceSlug, publicToken }: {
       ) : null}
       {availability.error ? (
         <div className="mt-3 flex flex-wrap items-center gap-2" role="alert">
-          <p className="text-body-ui text-danger-fg">Availability could not be checked. This does not mean the space is free.</p>
+          <p className="text-body-ui text-danger-fg">Availability couldn't be checked. This does not mean the space is free.</p>
           <Button size="sm" onClick={() => availability.refetch()}>Retry</Button>
         </div>
       ) : null}

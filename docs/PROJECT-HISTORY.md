@@ -6,6 +6,11 @@
 
 ## Condensed changelog (newest first — full detail in `git log`)
 
+- **2026-11-27 — 1.0.0.** Inventory, request, check-in, events/bookings/payments, membership and machine
+  audits with fixes and decisions recorded in `DECISIONS.md`; the Space Works design system adopted as a
+  submodule (open-licence fonts only, favicon kept as the Tinker Space tile); phone layouts; `/control/`
+  grouped by task; live-profile tests and an upgrade rehearsal from `main`. See `CHANGELOG.md` 1.0.0.
+
 - **2026-10-28 — Per-person machine types; sidebar dropdowns.** A Space Manager can tick extra
   machine types for one staff member from **Users → Machine types**; their reach is their role's
   types plus their own, and a personal type never grants the Machines capability itself

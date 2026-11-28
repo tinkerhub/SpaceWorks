@@ -1,4 +1,4 @@
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from apps.accounts import rbac
 from apps.accounts.models import User
@@ -26,7 +26,9 @@ class CanReviewRequest(BasePermission):
 
 
 class CanViewHandoverQueue(BasePermission):
-    """Accepted-requests (handover) queue: active staff who can issue somewhere.
+    """Active-loans queue: active staff who can issue or take returns somewhere.
+
+    A return-only role needs the loans it may take back, so RETURN_REQUEST counts too.
 
     rbac.can() does not consider access_status, so a restricted/suspended staff user
     would otherwise pass a bare IsAuthenticated gate — this enforces active status too."""
@@ -35,7 +37,9 @@ class CanViewHandoverQueue(BasePermission):
         user = getattr(request, "user", None)
         if not _active_authenticated(user) or not staff_origin_scope_allows(request, view):
             return False
-        return bool(rbac.makerspaces_for_action(user, rbac.Action.ISSUE_REQUEST))
+        return bool(rbac.makerspaces_for_actions(
+            user, rbac.Action.ISSUE_REQUEST, rbac.Action.RETURN_REQUEST,
+        ))
 
 
 class CanViewAcceptedRequestQueue(BasePermission):
@@ -71,6 +75,25 @@ class CanIssueDirectLoan(BasePermission):
         user = getattr(request, "user", None)
         if not _active_authenticated(user) or not staff_origin_scope_allows(request, view):
             return False
+        return bool(rbac.makerspaces_for_action(user, rbac.Action.ISSUE_DIRECT_LOAN))
+
+
+class CanListDirectLoans(BasePermission):
+    """Direct-handout list: issuing needs ISSUE_DIRECT_LOAN, reading also takes RETURN_REQUEST.
+
+    A return-only role may take a handout back (`CanReturnDirectLoan`), so it must be able
+    to see which handouts are out. Only the safe (read) methods widen; creating a handout
+    on the same route still needs ISSUE_DIRECT_LOAN.
+    """
+
+    def has_permission(self, request, view):
+        user = getattr(request, "user", None)
+        if not _active_authenticated(user) or not staff_origin_scope_allows(request, view):
+            return False
+        if request.method in SAFE_METHODS:
+            return bool(rbac.makerspaces_for_actions(
+                user, rbac.Action.ISSUE_DIRECT_LOAN, rbac.Action.RETURN_REQUEST,
+            ))
         return bool(rbac.makerspaces_for_action(user, rbac.Action.ISSUE_DIRECT_LOAN))
 
 

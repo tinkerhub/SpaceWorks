@@ -24,6 +24,8 @@
   registries (`NESTED_MAKERSPACE_LOOKUPS`, `GLOBAL_ADMIN_MODELS`). `config/admin_audit.py` is the
   `AdminAuditMixin` that writes `control.object_*` audit rows (changed field names, never values) for raw
   `/control/` edits; `config/admin_source_gate.py` gates `/control/` writes, custom views included.
+  `config/unfold.py` is the Unfold theme/branding; `config/unfold_navigation.py` is the task-grouped
+  `/control/` sidebar — one entry per registered admin, enforced by `tests/test_admin_navigation.py`.
 - `backend/apps/accounts/` — custom `User` model (`AUTH_USER_MODEL`), browser JWT auth, attested device
   grants/rotating refresh families, Google/Apple social identities + nonce/JWKS verification, and the
   Auth & RBAC module: thin `rbac.py` import surface/coordinator over `rbac_actions.py`,
@@ -41,6 +43,8 @@
   CORS, module guards, `module_registry.py` (canonical module definitions — all module lists derive from
   it), `platform.py` (origin helpers), `limits.py` (fair-use quotas), `lifecycle.py` (archive/purge barrel
   over `lifecycle_archive.py`, `lifecycle_purge.py` and `lifecycle_storage.py`).
+  `membership_rejoin.py` owns invitation acceptance (`require_invitation_claimed`), staff-revoked rejoin
+  and join-while-invited refusal; `views_member_verifications.py` is the delegated verifier queue.
   `purge_intent.py`/`purge_locks.py` own irreversible intent and the dedicated source/host boundary;
   `purge_object_closure.py`/`purge_storage.py` own exact namespace and version cleanup.
   `models_purge_receipt.py`, `purge_receipts.py` and `admin_purge_receipts.py` retain immutable
@@ -138,8 +142,8 @@
   omit moved codes and empty output returns validation failure, adapted to messages by native admin.
   `views.py`/`services.py` are thin re-export barrels over `views_*`/`services_*`; `serializers.py`
   re-exports the stocktake serializers from `serializers_stocktake.py`. `stocktake_authority.py` is the one
-  approve/apply rule (superadmin, or a `manage_makerspace` holder who is not the stocktake's `completed_by`;
-  legacy rows with no completer stay superadmin-only), enforced inside the locked services so `/control/`
+  approve/apply rule (any `manage_makerspace` holder, the one who completed the count included), enforced
+  inside the locked services so `/control/`
   obeys it too and surfaced to the console as the serializer's `can_approve`/`can_apply`.
   `services_stocktake_workflow._locked_session` is the one stocktake lock helper (makerspace row and its
   `stocktake` module gate first, then the session); `services_qr_assets.generate_assets_with_qr` re-checks
@@ -271,6 +275,8 @@
   transitions (atomic + row-locked + audited; also `assign_box`/`issue_request`/`return_items`);
   `cancellation_workflow.py` owns staff `accepted → cancelled` through the workflow barrel, with the
   PII fence before the request lock and box detachment through `handover_workflow` before product locks.
+  `box_holding.py` is the one-request-per-box rule's source of truth (which statuses hold a box, and the
+  holder lookup `assign_box` refuses on and the container list reports as `held_by_request_id`).
   `inventory/availability_reservations.py` proves exact pooled attribution and releases only that request's
   accepted reservation; ambiguity refuses without repairs. The protected reason is separate from audit
   presence metadata; existing closed actor/time derive the cancellation timeline.
@@ -290,6 +296,8 @@
   there is none, so it cannot serve that case. Both re-check the `payments` module under the makerspace
   lock first (`availability.new_charges_allowed_locked`). Everything still lands on one `Payment` row — the legacy
   `MachineServiceRequest.payment_*` columns stay read-only historic.
+  `refunds.py` is the ONLY money step for a cancelled booking/registration (cancel a pending charge, or
+  mark a paid one refund-owed) and the "Mark refunded" bookkeeping; it never calls a provider.
 - `backend/apps/printing/` — **TOMBSTONED** (Project B): only an `AppConfig` and an empty `models.py`, kept
   in `INSTALLED_APPS` so its historical migrations remain installed. 3D printing is now a `MachineType`
   inside `apps/machines/` — look there, not here.
@@ -378,6 +386,9 @@
   `useStaffSession.ts` verifies identity separately from allowed-makerspace loading;
   `StaffPlatformPage.tsx` opens global `/admin/platform` using trusted staff context,
   with shared `PlatformSettingsPanels.tsx` and API-authorized `MakerspaceChoices.tsx`.
+  `features/staff/settings/settingsRegistry.tsx` is the single list of makerspace Settings cards and links
+  (group, search keywords, gate); `MakerspaceSettingsPanel.tsx` only renders it as group tabs plus search,
+  with `?group=`/`?section=` in the URL. A new settings card is added there, gated exactly as it renders.
   `frontend/src/features/auth/` + `members/MemberAuthPanel.tsx` — provider-config-driven social/member auth.
   `frontend/src/features/account/ChangePasswordForm.tsx` — the one self-service change-password form, shared
   by the staff `ChangePasswordGate`, the staff `AccountDialog` (opened from the username in `StaffHeader`)
@@ -400,11 +411,14 @@
   Session generations fence old request/refresh completions; the shared JSON/blob transports own
   bounded recovery and tenant key selection. `IntegrationHealthDestinations.tsx` renders typed room
   diagnostics inside the staff integration-health panel.
-- `frontend/src/index.css` holds the theme tokens (`--color-*` palette + `--sw-*` roles, documented in its
-  header) because the backend contrast guard reads that exact file; `styles/type.css` the type scale,
-  `styles/components.css` the shared `desk-*` / `chip` / `status-box` / `blueprint-*` classes,
-  `styles/controls.css` form controls, `styles/chrome.css` overlays, keyframes and reduced motion. Fonts
-  come from `@fontsource` packages imported in `main.tsx`. `components/ui/` holds the Radix + lucide
+- `frontend/src/index.css` is the theme entry point: it imports the Space Works Design System submodule
+  (`frontend/vendor/spaceworks-design-system`, v2.6.0) — `tokens/tokens.css` for the `--color-*` palette,
+  fonts and motion tokens (the backend contrast guard reads that file), plus the DS collapse, skeleton and
+  sidebar-indicator motion templates — then the app's own layers: `styles/roles.css` the `--sw-*` app roles,
+  `styles/type.css` the type scale, `styles/components.css` the shared `desk-*` / `chip` / `status-box` /
+  `blueprint-*` classes, `styles/controls.css` form controls, `styles/chrome.css` overlay geometry and
+  `styles/motion.css` overlay/menu/page motion. `components/SpaceWorksLogo.tsx` imports the DS logo SVGs
+  from the submodule. Summary in `/DESIGN.md`. `components/ui/` holds the Radix + lucide
   primitives (all exported from `components/ui/index.ts`); `lib/cn.ts` is the class-merge helper; the
   toast provider is mounted in `main.tsx`. Dialogs (`Modal`/`Dialog`, `ConfirmDialog`, `DetailDrawer`,
   scanners) stay on the `dialogFocus` stack rather than Radix Dialog, so there is one stacking system.
@@ -416,5 +430,8 @@
 - `frontend/src/features/organizations/` — public organization presentation and invitation redemption:
   `PublicOrganizationPage.tsx` renders the public profile and paginated cross-makerspace event catalogue,
   `OrganizationInvitationRedeemPage.tsx` binds a single-use invitation after member sign-in, and
-  `publicOrganizationsApi.ts` owns their TanStack Query keys and public API calls. Staff profile,
-  membership, invitation and event-organizer controls remain under `frontend/src/features/staff/`.
+  `publicOrganizationsApi.ts` owns their TanStack Query keys and public API calls. It also holds the
+  staff console's cross-makerspace **Organization** page (`StaffOrganizationPage.tsx` at
+  `/admin/organization`, offered only when the auth payload's `organizations` is non-empty) with its
+  profile, invitations, members and organized-events cards and `organizationConsoleApi.ts` (keys under
+  `["organizations"]`). The event-organizer picker stays under `frontend/src/features/staff/`.

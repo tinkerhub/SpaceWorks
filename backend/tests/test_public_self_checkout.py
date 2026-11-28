@@ -457,7 +457,7 @@ def test_public_self_checkout_evidence_upload_url_is_audited(monkeypatch):
 
 
 @override_settings(API_CLIENT_AUTH_REQUIRED=False)
-def test_public_return_report_problem_creates_report_and_keeps_stock_available():
+def test_public_return_report_problem_creates_report_and_quarantines_stock():
     from apps.hardware_requests.models import PublicProblemReport
 
     makerspace = make_space("checkout-report")
@@ -477,8 +477,10 @@ def test_public_return_report_problem_creates_report_and_keeps_stock_available()
     assert returned.status_code == 200
     assert returned.data["status"] == PublicToolLoan.Status.RETURNED
     product.refresh_from_db()
-    # Public users never classify damage — stock returns to available, flagged for staff.
-    assert product.available_quantity == 2
+    # Public users never classify damage: the unit waits on the needs-fix shelf for staff
+    # triage instead of going back into circulation.
+    assert product.available_quantity == 1
+    assert product.needs_fix_quantity == 1
     assert product.damaged_quantity == 0
     report = PublicProblemReport.objects.get()
     assert report.note == "Tip is bent."

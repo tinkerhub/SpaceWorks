@@ -15,6 +15,7 @@ type ShelfItem = {
   needs_fix_quantity: number;
   available_quantity: number;
   total_quantity: number;
+  is_archived?: boolean;
 };
 
 export const space: Makerspace = {

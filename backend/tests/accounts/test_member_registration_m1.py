@@ -159,7 +159,11 @@ def test_resend_cooldown_and_login_by_email_or_username(monkeypatch):
         assert response.data["user"]["display_name"] == "Legacy Member"
         assert response.data["user"]["phone"] == "123"
         assert response.data["user"]["email_verified"] is False
+    # A restricted member signs in to a return-only session; suspension still refuses.
     User.objects.filter(pk=user.pk).update(access_status=User.AccessStatus.RESTRICTED)
+    restricted = client.post(LOGIN_URL, {"username": user.email, "password": PASSWORD}, format="json")
+    assert restricted.status_code == 200 and restricted.data["user"]["return_only"] is True
+    User.objects.filter(pk=user.pk).update(access_status=User.AccessStatus.SUSPENDED)
     assert client.post(LOGIN_URL, {"username": user.email, "password": PASSWORD}, format="json").status_code == 401
 
 

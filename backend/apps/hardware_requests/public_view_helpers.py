@@ -10,12 +10,13 @@ from types import SimpleNamespace
 
 from django.conf import settings
 from rest_framework import status
-from rest_framework.exceptions import Throttled, ValidationError
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from apps.accounts.audit_events import fingerprint
 from apps.hardware_requests.models import HardwareRequest
 from apps.hardware_requests.serializers import RequestSubmitResponseSerializer
+from apps.hardware_requests.throttles import enforce_throttles as _enforce_throttles  # noqa: F401
 from apps.inventory.models import InventoryProduct
 from apps.makerspaces.platform import module_enabled
 from apps.makerspaces.servability import servable_queryset
@@ -54,17 +55,6 @@ def _honeypot_response():
         RequestSubmitResponseSerializer(decoy).data,
         status=status.HTTP_201_CREATED,
     )
-
-
-def _enforce_throttles(request, view, throttle_types):
-    waits = []
-    for throttle_type in throttle_types:
-        throttle = throttle_type()
-        if not throttle.allow_request(request, view):
-            waits.append(throttle.wait())
-    if waits:
-        durations = [wait for wait in waits if wait is not None]
-        raise Throttled(wait=max(durations) if durations else None)
 
 
 def _anonymous_payload_fingerprint(data):

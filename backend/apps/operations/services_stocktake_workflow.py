@@ -14,6 +14,7 @@ from apps.operations.models import (
 from apps.operations.services_shared import _container
 from apps.operations.stocktake_authority import require_stocktake_reviewer
 from apps.operations.services_stocktake_helpers import (
+    StocktakeLineSkipped,
     _apply_ledger_entries,
     _asset_bucket,
     _ledger_entries_for_line,
@@ -26,6 +27,7 @@ from apps.operations.services_stocktake_helpers import (
     _validate_line_fresh,
     _validate_line_scope,
     _validate_product_count,
+    skipped_reason,
 )
 
 
@@ -159,6 +161,9 @@ def approve_stocktake(actor, stocktake):
         locked.approved_by = actor
         locked.approved_at = timezone.now()
         locked.save(update_fields=["status", "approved_by", "approved_at"])
+        # Self-approval is allowed; the stocktake row keeps both `completed_by` and
+        # `approved_by`, so the entry needs no user id in its meta (which the portable
+        # export registries would otherwise have to classify).
         audit.record(actor, "stocktake.approved", makerspace=locked.makerspace, target=locked)
         return locked
 
@@ -169,13 +174,39 @@ def apply_stocktake_adjustments(actor, stocktake):
         require_stocktake_reviewer(actor, locked)
         if locked.status != StocktakeSession.Status.APPROVED:
             raise ValidationError("Only approved stocktakes can be applied.")
+        applied = 0
+        skipped = []
         for line in locked.lines.select_related("product", "asset", "container"):
-            _validate_line_scope(locked, line)
-            _validate_line_fresh(line)
-            entries = _ledger_entries_for_line(actor, locked, line)
-            _apply_ledger_entries(entries)
-            _record_adjustment(actor, locked, line, entries)
+            # A line whose subject changed since the count is skipped (its savepoint
+            # rolls back its own writes) so it cannot block every other line; a malformed
+            # line raises a plain ValidationError and still refuses the whole apply.
+            try:
+                with transaction.atomic():
+                    _validate_line_scope(locked, line)
+                    _validate_line_fresh(line)
+                    entries = _ledger_entries_for_line(actor, locked, line)
+                    _apply_ledger_entries(entries)
+                    _record_adjustment(actor, locked, line, entries)
+            except StocktakeLineSkipped as exc:
+                skipped.append(_skipped_line(line, skipped_reason(exc)))
+                continue
+            applied += 1
         locked.status = StocktakeSession.Status.APPLIED
         locked.save(update_fields=["status"])
-        audit.record(actor, "stocktake.adjustments_applied", makerspace=locked.makerspace, target=locked)
+        audit.record(
+            actor, "stocktake.adjustments_applied", makerspace=locked.makerspace, target=locked,
+            meta={"applied_lines": applied, "skipped_lines": skipped},
+        )
+        locked.skipped_lines = skipped
         return locked
+
+
+def _skipped_line(line, reason):
+    label = line.asset.asset_tag if line.asset_id else (line.product.name if line.product_id else "")
+    return {
+        "line_id": line.id,
+        "product_id": line.product_id,
+        "asset_id": line.asset_id,
+        "label": label,
+        "reason": reason,
+    }

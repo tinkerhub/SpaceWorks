@@ -3,7 +3,7 @@ from rest_framework.exceptions import APIException
 
 class OrganizationConflict(APIException):
     status_code = 409
-    default_detail = "The organization state changed. Refresh and try again."
+    default_detail = "The organisation state changed. Refresh and try again."
     default_code = "organization_conflict"
 
     def __init__(self, detail=None, code=None):
@@ -31,7 +31,7 @@ class InvitationRedeemed(OrganizationConflict):
 
 
 class MembershipSuspended(OrganizationConflict):
-    default_detail = "The existing organization membership is suspended."
+    default_detail = "The existing organisation membership is suspended."
     default_code = "organization_membership_suspended"
 
 

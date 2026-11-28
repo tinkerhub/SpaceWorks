@@ -7,6 +7,7 @@ import { staffRequest } from "../../lib/api";
 import { cn } from "../../lib/cn";
 import { AccountCard } from "../account/AccountCard";
 import type { MemberProfile } from "./MemberProfilePanel";
+import { formatDate } from "../../lib/format";
 
 type DirectoryEntry = {
   membership_id: number;
@@ -81,7 +82,7 @@ export function MemberDirectory({ makerspaceId }: { makerspaceId: number }) {
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold text-ink">{entry.display_name}</span>
                   {entry.headline ? (
-                    <span className="block truncate text-body-ui text-ink-muted">{entry.headline}</span>
+                    <span className="block line-clamp-2 text-body-ui text-ink-muted [overflow-wrap:anywhere]">{entry.headline}</span>
                   ) : null}
                 </span>
                 <ChevronDown aria-hidden="true" className={cn("size-5 shrink-0 text-ink-muted transition-transform duration-180 ease-standard", open && "rotate-180")} />
@@ -135,11 +136,7 @@ function ProfileDetail({ profile }: { profile: MemberProfile }) {
             {profile.activity.recent_attended_events.map((event) => (
               <li key={event.id}>
                 {event.title} ·{" "}
-                <span className="font-mono">{new Date(event.starts_at).toLocaleDateString(undefined, {
-                  year: "numeric",
-                  month: "short",
-                  day: "numeric",
-                })}</span>
+                <span className="font-mono">{formatDate(event.starts_at)}</span>
               </li>
             ))}
           </ul>
@@ -167,7 +164,7 @@ function ProfileDetail({ profile }: { profile: MemberProfile }) {
                       {/* External and member-authored: noopener/noreferrer keeps the
                           destination from reaching back through window.opener. */}
                       <a
-                        className="text-accent-ink underline underline-offset-4 hover:text-ink"
+                        className="text-accent-ink underline underline-offset-4 hover:text-ink [overflow-wrap:anywhere] pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
                         href={link.url}
                         target="_blank"
                         rel="noopener noreferrer"

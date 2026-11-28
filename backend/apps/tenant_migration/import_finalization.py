@@ -20,7 +20,7 @@ def finalize_import_job(job, *, actor):
     if job.status == TenantImportJob.Status.COMPLETED:
         return job
     if job.status != TenantImportJob.Status.FINALIZING:
-        raise ImportVerificationError("The import is not ready for finalization.")
+        raise ImportVerificationError("The import is not ready for finalisation.")
 
     promote_import_objects(job)
     job.refresh_from_db()
@@ -38,7 +38,7 @@ def _commit_completion(job_id, *, actor):
     if job.status == TenantImportJob.Status.COMPLETED:
         return job, False
     if job.status != TenantImportJob.Status.FINALIZING:
-        raise ImportVerificationError("The import finalization claim is no longer valid.")
+        raise ImportVerificationError("The import finalisation claim is no longer valid.")
     if not job.materialization_report:
         raise ImportVerificationError("The durable materialization report is missing.")
     job.verification_report = job.materialization_report

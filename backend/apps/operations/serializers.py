@@ -192,6 +192,14 @@ class AssetGenerateSerializer(serializers.Serializer):
     serial_numbers = serializers.ListField(child=serializers.CharField(max_length=100), required=False)
     print_batch_id = serializers.IntegerField(required=False, allow_null=True)
     create_print_batch = serializers.BooleanField(default=False)
+    add_units = serializers.BooleanField(
+        default=False,
+        help_text=(
+            "false (QR Tools): label units that have no active QR first; only the rest of `count` "
+            "creates new units. true (Add units): create exactly `count` new units; unlabelled "
+            "existing units are labelled too but do not use up the count."
+        ),
+    )
 
 
 class QrPrintBatchSerializer(serializers.ModelSerializer):

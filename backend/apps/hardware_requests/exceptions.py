@@ -29,7 +29,11 @@ from apps.hardware_requests.workflow import (
     RequestValidationError,
     ReturnValidationError,
 )
-from apps.inventory.availability import InsufficientStock, TrackingModeChangeRefused
+from apps.inventory.availability import (
+    InsufficientStock,
+    StaleStockCount,
+    TrackingModeChangeRefused,
+)
 from apps.machines.service_errors import (
     ServiceConsumptionInvalid,
     ServiceInsufficientStock,
@@ -188,6 +192,11 @@ _EXCEPTION_MAP = {
         status.HTTP_409_CONFLICT,
         "tracking_mode_locked",
         "The product's tracking mode cannot change while it holds stock.",
+    ),
+    StaleStockCount: (
+        status.HTTP_409_CONFLICT,
+        "stale_count",
+        "The item's counts changed since they were read; reload and try again.",
     ),
     ServiceInvalidTransition: (
         status.HTTP_409_CONFLICT,

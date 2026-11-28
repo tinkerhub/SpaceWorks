@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
+import { useDelightTouch } from "../../components/delight/useDelight";
 import { Button, Callout } from "../../components/ui";
+import { cn } from "../../lib/cn";
 import type { RequestCartItem, RequestSubmitResponse } from "../../types/inventory";
 import { useAuthActionOwner } from "../auth/useAuthActionOwner";
 import type { CapabilityOutcome } from "../requests/requestCapabilities";
@@ -70,14 +72,15 @@ export type BorrowCompletion = { response: RequestSubmitResponse; tokenOnly: boo
 export function PublicBorrowCompletion({ completion, statusHref, onStart }: {
   completion: BorrowCompletion; statusHref?: string; onStart: () => void;
 }) {
+  const arrive = useDelightTouch("result");
   return (
-    <Callout className="mt-4" tone="success" role="status" title="Request submitted">
+    <Callout className={cn("mt-4", arrive)} tone="success" role="status" title="Request submitted">
       <p>{completion.tokenOnly
         ? "Keep this private reference. Requests made without an account need their private link to check status."
         : "It is filed under your account. Staff review it before anything is handed over. Keep this private link to check its status."}</p>
       {completion.response.public_token ? <>
         <p className="mt-2 break-all rounded-md bg-canvas px-2 py-1 font-mono text-xs text-ink">{completion.response.public_token}</p>
-        {statusHref ? <Link className="mt-2 inline-block font-semibold underline underline-offset-4"
+        {statusHref ? <Link className="mt-2 inline-block font-semibold underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
           to={`${statusHref}?token=${encodeURIComponent(completion.response.public_token)}`}>Check its status</Link> : null}
         {completion.persistence?.saved ? <p className="mt-2 text-caption">Saved on this browser. Open My requests to reveal saved links.</p> : null}
         {completion.persistence?.warning ? <p className="mt-2 text-body-ui" role="status">{completion.persistence.warning}</p> : null}

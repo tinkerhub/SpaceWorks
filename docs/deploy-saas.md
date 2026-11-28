@@ -72,7 +72,7 @@ The command is idempotent. Confirm container health before provisioning domains.
 Managed fair-use caps (products/assets/machines/events/staff/storage/print/email/API-clients) activate
 automatically once `PLATFORM_DOMAIN_SUFFIX` is set; they stay dormant on self-host. They are protective,
 not a paywall — a superadmin can raise any cap per space via `resource_limit_overrides` in the Django
-`/control/` admin (a numeric key, `-1`/`null` = unlimited; the `custom_domain` boolean grants a managed
+`/control/` admin under **Organizations & makerspaces → Makerspaces** (a numeric key, `-1`/`null` = unlimited; the `custom_domain` boolean grants a managed
 space its own custom domain).
 
 The per-space object-storage counter (`Makerspace.storage_bytes_used`) is maintained incrementally on
@@ -101,7 +101,7 @@ settings update. The wildcard DNS record and Cloudflare Origin CA certificate al
 
 ## 5. Onboard a tenant custom domain
 
-1. In the makerspace staff console, open **Settings -> Custom domain**, enter the complete hostname
+1. In the makerspace staff console, open **Settings -> Platform, data & domain -> Custom domain**, enter the complete hostname
    (for example `tools.example.org`), and save it.
 2. Copy the displayed verification token. At the tenant DNS provider, create
    `_spaceworks-verify.tools.example.org TXT <token>`.

@@ -82,7 +82,7 @@ roster URL, your space's number in the check-in system and the purpose. Setup wr
 purpose to `.env` and applies the mode after creating the makerspace. If any answer is invalid, or
 `membership` ends up ticked, it warns and keeps "an account is required"; read the warnings.
 
-**From the console (Space Managers and superadmins).** **Settings → Domain & access → Check-in**:
+**From the console (Space Managers and superadmins).** **Settings → Members & access → Check-in**:
 set **Who can submit borrow requests** to *Anyone checked in*, fill in the roster URL (blank uses the
 server default shown in grey), the required purpose, the check-in system name and the upstream space
 ID, press **Test connection**, then **Save check-in settings**. Saving refuses (and changes nothing)
@@ -194,8 +194,18 @@ owner, not a staff creator's historical attribution. A check-in principal is a s
 it does not automatically become an account or confer access to an account history. The public roster
 and typed name remain a presence filter, never authentication or a historical credential.
 
-Limits: 20 requests per person per hour, plus per-IP limits, and at most 50 outstanding unreviewed
-account-less requests per makerspace (`ANONYMOUS_REQUEST_OUTSTANDING_LIMIT`).
+Limits: 20 requests per person per hour (`THROTTLE_CHECKIN_MID`), plus per-IP limits, and at most 50
+outstanding unreviewed account-less requests per makerspace (`ANONYMOUS_REQUEST_OUTSTANDING_LIMIT`). The
+per-person limit counts only submissions whose typed name matched that person on the roster, so someone
+who reads a person's roster entry cannot use up that person's limit with wrong names. Wrong guesses
+count against the per-IP limits instead, which are checked before the roster is read.
+
+**Switching modes while someone has the form open.** If you change between *anyone* and *checked in*
+while a visitor's form is open, their submit is refused with *This makerspace changed how requests
+work. Reload the page.* and a **Reload** button, instead of errors about fields they were never shown.
+A correct submission for the current mode is never affected. **Find me** also refuses, with the same
+message the borrow form would give, when the borrow form, self-checkout, machine-service and printing
+are all switched off, rather than matching a name nothing can use.
 
 Borrower-facing text names your check-in system with the makerspace's **check-in system name**, else
 `CHECKIN_PROVIDER_NAME` ("Confirm your name as it appears in *Maker Gate*"). Unset, it falls back to
@@ -208,7 +218,9 @@ Requests arrive in **Requests** like any other, under the person's roster name (
 with no email or phone. The request drawer has a **Checked in** row: purpose, project and when the
 check-in was verified. Each roster person becomes a stable walk-in record, so their history, overdue
 items and restrictions follow them across visits; restricting that record blocks their future
-requests. Accept, issue and return use the ordinary request workflow. Issue requires a photo and
+requests and self-checkouts. A restricted person can still **return** a tool they self-checked-out,
+with the usual return photo and remark, so restriction never keeps hardware out longer; a suspended
+record is refused everywhere and must return at the desk. Accept, issue and return use the ordinary request workflow. Issue requires a photo and
 individual asset scans where applicable; a container is optional, and an assigned container requires
 its matching QR scan. Return requires a photo and remarks. Telegram alerts go out if configured.
 

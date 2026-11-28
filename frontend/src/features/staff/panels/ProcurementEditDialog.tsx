@@ -74,7 +74,7 @@ function EditDialogBody({ item, savePending, saveError, deletePending, onClose, 
               <Input type="number" min={0} step="0.01" inputMode="decimal" value={draft.actual_unit_cost} onChange={(event) => setDraft({ ...draft, actual_unit_cost: event.target.value })} />
             </Field>
           </div>
-          {saveError ? <ErrorText message={errorText(saveError, "Could not update item.")} /> : null}
+          {saveError ? <ErrorText message={errorText(saveError, "Couldn't update item.")} /> : null}
           <section className="grid gap-3">
             <SectionHeading as="h3" title="Receipts" description="PDF or photos of the invoice." />
             <ProcurementReceipts itemId={item.id} receipts={item.receipts ?? []} onChanged={onReceiptsChanged} />

@@ -43,6 +43,15 @@ IMPLIED_ACTIONS = {
     # MANAGE_MACHINES, so they keep collect authority without a single stored role
     # changing. Only a role that holds *neither* has to be given the narrow action.
     Action.MANAGE_MACHINES: {Action.MANAGE_PRINTING, Action.COLLECT_SERVICE_REQUEST},
+    # Every surface these three unlock reads the inventory first: the needs-fix, category,
+    # stocktake and transfer lists, the QR tools/scanner/container pickers and the direct
+    # handout item picker all load VIEW_INVENTORY endpoints. Held alone they produced a
+    # console of tabs that 403 on open. Implied, not stored, for the same no-migration
+    # reason as above; VIEW_INVENTORY is itself a handout action, so `is_handout_only`
+    # reads a direct-loan-only role exactly as before.
+    Action.EDIT_INVENTORY: {Action.VIEW_INVENTORY},
+    Action.MANAGE_QR: {Action.VIEW_INVENTORY},
+    Action.ISSUE_DIRECT_LOAN: {Action.VIEW_INVENTORY},
 }
 
 

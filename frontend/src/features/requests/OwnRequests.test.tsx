@@ -83,7 +83,7 @@ describe("real account history transport and presentation", () => {
     start(); net.mine.mockImplementation(async (url) => json(page([url.pathname.includes("machine-service") ? machine() : hardware("owned", "cancelled")]))); mount();
     const region = branch("Hardware");
     await region.findByText("Cancelled");
-    const values = { Requested: "9", Approved: "6", "Handed out": "4", Returned: "2" };
+    const values = { Requested: "9", Accepted: "6", "Handed out": "4", Returned: "2" };
     for (const [label, value] of Object.entries(values)) expect(region.getByText(label).parentElement).toHaveTextContent(value);
     expect(screen.queryByText(/Private staff reason|other@example.com|unrelated-person|private-photo.jpg/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /cancel/i })).not.toBeInTheDocument();

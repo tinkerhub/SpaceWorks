@@ -5,14 +5,18 @@ import type { CollaborativeEvent } from "../../generated/api";
 import { CustomFormFields } from "../forms/CustomFormFields";
 import type { CustomAnswers, CustomFormSchema } from "../forms/customFormTypes";
 import { staffRequest } from "../../lib/api";
-import { Button, CheckboxField, Chip, ErrorText, useToast } from "../../components/ui";
+import { Button, CheckboxField, Chip, ErrorText, StatusChip, useToast } from "../../components/ui";
 import { AccountCard } from "../account/AccountCard";
+import { formatDateTime } from "../../lib/format";
+import { statusLabel, statusTone } from "./memberUi";
 
 type CollaborativeEventWithPolicy = CollaborativeEvent & {
   registration_requires_approval: boolean;
   effective_registration_cutoff_at: string | null;
   registration_open: boolean;
   series: { public_token: string; title: string } | null;
+  // The caller's live registration, or null when they can register.
+  my_registration_status?: string | null;
 };
 
 /** Events hosted by makerspaces that have accepted a collaboration with this one.
@@ -69,6 +73,9 @@ export function PartnerEvents({
       // has to be refetched or the member sees no code for the event they just joined.
       queryClient.invalidateQueries({ queryKey: ["member", slug, "activity"] }),
       queryClient.invalidateQueries({ queryKey: ["member", slug, "partner-events"] }),
+      // A paid host event raises a charge routed to THIS space (`Payment.via_makerspace`),
+      // so it appears in this member area's Payments list and must be refetched.
+      queryClient.invalidateQueries({ queryKey: ["member", slug, "payments"] }),
     ]); setOpenId(null); setAnswers({}); setAcceptedWaiver(null); },
     onError: () => {
       showToast("Registration not sent", { tone: "error" });
@@ -94,8 +101,8 @@ export function PartnerEvents({
 
   return (
     <AccountCard
-      title="Events at partner makerspaces"
-      description="Your makerspace collaborates with these hosts, so you can register even when the event is not listed publicly."
+      title="Members-only and partner events"
+      description="Events at your makerspace and the makerspaces it collaborates with, including ones not listed publicly."
     >
       <div className="flex flex-col gap-5">
         {groups.map((group) => <section key={group.key} aria-label={group.title ?? undefined} className="flex flex-col gap-2">
@@ -127,10 +134,14 @@ export function PartnerEvents({
                 <div className="min-w-0">
                   <Title className="font-semibold text-ink">{event.title}</Title>
                   <p className="mt-0.5 text-caption text-ink-muted">
-                    Hosted by {event.host_name} · <span className="font-mono">{new Date(event.starts_at).toLocaleString()}</span>
+                    Hosted by {event.host_name} · <span className="font-mono">{formatDateTime(event.starts_at)}</span>
                   </p>
                 </div>
-                <Button
+                {event.my_registration_status ? (
+                  <StatusChip className="self-start sm:self-auto" tone={statusTone(event.my_registration_status)}>
+                    {statusLabel(event.my_registration_status)}
+                  </StatusChip>
+                ) : <Button
                   size="sm"
                   variant={open ? "primary" : "secondary"}
                   className="self-start sm:self-auto"
@@ -153,9 +164,9 @@ export function PartnerEvents({
                   }}
                 >
                   {!event.registration_open ? "Registration closed" : mustExpand && !open ? `${event.registration_requires_approval ? "Apply" : "Register"}…` : event.registration_requires_approval ? "Apply" : "Register"}
-                </Button>
+                </Button>}
               </div>
-              {!event.registration_open && event.effective_registration_cutoff_at ? <p className="text-caption text-ink-muted">Closed at {new Date(event.effective_registration_cutoff_at).toLocaleString()}</p> : null}
+              {!event.registration_open && event.effective_registration_cutoff_at ? <p className="text-caption text-ink-muted">Closed at {formatDateTime(event.effective_registration_cutoff_at)}</p> : null}
               {/* Unmounted when closed rather than hidden, so keyboard users cannot tab
                   into fields for an event they are not registering for. */}
               {open && waiver ? (
@@ -183,7 +194,7 @@ export function PartnerEvents({
             </li>
           );
         })}</ul></section>)}
-        <ErrorText message={register.error ? (register.error instanceof Error ? register.error.message : "Could not register.") : null} />
+        <ErrorText message={register.error ? (register.error instanceof Error ? register.error.message : "Couldn't register.") : null} />
       </div>
     </AccountCard>
   );

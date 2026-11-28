@@ -20,7 +20,7 @@ function renderForm(type: ServiceType = genericType) {
   return { ...view, onSuccess, onPendingChange, client, refresh: (next: ServiceType) => view.rerender(ui(next)) };
 }
 function fillTitle() { fireEvent.change(screen.getByLabelText(/^title$/i), { target: { value: "  Enclosure  " } }); }
-function submit() { fireEvent.click(screen.getByRole("button", { name: "Submit service request" })); }
+function submit() { fireEvent.click(screen.getByRole("button", { name: "Send service request" })); }
 function attach(label: RegExp, file: File) { fireEvent.change(screen.getByLabelText(label), { target: { files: [file] } }); }
 function pickFilament() {
   fireEvent.click(screen.getByRole("combobox", { name: "Filament / material" }));
@@ -109,7 +109,7 @@ describe("uniform service form", () => {
     // Same type, refreshed catalog: React keeps the draft selection even though stock vanished.
     view.refresh({ ...printerType, consumable_pools: [{ id: 32, material: "PETG", color: "Black" }] });
     submit();
-    expect(await screen.findByText(/selected filament is no longer available.*choose again/i)).toBeVisible();
+    expect(await screen.findByText(/selected filament is no longer available.*choose another/i)).toBeVisible();
     expect(presignServiceUpload).not.toHaveBeenCalled();
     expect(uploadToStorage).not.toHaveBeenCalled();
     expect(submitServiceRequest).not.toHaveBeenCalled();
@@ -142,7 +142,7 @@ describe("uniform service form", () => {
     expect(screen.getByText("No filament currently available")).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Filament / material" })).toHaveTextContent("Selected filament unavailable");
     submit();
-    expect(await screen.findByText(/selected filament is no longer available.*choose again/i)).toBeVisible();
+    expect(await screen.findByText(/selected filament is no longer available.*choose another/i)).toBeVisible();
     expect(presignServiceUpload).not.toHaveBeenCalled();
     expect(uploadToStorage).not.toHaveBeenCalled();
     expect(submitServiceRequest).not.toHaveBeenCalled();
@@ -173,7 +173,7 @@ describe("uniform service form", () => {
     expect(screen.getByLabelText(/^title$/i)).toHaveValue("  Enclosure  ");
     expect(screen.getByText("plan.pdf")).toBeVisible();
     expect(view.onSuccess).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Submit service request" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send service request" })).toBeEnabled();
     if (failure !== "submit") expect(submitServiceRequest).not.toHaveBeenCalled();
   });
 

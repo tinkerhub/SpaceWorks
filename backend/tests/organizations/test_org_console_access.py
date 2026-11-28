@@ -102,6 +102,7 @@ def test_org_only_space_is_projected_into_user_payload():
             "actions": [rbac.Action.MANAGE_EVENTS],
             "can_configure_machine_types": False,
             "is_machine_only": False,
+            "can_see_machines": False,
             "can_refer": False,
             "can_verify": False,
             "verified_at": None,

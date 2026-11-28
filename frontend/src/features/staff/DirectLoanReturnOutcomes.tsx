@@ -1,6 +1,16 @@
 import { Dropdown, Field, Input } from "../../components/ui";
 import type { DirectLoanReturnItem } from "./DirectLoanList";
 
+// Loaned units staff moved out of "issued" while they were out (shelved, damaged, lost,
+// retired). The return records them by that status itself; the form cannot resolve them.
+export type DepartedAsset = { asset_id: number; asset_tag: string; status: string };
+export type ReturnItem = DirectLoanReturnItem & { departed_assets?: DepartedAsset[] };
+
+const STATUS_LABEL: Record<string, string> = {
+  available: "back in stock", reserved: "back in stock", maintenance: "on the fix shelf",
+  damaged: "marked damaged", retired: "retired", lost: "marked lost",
+};
+
 export type AssetOutcome = "returned" | "damaged" | "missing";
 // Quantity buckets per item (non-individual): default everything to "returned".
 export type QtyState = Record<number, { returned: number; damaged: number; missing: number }>;
@@ -23,7 +33,7 @@ export function DirectLoanReturnOutcomes({
   onQtyChange,
   onAssetChange,
 }: {
-  items: DirectLoanReturnItem[];
+  items: ReturnItem[];
   qtyState: QtyState;
   assetState: AssetState;
   disabled: boolean;
@@ -39,6 +49,7 @@ export function DirectLoanReturnOutcomes({
         item.tracking_mode === "individual" ? (
           <div key={item.item_id} className="grid gap-3 rounded-lg border border-line p-3">
             <p className="text-label text-ink">{item.product_name}</p>
+            <UnitNotes item={item} />
             {item.assets.map((asset) => (
               <Field key={asset.asset_id} label={<span className="font-mono">{asset.asset_tag}</span>}>
                 <Dropdown
@@ -63,6 +74,7 @@ export function DirectLoanReturnOutcomes({
                 <Field key={bucket.key} label={bucket.label}>
                   <Input
                     type="number"
+                    inputMode="numeric"
                     min="0"
                     max={item.remaining_quantity}
                     value={(qtyState[item.item_id] ?? { returned: 0, damaged: 0, missing: 0 })[bucket.key]}
@@ -75,7 +87,30 @@ export function DirectLoanReturnOutcomes({
           </div>
         ),
       )}
+      <p className="text-caption text-ink-muted">Damaged or missing units are recorded against the borrower in Accountability; the handout itself is marked returned.</p>
       {!fullyResolved ? <p className="text-caption text-warning-fg">Resolve every outstanding unit before submitting.</p> : null}
     </fieldset>
+  );
+}
+
+/** Why an individual line has fewer units to resolve than were lent. */
+function UnitNotes({ item }: { item: ReturnItem }) {
+  const departed = item.departed_assets ?? [];
+  const unmatched = item.remaining_quantity - item.assets.length;
+  if (!departed.length && unmatched <= 0) return null;
+  return (
+    <div className="grid gap-1 text-caption">
+      {departed.length ? (
+        <p className="text-ink-muted">
+          No longer out on this loan, recorded automatically:{" "}
+          {departed.map((asset) => `${asset.asset_tag} (${STATUS_LABEL[asset.status] ?? asset.status})`).join(", ")}.
+        </p>
+      ) : null}
+      {unmatched > 0 ? (
+        <p className="text-warning-fg" role="alert">
+          {unmatched} unit{unmatched === 1 ? " is" : "s are"} still owed on this loan but no longer recorded as issued, so this return can't resolve {unmatched === 1 ? "it" : "them"}. Ask an Inventory Manager to check this item's unit records.
+        </p>
+      ) : null}
+    </div>
   );
 }

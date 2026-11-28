@@ -101,7 +101,7 @@ export function TenantMigrationImportCard({ job: listedJob, pairing }: { job: Im
         </div>
         <StatusPill tone={tone}>{lifecycleWord(lifecycle)}</StatusPill>
       </div>
-      {lifecycle === "IMPORTING" ? <p className="mt-2 text-body-ui text-warning-fg">{importFinalizing ? "Import finalization is still running. The tenant is not active." : "Materialized and verified, but not activated. The tenant is still importing."}</p> : null}
+      {lifecycle === "IMPORTING" ? <p className="mt-2 text-body-ui text-warning-fg">{importFinalizing ? "Import finalisation is still running. The tenant is not active." : "Materialised and verified, but not activated. The tenant is still importing."}</p> : null}
       {lifecycle === "ACTIVE" ? <p className="mt-2 text-body-ui text-success-fg">Target is active. The source cutover receipt was consumed.</p> : null}
       {lifecycle === "ABORTED" ? <p className="mt-2 text-body-ui text-danger-fg">Target is aborted. Transfer its signed abort receipt to recover the archived source.</p> : null}
       {job.failure_detail ? <p className="mt-2 text-caption text-danger-fg" role="alert">{job.failure_detail}</p> : null}
@@ -116,8 +116,8 @@ export function TenantMigrationImportCard({ job: listedJob, pairing }: { job: Im
 
       {job.status === "awaiting_identity" || job.status === "ready" ? <TenantMigrationIdentityDecisions job={job} /> : null}
       {job.status === "ready" ? (
-        <section className="mt-4 grid gap-4 border-t border-line pt-4" aria-label="Materialize target">
-          <h4 className="text-title text-ink">Materialize target</h4>
+        <section className="mt-4 grid gap-4 border-t border-line pt-4" aria-label="Materialise target">
+          <h4 className="text-title text-ink">Materialise target</h4>
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Target tenant name" optional><Input value={targetName} onChange={(event) => setTargetName(event.target.value)} /></Field>
             <Field label="Target tenant slug" optional><Input value={targetSlug} onChange={(event) => setTargetSlug(event.target.value)} /></Field>
@@ -128,7 +128,7 @@ export function TenantMigrationImportCard({ job: listedJob, pairing }: { job: Im
             label="I reviewed every per-person identity decision shown above or in its prior review record."
           />
           <div>
-            <Button variant="primary" disabled={!reviewedIdentities} loading={run.isPending} loadingLabel="Starting materialization…" onClick={() => run.mutate()}>Run reviewed import</Button>
+            <Button variant="primary" disabled={!reviewedIdentities} loading={run.isPending} loadingLabel="Starting materialisation…" onClick={() => run.mutate()}>Run reviewed import</Button>
           </div>
           <ErrorText error={run.error} field="target_identity" />
         </section>

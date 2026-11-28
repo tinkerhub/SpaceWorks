@@ -15,16 +15,19 @@ vi.mock("../../../lib/api", async () => {
 const roles = [
   { id: 4, makerspace_id: 1, name: "Inventory Manager", slug: "inventory_manager", granted_actions: ["edit_inventory"], legacy_role: "inventory_manager", is_default: true, is_protected: true, member_count: 0, created_at: "", updated_at: "" },
 ];
+// `approvable` is server-derived: 40 was accepted by its invitee; 42 is bound to an existing
+// account by address only and must NOT be offered for approval (the server would refuse it).
 const invitations = [
-  { id: 40, kind: "invite", state: "invited", invite_email: "ready@x.io", user: { id: 50, username: "ready" }, assigned_role: { id: 4, name: "Inventory Manager" }, created_at: "" },
-  { id: 41, kind: "invite", state: "invited", invite_email: "later@x.io", user: null, assigned_role: { id: 4, name: "Inventory Manager" }, created_at: "" },
+  { id: 40, kind: "invite", state: "invited", invite_email: "ready@x.io", user: { id: 50, username: "ready" }, assigned_role: { id: 4, name: "Inventory Manager" }, created_at: "", claimed: true, approvable: true },
+  { id: 41, kind: "invite", state: "invited", invite_email: "later@x.io", user: null, assigned_role: { id: 4, name: "Inventory Manager" }, created_at: "", claimed: false, approvable: false },
+  { id: 42, kind: "invite", state: "invited", invite_email: "matched@x.io", user: { id: 51, username: "matched" }, assigned_role: { id: 4, name: "Inventory Manager" }, created_at: "", claimed: false, approvable: false },
 ];
 
 const user: StaffAuthUser = {
   username: "boss", email_verified: false, role: "space_manager", is_superuser: false, must_change_password: false,
   makerspaces: [{
     id: 1, slug: "lab", role: "space_manager", role_id: null, role_name: "Space Manager", role_slug: "space_manager", source: "membership",
-    actions: ["manage_makerspace", "edit_inventory"], can_configure_machine_types: true, is_machine_only: false,
+    actions: ["manage_makerspace", "edit_inventory"], can_configure_machine_types: true, is_machine_only: false, can_see_machines: false,
     can_refer: false, can_verify: false, verified_at: null, referrals_enabled: false, currency: "inr",
   }],
 };
@@ -48,7 +51,7 @@ describe("Users staff invitations", () => {
     staffRequest.mockImplementation((url: string) => {
       if (url.endsWith("/roles")) return Promise.resolve(roles);
       if (url.endsWith("/memberships")) return Promise.resolve([]);
-      if (url.startsWith("/admin/membership-requests?")) return Promise.resolve({ count: 2, next: null, previous: null, results: invitations });
+      if (url.startsWith("/admin/membership-requests?")) return Promise.resolve({ count: 3, next: null, previous: null, results: invitations });
       return Promise.resolve({});
     });
   });
@@ -71,7 +74,7 @@ describe("Users staff invitations", () => {
     openTab("Invitations");
 
     expect(await screen.findByText("Ready to approve")).toBeInTheDocument();
-    expect(screen.getByText("Waiting for them to sign in")).toBeInTheDocument();
+    expect(screen.getAllByText("Waiting for the invitee to accept")).toHaveLength(2);
     const approve = screen.getAllByRole("button", { name: "Approve" });
     expect(approve).toHaveLength(1);
     fireEvent.click(approve[0]);

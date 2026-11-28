@@ -3,6 +3,7 @@ export { Button, buttonClasses } from "./Button";
 export type { ButtonProps, ButtonSize, ButtonVariant } from "./Button";
 export { IconButton, IconLink, iconButtonClasses } from "./IconButton";
 export type { IconButtonSize, IconButtonVariant } from "./IconButton";
+export { TextLink, linkClasses } from "./Link";
 export { BulkActionToolbar } from "./BulkActionToolbar";
 export { Pagination } from "./Pagination";
 
@@ -46,7 +47,7 @@ export { Metric } from "./Metric";
 export { PageHeader, SectionHeading, SettingsRow } from "./PageHeader";
 export { Table, TBody, TD, TH, THead, TR } from "./Table";
 export { DataTable } from "./DataTable";
-export type { DataTableColumn } from "./DataTable";
+export type { DataTableColumn, DataTablePhoneRole } from "./DataTable";
 export { CollapsibleSection } from "./CollapsibleSection";
 export { ImageThumbnail } from "./ImageThumbnail";
 export { StatusStepper, statusStageLabel } from "./StatusStepper";

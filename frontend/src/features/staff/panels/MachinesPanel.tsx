@@ -127,8 +127,8 @@ export function MachinesPanel({
       <section className="grid gap-6" aria-busy={failed ? undefined : true}>
         <PageHeader title="Machines" />
         {failed ? (
-          <Callout tone="danger" role="alert" title="Could not load machine type">
-            <p>The machine catalog could not be loaded. Your requested page has been kept.</p>
+          <Callout tone="danger" role="alert" title="Couldn't load machine type">
+            <p>The machine catalogue couldn't be loaded. Your requested page has been kept.</p>
             <Button size="sm" onClick={() => { void machineTypes.refetch(); void machines.refetch(); }}>Retry machine data</Button>
           </Callout>
         ) : <>
@@ -152,7 +152,7 @@ export function MachinesPanel({
     machineTypes.error instanceof Error ? `Machine types: ${machineTypes.error.message}` : null,
     machines.error instanceof Error ? `Machines: ${machines.error.message}` : null,
     // Pool failures also affect job forms, so surface them at panel level.
-    poolsEnabled && poolQuery.error instanceof Error ? `Consumable pools could not be loaded: ${poolQuery.error.message}` : null,
+    poolsEnabled && poolQuery.error instanceof Error ? `Consumable pools couldn't be loaded: ${poolQuery.error.message}` : null,
   ].filter((message): message is string => message !== null);
   const total = machines.data?.count;
 

@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Card, CardHeader, ConfirmDialog, ErrorText, Field, Input, PasswordInput, SettingsRow, StatusChip, useToast } from "../../components/ui";
 import { staffRequest } from "../../lib/api";
 import { machineKeys } from "./machinesApi";
+import { staffMeKey } from "./paymentsApi";
 import { errorText, type Makerspace, useStaffGet } from "./panels/shared";
 
 type PaymentSettings = {
@@ -53,6 +54,8 @@ export function MakerspacePaymentSettings({ makerspace }: { makerspace: Makerspa
       refresh();
       // The machine-type pricing list reports this currency too.
       queryClient.invalidateQueries({ queryKey: machineKeys.pricing(makerspace.id) });
+      // Price labels (bookings, events, dues) read the currency from the cached /auth/me.
+      queryClient.invalidateQueries({ queryKey: staffMeKey });
       showToast("Payment settings saved", { tone: "success" });
     },
     onError: (error) => showToast(errorText(error, "Couldn't save the payment settings"), { tone: "error" }),

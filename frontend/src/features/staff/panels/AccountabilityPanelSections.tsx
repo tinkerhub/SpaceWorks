@@ -1,6 +1,7 @@
 import { Button, Callout, EmptyState, StatusChip, Table, TBody, TD, TH, THead, TR } from "../../../components/ui";
 import type { AnonymousAccountability, Offender, Overdue, Restriction, RestrictionTarget } from "./AccountabilityPanelTypes";
 import { StatusWord } from "./shared";
+import { formatDate } from "../../../lib/format";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -28,7 +29,7 @@ export function OverdueList({ rows, truncated }: { rows: Overdue[]; truncated: b
               <TD className="font-semibold">{row.label || "(unnamed)"}</TD>
               <TD>{row.requester_username}</TD>
               <TD className="text-ink-secondary">{row.type === "direct" ? "Direct handout" : "Request"}</TD>
-              <TD className="whitespace-nowrap text-ink-muted">{new Date(row.due_at).toLocaleDateString(undefined, { dateStyle: "medium" })}</TD>
+              <TD className="whitespace-nowrap text-ink-muted">{formatDate(row.due_at)}</TD>
               <TD className="text-right"><StatusChip tone="danger" size="sm">{plural(row.days_overdue, "day", "days")}</StatusChip></TD>
             </TR>
           ))}
@@ -98,6 +99,7 @@ export function RepeatOffendersTable({ rows, truncated, isSuperadmin, hasAnonymo
         </TBody>
       </Table>
       {truncated ? <p className="text-caption text-ink-muted">Showing the top offenders only.</p> : null}
+      {!isSuperadmin ? <p className="text-caption text-ink-muted">Only a platform admin can restrict or restore a requester's access.</p> : null}
     </div>
   );
 }

@@ -32,14 +32,14 @@ function cameraErrorMessage(error: unknown) {
     }
     if (error.name === "NotFoundError") return "No camera was found on this device.";
   }
-  return "The camera could not start. Close this window and try again.";
+  return "The camera couldn't start. Close this window and try again.";
 }
 
 function canvasToBlob(canvas: HTMLCanvasElement, quality: number) {
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);
-      else reject(new Error("The captured photo could not be encoded. Please retake it."));
+      else reject(new Error("The captured photo couldn't be encoded. Retake it."));
     }, "image/jpeg", quality);
   });
 }
@@ -49,9 +49,9 @@ function blobToDataUrl(blob: Blob) {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") resolve(reader.result);
-      else reject(new Error("The captured photo preview could not be created."));
+      else reject(new Error("The captured photo preview couldn't be created."));
     };
-    reader.onerror = () => reject(new Error("The captured photo preview could not be created."));
+    reader.onerror = () => reject(new Error("The captured photo preview couldn't be created."));
     reader.readAsDataURL(blob);
   });
 }
@@ -189,7 +189,7 @@ function OpenCameraCapture({ onClose, onCapture, label }: Omit<CameraCaptureProp
     try {
       const canvas = document.createElement("canvas");
       const context = canvas.getContext("2d");
-      if (!context) throw new Error("The captured photo could not be processed. Please retake it.");
+      if (!context) throw new Error("The captured photo couldn't be processed. Retake it.");
 
       let selectedBlob: Blob | null = null;
       captureLoop: for (const longEdge of LONG_EDGE_STEPS) {
@@ -203,12 +203,12 @@ function OpenCameraCapture({ onClose, onCapture, label }: Omit<CameraCaptureProp
         }
       }
 
-      if (!selectedBlob) throw new Error("The captured photo could not be encoded. Please retake it.");
+      if (!selectedBlob) throw new Error("The captured photo couldn't be encoded. Retake it.");
       const file = new File([selectedBlob], `capture-${Date.now()}.jpg`, { type: "image/jpeg" });
       const preview = await blobToDataUrl(selectedBlob);
       setCaptured({ file, preview });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The photo could not be captured. Please try again.");
+      setError(err instanceof Error ? err.message : "The photo couldn't be captured. Try again.");
     } finally {
       setCapturing(false);
     }
@@ -222,14 +222,14 @@ function OpenCameraCapture({ onClose, onCapture, label }: Omit<CameraCaptureProp
       className="dialog-overlay fixed inset-0 z-[100] flex items-center justify-center bg-overlay"
       onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}
     >
-      <div ref={panelRef} role="dialog" aria-modal={amTop ? "true" : undefined} aria-labelledby={titleId} tabIndex={-1} className="dialog-panel flex w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-2xl border border-line bg-canvas p-5 shadow-float focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+      <div ref={panelRef} role="dialog" aria-modal={amTop ? "true" : undefined} aria-labelledby={titleId} tabIndex={-1} className="dialog-panel flex w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-lg border border-line bg-canvas p-5 shadow-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
         <h2 id={titleId} className="text-lg font-semibold text-ink">{title}</h2>
         <div aria-live="assertive" aria-atomic="true">
           {error ? <p className="text-sm text-danger">{error}</p> : null}
         </div>
         <div className={captured ? "hidden" : "relative"}>
           <video ref={videoRef} className="max-h-[60dvh] w-full rounded-md bg-black object-contain" autoPlay playsInline muted onLoadedMetadata={updateReady} onCanPlay={updateReady} />
-          {!ready && !error ? <p className="absolute inset-0 grid place-items-center text-sm text-white">Starting camera...</p> : null}
+          {!ready && !error ? <p className="absolute inset-0 grid place-items-center text-sm text-white">Starting camera…</p> : null}
         </div>
         {captured ? (
           <>
@@ -245,7 +245,7 @@ function OpenCameraCapture({ onClose, onCapture, label }: Omit<CameraCaptureProp
           </>
         ) : (
           <button className="desk-button-primary min-h-11 w-full" type="button" disabled={!ready || capturing} onClick={takePhoto}>
-            {capturing ? "Capturing..." : "Take photo"}
+            {capturing ? "Capturing…" : "Take photo"}
           </button>
         )}
         <button className="desk-button min-h-11 w-full" type="button" onClick={close}>Cancel</button>

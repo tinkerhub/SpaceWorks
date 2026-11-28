@@ -12,7 +12,10 @@ import { qrResolveErrorText } from "../evidenceUi";
 // Existing return forms inherit the queue action fence without changing their DTO or controls.
 export const QueueFormEditContext = createContext<() => boolean>(() => true);
 
-export function BoxCodeField({ value, onChange, makerspaceId, pending, canEdit }: { value: string; onChange: (code: string) => void; makerspaceId: number; pending: boolean; canEdit?: () => boolean }) {
+// `forRequestId` opts into one-request-per-box marking: containers another open request holds are
+// listed disabled with that request's number (the server refuses them anyway). The return form omits
+// it, since there the request's own container must stay selectable.
+export function BoxCodeField({ value, onChange, makerspaceId, pending, canEdit, forRequestId }: { value: string; onChange: (code: string) => void; makerspaceId: number; pending: boolean; canEdit?: () => boolean; forRequestId?: number }) {
   const [containers, setContainers] = useState<ContainerOption[]>([]);
   const [loadError, setLoadError] = useState(false);
   const [scanned, setScanned] = useState<{ code: string; label: string } | null>(null);
@@ -47,6 +50,9 @@ export function BoxCodeField({ value, onChange, makerspaceId, pending, canEdit }
   }, [makerspaceId, readOwner.context]);
 
   const listed = containers.find((container) => container.code === value);
+  const heldElsewhere = (container: ContainerOption) =>
+    forRequestId !== undefined && container.held_by_request_id != null && container.held_by_request_id !== forRequestId ? container.held_by_request_id : null;
+  const selectedHeldBy = listed ? heldElsewhere(listed) : null;
   const displayLabel = listed?.label ?? (scanned && scanned.code === value ? scanned.label : "");
 
   const handleScan = async (payload: string, camera: number) => {
@@ -66,11 +72,11 @@ export function BoxCodeField({ value, onChange, makerspaceId, pending, canEdit }
         setScanned({ code: res.target.code, label: res.target.label ?? "" });
         setScanError("");
       } else {
-        setScanError("That QR isn't a box or container. Scan the container's label.");
+        setScanError("That QR isn't a container. Scan the container's label.");
       }
     } catch (error) {
       if (!qr.current(scan)) return;
-      setScanError(qrResolveErrorText(error, "Could not read that QR. Try again, or pick the container from the list."));
+      setScanError(qrResolveErrorText(error, "Couldn't read that QR. Try again, or pick the container from the list."));
     }
   };
 
@@ -80,7 +86,7 @@ export function BoxCodeField({ value, onChange, makerspaceId, pending, canEdit }
         <span className="text-label text-ink">Container</span>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md border border-line bg-subtle px-3.5 py-2">
-            <span className={value ? "min-w-0 truncate font-semibold text-ink" : "min-w-0 truncate text-ink-muted"}>{value ? displayLabel || value : "No container selected"}</span>
+            <span className={value ? "min-w-0 font-semibold text-ink [overflow-wrap:anywhere]" : "min-w-0 text-ink-muted"}>{value ? displayLabel || value : "No container selected"}</span>
             {value ? <Chip tone="success" size="sm">Selected</Chip> : null}
           </div>
           <Button startIcon={<QrCode />} disabled={pending} onClick={() => { if (qr.canEdit()) { qr.openCamera(); setScanOpen(true); } }}>Scan</Button>
@@ -90,11 +96,15 @@ export function BoxCodeField({ value, onChange, makerspaceId, pending, canEdit }
         <Field label="Available container">
           <Dropdown value={listed ? value : ""} disabled={pending} onChange={(event) => { if (!qr.canEdit()) return; qr.closeCamera(); setScanOpen(false); if (event.target.value) onChange(event.target.value); }}>
             <option value="" disabled>Choose an available container…</option>
-            {containers.map((container) => <option key={container.id} value={container.code ?? ""}>{container.label}</option>)}
+            {containers.map((container) => {
+              const heldBy = heldElsewhere(container);
+              return <option key={container.id} value={container.code ?? ""} disabled={heldBy !== null}>{heldBy !== null ? `${container.label} (in use by request #${heldBy})` : container.label}</option>;
+            })}
           </Dropdown>
         </Field>
       ) : null}
-      {loadError ? <p className="text-caption text-ink-muted">Couldn't load the container list. Scan the box or enter its code.</p> : null}
+      {selectedHeldBy !== null ? <p role="alert" className="text-caption text-danger-fg">This container is in use by request #{selectedHeldBy}. Choose another container, or finish that request first.</p> : null}
+      {loadError ? <p className="text-caption text-ink-muted">Couldn't load the container list. Scan the container or enter its code.</p> : null}
       <Button variant="quiet" size="sm" className="justify-self-start" disabled={pending} onClick={() => { if (qr.canEdit()) setManualOpen((open) => !open); }}>
         {manualOpen ? "Hide manual code entry" : "Enter code manually"}
       </Button>
@@ -127,4 +137,4 @@ export function submitForm(event: React.FormEvent<HTMLFormElement>, submit: () =
   submit();
 }
 
-type ContainerOption = { id: number; code?: string | null; label: string; is_active?: boolean };
+type ContainerOption = { id: number; code?: string | null; label: string; is_active?: boolean; held_by_request_id?: number | null };

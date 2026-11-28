@@ -42,7 +42,7 @@ function cameraErrorMessage(error: unknown) {
     }
     if (error.name === "NotFoundError") return "No camera was found on this device.";
   }
-  return "The camera could not start. Close this window and try again.";
+  return "The camera couldn't start. Close this window and try again.";
 }
 
 /** The fallback when a label will not scan or there is no camera: the code printed under the QR. */
@@ -252,7 +252,7 @@ export default function QrScanner({ onScan, onClose }: QrScannerProps) {
 
   return createPortal(
     <div ref={layerRef} inert={!amTop} className="dialog-overlay fixed inset-0 z-[100] flex items-center justify-center bg-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
-      <div ref={panelRef} role="dialog" aria-modal={amTop ? "true" : undefined} aria-labelledby={titleId} tabIndex={-1} className="dialog-panel flex w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-2xl border border-line bg-canvas p-5 shadow-float focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+      <div ref={panelRef} role="dialog" aria-modal={amTop ? "true" : undefined} aria-labelledby={titleId} tabIndex={-1} className="dialog-panel flex w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-lg border border-line bg-canvas p-5 shadow-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
         <h2 id={titleId} className="sr-only">QR scanner</h2>
         {error ? (
           <div className="grid gap-3">
@@ -273,7 +273,7 @@ export default function QrScanner({ onScan, onClose }: QrScannerProps) {
                 playsInline
               />
               {!ready ? (
-                <p className="absolute inset-0 grid place-items-center text-sm text-white">Starting camera...</p>
+                <p className="absolute inset-0 grid place-items-center text-sm text-white">Starting camera…</p>
               ) : null}
             </div>
             <p className="text-center text-sm text-muted">Point the camera at a QR code</p>

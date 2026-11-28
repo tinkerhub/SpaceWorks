@@ -98,7 +98,7 @@ export function ProcurementCreateDialog({
           </Field>
         ) : null}
         <Field label="Quantity">
-          <Input type="number" min={1} value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} />
+          <Input type="number" inputMode="numeric" min={1} value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} />
         </Field>
         <Field label="Machine type" optional={!requiresMachineType} error={noTypes ? "No machine types are linked to your role." : undefined}>
           <Dropdown value={form.machine_type} required={requiresMachineType} onChange={(event) => setForm({ ...form, machine_type: event.target.value })}>
@@ -120,7 +120,7 @@ export function ProcurementCreateDialog({
         <Field label={withCurrency("Actual unit cost", currency)} optional>
           <Input type="number" min={0} step="0.01" inputMode="decimal" value={form.actual_unit_cost} onChange={(event) => setForm({ ...form, actual_unit_cost: event.target.value })} />
         </Field>
-        {error ? <div className="sm:col-span-2"><ErrorText message={errorText(error, "Could not add item.")} /></div> : null}
+        {error ? <div className="sm:col-span-2"><ErrorText message={errorText(error, "Couldn't add item.")} /></div> : null}
       </form>
     </Dialog>
   );

@@ -8,7 +8,7 @@ export function DefaultReference({ subject, text, typeOverride }: { subject: str
   return (
     <div className="grid gap-4">
       <p className="text-body-ui text-ink-muted">
-        {typeOverride ? "What this machine type sends when its override is off." : "What SpaceWorks sends when the custom template is off."}
+        {typeOverride ? "What this machine type sends when its override is off." : "What Space Works sends when the custom template is off."}
       </p>
       <ReferenceBlock title="Subject" value={subject} />
       <ReferenceBlock title="Plain text" value={text} tall />
@@ -36,7 +36,7 @@ export function PreviewPane({ preview, loading, error }: { preview?: TemplatePre
       {preview?.html_body ? (
         <div className="grid gap-2">
           <h4 className="text-label text-ink">HTML</h4>
-          <iframe className="h-96 w-full rounded-lg border border-line bg-white" sandbox="" srcDoc={preview.html_body} title="Rendered email HTML preview" />
+          <iframe className="h-[min(24rem,60dvh)] w-full rounded-lg border border-line bg-white" sandbox="" srcDoc={preview.html_body} title="Rendered email HTML preview" />
         </div>
       ) : null}
     </div>

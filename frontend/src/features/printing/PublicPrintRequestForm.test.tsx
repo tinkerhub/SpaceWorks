@@ -32,7 +32,7 @@ describe("PrintDetailsForm", () => {
     );
 
     expect(screen.getByRole("heading", { name: "No filament currently available" })).toBeVisible();
-    expect(screen.getByText(/still submit without a preference/i)).toBeVisible();
+    expect(screen.getByText(/still send the request without a preference/i)).toBeVisible();
     const filament = screen.getByRole("combobox", { name: "Filament / material" });
     expect(filament).toBeEnabled();
     expect(filament).toHaveTextContent("No preference");

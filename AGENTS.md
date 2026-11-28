@@ -94,6 +94,7 @@ channel only. Two architectural rules are load-bearing and easy to violate if yo
 draft → pending_approval → {rejected | accepted}
 accepted → {cancelled | issued}
 issued → {partially_returned | returned | closed_with_issue}
+returned → closed_with_issue   (problem-report triage confirms damaged/missing units)
 ```
 
 Staff holding `REJECT_REQUEST` in the request's makerspace may cancel an accepted request only before
@@ -264,6 +265,11 @@ starting a build.** These are the rules you must not violate without having read
   ./scripts/dev-docker.sh exec -e DATABASE_URL=postgres://makerspace:makerspace@db:5432/makerspace_manager \
     -T backend pytest tests/backup tests/tenant_migration -q
   ```
+- **The frontend needs the design-system submodule** (`frontend/vendor/spaceworks-design-system`,
+  pinned to a release tag): clone with `--recurse-submodules` or run `git submodule update --init`, and
+  bump it deliberately (check out a tag inside it, commit the pointer). The live TinkerSpace server is
+  read-only for agents: read its state at most once per task and test only on the laptop. Product
+  decisions for 1.0.0 are recorded in `DECISIONS.md`.
 - **Chain every new migration off the ACTUAL leaf** — `ls backend/apps/<app>/migrations/`, never the number
   a spec quotes.
 - **Commits sit local and unpushed on `dev`; pushing is the owner's call alone.** Ask
@@ -333,7 +339,11 @@ that moved.
 The four entry points worth knowing without opening it: `apps/hardware_requests/workflow.py` is the **only**
 place request state transitions happen, `apps/inventory/availability.py` is the **only** place quantity
 counts change, `apps/makerspaces/module_registry.py` is the single source of truth for module keys, and
-`apps/accounts/rbac.py` is the Auth & RBAC module every scoped query must go through.
+`apps/accounts/rbac.py` is the Auth & RBAC module every scoped query must go through. On the frontend,
+`inventoryViewKeys()` in `frontend/src/features/staff/queryInvalidation.ts` is the **single list of stock
+screens**: every stock-changing mutation calls `invalidateInventoryViews`, a new screen that shows stock adds
+its query key there (not at each call site), and `stockMutationGuard.test.ts` fails any file that hits a
+stock endpoint without it.
 
 **Adding or changing a module key means editing `docs/MODULES.md` in the same commit** — it is the
 user-facing page the README links every module name into (what the module is, what it adds, what

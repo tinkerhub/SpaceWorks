@@ -1,26 +1,32 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
     <title>Space Works</title>
+    {# Space Works Design System v2.6.0, light theme: Warm Cream page, white card, Deep Ink text, #}
+    {# Maker Teal links. Email clients strip web fonts and most CSS, so every colour is inline and #}
+    {# Outfit falls back to Arial. The header is a text wordmark: see docs/brand/README.md. #}
+    <style>a { color: #006E63; }</style>
   </head>
-  <body style="margin:0;background:#faf9f4;color:#16181d;font-family:Arial,sans-serif;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#faf9f4;">
+  <body style="margin:0;background:#FFF4E8;color:#142C2A;font-family:Outfit,Arial,sans-serif;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#FFF4E8;">
       <tr>
-        <td align="center">
-          <table role="presentation" width="640" cellspacing="0" cellpadding="0" style="max-width:640px;width:100%;background:#ffffff;">
+        <td align="center" style="padding:24px 16px;">
+          <table role="presentation" width="640" cellspacing="0" cellpadding="0" style="max-width:640px;width:100%;background:#FFFFFF;border:1px solid #D5D0C6;border-radius:16px;border-collapse:separate;overflow:hidden;">
             <tr>
-              <td style="background:#16161c;color:#ffffff;padding:24px 32px;font-size:24px;font-weight:700;letter-spacing:0.04em;">
+              <td style="background:#142C2A;color:#FFF4E8;padding:24px 32px;font-size:20px;line-height:28px;font-weight:700;">
                 Space Works
               </td>
             </tr>
             <tr>
-              <td style="padding:32px;color:#16181d;font-size:16px;line-height:1.5;">
+              <td style="padding:32px;color:#142C2A;font-size:16px;line-height:24px;">
                 {% block body %}{% endblock %}
               </td>
             </tr>
             <tr>
-              <td style="background:#efeee9;color:#555555;padding:16px 32px;font-size:13px;">
+              <td style="background:#F6ECE0;color:#5B6863;padding:16px 32px;font-size:14px;line-height:20px;">
                 Space Works — Open Source Makerspace Manager
               </td>
             </tr>

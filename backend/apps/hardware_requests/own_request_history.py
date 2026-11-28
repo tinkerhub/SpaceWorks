@@ -24,7 +24,8 @@ class OwnRequestStatusSerializer(PublicRequestStatusSerializer):
     tags=["Public requests"],
     summary="List my hardware requests in this makerspace",
     description=(
-        "Requires an active personal account. Returns only requests owned by the "
+        "Requires an active personal account; a restricted member's return-only session "
+        "may also read it. Returns only requests owned by the "
         "signed-in account, newest first; community membership and current check-in "
         "are not required. Uses pages of 24 and the public status field allowlist."
     ),
@@ -47,7 +48,7 @@ class OwnRequestsView(ListAPIView):
         if getattr(self, "swagger_fake_view", False):
             return HardwareRequest.objects.none()
         makerspace = get_public_makerspace(self.kwargs["makerspace_slug"])
-        require_history_account(self.request, self, makerspace)
+        require_history_account(self.request, self, makerspace, allow_restricted=True)
         require_module(makerspace, "request_workflow")
         return HardwareRequest.objects.filter(
             makerspace=makerspace, requester=self.request.user,

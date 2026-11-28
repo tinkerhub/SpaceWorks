@@ -92,14 +92,20 @@ class EventRegistration(ScopedPiiModelMixin, models.Model):
     class Meta:
         ordering = ["created_at", "id"]
         constraints = [
+            # Unique among NON-cancelled rows only. A re-registration after a cancellation
+            # is a NEW row (its own charge, QR and calendar UID) while the cancelled row and
+            # its cancelled charge stay as history -- reusing the row reused its cancelled
+            # charge too, which made the second attendance free.
             models.UniqueConstraint(
                 fields=["event", "email"],
-                name="uniq_event_registration_email",
+                condition=~Q(status="cancelled"),
+                name="uniq_event_registration_email_live",
             ),
             models.UniqueConstraint(
                 fields=["event", "email_hash_generation", "email_exact_hash"],
-                condition=Q(email_hash_generation__isnull=False, email_exact_hash__isnull=False),
-                name="uniq_event_registration_email_hash",
+                condition=Q(email_hash_generation__isnull=False, email_exact_hash__isnull=False)
+                & ~Q(status="cancelled"),
+                name="uniq_event_registration_email_hash_live",
             ),
             models.UniqueConstraint(
                 fields=["event", "member"],

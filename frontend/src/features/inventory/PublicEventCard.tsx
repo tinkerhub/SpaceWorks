@@ -3,6 +3,7 @@ import { CalendarPlus, MapPin } from "lucide-react";
 import { Button, Chip, StatusChip, type StatusTone } from "../../components/ui";
 import type { CustomFormSchema } from "../forms/customFormTypes";
 import { EventRegistrationForm } from "./EventRegistrationForm";
+import { formatDateTime } from "../../lib/format";
 
 export type PublicEvent = {
   public_token: string;
@@ -29,8 +30,7 @@ export const AVAILABILITY_TONE: Record<PublicEvent["availability"], StatusTone> 
 };
 
 function eventTime(event: PublicEvent) {
-  const options: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
-  return `${new Date(event.starts_at).toLocaleString(undefined, options)} – ${new Date(event.ends_at).toLocaleString(undefined, options)}`;
+  return `${formatDateTime(event.starts_at)} – ${formatDateTime(event.ends_at)}`;
 }
 
 /** Month band over the day number. Decorative: the full date is printed beside it. */
@@ -38,10 +38,10 @@ function DateBlock({ iso }: { iso: string }) {
   const date = new Date(iso);
   return (
     <div aria-hidden="true" className="w-14 shrink-0 overflow-hidden rounded-md border border-line bg-canvas text-center">
-      <div className="bg-accent py-0.5 text-[11px] font-bold uppercase tracking-[0.08em] text-on-accent">
+      <div className="bg-accent py-0.5 text-xs font-bold uppercase tracking-[0.08em] text-on-accent">
         {date.toLocaleString(undefined, { month: "short" })}
       </div>
-      <div className="py-1 font-display text-2xl font-extrabold leading-tight text-ink">{date.getDate()}</div>
+      <div className="py-1 font-display text-2xl font-bold leading-tight text-ink">{date.getDate()}</div>
     </div>
   );
 }
@@ -94,7 +94,7 @@ export function PublicEventCard({ event, makerspaceSlug, signInHref, open, onTog
         {event.description ? <p className="mt-4 whitespace-pre-wrap text-body-ui text-ink-secondary">{event.description}</p> : null}
         {!event.registration_open ? (
           <p className="mt-4 text-label text-ink-muted">
-            Registration closed{event.effective_registration_cutoff_at ? ` · ${new Date(event.effective_registration_cutoff_at).toLocaleString()}` : ""}
+            Registration closed{event.effective_registration_cutoff_at ? ` · ${formatDateTime(event.effective_registration_cutoff_at)}` : ""}
           </p>
         ) : null}
 

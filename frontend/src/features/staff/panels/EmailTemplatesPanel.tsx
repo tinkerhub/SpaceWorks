@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { Card, Chip, EmptyState, ErrorBlock, Skeleton } from "../../../components/ui";
 import { cn } from "../../../lib/cn";
-import { staffRequest } from "../../../lib/api";
+import { StructuredApiError, staffRequest } from "../../../lib/api";
 import { EmailTemplateEditor, type SelectedTemplate, type TemplateSummary } from "./EmailTemplateEditor";
 import { Panel, type Makerspace } from "./shared";
 
@@ -20,6 +20,11 @@ export function EmailTemplatesPanel({ makerspace }: { makerspace: Makerspace }) 
       staffRequest<TemplateSummary[]>(`/admin/makerspace/${makerspace.id}/email-templates`),
   });
   const rows = useMemo(() => list.data ?? [], [list.data]);
+  // The list 404s when none of the actor's streams reaches anything here -- a machine-only
+  // role whose printing/maintenance modules are off, or whose machine scope links no type
+  // those streams fire for. The tab is still theirs (they hold the stream action, and the
+  // makerspace is their own), so that is "nothing to edit", not a failure.
+  const nothingVisible = list.error instanceof StructuredApiError && list.error.status === 404;
 
   useEffect(() => {
     if (!rows.length) {
@@ -68,7 +73,7 @@ export function EmailTemplatesPanel({ makerspace }: { makerspace: Makerspace }) 
           <Skeleton className="h-72 w-full" />
           <Skeleton className="h-72 w-full" />
         </div>
-      ) : list.error ? (
+      ) : list.error && !nothingVisible ? (
         <ErrorBlock error={list.error} />
       ) : !rows.length ? (
         <EmptyState title="No templates to edit" description="Turn on a module that sends email to customise its messages." />
@@ -137,13 +142,13 @@ function TemplateButton({
     <button
       aria-pressed={selected}
       className={cn(
-        "flex min-h-10 min-w-0 items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-body-ui transition-colors duration-180 ease-standard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+        "flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-body-ui transition-colors duration-180 ease-standard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
         selected ? "bg-emphasis font-semibold text-ink" : "text-ink-secondary hover:bg-subtle hover:text-ink",
       )}
       type="button"
       onClick={() => onSelect(selectTemplate(template))}
     >
-      <span className="min-w-0 truncate">{template.label}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{template.label}</span>
       {edited ? <Chip tone="warning" size="sm">Edited</Chip> : null}
     </button>
   );

@@ -71,6 +71,7 @@ export function MakerspaceGeneralSettings({ makerspace, settings, loading }: Pro
             <Input
               id="default-loan-days"
               type="number"
+              inputMode="numeric"
               min="1"
               value={defaultLoanDays}
               disabled={loading || updateDefaultLoanDays.isPending}
@@ -84,7 +85,7 @@ export function MakerspaceGeneralSettings({ makerspace, settings, loading }: Pro
       </SettingsRow>
       <SettingsRow
         title="Public inventory"
-        description="When off, the public inventory catalog is hidden. This does not delete any inventory data."
+        description="When off, the public inventory catalogue is hidden. This does not delete any inventory data."
       >
         <SettingSwitch
           label="Show public inventory"

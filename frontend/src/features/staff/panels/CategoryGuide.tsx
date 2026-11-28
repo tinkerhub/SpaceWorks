@@ -71,7 +71,7 @@ export function CategoryGuide({ prefix }: { prefix?: string }) {
             <p className="text-body-ui text-ink-secondary">
               <CodeChip>{sampleItemCode(prefix, "CATEGORY", "LETTER")}</CodeChip> — letters are given out in order
               (<CodeChip>{sampleItemCode(prefix, "MCU", "A")}</CodeChip>, <CodeChip>{sampleItemCode(prefix, "MCU", "B")}</CodeChip>,{" "}
-              <CodeChip>{sampleItemCode(prefix, "SNS", "A")}</CodeChip>) and never reused. Change the prefix in Settings → General.
+              <CodeChip>{sampleItemCode(prefix, "SNS", "A")}</CodeChip>) and never reused. Change the prefix in Settings → Profile & public page.
             </p>
           </section>
         </div>

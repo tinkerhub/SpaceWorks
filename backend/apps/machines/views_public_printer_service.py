@@ -12,7 +12,6 @@ from apps.apiclients.throttling import ClientTierRateThrottle
 from apps.checkin.principal import resolve_request_principal
 from apps.checkin.throttles import CheckinMidUploadThrottle
 from apps.hardware_requests import checkin_submit
-from apps.hardware_requests.public_view_helpers import _enforce_throttles
 from apps.machines.models import MachineServiceRequest
 from apps.machines.public_printer_service import public_pools, public_queues, public_status, resolve_queue, stage_upload, submit_request
 from apps.machines.public_printer_service_serializers import PublicPrinterPoolSerializer, PublicPrinterQueueSerializer, PublicPrinterStatusSerializer, PublicPrinterSubmitResponseSerializer, PublicPrinterSubmitSerializer, PublicPrinterUploadSerializer
@@ -91,14 +90,6 @@ class PublicPrinterUploadView(APIView):
         data = serializer.validated_data
         if checkin_submission:
             checkin_mid = checkin_submit.require_mid(data)
-            checkin_submit.charge_mid_throttle(
-                request,
-                self,
-                makerspace,
-                checkin_mid,
-                _enforce_throttles,
-                throttles=(CheckinMidUploadThrottle,),
-            )
             resolve_queue(makerspace, data.get("queue_id"))
         else:
             checkin_mid = None
@@ -107,6 +98,8 @@ class PublicPrinterUploadView(APIView):
             request,
             mid=checkin_mid,
             typed_name=data.get("name", ""),
+            view=self,
+            throttles=(CheckinMidUploadThrottle,),
         )
         actor = principal.user if principal is not None else request.user
         return Response(stage_upload(makerspace, data, actor), status=status.HTTP_201_CREATED)
@@ -145,9 +138,6 @@ class PublicPrinterRequestView(APIView):
         data = serializer.validated_data
         if checkin_submission:
             checkin_mid = checkin_submit.require_mid(data)
-            checkin_submit.charge_mid_throttle(
-                request, self, makerspace, checkin_mid, _enforce_throttles
-            )
             resolve_queue(makerspace, data.get("queue_id"))
         else:
             checkin_mid = None
@@ -156,6 +146,7 @@ class PublicPrinterRequestView(APIView):
             request,
             mid=checkin_mid,
             typed_name=data.get("name", ""),
+            view=self,
         )
         actor = principal.user if principal is not None else request.user
         row = submit_request(makerspace, data, actor)

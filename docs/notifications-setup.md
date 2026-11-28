@@ -32,7 +32,7 @@ becomes unreadable and must be entered again. Alerts and mail are delivered by t
 1. In Telegram, create a bot with **@BotFather** and copy its token (`123456789:AAE…`).
 2. Add the bot to your staff group. Get the group's chat ID (supergroups look like `-1001234567890`;
    a public channel can be given as `@channelname`).
-3. In the console: **Settings → Integrations → Telegram alerts**. Enter **Telegram group chat ID** and
+3. In the console: **Settings → Notifications & email → Telegram alerts**. Enter **Telegram group chat ID** and
    **Telegram bot token**, then **Save integration settings**. The token is never shown again; leave
    the field blank to keep it.
 4. Press **Send Telegram test alert** (disabled while you have unsaved edits).
@@ -50,7 +50,7 @@ becomes unreadable and must be entered again. Alerts and mail are delivered by t
 
 Telegram is **outbound only**: alerts carry no accept/reject buttons, and decisions are made in the
 console. By default it sends hardware-request, booking, printing and generic machine-service alerts
-when configured; control each feature under **Settings → Notifications → Notification channels**.
+when configured; control each feature under **Settings → Notifications & email → Notification channels**.
 
 **Upgrade note: machine Telegram alerts default to on.** Printing's Telegram default changes from
 off to on, and the new **Machine services** feature starts with Telegram on and every other channel
@@ -58,7 +58,7 @@ off. An explicit off preference always wins, including an existing printing pref
 rows are backfilled or overwritten. A send still requires the relevant feature and channel modules,
 configured credentials and an eligible active destination; room scopes and quotas still apply.
 
-**More than one group.** Under **Settings → Notifications → Rooms → Add a room**, pick Telegram and
+**More than one group.** Under **Settings → Notifications & email → Rooms → Add a room**, pick Telegram and
 enter that group's **Telegram chat ID**. Rooms reuse the makerspace's bot (add the same bot to each
 group) and can be narrowed to machines, machine types or inventory categories. Until you add a room,
 alerts go to the chat saved under Integrations. The test button only tests that main chat, not rooms.
@@ -74,7 +74,7 @@ There are two senders:
 | Sender | Where | Used for |
 |---|---|---|
 | **Platform** | Superadmin: **Platform settings → Platform email** (not shown on an origin-locked site), or `EMAIL_*` / `DEFAULT_FROM_EMAIL` in `.env` | Password-reset codes, and every makerspace without its own SMTP |
-| **Makerspace SMTP** | **Settings → Notifications → Email (SMTP)** | That makerspace's notification mail. Leave the host empty to use the platform sender |
+| **Makerspace SMTP** | **Settings → Notifications & email → Email (SMTP)** | That makerspace's notification mail. Leave the host empty to use the platform sender |
 
 `.env` example for the platform sender (any SMTP relay):
 
@@ -112,7 +112,7 @@ If the test passes but nothing arrives, check spam and the relay's own logs.
 
 ## Who receives what
 
-Under **Settings → Notifications**:
+Under **Settings → Notifications & email**:
 
 - **Notification channels** turns each channel on or off per feature.
 - **Who gets notified** overrides the default (everyone whose role covers the alert) with roles, named
@@ -134,11 +134,18 @@ default; when enabled, its staff recipients are selected by `manage_machines` an
 Machine services initially uses that action-based recipient default, without the per-event recipient
 picker. Staff inbox data is not part of borrower status or account histories.
 
+Event registrants are emailed when **staff** cancel their registration or cancel an event (or a
+series date) they are registered, waitlisted or awaiting approval for; a member cancelling their own
+registration is not emailed. The email says a refund is owed when their charge was paid. It needs
+only the `email` module: it is a message to the person affected, so neither the Events row of
+**Notification channels** nor **Staff email notifications** turns it off. Reword it under **Email
+templates** (Events member messages *Registration cancelled* and *Cancelled*).
+
 **Staff email notifications** controls staff email recipients (and the existing staff push recipient
 selector); it does not turn Telegram or other room alerts off. Use **Notification channels** and
 **Rooms** for chat delivery controls. Delivery is best effort after a successful transaction commits;
 this does not add a durable outbox or an exactly-once delivery guarantee.
 
-**Settings → Integrations → Integration health** shows, for each channel and room, whether a
+**Settings → Payments & integrations → Integration health** shows, for each channel and room, whether a
 credential is stored, when it last delivered and its last error. A revoked token or webhook shows up
 there first.

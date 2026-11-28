@@ -11,6 +11,7 @@ const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
 vi.mock("../../../../lib/api", () => ({ staffRequest }));
 
 const printerType: MachineType = {
+  can_manage_type_pools: true,
   id: 2,
   slug: "3d_printer",
   name: "3D printers",
@@ -30,6 +31,7 @@ const existingPool = {
   id: 1,
   machine_id: null,
   machine_type_id: null,
+  can_change: true,
   material: "PLA",
   color: "Blue",
   color_hex: "#123456",

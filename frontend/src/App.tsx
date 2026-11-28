@@ -1,5 +1,6 @@
 import { AppRoutes } from "./AppRoutes";
 import { SpaceWorksBadge } from "./components/SpaceWorksLogo";
+import { LogoLoader } from "./components/brand/BoxLoader";
 import { LandingPage } from "./features/LandingPage";
 import { useTenant } from "./lib/tenant";
 
@@ -12,11 +13,9 @@ export default function App() {
   // this branch stale and sent every click on the recovery CTA to the not-found page.
   if (tenant.mode === "single" && tenant.loading) {
     return (
+      // DS box-open loader (motion/box-open LogoLoader): the brand's one loading indicator.
       <main className="desk-shell grid place-items-center px-5">
-        <div className="desk-panel w-full max-w-md p-6 text-sm font-semibold text-muted">
-          <SpaceWorksBadge className="mb-5" />
-          Loading site...
-        </div>
+        <LogoLoader label="Loading site…" showLabel />
       </main>
     );
   }
@@ -28,7 +27,7 @@ export default function App() {
           <SpaceWorksBadge className="mb-5" />
           <h1 className="title-page">Site unavailable</h1>
           <p className="mt-2 text-sm text-muted">
-            The configured tenant could not be resolved.
+            The makerspace configured for this site couldn't be found.
           </p>
         </div>
       </main>

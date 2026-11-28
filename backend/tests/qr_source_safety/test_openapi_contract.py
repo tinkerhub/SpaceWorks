@@ -32,7 +32,7 @@ def test_native_generation_keyword_is_not_a_public_request_schema_field():
             request = contract["components"]["schemas"][request["$ref"].split("/")[-1]]
         assert "native" not in request["properties"]
         assert set(request["properties"]) == {
-            "count", "name_prefix", "serial_numbers", "print_batch_id", "create_print_batch",
+            "count", "name_prefix", "serial_numbers", "print_batch_id", "create_print_batch", "add_units",
         }
 
 

@@ -189,10 +189,10 @@ The request workflow and staff ledger are core. Review the final module selectio
 conflicts with account-less check-in requests and prevents the mode from being applied.
 
 Enabling Telegram does not configure its credentials. Log into the React staff console at `/admin`,
-select this makerspace and open **Settings → Integrations → Telegram alerts** (Space Manager or
+select this makerspace and open **Settings → Notifications & email → Telegram alerts** (Space Manager or
 Super Admin). Add the bot to the group first, enter the **Telegram group chat ID** and **Telegram bot
 token**, save, then use **Send Telegram test alert**. Additional groups are **Rooms** under
-**Settings → Notifications**; they share this makerspace's bot token. Telegram sends alerts only;
+**Settings → Notifications & email**; they share this makerspace's bot token. Telegram sends alerts only;
 request decisions remain in the staff console. Full guide, including every test-alert failure reason:
 [notifications-setup.md](notifications-setup.md).
 

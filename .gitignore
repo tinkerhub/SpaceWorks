@@ -62,3 +62,6 @@ docs/roadmap.md
 .DS_Store
 .idea/
 .vscode/
+
+# scripts/check-upgrade-from-main.sh: its throwaway git worktree of origin/main.
+/.upgrade-check-main/

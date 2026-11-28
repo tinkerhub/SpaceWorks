@@ -1,10 +1,12 @@
 from apps.inventory.availability_manual_adjustments import adjust_manual_quantities
 from apps.inventory.availability_reservations import release_request_reservation
+from apps.inventory.availability_quarantine import quarantine_returned, settle_quarantine
 from apps.inventory.availability_assets import (
     ASSET_QUANTITY_BUCKETS,
     ASSET_QUANTITY_FIELDS,
     move_asset_status,
     reconcile_individual_product_from_assets,
+    retire_asset,
 )
 from apps.inventory.availability_quantities import (
     adjust_quantities,
@@ -26,8 +28,13 @@ from apps.inventory.availability_requests import (
     return_items,
     scrap_from_needs_fix,
 )
+from apps.inventory.availability_conversion import convert_to_individual, convert_to_quantity
 from apps.inventory.availability_tracking import (
     AVAILABILITY_OWNED_FIELDS,
     change_tracking_mode,
 )
-from apps.inventory.availability_types import InsufficientStock, TrackingModeChangeRefused
+from apps.inventory.availability_types import (
+    InsufficientStock,
+    StaleStockCount,
+    TrackingModeChangeRefused,
+)

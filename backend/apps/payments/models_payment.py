@@ -82,6 +82,12 @@ class Payment(models.Model):
     stripe_checkout_url = models.URLField(blank=True, default="")
     stripe_checkout_session_expired_at = models.DateTimeField(null=True, blank=True)
     stripe_payment_intent_id = models.CharField(max_length=255, null=True, blank=True, unique=True)
+    # Refund bookkeeping for a SETTLED charge whose subject was cancelled. Never a gateway
+    # refund: the space returns the money however it took it, then records that here.
+    # Both are write-once (model + trigger); who set each lives in the audit log
+    # (`payment.refund_due` / `payment.refunded`), so no new user FK is needed on the ledger.
+    refund_due_at = models.DateTimeField(null=True, blank=True)
+    refunded_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="created_payments")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -94,7 +100,20 @@ class Payment(models.Model):
             ),
         ]
         constraints = [
-            models.UniqueConstraint(fields=["makerspace", "subject_type", "subject_id"], name="payment_one_per_subject"),
+            # One charge per subject, EXCEPT membership dues: each activation period of one
+            # membership owes its own dues (a reactivated member gets a fresh charge and the
+            # earlier period's charge stays as history), so membership rows are instead
+            # limited to one OPEN charge each by the partial constraint below.
+            models.UniqueConstraint(
+                fields=["makerspace", "subject_type", "subject_id"],
+                name="payment_one_per_subject",
+                condition=~models.Q(subject_type="makerspace_membership"),
+            ),
+            models.UniqueConstraint(
+                fields=["makerspace", "subject_type", "subject_id"],
+                name="payment_one_open_membership_dues",
+                condition=models.Q(subject_type="makerspace_membership", status="pending"),
+            ),
             # Scoped BY PROVIDER: two vendors are free to mint the same opaque id, and a
             # global unique index would make the second one unstorable. Partial, because
             # NULL means "no checkout raised yet" and many rows sit in that state.
@@ -109,6 +128,16 @@ class Payment(models.Model):
                 condition=models.Q(external_payment_id__isnull=False),
             ),
             models.CheckConstraint(condition=models.Q(amount__gt=0), name="payment_amount_positive"),
+            models.CheckConstraint(
+                condition=models.Q(refund_due_at__isnull=True)
+                | models.Q(status__in=("paid_online", "paid_offline")),
+                name="payment_refund_due_only_when_paid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(refunded_at__isnull=True)
+                | models.Q(refund_due_at__isnull=False),
+                name="payment_refunded_requires_refund_due",
+            ),
         ]
         ordering = ["-created_at"]
 
@@ -189,8 +218,14 @@ class Payment(models.Model):
     def save(self, *args, **kwargs):
         if self.pk:
             original = type(self).objects.filter(pk=self.pk).values(
-                "status", "amount", "provider", "stripe_provider", "stripe_connected_account_id", "stripe_application_fee_amount", "online_rail"
+                "status", "amount", "provider", "stripe_provider", "stripe_connected_account_id", "stripe_application_fee_amount", "online_rail",
+                "refund_due_at", "refunded_at",
             ).first()
+            if original and any(
+                original[field] is not None and original[field] != getattr(self, field)
+                for field in ("refund_due_at", "refunded_at")
+            ):
+                raise ValidationError("Refund markers are write-once.")
             if original and original["status"] != self.Status.PENDING and (
                 original["status"] != self.status or original["amount"] != self.amount
             ):

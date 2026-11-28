@@ -1,0 +1,49 @@
+/* App role layer over the Space Works Design System palette (tokens.css, imported in index.css).
+   These names predate the DS adoption and are used by thousands of call sites through tailwind.config.ts, so they
+   stay; each one now points at the DS role that does the same job. Rules followed (DS docs/current-rules.md):
+   - CR-OPACITY-01: text is opaque, so the old alpha inks (ink 82 %, muted 62 %) became plain ink / muted.
+   - CR-STATUS-01: success/warn/info status grounds are the solid pastel fill + on-* label in light, and the
+     opaque soft fill + tone ink in dark. Danger has no soft token in the DS; danger-bg borrows emphasis-soft
+     (an opaque warm tint that `danger` text clears at >= 4.5:1 in both themes).
+   - DSA-014: essential neutral control boundaries use boundary-strong (light muted / dark outline), never `line`.
+   - CR-RADIUS-01 / brand E: cards are flat; only floating layers carry the overlay shadow. */
+@layer base {
+  :root {
+    /* Pre-DS palette name still read raw (`rgb(var(--color-secondary))`) by the operations report chart:
+       Workshop Orange, the same as the Tailwind `secondary` alias. */
+    --color-secondary: var(--color-emphasis);
+    --sw-boundary-strong: rgb(var(--color-muted));
+    --sw-success-bg: rgb(var(--color-success));
+    --sw-success-fg: rgb(var(--color-on-success));
+    --sw-warning-bg: rgb(var(--color-warn));
+    --sw-warning-fg: rgb(var(--color-on-warn));
+    --sw-info-bg: rgb(var(--color-info));
+    --sw-info-fg: rgb(var(--color-on-info));
+    --sw-danger-bg: rgb(var(--color-emphasis-soft));
+    /* Always-dark toast and tooltip surface: Deep Ink with Cream text. */
+    --sw-inverse: rgb(var(--color-ink));
+    --sw-on-inverse: rgb(var(--color-bg));
+    /* DS scrim: the scrim pigment at the default 0.4 opacity (portable.css opacity.scrim-default). */
+    --sw-overlay: rgb(var(--color-scrim) / 0.4);
+    --sw-shadow-overlay: 0 2px 6px rgb(var(--shadow-color) / 0.06), 0 12px 32px rgb(var(--shadow-color) / 0.1);
+    --sw-shadow-segment: 0 1px 3px rgb(var(--shadow-color) / 0.12);
+    /* DS control radius (owner-switchable to 9999px for pill controls, brand E). */
+    --radius-control: 10px;
+  }
+
+  :root.dark {
+    --sw-boundary-strong: rgb(var(--color-outline));
+    --sw-success-bg: rgb(var(--color-success-soft));
+    --sw-success-fg: rgb(var(--color-success-ink));
+    --sw-warning-bg: rgb(var(--color-warn-soft));
+    --sw-warning-fg: rgb(var(--color-warn-ink));
+    --sw-info-bg: rgb(var(--color-info-soft));
+    --sw-info-fg: rgb(var(--color-info-ink));
+    /* Dark ink is Cream, so the inverse surface is the raised neutral layer with Cream text. */
+    --sw-inverse: rgb(var(--color-hover));
+    --sw-on-inverse: rgb(var(--color-ink));
+    /* Dark uses borders, not shadows, to separate floating layers (overlays demo skin). */
+    --sw-shadow-overlay: 0 0 0 1px rgb(var(--color-line)), 0 12px 32px rgb(var(--shadow-color) / 0.5);
+    --sw-shadow-segment: 0 0 0 1px rgb(var(--color-outline));
+  }
+}

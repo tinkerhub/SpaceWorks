@@ -28,6 +28,7 @@ from apps.hardware_requests.self_checkout_helpers import (
     _return_request_items,
 )
 from apps.hardware_requests.self_checkout_return_guards import lock_loan_assets_for_return
+from apps.hardware_requests.self_checkout_standing import require_borrowing_standing
 from apps.hardware_requests.workflow_errors import (
     InvalidTransition,
     RequestValidationError,
@@ -73,6 +74,7 @@ def checkout_tool(
     )
     finalized = validate_evidence_upload(evidence, label="Issue")
     with transaction.atomic():
+        require_borrowing_standing(requester)  # current standing, not sign-in's
         _lock_unused_evidence(evidence, issue=True)
         makerspace = require_feature_locked(makerspace, "inventory.self_checkout", no_key=True)
         if not is_servable(makerspace):
@@ -197,10 +199,11 @@ def return_tool(
         assets = lock_loan_assets_for_return(loan, makerspace)
 
         charge_storage_once(evidence, finalized.size, no_key=True)
-        _return_request_items(loan.request)
-        if assets:
+        # A reported problem quarantines the units on the needs-fix shelf until triage.
+        _return_request_items(loan.request, quarantine=report_problem, assets=assets)
+        if assets and not report_problem:
             InventoryAsset.objects.filter(pk__in=[asset.pk for asset in assets]).update(
-                status=InventoryAsset.Status.AVAILABLE
+                status=InventoryAsset.Status.AVAILABLE, updated_at=timezone.now()
             )
 
         loan.status = PublicToolLoan.Status.RETURNED
@@ -239,7 +242,7 @@ def return_tool(
                 "public_tool.problem_reported",
                 makerspace=makerspace,
                 target=report,
-                meta={"loan_id": loan.pk, "request_id": loan.request_id},
+                meta={"loan_id": loan.pk, "request_id": loan.request_id, "quarantined": True},
             )
             emit_notification(
                 makerspace,

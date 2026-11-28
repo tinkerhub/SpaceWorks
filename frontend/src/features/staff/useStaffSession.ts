@@ -190,7 +190,7 @@ export function useStaffSession(guestOnly: boolean) {
       completeLogin(result.access, result.user as unknown as StaffAuthUser);
     } catch (error) {
       if (current(socialLifetime, generation)) {
-        setSessionNotice(error instanceof Error ? error.message : "Unable to sign in. Try again.");
+        setSessionNotice(error instanceof Error ? error.message : "Couldn't sign in. Try again.");
       }
     }
   }, [completeLogin, current, generation, socialLifetime]);

@@ -50,7 +50,7 @@ describe("actual service form persistence and shared-browser privacy", () => {
     await screen.findByLabelText("Title"); title(); submit();
     expect(await screen.findByText("Request submitted")).toBeVisible();
     expect(screen.getByRole("link", { name: "Your private status link" })).toHaveAttribute("href", "/m/a/machine-service?token=current-token");
-    expect(screen.getByText(/could not verify the saved links/)).toBeVisible();
+    expect(screen.getByText(/couldn't verify the saved links/)).toBeVisible();
     expect(screen.queryByText("Service request wasn't submitted")).not.toBeInTheDocument();
     expect(await screen.findByText("Project enclosure")).toBeVisible();
     expect(net.create).toHaveBeenCalledOnce();

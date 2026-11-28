@@ -48,7 +48,7 @@ describe.each<ConsoleKind>(["generic", "printer"])("%s service payload controls"
     await waitFor(() => expect(observedDraft().action).toBeNull());
     expect(net.writes()[0]).toMatchObject({ path: `/admin/machine-service/requests/4/${name}`, body: {} });
     const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
-    expect(keys).toEqual(expect.arrayContaining([["machine-service-handover", 1], ["operations-report"], ["machine-service-pools", 1], ["machines", 1]]));
+    expect(keys).toEqual(expect.arrayContaining([["machine-service-handover", 1], ["operations-report"], ["machine-service-pools", 1], ["machines"]]));
     if (name === "record-manual-payment") expect(keys).toEqual(expect.arrayContaining([
       ["payments", 1], ["operations-report", "payment-reconciliation"], ["dashboard", 1], ["machine-service-requests", 1], ["members", 1],
     ]));

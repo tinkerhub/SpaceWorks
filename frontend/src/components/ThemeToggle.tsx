@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
 
 import { writeStorage } from "../lib/safeStorage";
+import { revealTheme } from "../lib/themeReveal";
 import { Button } from "./ui/Button";
 import { IconButton, type IconButtonSize } from "./ui/IconButton";
 
@@ -27,14 +28,24 @@ function subscribe(listener: () => void) {
 
 export function setTheme(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
+  // DS theming: the browser chrome follows the painted theme (public/boot.js sets it before first paint).
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#000000" : "#FFF4E8");
   writeStorage(THEME_KEY, theme);
   listeners.forEach((listener) => listener());
 }
 
-/** The current light/dark mode and a toggle. The choice is stored per browser. */
+/**
+ * The current light/dark mode and a toggle. The choice is stored per browser. Pass the pressed control as
+ * `origin` and the new theme grows from it (DS theme reveal); reduced motion switches instantly.
+ */
 export function useTheme() {
   const theme = useSyncExternalStore(subscribe, currentTheme, (): Theme => "light");
-  return { theme, toggle: () => setTheme(theme === "dark" ? "light" : "dark") };
+  // `origin` may also be a menu item's select event (Radix `onSelect`); the circle then grows from its target.
+  const toggle = (origin?: HTMLElement | Event | null) => {
+    const element = origin instanceof Event ? origin.target : origin;
+    revealTheme(theme === "dark" ? "light" : "dark", element instanceof HTMLElement ? element : null, setTheme);
+  };
+  return { theme, toggle };
 }
 
 /** Sun/moon pair that cross-rotates, so the swap reads as one motion. */
@@ -60,14 +71,14 @@ export function ThemeToggle({ variant = "text", size = "md" }: ThemeToggleProps)
 
   if (variant === "icon") {
     return (
-      <IconButton label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} variant="quiet" size={size} onClick={toggle}>
+      <IconButton label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} variant="quiet" size={size} onClick={(event) => toggle(event.currentTarget)}>
         {icons}
       </IconButton>
     );
   }
 
   return (
-    <Button variant="secondary" size="sm" startIcon={icons} onClick={toggle}>
+    <Button variant="secondary" size="sm" startIcon={icons} onClick={(event) => toggle(event.currentTarget)}>
       {theme === "dark" ? "Light" : "Dark"}
     </Button>
   );

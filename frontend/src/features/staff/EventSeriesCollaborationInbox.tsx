@@ -58,7 +58,7 @@ export function EventSeriesCollaborationInbox({ makerspaceId }: { makerspaceId: 
         onSuccess: () => showToast(accept ? "Series invitation accepted" : "Series invitation declined", { tone: "success" }),
         onError: (error) => showToast(eventErrorText(error), { tone: "error" }),
       })}
-      error={respond.error ? "Could not respond to the series invitation." : null}
+      error={respond.error ? "Couldn't respond to the series invitation." : null}
     />
   );
 }

@@ -61,7 +61,7 @@ export function EventSeriesCollaborators({ seriesId, makerspaceId }: { seriesId:
         onSuccess: () => { done(); showToast(`${row.makerspace_name} removed`, { tone: "success" }); },
         onError: (error) => { done(); failed(error); },
       })}
-      error={query.error || replace.error || remove.error ? "Could not update series partners." : null}
+      error={query.error || replace.error || remove.error ? "Couldn't update series partners." : null}
     />
   );
 }

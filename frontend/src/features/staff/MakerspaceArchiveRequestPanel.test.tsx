@@ -99,7 +99,7 @@ describe("MakerspaceArchiveRequestPanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: "File request" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Please wait one hour after the last archive request before filing another.",
+      "Wait one hour after the last archive request before filing another.",
     );
     expect(screen.queryByText("archive_request_cooldown")).not.toBeInTheDocument();
   });

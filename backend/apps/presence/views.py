@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404
 from apps.accounts import rbac
 from apps.admin_api.permissions import IsActiveStaff
 from apps.hardware_requests.exceptions import ErrorSerializer
+from apps.makerspaces.guards import require_member_self_service
 from apps.makerspaces.lookup import get_public_makerspace
 from apps.makerspaces.servability import servable_queryset
 from apps.presence import services
@@ -36,6 +37,7 @@ class PresenceStartView(APIView):
     @extend_schema(tags=["Presence"], request=PresenceStartSerializer, responses={201: PresenceSessionSerializer, **ERRORS})
     def post(self, request, makerspace_slug):
         makerspace = get_public_makerspace(makerspace_slug)
+        require_member_self_service(makerspace)
         serializer = PresenceStartSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         session = services.start_session(
@@ -52,11 +54,14 @@ class PresenceCurrentView(APIView):
     @extend_schema(tags=["Presence"], request=None, responses={200: PresenceCurrentSerializer, **ERRORS})
     def get(self, request, makerspace_slug):
         makerspace = get_public_makerspace(makerspace_slug)
+        require_member_self_service(makerspace)
         session = services.current_session(request.user, makerspace)
         return Response(PresenceCurrentSerializer({"active": bool(session), "session": session}).data)
 
 
 class PresenceEndView(APIView):
+    # Deliberately NOT module-gated: ending a session only removes authority, and a member
+    # who checked in before the module went off must still be able to check out.
     permission_classes = [IsAuthenticated]
 
     @extend_schema(tags=["Presence"], request=None, responses={200: PresenceCurrentSerializer, **ERRORS})

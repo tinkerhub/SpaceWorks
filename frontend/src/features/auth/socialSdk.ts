@@ -28,7 +28,7 @@ function ownershipCheck(isOwned: OwnershipCheck = () => true) {
   return () => epoch === getSessionGeneration() && isOwned();
 }
 function requireOwnership(isOwned: OwnershipCheck) {
-  if (!isOwned()) throw new Error("Sign-in is no longer active. Please try again.");
+  if (!isOwned()) throw new Error("Sign-in is no longer active. Try again.");
 }
 
 const OIDC_NONCE_PREFIX = "spaceworks.oidc.nonce.";
@@ -63,7 +63,7 @@ function loadScript(src: string) {
     script.async = true;
     script.defer = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Unable to load the identity provider."));
+    script.onerror = () => reject(new Error("Couldn't load the identity provider."));
     document.head.appendChild(script);
   });
   scripts.set(src, pending);
@@ -211,7 +211,7 @@ export async function completeOidcBrowserCallback(isOwned?: OwnershipCheck): Pro
     // The backend still refuses the callback because the nonce is mandatory.
   }
   clearOidcQuery();
-  if (!nonce) throw new Error("Identity-provider sign-in expired. Please try again.");
+  if (!nonce) throw new Error("Identity-provider sign-in expired. Try again.");
   requireOwnership(current);
   const result = await publicV1Request<SocialLoginResult>("/auth/social/oidc/callback", {
     method: "POST",

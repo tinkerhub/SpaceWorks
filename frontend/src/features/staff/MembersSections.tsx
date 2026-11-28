@@ -21,6 +21,7 @@ import {
 } from "../../components/ui";
 import type { MembershipRequest } from "../../generated/api";
 import type { MemberRole } from "./MembersRoster";
+import { formatTime } from "../../lib/format";
 
 export type Presence = { display_name: string; role_label: string; started_at: string; expires_at: string };
 
@@ -58,7 +59,7 @@ export function MembersInvitations({
             </Dropdown>
           </Field>
           <Field label="Invite email">
-            <Input type="email" value={inviteEmail} onChange={(event) => onInviteEmailChange(event.target.value)} />
+            <Input type="email" autoComplete="off" value={inviteEmail} onChange={(event) => onInviteEmailChange(event.target.value)} />
           </Field>
           <Button type="submit" variant="secondary" disabled={!inviteEmail || !selectedRole} loading={inviting} loadingLabel="Sending…">
             Send invite
@@ -82,12 +83,13 @@ export function MembersInvitations({
                   <TD><StatusChip size="sm" tone={requestTones[row.state] ?? "neutral"}>{humanize(row.state)}</StatusChip></TD>
                   <TD>
                     {row.state === "requested" || row.state === "invited" ? (
-                      <div className="flex justify-end gap-2">
+                      <div className="flex flex-wrap justify-end gap-2">
                         {/* A join request takes the role picked above; an invitation keeps the
-                            role it was sent with, and is approvable once its invitee claimed it. */}
-                        {row.state === "requested" || row.user ? (
+                            role it was sent with, and is approvable only once its invitee
+                            ACCEPTED it -- the server refuses an approval before that. */}
+                        {canApprove(row) ? (
                           <Button size="sm" variant="primary" disabled={approving || !approvalRole(row, selectedRole)} onClick={() => onApprove(row.id, approvalRole(row, selectedRole))}>Approve</Button>
-                        ) : null}
+                        ) : <span className="self-center text-caption text-ink-muted">Waiting for the invitee to accept</span>}
                         <Button size="sm" variant="danger-quiet" disabled={revoking} onClick={() => onRevoke(row.id)}>Revoke</Button>
                       </div>
                     ) : null}
@@ -114,7 +116,7 @@ export function MembersPresence({ rows, loading }: { rows: Presence[]; loading: 
           <TR key={`${row.display_name}-${row.started_at}`}>
             <TD className="font-semibold">{row.display_name}</TD>
             <TD className="text-ink-secondary">{row.role_label}</TD>
-            <TD className="text-ink-secondary">{new Date(row.expires_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</TD>
+            <TD className="text-ink-secondary">{formatTime(row.expires_at)}</TD>
           </TR>
         ))}
       </TBody>
@@ -138,6 +140,14 @@ export function MembersWaiver({ waiver, onChange, action }: {
       {action}
     </div>
   );
+}
+
+/** `approvable` is server-derived (claimed, or the unverified-invitee escape hatch). Until the
+ * generated types carry it, an older server's row falls back to the previous "bound to an
+ * account" reading. */
+export function canApprove(row: MembershipRequest & { approvable?: boolean }) {
+  if (row.state === "requested") return true;
+  return row.approvable ?? Boolean(row.user);
 }
 
 function approvalRole(row: MembershipRequest, selectedRole: number | null) {

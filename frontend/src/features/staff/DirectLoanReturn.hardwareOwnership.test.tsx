@@ -20,7 +20,7 @@ function openReturn(label = "Scope loan A") {
 }
 async function fillReturn() {
   await uploadPhoto("Return photo");
-  setValue("Return notes", "One unit damaged, meter missing");
+  setValue("Return remark", "One unit damaged, meter missing");
   setValue("Return QR scan", "BOX-RETURN-A");
   setValue("Returned", "1");
   setValue("Damaged", "1");
@@ -32,11 +32,11 @@ it("current direct return requires photo/notes/scan/all outcomes and freezes its
   const view = mountHardware(<DirectLoans makerspace={maker} />);
   await screen.findByText("Scope loan A");
   openReturn();
-  const submit = dialog().getByRole("button", { name: "Submit return" });
+  const submit = dialog().getByRole("button", { name: "Record return" });
   expect(submit).toBeDisabled();
   await uploadPhoto("Return photo");
   expect(submit).toBeDisabled();
-  setValue("Return notes", "One unit damaged, meter missing");
+  setValue("Return remark", "One unit damaged, meter missing");
   expect(submit).toBeDisabled();
   setValue("Return QR scan", "BOX-RETURN-A");
   setValue("Returned", "1");
@@ -50,7 +50,7 @@ it("current direct return requires photo/notes/scan/all outcomes and freezes its
   const form = document.getElementById("direct-loan-return-form")!;
   act(() => {
     fireEvent.submit(form);
-    setValue("Return notes", "Later note");
+    setValue("Return remark", "Later note");
     setValue("Return QR scan", "LATER-CODE");
     setValue("Damaged", "0");
     setValue("UNIT-61", "returned");
@@ -59,7 +59,7 @@ it("current direct return requires photo/notes/scan/all outcomes and freezes its
   });
   await paused(view.client);
   expect(returns(net.calls)).toHaveLength(0);
-  expect(field("Return notes")).toHaveValue("One unit damaged, meter missing");
+  expect(field("Return remark")).toHaveValue("One unit damaged, meter missing");
   expect(field("UNIT-61")).toHaveValue("missing");
   await resume(view.client);
   await screen.findByText("Return recorded.");
@@ -102,13 +102,13 @@ it.each(["success", "error"])("old return %s/finally cannot close or unlock B's 
   await screen.findByText("Scope loan B");
   openReturn("Scope loan B");
   await fillReturn();
-  setValue("Return notes", "B return draft");
+  setValue("Return remark", "B return draft");
   fireEvent.submit(document.getElementById("direct-loan-return-form")!);
   await waitFor(() => expect(count).toBe(2));
   await release(responseA, outcome === "success" ? json({ id: 81 }) : json({ detail: "Old return error" }, 409));
   expect(screen.getByRole("heading", { name: "Return Scope loan B" })).toBeVisible();
-  expect(field("Return notes")).toHaveValue("B return draft");
-  expect(field("Return notes")).toBeDisabled();
+  expect(field("Return remark")).toHaveValue("B return draft");
+  expect(field("Return remark")).toBeDisabled();
   expect(screen.queryByText(/Return recorded\.|Old return error/)).not.toBeInTheDocument();
   expect(returns(net.calls)).toHaveLength(2);
   await release(responseB, json({ id: 82 }));
@@ -137,8 +137,8 @@ it("a current return marked scan-optional remains photo/notes-required and submi
   await screen.findByText("Scope loan A");
   openReturn();
   await uploadPhoto("Return photo");
-  expect(dialog().getByRole("button", { name: "Submit return" })).toBeDisabled();
-  setValue("Return notes", "All units intact");
+  expect(dialog().getByRole("button", { name: "Record return" })).toBeDisabled();
+  setValue("Return remark", "All units intact");
   fireEvent.submit(document.getElementById("direct-loan-return-form")!);
   await screen.findByText("Return recorded.");
   expect(returns(net.calls)[0].body).toEqual({ evidence_id: 71, notes: "All units intact", qr_payload: "",

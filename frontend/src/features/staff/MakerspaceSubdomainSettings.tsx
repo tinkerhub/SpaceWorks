@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Card, CardHeader, ErrorText, Field, Input, SettingsRow, Skeleton, StatusChip, useToast } from "../../components/ui";
 import { staffRequest } from "../../lib/api";
 import { errorText, type Makerspace, useStaffGet } from "./panels/shared";
+import { formatDateTime } from "../../lib/format";
 
 type Props = {
   makerspace: Makerspace;
@@ -93,7 +94,7 @@ export function MakerspaceSubdomainSettings({ makerspace, settings }: Props) {
               />
             </Field>
             <Button variant="primary" type="submit" disabled={submitDisabled} loading={submitRequest.isPending} loadingLabel="Sending…">
-              Submit request
+              Send request
             </Button>
           </form>
         )}
@@ -115,7 +116,7 @@ export function MakerspaceSubdomainSettings({ makerspace, settings }: Props) {
                 <StatusChip tone={statusTone(request.status)} size="sm">{statusLabel(request.status)}</StatusChip>
                 {request.note ? <span className="text-ink-muted">{request.note}</span> : null}
                 <time className="text-caption text-ink-muted" dateTime={request.created_at}>
-                  {new Date(request.created_at).toLocaleString()}
+                  {formatDateTime(request.created_at)}
                 </time>
               </li>
             ))}

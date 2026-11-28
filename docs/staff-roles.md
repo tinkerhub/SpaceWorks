@@ -17,21 +17,24 @@ community membership, not a staff role). A Space Manager sees only roles inside 
 so never **Space Manager** itself; a superadmin sees every staff role.
 
 Row actions: **Change role**, **Reset password**, **Revoke**, and (superadmin only) **Restrict** /
-**Restore**.
+**Restore**. A restricted **member** can still sign in, but only to return what they hold (their items
+out and the self-checkout Return flow); a restricted **staff** account cannot sign in at all, and a
+suspended account of either kind is refused everywhere. Restriction applies to a signed-in session at
+once, including at the member's next self-checkout.
 
 ## Making staff from /control/
 
 A superadmin can do the same thing in the Django control plane, which is how the first Space Manager
 of a makerspace is usually created; that Space Manager then adds everyone else from the console.
 
-1. **Users → Add user**: username and password, then **Save and continue editing**.
+1. **People & access → Users → Add user**: username and password, then **Save and continue editing**.
 2. Under **Makerspace memberships**, **Add another**, pick the makerspace and its role
    (for example *Tinker Space · Space Manager*), then **Save**.
 
 The **Role** field on the user page is a legacy label and grants nothing: sign-in is decided only by
 memberships, so a user labelled Space Manager with no membership gets "Staff access is required."
 (`/control/` warns when you save one). A membership can also be added from the makerspace's own page
-or **Makerspace memberships → Add**. Role changes there are audited; to remove someone, select the
+or **People & access → Staff memberships → Add**. Role changes there are audited; to remove someone, select the
 membership and run **Revoke selected memberships** (memberships are not deleted). A saved membership
 cannot be moved to another user or makerspace; revoke it and add a new one. Granting checks the same
 archive and staff-quota rules as **Add staff**. Hidden makerspaces are not listed and refuse this
@@ -44,13 +47,79 @@ Every makerspace starts with four protected roles. They can be renamed and narro
 | Role | Actions | Console sections |
 |---|---|---|
 | **Space Manager** | Everything grantable: requests, handouts, returns, evidence, inventory, QR, machines, printing, events, bookings, audit, `manage_makerspace` | Everything for the makerspace, including Users and Settings. Not Platform settings, Modules or Tenant migration (superadmin only) |
-| **Inventory Manager** | Full hardware lifecycle (`accept_request`, `reject_request`, `assign_box`, `issue_request`, `issue_direct_loan`, `return_request`, `upload_evidence`), `edit_inventory`, `view_inventory`, `manage_qr`, `view_audit` | Dashboard, Notifications, Requests, Direct handout, Ledger, Transfers, Stocktake, To Buy, Inventory, Categories, To-be-fixed, Containers, Bulk import, QR tools, Scanner, Reports, Accountability, Warranties, Audit log, Email templates. **No** Machines, Users, Settings, Members |
+| **Inventory Manager** | Full hardware lifecycle (`accept_request`, `reject_request`, `assign_box`, `issue_request`, `issue_direct_loan`, `return_request`, `upload_evidence`), `edit_inventory`, `view_inventory`, `manage_qr`, `view_audit` | Dashboard, Notifications, Requests, Direct handout, Ledger, Transfers, Stocktake, To Buy, Inventory, Categories, Fix shelf, Containers, Bulk import, QR tools, Scanner, Reports, Overdue & problems, Warranties, Audit log, Email templates. **No** Machines, Users, Settings, Members |
 | **Machine Manager** | Manage machines (`manage_machines`), including scoped printing and job handover | Dashboard, Job handover, To Buy, Machines (including pricing and the free threshold for the machine types it manages; online payment stays with the Space Manager), Warranties, Email templates |
 | **Member** | None | None. A role with no actions is a community membership |
+
+### Actions that include others
+
+Some actions bring another with them, so a role never gets a console section it cannot open:
+
+| Ticking | Also gives | Why |
+|---|---|---|
+| `edit_inventory` | `view_inventory` | Fix shelf, Categories, Stocktake and Transfers all list the inventory first |
+| `manage_qr` | `view_inventory` | QR tools, Scanner and Containers pick items from the inventory |
+| `issue_direct_loan` | `view_inventory` | Direct handout picks the item from the inventory |
+| `manage_machines` | job handover (`collect_service_request`) | Machine managers hand over their own finished jobs |
+
+The role editor shows the included action ticked and locked, with "Included with ...". It is not
+saved into the role: untick the action that includes it and it goes away again. A front-desk role
+holding only `issue_direct_loan` still gets the narrow handover console.
 
 On top of the role, **a section whose module is off is not shown at all** (for example no Machines
 without `machines`, no Stocktake without `stocktake`, no Members without `membership`). Turning the
 module back on brings the section and its data back.
+
+**Email templates** lists only the messages a role may edit: hardware messages for `edit_inventory`,
+printing and maintenance messages for `manage_machines` (limited to the machine types in its scope),
+event messages for `manage_events` and booking messages for `manage_bookings`.
+A machine role whose scope reaches none of them sees "No templates to edit".
+
+**Reports** needs `view_audit`, `edit_inventory` or `manage_makerspace`; `view_inventory` alone does not
+open it. **Overdue & problems** needs `view_audit`, and triaging a problem report there also needs
+`edit_inventory`. **Direct handout** shows for `issue_direct_loan` or `return_request`: the new-handout
+form needs `issue_direct_loan`, the Return button needs `return_request`, so a return-only role sees just
+the handout list with Return. Someone who reaches a
+makerspace only through an **organization** (no membership of their own there) gets no Dashboard,
+Notifications or Machines in it; those pages follow makerspace membership.
+
+**Settings** opens for `manage_makerspace` alone; it no longer also needs `view_inventory`. **Machines**
+is hidden from a machine role whose machine scope reaches nothing (no type, machine or personal type
+selected), because the server refuses its machine list; select a scope and the tab returns. **View
+issue photo** / **View return photo** buttons, and the issue photo shown for comparison during a return,
+appear only for roles holding `upload_evidence` — opening a stored photo needs it.
+
+## Invitations, revoked members and verifiers
+
+**An invitation must be accepted before you can approve it** — staff roles included. An address
+that happened to match an existing account at invite time is not acceptance, so the request queue
+(**Members → Requests**, or **Users → Invitations** with `membership` off) shows **Waiting for the
+invitee to accept** and no Approve button until the invitee signs in and claims it. One exception
+keeps no-SMTP self-hosts working: an invitee whose account email is unverified cannot claim at all,
+so you can still approve them directly. Join requests are unaffected.
+
+**A member you revoked cannot rejoin on their own.** On an *open* makerspace their Join becomes a
+join request in your queue (marked as a rejoin in the audit log); approve or revoke it as usual. A
+peer's referral cannot bring them back either. Re-admitting a revoked member raises a **fresh
+membership dues charge** at the current price; earlier charges stay as history.
+
+**Delegated verifiers.** Turning on *can verify* for a member gives them a **Verify members** section
+in their member area: the space's unverified active members (name and username only, never their
+own row) with a Verify button. Each verification is audited as `membership.verified`.
+
+## Organization admins and organized events
+
+People who hold an organization role see an **Organization** button in the console header (and on
+the makerspace picker, even with no makerspace role at all). It opens a page outside any makerspace:
+
+- **Profile** — editable with *manage organization profile*.
+- **Invitations** and **Members** — with *manage organization members*: create a single-use invitation
+  link (shown once; copy it then), revoke unused ones, and see who holds a role.
+- **Organized events** — for an organization granted event management: every event your
+  organizations organize, at every host makerspace.
+
+It never appears for staff without an organization role, for superadmins (they use `/control/`), or on
+a site pinned to one makerspace, whose staff session cannot reach organization data.
 
 ## Cancelling an accepted hardware request
 
@@ -61,7 +130,8 @@ history. There is no public cancellation action, and handover actions alone do n
 `/control/` per-request review page requires explicit confirmation; there is no bulk cancellation.
 
 In the API, reject-only staff can read pending and accepted requests and rejected/cancelled history.
-Active loans still require `issue_request`; issue holders retain the full terminal history. A cancellation
+Active loans require `issue_request` or `return_request`, so a return-only role can find what to take
+back; it does not see the handover queue or history. Issue holders retain the full terminal history. A cancellation
 refuses inconsistent or ambiguous pooled stock without making repairs. The reason is protected staff data;
 audit history records who cancelled, when, and that a reason was recorded, without copying the reason.
 
@@ -77,6 +147,15 @@ the role's types/machines **plus** their personal types. Personal types require 
 includes **Manage machines**; they never grant the permission themselves. With neither role nor
 personal scope selected, a scoped manager manages nothing. The built-in Machine Manager starts
 linked to every built-in type. A Space Manager always covers every machine, including future types.
+
+Selecting an **individual machine** gives that role every setting of that machine: its details and
+status, public listing, usage and error logs, linked consumables, operators, documents, maintenance,
+warranty, retiring it, manual usage, stock reserved for it, and the service requests queued for it.
+It does not reach other machines of the same type, and it does not reach what the whole type shares:
+adding machines of that type, the type's pricing and settings, and **type-wide** consumable stock. That
+shared stock is listed so the role's machines can draw from it, without Adjust stock or visibility
+controls; **Add consumable pool** adds stock for one of the role's own machines instead. Select the
+type when someone should manage all of it.
 
 For **one Inventory Manager who also handles printing**, create a custom role starting from the
 Inventory Manager preset and enable **Manage machines**. Save and reopen it, then select **3D Printer**
@@ -113,10 +192,14 @@ handout actions you want:
 | Action | Lets them |
 |---|---|
 | `view_inventory` | See the inventory |
-| `assign_box`, `issue_request` | Hand over accepted requests (issue photo always required; container optional, with its scan required if assigned; each individually tracked unit needs its own QR scan) |
+| `assign_box`, `issue_request` | Hand over accepted requests (issue photo always required; container optional, with its scan required if assigned; each individually tracked unit needs its own QR scan). A container holds one request at a time: one assigned to another open request is refused until that request is returned or cancelled |
 | `issue_direct_loan` | Make a direct handout without a request |
 | `return_request`, `upload_evidence` | Take returns with a photo and remark |
 | `collect_service_request` | Hand finished machine jobs to their owners |
+
+Issuing and returning always need a photo, so a role with `issue_request`, `issue_direct_loan` or
+`return_request` but no `upload_evidence` can never finish a handover; the role editor warns when you
+build one. It is a warning, not an automatic grant.
 
 A role holding only these actions gets a narrow console at `/guest-admin` with just **Requests**,
 **Direct handout** and **Job handover**. Add any other action (for example `accept_request`) and the
@@ -129,19 +212,17 @@ person gets the full console instead.
   already holds it. The Space Manager role must always keep `manage_makerspace`.
 - `transfer_stock` and `manage_staff` are superadmin-only and cannot be given to any role.
 
-## Stocktake: two people
+## Stocktake approval
 
 Counting and completing a stocktake needs `edit_inventory`. **Approving or applying** it needs
-`manage_makerspace` **and a different person from the one who completed the count**, so a Space
-Manager cannot approve their own count. A superadmin may approve any count, including their own
-(except in a makerspace hidden from superadmins, where the two-person rule applies to them too). The
-refusal reads:
+`manage_makerspace` (a Space Manager, or a superadmin outside a makerspace hidden from them). The
+person who completed the count **may approve and apply it themselves**: a space with one Space
+Manager does not need a second person. The record still shows who counted and who approved, and the
+approval audit entry names both. Anyone else, an Inventory Manager included, is refused with:
 
-> Approving or applying this stocktake needs manage_makerspace, and a different person from the one
-> who completed it.
+> Approving or applying this stocktake needs manage_makerspace.
 
-A completed count notifies with **Stocktake awaiting approval**. Plan for a second Space Manager (or
-the superadmin) to approve.
+A completed count notifies with **Stocktake awaiting approval**.
 
 ## Passwords
 

@@ -1,7 +1,6 @@
-"""B-F01: individual stocktakes count real units, with four-eyes review."""
+"""B-F01: individual stocktakes count real units, with Space Manager review."""
 
 import pytest
-from rest_framework.exceptions import ValidationError
 
 from apps.inventory.models import InventoryAsset
 from apps.operations import services
@@ -24,7 +23,7 @@ def _review_and_apply(ctx, session):
     reviewer = authenticated_client(ctx.reviewer)
     base = f"/api/v1/admin/stocktakes/{session.pk}"
     assert counter.post(f"{base}/complete", {}, format="json").status_code == 200
-    # Inventory staff count; a distinct Space Manager signs off and applies.
+    # Inventory staff count but cannot approve (no manage_makerspace); a Space Manager signs off.
     assert counter.post(f"{base}/approve", {}, format="json").status_code == 403
     assert reviewer.post(f"{base}/approve", {}, format="json").status_code == 200
     applied = reviewer.post(f"{base}/apply-adjustments", {}, format="json")
@@ -76,7 +75,10 @@ def test_individual_aggregate_after_asset_count_refused_without_extra_line():
 
 
 @pytest.mark.parametrize("entrypoint", ["api", "service"])
-def test_legacy_individual_aggregate_apply_rolls_back_earlier_quantity_line(entrypoint):
+def test_legacy_individual_aggregate_line_is_skipped_without_phantom_stock(entrypoint):
+    # An aggregate line on a unit-tracked item (legacy, or counted before a conversion) is
+    # skipped at apply with a reason; it never writes phantom stock and never blocks the
+    # earlier quantity line.
     ctx = inventory_context()
     session = StocktakeSession.objects.create(makerspace=ctx.source, started_by=ctx.counter)
     first = StocktakeLine.objects.create(
@@ -90,21 +92,26 @@ def test_legacy_individual_aggregate_apply_rolls_back_earlier_quantity_line(entr
     assert list(session.lines.values_list("pk", flat=True)) == [first.pk, legacy.pk]
     session = services.complete_stocktake(ctx.counter, session)
     session = services.approve_stocktake(ctx.reviewer, session)
-    before = operation_state()
 
     if entrypoint == "service":
-        with pytest.raises(ValidationError):
-            services.apply_stocktake_adjustments(ctx.reviewer, session)
+        skipped = services.apply_stocktake_adjustments(ctx.reviewer, session).skipped_lines
     else:
         response = authenticated_client(ctx.reviewer).post(
             f"/api/v1/admin/stocktakes/{session.pk}/apply-adjustments", {}, format="json",
         )
-        assert response.status_code == 400, response.data
+        assert response.status_code == 200, response.data
+        skipped = response.data["skipped_lines"]
 
-    assert operation_state() == before
+    assert [line["line_id"] for line in skipped] == [legacy.pk]
     session.refresh_from_db()
-    assert session.status == StocktakeSession.Status.APPROVED
-    assert not StocktakeLedgerEntry.objects.filter(stocktake=session).exists()
+    assert session.status == StocktakeSession.Status.APPLIED
+    ctx.individual.refresh_from_db()
+    assert (ctx.individual.available_quantity, ctx.individual.total_quantity) == (1, 1)
+    assert ctx.individual.assets.count() == 1
+    assert not StocktakeLedgerEntry.objects.filter(line=legacy).exists()
+    assert list(session.ledger_entries.values_list("product_id", "bucket", "delta")) == [
+        (ctx.product.pk, "available", -1),
+    ]
 
 
 @pytest.mark.parametrize(

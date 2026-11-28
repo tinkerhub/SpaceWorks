@@ -95,3 +95,72 @@ def move_asset_status(asset, new_status):
     asset.status = new_status
     asset.save(update_fields=["status", "updated_at"])
     return asset
+
+
+_RETIRE_BLOCKED = {InventoryAsset.Status.RESERVED, InventoryAsset.Status.ISSUED}
+
+
+def retire_asset(asset, actor):
+    """Take one serialized unit out of inventory for good and revoke its QR.
+
+    RETIRED is outside every quantity bucket, so the product total drops by one after
+    the reconcile. Lock order follows handover: QR rows, the asset row, then the
+    product row. The caller must be inside transaction.atomic() and should already
+    hold the makerspace module lock. Raises InsufficientStock with an actionable
+    message on every refusal.
+    """
+    from apps.audit import services as audit
+    from apps.inventory.asset_qr_revocation import (
+        lock_active_asset_qrs,
+        refuse_if_on_active_loan,
+        revoke_locked_asset_qrs,
+    )
+
+    if not connection.in_atomic_block:
+        raise RuntimeError("retire_asset must be called inside transaction.atomic().")
+    qrs = lock_active_asset_qrs(asset.makerspace_id, [asset.pk])
+    locked = (
+        InventoryAsset.objects.select_for_update(of=("self",))
+        .select_related("product", "makerspace")
+        .get(pk=asset.pk)
+    )
+    tag = locked.asset_tag
+    if locked.product.tracking_mode != TrackingMode.INDIVIDUAL:
+        raise InsufficientStock("Only units of individually tracked items can be retired.")
+    if locked.status == InventoryAsset.Status.RETIRED:
+        raise InsufficientStock(f"Unit {tag} is already retired.")
+    if locked.status in _RETIRE_BLOCKED:
+        raise InsufficientStock(
+            f"Unit {tag} is {locked.status} on an open request. Retire it after it is returned."
+        )
+    refuse_if_on_active_loan(
+        locked.makerspace, qrs,
+        lambda _qr: f"Unit {tag} is on an open loan. Retire it after it is returned.",
+    )
+
+    product = InventoryProduct.objects.select_for_update().get(pk=locked.product_id)
+    reconcile_individual_product_from_assets(product)
+    if locked.status == InventoryAsset.Status.AVAILABLE and product.available_quantity < 1:
+        raise InsufficientStock(
+            f"Every available unit of {product.name} is held for an accepted request. "
+            "Retire this unit after the request is issued or cancelled."
+        )
+    previous_status = locked.status
+    locked.status = InventoryAsset.Status.RETIRED
+    locked.save(update_fields=["status", "updated_at"])
+    revoked = revoke_locked_asset_qrs(actor, locked.makerspace, qrs, reason="asset_retired")
+    reconcile_individual_product_from_assets(product)
+    audit.record(
+        actor,
+        "asset.retired",
+        makerspace=locked.makerspace,
+        target=locked,
+        meta={
+            "product_id": product.pk,
+            "asset_tag": tag,
+            "previous_status": previous_status,
+            "revoked_qr_ids": revoked,
+            "total_quantity": product.total_quantity,
+        },
+    )
+    return locked

@@ -23,6 +23,7 @@ export function QueueSection({
   query,
   emptyDescription,
   canViewAudit,
+  canViewEvidence = true,
   actions,
   headingAction,
   collapsed = false,
@@ -32,6 +33,7 @@ export function QueueSection({
   query: QueuePage;
   emptyDescription: string;
   canViewAudit: boolean;
+  canViewEvidence?: boolean;
   actions: (row: HardwareRequest) => ReactNode;
   headingAction?: ReactNode;
   /** Heading only; the list is neither shown nor counted. */
@@ -54,7 +56,7 @@ export function QueueSection({
           {query.isLoading ? (
             <RequestListSkeleton />
           ) : (
-            <RequestList rows={query.results} canViewAudit={canViewAudit} label={title} emptyTitle={`Nothing in ${title.toLowerCase()}`} emptyDescription={emptyDescription} actions={actions} />
+            <RequestList rows={query.results} canViewAudit={canViewAudit} canViewEvidence={canViewEvidence} label={title} emptyTitle={`Nothing in ${title.toLowerCase()}`} emptyDescription={emptyDescription} actions={actions} />
           )}
           <ErrorBlock error={query.error} />
           <Pagination page={query.page} totalPages={query.totalPages} onChange={query.setPage} count={query.count} pageSize={query.pageSize} />

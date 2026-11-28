@@ -269,10 +269,14 @@ def test_cancelled_reregistration_replaces_contact_and_answers():
     )
 
     assert response.status_code == 201
+    # A re-registration is a NEW row; the cancelled row is history and keeps what it had.
     registration.refresh_from_db()
-    assert (registration.name, registration.email, registration.phone) == (
+    assert registration.status == EventRegistration.Status.CANCELLED
+    assert (registration.name, registration.phone) == ('Old name', 'old-phone')
+    fresh = EventRegistration.objects.exclude(pk=registration.pk).get(event=event, member=user)
+    assert (fresh.name, fresh.email, fresh.phone) == (
         'New name',
         'guest@example.com',
         'new-phone',
     )
-    assert registration.custom_answers['answers'][0]['value'] == 'New answer'
+    assert fresh.custom_answers['answers'][0]['value'] == 'New answer'

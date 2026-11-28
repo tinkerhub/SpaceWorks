@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 
+import { useDelightTouch } from "../../components/delight/useDelight";
 import { Callout, Card, EmptyState, Skeleton, buttonClasses } from "../../components/ui";
+import { cn } from "../../lib/cn";
 import { StatusResult } from "./PublicPrintRequestParts";
 import type { PrintStatus } from "./publicApi";
 
@@ -8,16 +10,17 @@ type StatusProps = { submitted: boolean; tokenStatus?: PrintStatus; tokenStatusP
 
 export function PrintStatusPanel({ submitted, tokenStatus, tokenStatusPending, tokenStatusError }: StatusProps) {
   const empty = !tokenStatus && !tokenStatusPending && !tokenStatusError;
+  const arrive = useDelightTouch("result");
   return (
     <Card className="lg:sticky lg:top-20">
       <h2 className="text-h4 text-ink">Status tracker</h2>
       {submitted ? (
-        <Callout className="mt-4" tone="success" role="status" title="Request submitted">
+        <Callout className={cn("mt-4", arrive)} tone="success" role="status" title="Request submitted">
           This browser keeps its private token; do not share the link.
         </Callout>
       ) : null}
       {empty ? (
-        <p className="mt-3 text-body-ui text-ink-muted">Submit a print request and its progress shows up here.</p>
+        <p className="mt-3 text-body-ui text-ink-muted">Send a print request and its progress shows up here.</p>
       ) : (
         <div className="mt-4">
           <StatusResult error={tokenStatusError} isPending={tokenStatusPending} status={tokenStatus} />
@@ -38,7 +41,7 @@ export function PrintAccessLoadingPanel() {
 }
 
 export function PrintAccessErrorPanel() {
-  return <EmptyState tone="error" title="Printer service didn't load" description="Could not load printer service. Try again in a moment." />;
+  return <EmptyState tone="error" title="Printer service didn't load" description="Couldn't load printer service. Try again in a moment." />;
 }
 
 export function PrintUnavailablePanel({ catalogPath, tokenStatus, tokenStatusPending, tokenStatusError }: { catalogPath: string; tokenStatus?: PrintStatus; tokenStatusPending: boolean; tokenStatusError: Error | null }) {

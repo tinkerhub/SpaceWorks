@@ -11,7 +11,6 @@ from apps.apiclients.throttling import ClientTierRateThrottle
 from apps.checkin.principal import resolve_request_principal
 from apps.checkin.throttles import CheckinMidUploadThrottle
 from apps.hardware_requests import checkin_submit
-from apps.hardware_requests.public_view_helpers import _enforce_throttles
 from apps.machines.models import MachineType
 from apps.machines.public_service_catalog import public_service_types, resolve_public_service_type
 from apps.machines.public_service_intake import public_service_status, stage_typed_upload, validate_type_upload
@@ -73,14 +72,11 @@ class PublicMachineServiceUploadView(APIView):
         data = serializer.validated_data
         machine_type = resolve_public_service_type(makerspace, data["machine_type_id"])
         validate_type_upload(machine_type, data)
-        mid = None
-        if checked_in:
-            mid = checkin_submit.require_mid(data)
-            checkin_submit.charge_mid_throttle(
-                request, self, makerspace, mid, _enforce_throttles,
-                throttles=(CheckinMidUploadThrottle,),
-            )
-        principal = resolve_request_principal(makerspace, request, mid=mid, typed_name=data.get("name", ""))
+        mid = checkin_submit.require_mid(data) if checked_in else None
+        principal = resolve_request_principal(
+            makerspace, request, mid=mid, typed_name=data.get("name", ""),
+            view=self, throttles=(CheckinMidUploadThrottle,),
+        )
         actor = principal.user if principal is not None else request.user
         return Response(stage_typed_upload(makerspace, data, actor), status=status.HTTP_201_CREATED)
 

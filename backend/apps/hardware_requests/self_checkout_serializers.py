@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -7,7 +9,8 @@ class _CheckinPrincipalSerializer(serializers.Serializer):
     name = serializers.CharField(required=False, allow_blank=True, max_length=200)
 
     def to_internal_value(self, data):
-        if not self.context.get("checkin_submission", False):
+        # A non-object body falls through to DRF's own 400 rather than a 500 here.
+        if isinstance(data, Mapping) and not self.context.get("checkin_submission", False):
             # These inputs have no meaning outside the checked-in policy. Drop them
             # before field validation so adding the seam cannot change legacy
             # responses for callers that happened to include similarly named keys.

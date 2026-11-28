@@ -16,11 +16,17 @@ from apps.events.models import (
     Event,
     EventCollaborator,
     EventOrganizer,
+    EventRegistration,
     EventSeries,
 )
 from apps.events.services_recurrence import (
     occurrences,
     validate_series_recurrence,
+)
+from apps.events.services_series_preview import (
+    ACTIVE_REGISTRATION_STATUSES,
+    RECURRENCE_FIELDS,
+    recurrence_changed as _recurrence_changed,
 )
 from apps.events.services_calendar import (
     CALENDAR_SERIES_FIELDS,
@@ -36,10 +42,6 @@ TEMPLATE_FIELDS = frozenset({
     "title", "description", "location", "location_kind", "custom_form", "capacity",
     "payment_amount", "registration_requires_approval",
     "registration_cutoff_lead_minutes", "is_public",
-})
-RECURRENCE_FIELDS = frozenset({
-    "recurrence_timezone", "dtstart_local_date", "dtstart_local_time",
-    "recurrence_rule", "duration_minutes",
 })
 SERIES_FIELDS = TEMPLATE_FIELDS | RECURRENCE_FIELDS
 
@@ -213,7 +215,7 @@ def _update_series(series, *, actor, effective_from=None, guard, **changes):
     unknown = set(changes) - SERIES_FIELDS
     if unknown:
         raise serializers.ValidationError({field: "This field cannot be updated." for field in unknown})
-    recurrence_changed = bool(set(changes) & RECURRENCE_FIELDS)
+    recurrence_changed = _recurrence_changed(locked, changes)
     if recurrence_changed and locked.status == EventSeries.Status.PUBLISHED and effective_from is None:
         raise serializers.ValidationError({"effective_from": "Required for a published schedule change."})
     cutoff = effective_from or timezone.now()
@@ -234,9 +236,16 @@ def _update_series(series, *, actor, effective_from=None, guard, **changes):
     require_module_locked(locked.makerspace_id, "events")
     removed = []
     if recurrence_changed:
+        # Dates people hold a place on get the same cancellation notice a single
+        # cancelled event sends (scheduled on commit); empty dates stay silent, so a
+        # schedule change is not one message per generated date.
+        held = set(EventRegistration.objects.filter(
+            event__in=[event for event in future if event.status == Event.Status.PUBLISHED],
+            status__in=ACTIVE_REGISTRATION_STATUSES,
+        ).values_list("event_id", flat=True))
         for event in future:
             if event.status == Event.Status.PUBLISHED:
-                services.cancel(event, actor=actor, notify=False)
+                services.cancel(event, actor=actor, notify=event.pk in held)
             else:
                 event_id = event.pk
                 old_image_key = event.image_key

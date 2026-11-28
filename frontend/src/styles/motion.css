@@ -1,0 +1,74 @@
+/* Motion, from the Space Works Design System motion kit (vendor/spaceworks-design-system/motion, docs/motion.md,
+   docs/motion-flow.md, CR-MOTION-01). Tokens (--sw-dur-fast/base/slow 120/180/240 ms, --sw-ease-standard/enter/exit,
+   --sw-enter-y, --sw-pop-scale, --sw-pop-offset, --sw-slide-x) come from the DS tokens.css; `prefers-reduced-motion`
+   zeroes them there, and the DS reduced-motion floor (carried by every imported motion template) removes every
+   animation and transition. Transform and opacity only; hover is colour only; enter decelerates, exit accelerates.
+
+   Most families are imported straight from the submodule by index.css (box-open, theme-reveal, search,
+   route-transition, toast/overlay `sw-fx-*` presence states, kiosk-display, collapse, skeleton, sidebar). This file
+   holds only what the app adds on top: the press sink, the Radix-backed sheets' enter/exit (Radix keeps the content
+   mounted until its `data-state="closed"` animation ends), menus, and two documented adaptations (route fallback,
+   logo symbol clip). */
+
+/* Hover and press (motion/hover-press, decision 399): colour changes instantly; pressing sinks a button to 0.98
+   over the fast token. */
+:is(.desk-button, .desk-button-primary, .desk-button-secondary, .desk-button-success, .desk-button-warn,
+  .desk-button-danger, .desk-button-ghost, .desk-tab, .desk-nav-item) {
+  transition-property: transform;
+  transition-duration: var(--sw-dur-fast);
+  transition-timing-function: var(--sw-ease-standard);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.desk-button, .desk-button-primary, .desk-button-secondary, .desk-button-success, .desk-button-warn,
+    .desk-button-danger, .desk-button-ghost):active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Radix dialog sheets (site header menu, staff mobile navigation), motion/overlays: the scrim fades and the drawer
+     slides from its own edge, in on open and back out on close (exit = base x .75 / base, exit easing). */
+  .sw-overlay-in { animation: sw-fade-in var(--sw-dur-base) var(--sw-ease-standard) both; }
+  .sw-overlay-in[data-state="closed"] { animation: sw-fade-out var(--sw-overlay-exit) var(--sw-ease-exit) both; }
+  .sw-drawer-in { animation: sw-drawer-in var(--sw-dur-slow) var(--sw-ease-enter) both; }
+  .sw-drawer-in.left-0 { animation-name: sw-drawer-in-left; }
+  .sw-drawer-in[data-state="closed"] { animation: sw-drawer-out var(--sw-dur-base) var(--sw-ease-exit) both; }
+  .sw-drawer-in.left-0[data-state="closed"] { animation-name: sw-drawer-out-left; }
+
+  /* Menus and popovers drop 4px from the trigger (rise when placed above it), in and out. */
+  .sw-menu { --sw-from-y: calc(var(--sw-pop-offset) * -1); }
+  .sw-menu[data-side="top"] { --sw-from-y: var(--sw-pop-offset); }
+  .sw-menu[data-state="open"] { animation: sw-menu-in var(--sw-dur-fast) var(--sw-ease-enter) both; }
+  .sw-menu[data-state="closed"] { animation: sw-menu-out var(--sw-menu-exit) var(--sw-ease-exit) both; pointer-events: none; }
+  .sw-fade[data-state$="open"] { animation: sw-fade-in var(--sw-dur-fast) var(--sw-ease-standard) both; }
+  .sw-fade[data-state="closed"] { animation: sw-fade-out var(--sw-dur-fast) var(--sw-ease-exit) both; }
+
+  /* Route fallback (motion/route-transition `.sw-route-enter`, replayed by RouteTransitionGate when no View
+     Transition covered the change): same token timing, but opacity only. The DS keyframe also translates the
+     region, and a transformed [data-sw-main] becomes the containing block of every position:fixed descendant (the
+     inline Modal and DetailDrawer, the public request-cart bar), which would jump while the page settles. The View
+     Transition path animates a snapshot, never the live region, so it keeps the DS rise. */
+  [data-sw-main].sw-route-enter { animation-name: sw-fade-in; }
+}
+
+/* Collapse (motion/collapse): a section that opens fades and unfolds from the top edge. The DS rules animate
+   between data-state values; this adds the arrival for a region that mounts already open. */
+@starting-style {
+  .sw-collapse[data-state="open"] > .sw-collapse-inner,
+  .sw-collapse-inner[data-state="open"] { opacity: 0; transform: scaleY(0.98); }
+}
+
+/* Logo hover (motion/box-open, LogoBoxOverlay + animatedLogo.css): while the box cycle plays over the symbol, the
+   static master's symbol part is clipped away so only the moving box shows there; a lockup keeps its wordmark.
+   SpaceWorksLogo sets --sw-logo-sym to the symbol's share of the artwork width (100% for the bare symbol). The
+   DS masks inline symbol paths (.sw-logo-sym); the app draws the masters as <img>, so it clips instead. */
+[data-logo][data-logo-playing] img { clip-path: inset(0 0 0 var(--sw-logo-sym, 100%)); }
+
+@keyframes sw-fade-in { from { opacity: 0; } }
+@keyframes sw-fade-out { to { opacity: 0; } }
+@keyframes sw-drawer-in { from { transform: translateX(var(--sw-slide-x)); } }
+@keyframes sw-drawer-out { to { transform: translateX(var(--sw-slide-x)); } }
+@keyframes sw-drawer-in-left { from { transform: translateX(calc(var(--sw-slide-x) * -1)); } }
+@keyframes sw-drawer-out-left { to { transform: translateX(calc(var(--sw-slide-x) * -1)); } }
+@keyframes sw-menu-in { from { opacity: 0; transform: translateY(var(--sw-from-y)); } }
+@keyframes sw-menu-out { to { opacity: 0; transform: translateY(var(--sw-from-y)); } }

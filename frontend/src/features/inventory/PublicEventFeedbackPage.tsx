@@ -4,8 +4,10 @@ import { Link, useParams } from "react-router-dom";
 
 import { MakerspaceSiteHeader } from "../../components/chrome/PublicHeaders";
 import { PublicContainer, PublicShell } from "../../components/chrome/PublicShell";
+import { useDelightTouch } from "../../components/delight/useDelight";
 import { Button, Callout, Card, ErrorText, Field, Input, PageHeader, Skeleton, buttonClasses, useToast } from "../../components/ui";
 import { getAccessToken, refreshAccessToken, StructuredApiError, tenantPublicRequest } from "../../lib/api";
+import { cn } from "../../lib/cn";
 import { useModules } from "../../lib/modules";
 import { CustomFormFields } from "../forms/CustomFormFields";
 import { customAnswerErrors, validateCustomAnswers, type CustomAnswers, type CustomFormQuestion } from "../forms/customFormTypes";
@@ -54,6 +56,7 @@ export function PublicEventFeedbackPage() {
     onError: () => showToast("Feedback wasn't sent", { tone: "error" }),
   });
   const apiErrors = submit.error instanceof StructuredApiError ? submit.error.body.answers : undefined;
+  const arrive = useDelightTouch("result");
 
   const shell = (children: ReactNode) => (
     <PublicShell header={<MakerspaceSiteHeader {...space.header} moduleEnabled={moduleEnabled} page="Event feedback" />}>
@@ -80,7 +83,7 @@ export function PublicEventFeedbackPage() {
   }
   if (submit.data) {
     return shell(
-      <Card padding="lg" className="text-center">
+      <Card padding="lg" className={cn("text-center", arrive)}>
         <h1 className="text-h2 text-ink">Thank you</h1>
         <p className="mt-2 text-body-ui text-ink-secondary">{submit.data.thank_you_text || "Your response was recorded."}</p>
         {submit.data.certificate ? <p className="mt-3 text-body-ui text-ink">Your certificate is being prepared. Download it from Member activity.</p> : null}
@@ -119,8 +122,8 @@ export function PublicEventFeedbackPage() {
             </Field>
           ) : null}
           {submit.error ? <ErrorText message={submit.error.message} /> : null}
-          <Button variant="primary" type="submit" className="justify-self-start" disabled={data.requires_auth && !restored} loading={submit.isPending} loadingLabel="Submitting…">
-            Submit feedback
+          <Button variant="primary" type="submit" className="justify-self-start" disabled={data.requires_auth && !restored} loading={submit.isPending} loadingLabel="Sending…">
+            Send feedback
           </Button>
         </form>
       </Card>

@@ -1,11 +1,15 @@
 """Booking charging boundary; payment failures never affect confirmation."""
 
+import logging
+
 from django.db import IntegrityError, transaction
 
 from apps.payments.availability import online_payments_enabled
 from apps.payments.models import MakerspacePaymentSettings, Payment
-from apps.payments.reconciliation import cancel_pending
+from apps.payments.refunds import release_for_cancelled_subject
 from apps.payments.services import create_checkout, create_payment
+
+logger = logging.getLogger(__name__)
 
 
 def create_for_confirmed_booking(booking, actor):
@@ -24,6 +28,9 @@ def create_for_confirmed_booking(booking, actor):
             _schedule_checkout(payment)
         return payment
     except Exception:
+        # Never fails the booking workflow, but must not vanish without a trace either:
+        # the charge simply does not exist and staff would otherwise never learn why.
+        logger.exception("booking_payment_creation_failed", extra={"booking_id": booking.pk})
         return None
 
 
@@ -64,12 +71,16 @@ def _schedule_checkout(payment):
 
 
 def cancel_for_booking(booking, actor):
+    """Cancel a pending charge, or mark a settled one refund-owed (never a gateway refund)."""
     try:
-        return cancel_pending(
-            makerspace=booking.space.makerspace,
-            subject_type=Payment.SubjectType.BOOKING,
-            subject_id=booking.pk,
-            actor=actor,
-        )
+        with transaction.atomic():
+            return release_for_cancelled_subject(
+                makerspace=booking.space.makerspace,
+                subject_type=Payment.SubjectType.BOOKING,
+                subject_id=booking.pk,
+                actor=actor,
+                reason="booking_cancelled",
+            )
     except Exception:
+        logger.exception("booking_payment_cancellation_failed", extra={"booking_id": booking.pk})
         return None

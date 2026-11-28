@@ -18,7 +18,11 @@ def apply_inventory_list_filters(queryset, query_params):
             | item_code_q(q)
         )
     if query_params.get("low_stock") == "true":
+        # Exactly the public "Limited"/"Unavailable" rule (`public_availability`):
+        # available <= ceil(total * 0.2), i.e. 5 * available <= total + 4 in integers.
+        # A plain `5 * available <= total` called total 7 / available 2 healthy here
+        # while the public page already showed it as Limited.
         queryset = queryset.annotate(available_x5=F("available_quantity") * 5).filter(
-            available_x5__lte=F("total_quantity")
+            available_x5__lte=F("total_quantity") + 4
         )
     return queryset

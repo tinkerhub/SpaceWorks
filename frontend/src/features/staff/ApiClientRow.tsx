@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, Card, Chip, Skeleton, StatusChip } from "../../components/ui";
 import { ApiClientScopePicker } from "./ApiClientScopePicker";
 import { scopeOptionsForClient, type ApiClient, type ApiClientScopeOption } from "./apiClientsApi";
+import { formatDateTime } from "../../lib/format";
 
 /** One API client: identity and status, its scopes (editable), and rotate/delete. */
 export function ApiClientRow({ client, scopeOptions, scopesLoading, updatePending, deletePending, rotatePending, onDelete, onRotate, onScopesUpdate }: {
@@ -83,5 +84,5 @@ export function ApiClientRow({ client, scopeOptions, scopesLoading, updatePendin
 }
 
 export function formatDate(value: string) {
-  return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(value);
 }

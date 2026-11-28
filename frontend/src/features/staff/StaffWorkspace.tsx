@@ -2,7 +2,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 
 import { StaffTabContent } from "./StaffTabContent";
 import { StaffShell } from "./shell/StaffShell";
-import { Button, Chip, EmptyState } from "../../components/ui";
+import { Button, Chip, PageHeader } from "../../components/ui";
 import { documentTitle, useDocumentTitle } from "../../lib/useDocumentTitle";
 import { getStaffAccess, STAFF_TAB_KEYS, TAB_LABELS } from "./staffAccess";
 import {
@@ -17,11 +17,13 @@ import type { StaffAuthUser } from "../../lib/api";
 import type { Makerspace } from "./panels/shared";
 import { canManagePlatform, isGlobalStaffAdmin } from "./staffSelection";
 import { moduleEnabled } from "../../lib/modules";
+import { ORGANIZATION_CONSOLE_PATH, organizationConsoleAvailable } from "../organizations/StaffOrganizationPage";
 
 export function StaffWorkspace({
   activeMakerspace,
   actions,
   isMachineOnly,
+  canSeeMachines = true,
   canConfigureMachineTypes,
   guestOnly,
   isSuperadmin,
@@ -37,6 +39,8 @@ export function StaffWorkspace({
   activeMakerspace?: Makerspace;
   actions: readonly string[];
   isMachineOnly: boolean;
+  /** Auth payload `can_see_machines`; omitted means no narrowing. */
+  canSeeMachines?: boolean;
   canConfigureMachineTypes: boolean;
   guestOnly: boolean;
   isSuperadmin: boolean;
@@ -58,6 +62,7 @@ export function StaffWorkspace({
     canIssueDirectLoan,
     canIssueRequest,
     canReturnRequest,
+    canViewEvidence,
     canReviewRequests,
     canCancelRequests,
     canCollectServiceRequests,
@@ -73,7 +78,10 @@ export function StaffWorkspace({
     defaultTab,
     handoutOnly,
     printingOnly,
-  } = getStaffAccess(actions, isSuperadmin, singleTenantLocked, isMachineOnly);
+  } = getStaffAccess(
+    actions, isSuperadmin, singleTenantLocked, isMachineOnly,
+    user.makerspaces.find((item) => item.id === selected)?.source === "organization", canSeeMachines,
+  );
   const visibleMakerspaces =
     singleTenantLocked && activeMakerspace
       ? [activeMakerspace]
@@ -116,10 +124,12 @@ export function StaffWorkspace({
   // access-denied page. Genuinely denied tabs still render the denial.
   const normalizedDeniedTabs = new Set(["requests", "notifications"]);
   const normalizeDenied = routeTabDenied && !!routeTab && normalizedDeniedTabs.has(routeTab);
-  const workspaceName = activeMakerspace?.name ?? "Inventory Control";
+  const workspaceName = activeMakerspace?.name ?? "Staff console";
   useDocumentTitle(documentTitle(routeTabDenied ? "Access denied" : TAB_LABELS[activeTab], activeMakerspace?.name));
   if (activeTab && (!routeTabDenied || normalizeDenied) && location.pathname !== activeTabPath) {
-    return <Navigate replace to={activeTabPath} />;
+    // The query string only means something on the tab it was written for (Settings
+    // keeps its group/section there), so it survives canonicalization only to that tab.
+    return <Navigate replace to={routeTab === activeTab ? activeTabPath + location.search : activeTabPath} />;
   }
 
   const publicInventoryPath = activeMakerspace
@@ -128,6 +138,7 @@ export function StaffWorkspace({
 
   return (
     <StaffShell
+      compactNav={handoutOnly || guestOnly ? "bottom-tabs" : "drawer"}
       nav={{
         activeMakerspaceSlug: guestOnly ? undefined : activeMakerspace?.slug,
         activeTab: routeTabDenied ? "" : activeTab,
@@ -164,19 +175,26 @@ export function StaffWorkspace({
         {activeMakerspace ? (
           <Chip size="sm" tone="outline" className="font-mono">{activeMakerspace.public_code ?? activeMakerspace.slug}</Chip>
         ) : null}
+        {/* Only for actors whose auth payload lists an organization role; ordinary staff see nothing new. */}
+        {!guestOnly && organizationConsoleAvailable(user, singleTenantLocked) ? (
+          <Button asChild variant="secondary" size="sm" className={canPickMakerspace ? undefined : "ml-auto"}>
+            <Link to={ORGANIZATION_CONSOLE_PATH}>Organisation</Link>
+          </Button>
+        ) : null}
         {canPickMakerspace ? (
-          <Button variant="secondary" size="sm" className="ml-auto hidden md:inline-flex" onClick={() => setSelected(null)}>
+          <Button variant="secondary" size="sm" className="ml-auto hidden min-[64rem]:inline-flex" onClick={() => setSelected(null)}>
             Switch makerspace
           </Button>
         ) : null}
       </div>
       {!activeTab ? (
-        <EmptyState title="No operational access" description="This account has no available staff pages for this makerspace. Choose another makerspace or sign out from your account menu." />
+        // DS UX-1.5 / UX-9.5: a denial is still a page, so its title is the page's one h1.
+        <PageHeader title="No operational access" description="This account has no available staff pages for this makerspace. Choose another makerspace or sign out from your account menu." />
       ) : routeTabDenied ? (
-        <EmptyState
+        <PageHeader
           title="Access denied"
           description="You don't have permission to view this page, or it isn't enabled for this makerspace."
-          action={
+          actions={
             <Button asChild variant="primary">
               <Link to={activeTabPath}>Go to {TAB_LABELS[activeTab] ?? "your workspace"}</Link>
             </Button>
@@ -197,6 +215,7 @@ export function StaffWorkspace({
           canIssueDirectLoan={canIssueDirectLoan}
           canIssueRequest={canIssueRequest}
           canReturnRequest={canReturnRequest}
+          canViewEvidence={canViewEvidence}
           canReviewRequests={canReviewRequests}
           canCancelRequests={canCancelRequests}
           canCollectServiceRequests={canCollectServiceRequests}
@@ -212,6 +231,7 @@ export function StaffWorkspace({
           canSeePrinting={canSeePrinting}
           canViewAudit={canViewAudit}
           singleTenantLocked={singleTenantLocked}
+          allowedTabs={moduleAllowedTabs}
         />
       )}
     </StaffShell>

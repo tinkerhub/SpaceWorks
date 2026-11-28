@@ -39,8 +39,23 @@ JSON API + public docs stay on the strict policy).
 **Django admin coverage** is complete (every domain model registered except deliberately unregistered
 retired/unused pages: auth Groups, axes access/failure logs, printing-cutover state/repair;
 immutable/workflow-owned models read-only; a `list_filter` per makerspace-scoped admin).
-The Unfold sidebar (`config/unfold.py`) is curated
-into grouped sections and a test asserts every sidebar link resolves. `tests/test_admin_hidden_scope.py`
+The Unfold sidebar is grouped by task in `config/unfold_navigation.py` (imported by `config/unfold.py`),
+in this order: **Organizations & makerspaces** (organizations, their makerspace links and members,
+makerspaces, archive requests, managed-only subdomain requests) → **Inventory** (products, categories,
+asset units, containers, adjustments, stock transfers, stocktakes, warranties, to-buy list/receipts) →
+**QR codes & labels** → **Requests & handovers** (requests, tool loans, returns, problem reports, evidence
+photos, accountability) → **Machines** → **Service & maintenance** → **Events, bookings & visits** →
+**People & access** (users, staff memberships, member requests/profiles/projects/waivers, claim codes,
+role and personal machine scopes) → **Notifications & messages** → **Payments** → **Platform &
+integrations** (platform email/SMS/push, API clients, native apps) → **Audit & security** (audit log,
+sign-in methods, OIDC/social, axes lockouts, JWT tokens) → **Backup & recovery** → **Exports, migration &
+purge** (data exports, tenant migration, import reconciliation, purge receipts) → **System** (internal
+backup/audit-chain bookkeeping, password-reset envelopes, OIDC attempts, OTP counters). Every group
+folds; **All applications** stays on as a safety net. `tests/test_admin_navigation.py` fails when a
+registered admin has no sidebar entry (or a deliberate `UNLISTED` reason), when an entry is stale or
+duplicated, or when the grouped sidebar stops rendering for a superuser; `tests/test_admin_registration.py`
+asserts every sidebar link resolves and that every separable app's entry declares its app, so a
+tombstone prunes it rather than permission-hiding it. `tests/test_admin_hidden_scope.py`
 walks every registered admin and forces an explicit scoped/global decision (via `NESTED_MAKERSPACE_LOOKUPS`
 / `GLOBAL_ADMIN_MODELS`) so a new admin can't silently leak across the superadmin hide/archive scoping.
 

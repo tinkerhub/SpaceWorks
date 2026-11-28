@@ -72,7 +72,7 @@ export function CatalogFilters({
   onSelect: (view: View) => void;
 }) {
   return (
-    <nav aria-label="Catalog browse" className="-mx-4 min-w-0 sm:mx-0">
+    <nav aria-label="Catalogue browse" className="-mx-4 min-w-0 sm:mx-0">
       <div className="flex gap-2 overflow-x-auto px-4 pb-1 sm:flex-wrap sm:overflow-visible sm:px-0">
         <Chip active={view.kind === "all"} onClick={() => onSelect({ kind: "all" })}>All items</Chip>
         <Chip active={view.kind === "sort" && view.sort === "popular"} onClick={() => onSelect({ kind: "sort", sort: "popular" })}>
@@ -87,7 +87,7 @@ export function CatalogFilters({
           return (
             <Chip key={category.id} active={active} onClick={() => onSelect({ kind: "category", slug: category.slug })}>
               <span className="max-w-[16ch] truncate">{category.name}</span>
-              <span className={active ? "tabular-nums opacity-80" : "tabular-nums text-ink-muted"}>{category.product_count}</span>
+              <span className={active ? "tabular-nums" : "tabular-nums text-ink-muted"}>{category.product_count}</span>
             </Chip>
           );
         })}

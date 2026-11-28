@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -7,6 +7,7 @@ import {
   CardHeader,
   ConfirmDialog,
   ErrorText,
+  Pagination,
   Tabs,
   TabsContent,
   TabsList,
@@ -15,18 +16,19 @@ import {
 } from "../../components/ui";
 import type {
   AdminMembership,
-  PaginatedAdminMembershipList,
-  PaginatedMembershipRequestList,
+  MembershipRequest,
+  MemberWaiverResponse,
   PatchedMembershipCapabilities,
 } from "../../generated/api";
 import { StructuredApiError, staffRequest } from "../../lib/api";
+import { usePaginatedQuery } from "../../lib/usePaginatedQuery";
 import { Panel } from "./panels/shared";
 import { assignableRolesFor, listMemberships } from "./panels/rolesApi";
 import { MembersRoster, type MemberRole, type MemberRowAccess } from "./MembersRoster";
 import { MembersInvitations, MembersPresence, MembersWaiver, type Presence } from "./MembersSections";
 
 export const membershipErrorText = (error: unknown) =>
-  error instanceof StructuredApiError ? error.detail ?? error.message : "Unable to update membership.";
+  error instanceof StructuredApiError ? error.detail ?? error.message : "Couldn't update membership.";
 
 // The community console: it renders only with the `membership` module on (staffTabs gates
 // the tab). Staff accounts, roles and the staff invitations that survive the module being
@@ -43,13 +45,17 @@ export function MembersPanel({ makerspaceId, actorActions, isSuperadmin, current
   const client = useQueryClient();
   const { showToast } = useToast();
   const key = ["members", makerspaceId];
-  const roster = useQuery({
-    queryKey: [...key, "roster"],
-    queryFn: () => staffRequest<PaginatedAdminMembershipList>(`/admin/memberships?makerspace_id=${makerspaceId}`),
+  // Both lists are server-paginated (24 per page). Reading only the first page hid every
+  // member past the 24th -- including one just approved -- so the pager is not optional.
+  const roster = usePaginatedQuery<AdminMembership>({
+    key: [...key, "roster"], path: `/admin/memberships?makerspace_id=${makerspaceId}`, resetKey: String(makerspaceId),
   });
-  const requests = useQuery({
-    queryKey: [...key, "requests"],
-    queryFn: () => staffRequest<PaginatedMembershipRequestList>(`/admin/membership-requests?makerspace_id=${makerspaceId}`),
+  const requests = usePaginatedQuery<MembershipRequest>({
+    key: [...key, "requests"], path: `/admin/membership-requests?makerspace_id=${makerspaceId}`, resetKey: String(makerspaceId),
+  });
+  const currentWaiver = useQuery({
+    queryKey: [...key, "waiver"],
+    queryFn: () => staffRequest<MemberWaiverResponse>(`/admin/makerspaces/${makerspaceId}/waiver`),
   });
   const presence = useQuery({ queryKey: [...key, "presence"], queryFn: () => staffRequest<Presence[]>(`/admin/makerspace/${makerspaceId}/presence-sessions/current`) });
   const roles = useQuery({ queryKey: [...key, "roles"], queryFn: () => staffRequest<MemberRole[]>(`/admin/makerspaces/${makerspaceId}/roles`) });
@@ -60,11 +66,20 @@ export function MembersPanel({ makerspaceId, actorActions, isSuperadmin, current
   const [inviteEmail, setInviteEmail] = useState("");
   const [waiver, setWaiver] = useState({ version: "", body: "" });
   const [revokeTarget, setRevokeTarget] = useState<AdminMembership | null>(null);
+  // Start a new version from the live text; the version label must be new, so it stays blank.
+  const live = currentWaiver.data?.has_waiver ? currentWaiver.data : null;
+  useEffect(() => {
+    const body = live?.body;
+    if (body) setWaiver((form) => (form.body ? form : { version: "", body }));
+  }, [live]);
   // The Users panel lists the same memberships under its own key, so a role change or
   // revoke here must refresh it too.
   const refresh = () => {
     client.invalidateQueries({ queryKey: key });
     client.invalidateQueries({ queryKey: ["staff", "memberships", makerspaceId] });
+    // The direct-handout borrower list is these memberships too: a revoked or newly
+    // approved member must leave or join it without waiting out the stale time.
+    client.invalidateQueries({ queryKey: ["direct-loan-members", makerspaceId] });
   };
   // Every mutation refreshes the page's queries and confirms in a toast; failures also stay
   // visible in the panel's error line below the header.
@@ -96,9 +111,18 @@ export function MembersPanel({ makerspaceId, actorActions, isSuperadmin, current
     onSuccess: () => { setInviteEmail(""); refresh(); showToast("Invitation sent", { tone: "success" }); },
     onError: (error: unknown) => showToast(membershipErrorText(error), { tone: "error" }),
   });
-  const publishWaiver = useMutation({ mutationFn: () => staffRequest(`/admin/makerspaces/${makerspaceId}/waiver`, { method: "PUT", body: JSON.stringify(waiver) }), ...notify("Waiver published") });
+  const publishWaiver = useMutation({
+    mutationFn: () => staffRequest(`/admin/makerspaces/${makerspaceId}/waiver`, { method: "PUT", body: JSON.stringify(waiver) }),
+    onSuccess: () => { setWaiver({ version: "", body: "" }); refresh(); showToast("Waiver published", { tone: "success" }); },
+    onError: (error: unknown) => showToast(membershipErrorText(error), { tone: "error" }),
+  });
+  const clearWaiver = useMutation({
+    mutationFn: () => staffRequest(`/admin/makerspaces/${makerspaceId}/waiver`, { method: "PUT", body: JSON.stringify({ clear: true }) }),
+    onSuccess: () => { setWaiver({ version: "", body: "" }); refresh(); showToast("Waiver removed", { tone: "success" }); },
+    onError: (error: unknown) => showToast(membershipErrorText(error), { tone: "error" }),
+  });
   const witnessWaiver = useMutation({ mutationFn: (id: number) => staffRequest(`/admin/memberships/${id}/waiver/witness`, { method: "POST", body: JSON.stringify({}) }), ...notify("Waiver acceptance recorded") });
-  const error = revoke.error ?? revokeRequest.error ?? approve.error ?? changeRole.error ?? capabilities.error ?? verify.error ?? invite.error ?? publishWaiver.error ?? witnessWaiver.error;
+  const error = revoke.error ?? revokeRequest.error ?? approve.error ?? changeRole.error ?? capabilities.error ?? verify.error ?? invite.error ?? publishWaiver.error ?? clearWaiver.error ?? witnessWaiver.error;
   const assignableRoles = assignableRolesFor(roles.data ?? [], actorActions, isSuperadmin);
   const selectedRole = roleId ?? assignableRoles[0]?.id ?? null;
   const legacyRoles = new Map((staff.data ?? []).map((row) => [row.id, row.role]));
@@ -139,8 +163,9 @@ export function MembersPanel({ makerspaceId, actorActions, isSuperadmin, current
                 onRevoke: setRevokeTarget,
               }}
             />
+            <Pagination page={roster.page} totalPages={roster.totalPages} onChange={roster.setPage} count={roster.count} pageSize={24} disabled={roster.isFetching} />
           </TabsContent>
-          <TabsContent value="requests">
+          <TabsContent value="requests" className="grid gap-3">
             <MembersInvitations
               roles={assignableRoles}
               selectedRole={selectedRole}
@@ -156,20 +181,31 @@ export function MembersPanel({ makerspaceId, actorActions, isSuperadmin, current
               onApprove={(id, approvedRoleId) => approve.mutate({ id, approvedRoleId })}
               onRevoke={(id) => revokeRequest.mutate(id)}
             />
+            <Pagination page={requests.page} totalPages={requests.totalPages} onChange={requests.setPage} count={requests.count} pageSize={24} disabled={requests.isFetching} />
           </TabsContent>
           <TabsContent value="presence">
             <MembersPresence rows={presence.data ?? []} loading={presence.isLoading} />
           </TabsContent>
           <TabsContent value="waiver">
             <Card as="section">
-              <CardHeader title="Current waiver" description="Members accept the latest version. Publishing a new version asks everyone to accept again." />
+              <CardHeader
+                title="Current waiver"
+                description={`${live ? `Live version: ${live.version}.` : "No waiver is published."} Members accept the latest version. Publishing a new version asks everyone to accept again.`}
+              />
               <MembersWaiver
                 waiver={waiver}
                 onChange={setWaiver}
                 action={(
-                  <Button variant="primary" className="w-fit" disabled={!waiver.version || !waiver.body} loading={publishWaiver.isPending} loadingLabel="Publishing…" onClick={() => publishWaiver.mutate()}>
-                    Publish waiver
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="primary" className="w-fit" disabled={!waiver.version || !waiver.body} loading={publishWaiver.isPending} loadingLabel="Publishing…" onClick={() => publishWaiver.mutate()}>
+                      Publish waiver
+                    </Button>
+                    {live ? (
+                      <Button variant="danger-quiet" className="w-fit" loading={clearWaiver.isPending} loadingLabel="Removing…" onClick={() => clearWaiver.mutate()}>
+                        Remove waiver
+                      </Button>
+                    ) : null}
+                  </div>
                 )}
               />
             </Card>

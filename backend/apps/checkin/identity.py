@@ -45,7 +45,7 @@ def mid_hash(mid, *, makerspace_id, generation):
     )
 
 
-def resolve_principal(makerspace, entry):
+def resolve_principal(makerspace, entry, *, allow_restricted=False):
     """The `CheckinIdentity` for this roster entry, creating it if needed.
 
     Returns the identity row. The caller reads `.user` for the principal.
@@ -69,7 +69,7 @@ def resolve_principal(makerspace, entry):
 
     existing = _find(makerspace, entry, digest, generation)
     if existing is not None:
-        _refuse_unusable(existing)
+        _refuse_unusable(existing, allow_restricted=allow_restricted)
         _refresh_display_name(existing, entry)
         _touch_last_seen(existing)
         return existing
@@ -84,7 +84,7 @@ def resolve_principal(makerspace, entry):
         existing = _find(makerspace, entry, digest, generation)
         if existing is None:
             raise
-        _refuse_unusable(existing)
+        _refuse_unusable(existing, allow_restricted=allow_restricted)
         _refresh_display_name(existing, entry)
         _touch_last_seen(existing)
         return existing
@@ -128,10 +128,18 @@ def _create(makerspace, entry, digest, generation):
     return identity
 
 
-def _refuse_unusable(identity):
-    """Keep a stable principal's accountability restrictions effective."""
+def _refuse_unusable(identity, *, allow_restricted=False):
+    """Keep a stable principal's accountability restrictions effective.
+
+    A RESTRICTED person may still be resolved to give a tool back (`allow_restricted`):
+    restriction exists to stop new borrowing, and refusing the return would only keep
+    the hardware out longer. Suspended and deactivated records stay refused everywhere.
+    """
     user = identity.user
-    if not user.is_active or user.access_status != User.AccessStatus.ACTIVE:
+    allowed = {User.AccessStatus.ACTIVE}
+    if allow_restricted:
+        allowed.add(User.AccessStatus.RESTRICTED)
+    if not user.is_active or user.access_status not in allowed:
         raise denied(
             "checkin_access_restricted",
             "Your makerspace access is restricted. Contact makerspace staff.",

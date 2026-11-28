@@ -10,8 +10,11 @@ from apps.evidence import storage
 from apps.evidence.finalization import charge_storage_once, lock_evidence_for_attachment
 from apps.evidence.models import EvidencePhoto
 from apps.hardware_requests import notifications
+from apps.hardware_requests.box_holding import holding_requests
 from apps.hardware_requests.handover_issue_helpers import (
+    audit_broken_rejects,
     issue_individual_assets,
+    split_broken_rejects,
     validate_broken_rejects,
 )
 from apps.hardware_requests.models import HardwareRequest
@@ -44,14 +47,8 @@ def assign_box(actor, request, box_code):
         if box is None:
             raise BoxValidationError("Unknown or inactive box.")
 
-        occupied = HardwareRequest.objects.filter(
-            assigned_box=box,
-            status__in=[
-                HardwareRequest.Status.ISSUED,
-                HardwareRequest.Status.PARTIALLY_RETURNED,
-            ],
-        ).exclude(pk=locked.pk)
-        if occupied.exists() or _active_public_container_loan_exists(box):
+        _refuse_box_held_elsewhere(locked, box)
+        if _active_public_container_loan_exists(box):
             raise BoxUnavailable("Box is already out on another loan.")
 
         locked.assigned_box = box
@@ -107,16 +104,7 @@ def clear_unissued_assignment(request):
 
 def issue_request(actor, request, evidence_id, remark="", asset_qr_payloads=None, rejects=None):
     asset_qr_payloads = list(asset_qr_payloads or [])
-    # rejects: [{"item_id", "broken", "disposition"}] - units rejected as broken at
-    # handover, either sent to the needs-fix shelf or scrapped out of inventory.
-    rejects_by_item = {
-        int(entry["item_id"]): (
-            max(0, int(entry.get("broken", 0))),
-            entry.get("disposition", availability.REJECT_NEEDS_FIX),
-        )
-        for entry in (rejects or [])
-        if int(entry.get("broken", 0)) > 0
-    }
+    rejects_by_item, asset_rejects = split_broken_rejects(rejects)
     evidence = EvidencePhoto.objects.filter(
         pk=evidence_id,
         makerspace_id=request.makerspace_id,
@@ -166,15 +154,16 @@ def issue_request(actor, request, evidence_id, remark="", asset_qr_payloads=None
             if _active_public_container_loan_exists(assigned_box):
                 raise BoxUnavailable("Box is already out on another loan.")
 
-        if rejects_by_item:
-            validate_broken_rejects(locked, rejects_by_item)
-
         # Lock QR -> asset -> product, matching the self-checkout/direct-loan order
         # (those lock the QrCode first, then the product). Acquiring the asset/QR
         # locks before availability.issue_items() takes the InventoryProduct lock
         # avoids a lock-order inversion / deadlock across the handout flows.
-        issue_individual_assets(actor, locked, asset_qr_payloads)
-        availability.issue_items(locked, rejects_by_item)
+        rejected_units = issue_individual_assets(
+            actor, locked, asset_qr_payloads, asset_rejects
+        )
+        if rejects_by_item or rejected_units:
+            validate_broken_rejects(locked, rejects_by_item, rejected_units)
+        availability.issue_items(locked, rejects_by_item, rejected_units)
         locked.issue_evidence = evidence
         locked.issue_remark = remark
         locked.issued_by = actor
@@ -206,12 +195,17 @@ def issue_request(actor, request, evidence_id, remark="", asset_qr_payloads=None
             target=evidence,
             meta={"request_id": locked.pk},
         )
+        rejected = audit_broken_rejects(actor, locked, rejects_by_item, rejected_units)
         audit.record(
             actor,
             "request.issued",
             makerspace=locked.makerspace,
             target=locked,
-            meta={"box_id": locked.assigned_box_id, "evidence_id": evidence.pk},
+            meta={
+                "box_id": locked.assigned_box_id,
+                "evidence_id": evidence.pk,
+                "rejects": rejected,
+            },
         )
         notifications.notify_request_issued(locked)
         return locked
@@ -240,6 +234,28 @@ def set_return_due(actor, request, return_due_at):
             meta={"return_due_at": return_due_at.isoformat() if return_due_at else None},
         )
         return locked
+
+
+def _refuse_box_held_elsewhere(locked, box):
+    """One request per box: refuse a box another open request still holds.
+
+    Caller holds the box row lock, so two assignments of one box serialize here (every
+    assignment comes through assign_box). Re-scanning the box a request already holds is
+    not a new assignment, so a legacy shared pair from before this rule keeps working.
+    Not a DB constraint for the same reason: those legacy pairs would violate it.
+    """
+    holders = holding_requests(box).exclude(pk=locked.pk)
+    out_on_loan = holders.exclude(status=HardwareRequest.Status.ACCEPTED).values_list("pk", flat=True).first()
+    if out_on_loan is not None:
+        raise BoxUnavailable(f"Box is already out on another loan (request #{out_on_loan}).")
+    if locked.assigned_box_id == box.pk:
+        return
+    reserved_by = holders.values_list("pk", flat=True).first()
+    if reserved_by is not None:
+        raise BoxValidationError(
+            f"Box is already assigned to request #{reserved_by}. A box holds one request at "
+            "a time: choose another box, or return or cancel that request first."
+        )
 
 
 def _active_public_container_loan_exists(box):

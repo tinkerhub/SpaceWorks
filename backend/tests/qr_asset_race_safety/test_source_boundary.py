@@ -27,7 +27,7 @@ def test_genuine_quiesced_source_returns_typed_423_without_mutation(lab, existin
     response = asset_http(lab)
     assert response.status_code == 423
     assert response.json() == {
-        "detail": "This makerspace is temporarily frozen for tenant migration.",
+        "detail": "This makerspace is temporarily frozen while it is migrated.",
         "code": "tenant_migration_quiesced", "purpose": "migration",
     }
     assert state() == before

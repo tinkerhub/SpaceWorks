@@ -23,15 +23,34 @@ export function productCode(product: Pick<Product, "id" | "item_code">) {
 export function ProductInitials({ product, className }: { product: Product; className?: string }) {
   return (
     <div aria-hidden="true" className={cn("grid h-full w-full place-items-center", catalogPresentation(product.id).tint, className)}>
-      <span className="font-display text-4xl font-extrabold opacity-60">{product.name.slice(0, 2)}</span>
+      {/* Solid tint ink, not faded: at 60% opacity the letters fell below contrast in dark mode. */}
+      <span className="font-display text-4xl font-bold">{product.name.slice(0, 2)}</span>
+    </div>
+  );
+}
+
+type StepperProps = Pick<ProductCardProps, "product" | "quantity" | "onDecrement" | "onIncrement">;
+
+/** The request quantity stepper, shared by the catalog card and the item quick view. */
+export function ProductQuantityStepper({ product, quantity, onDecrement, onIncrement }: StepperProps) {
+  const unavailable = product.availability?.label === "Unavailable";
+  return (
+    <div className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-canvas p-0.5" role="group" aria-label={`Quantity of ${product.name}`}>
+      <IconButton label={`Remove ${product.name}`} variant="quiet" size="sm" disabled={quantity === 0} onClick={onDecrement}>
+        <Minus />
+      </IconButton>
+      <span className="min-w-7 text-center font-mono text-label tabular-nums text-ink" aria-live="polite">
+        {quantity}
+      </span>
+      <IconButton label={`Add ${product.name}`} variant="quiet" size="sm" disabled={unavailable} onClick={onIncrement}>
+        <Plus />
+      </IconButton>
     </div>
   );
 }
 
 /** Catalog card: image, name, code, short description, category, and the request stepper. */
 export function ProductCard({ product, quantity, onDecrement, onIncrement, onOpenDetails }: ProductCardProps) {
-  const unavailable = product.availability?.label === "Unavailable";
-
   return (
     <article className="group flex h-full min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-canvas transition-colors duration-180 ease-standard hover:border-line-strong">
       <button
@@ -45,7 +64,7 @@ export function ProductCard({ product, quantity, onDecrement, onIncrement, onOpe
             src={product.image_url}
             alt={product.name}
             loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-240 ease-standard group-hover:scale-[1.02] motion-reduce:group-hover:scale-100"
+            className="h-full w-full object-cover"
           />
         ) : (
           <ProductInitials product={product} />
@@ -74,17 +93,7 @@ export function ProductCard({ product, quantity, onDecrement, onIncrement, onOpe
         ) : null}
 
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
-          <div className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-canvas p-0.5" role="group" aria-label={`Quantity of ${product.name}`}>
-            <IconButton label={`Remove ${product.name}`} variant="quiet" size="sm" disabled={quantity === 0} onClick={onDecrement}>
-              <Minus />
-            </IconButton>
-            <span className="min-w-7 text-center font-mono text-label tabular-nums text-ink" aria-live="polite">
-              {quantity}
-            </span>
-            <IconButton label={`Add ${product.name}`} variant="quiet" size="sm" disabled={unavailable} onClick={onIncrement}>
-              <Plus />
-            </IconButton>
-          </div>
+          <ProductQuantityStepper product={product} quantity={quantity} onDecrement={onDecrement} onIncrement={onIncrement} />
           <Button variant="quiet" size="sm" onClick={onOpenDetails}>
             Details
           </Button>

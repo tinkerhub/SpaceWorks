@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 
 import { MakerspaceSiteHeader } from "../../components/chrome/PublicHeaders";
 import { PublicContainer, PublicShell } from "../../components/chrome/PublicShell";
+import { StaggerGroup } from "../../components/delight/StaggerGroup";
 import { MakerspaceBrand } from "../../components/MakerspaceBrand";
 import { MakerspaceMapLink } from "../../components/MakerspaceMapLink";
 import { Button, Chip, Field, PageHeader, Pagination, SearchInput } from "../../components/ui";
@@ -106,7 +107,7 @@ function PublicInventoryContent({ space }: { space: ReturnType<typeof useMakersp
               <form className="flex flex-col gap-2.5 sm:flex-row" role="search" onSubmit={submitSearch}>
                 <Field className="min-w-0 flex-1" label="Search inventory" hideLabel>
                   <SearchInput
-                    placeholder="Search tools, machines, kits or materials"
+                    placeholder="Search tools, kits or materials"
                     value={searchInput}
                     onChange={(event) => setSearchInput(event.target.value)}
                     onClear={searchInput || query ? clearSearch : undefined}
@@ -123,7 +124,7 @@ function PublicInventoryContent({ space }: { space: ReturnType<typeof useMakersp
 
             {products.length > 0 ? (
               <>
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy={inventoryQuery.isFetching || undefined}>
+                <StaggerGroup className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy={inventoryQuery.isFetching || undefined}>
                   {products.map((product) => (
                     <ProductCard
                       key={product.id}
@@ -134,7 +135,7 @@ function PublicInventoryContent({ space }: { space: ReturnType<typeof useMakersp
                       onOpenDetails={() => setSelectedProduct(product)}
                     />
                   ))}
-                </div>
+                </StaggerGroup>
                 <Pagination page={page} totalPages={pageCount} onChange={setPage} count={count} pageSize={PAGE_SIZE} />
               </>
             ) : null}
@@ -164,7 +165,16 @@ function PublicInventoryContent({ space }: { space: ReturnType<typeof useMakersp
       </PublicContainer>
 
       {moduleEnabled("request_workflow") ? <RequestCartBar count={selectedCount} targetId="request-desk" /> : null}
-      <ProductQuickViewModal product={selectedProduct} open={Boolean(selectedProduct)} onClose={() => setSelectedProduct(null)} />
+      <ProductQuickViewModal
+        product={selectedProduct}
+        open={Boolean(selectedProduct)}
+        onClose={() => setSelectedProduct(null)}
+        cart={selectedProduct && moduleEnabled("request_workflow") ? {
+          quantity: cart[selectedProduct.id]?.quantity ?? 0,
+          onDecrement: () => decrementItem(selectedProduct),
+          onIncrement: () => incrementItem(selectedProduct),
+        } : undefined}
+      />
     </PublicShell>
   );
 }

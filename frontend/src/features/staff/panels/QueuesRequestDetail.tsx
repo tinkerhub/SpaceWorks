@@ -1,13 +1,17 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ImageIcon } from "lucide-react";
 
-import { Button, DetailDrawer, ErrorBlock, SectionHeading, type StatusTone } from "../../../components/ui";
+import { Button, Chip, DetailDrawer, ErrorBlock, SectionHeading, type StatusTone } from "../../../components/ui";
 import { StatusStepper } from "../../../components/ui/StatusStepper";
 import { staffRequest } from "../../../lib/api";
 import { evidenceErrorText } from "../evidenceUi";
 import type { HardwareRequest, RequestItem } from "./Queues";
+import { ArchivedItemChip } from "./QueuesArchivedChip";
+import { remainingCount } from "./QueuesReturnRequestModal";
 import { RequestTimelineBlock } from "./LoanTimeline";
 import { StatusWord } from "./shared";
+import { formatActor } from "./actorLabel";
+import { formatDateTime } from "../../../lib/format";
 
 type RequestActor = { username: string; role: string };
 type RequestAttributionFields = {
@@ -18,7 +22,7 @@ type RequestAttributionFields = {
 const REQUEST_STATUS: Record<string, { label: string; tone: StatusTone }> = {
   draft: { label: "Draft", tone: "neutral" },
   pending_approval: { label: "Pending review", tone: "warning" },
-  accepted: { label: "Approved", tone: "info" },
+  accepted: { label: "Accepted", tone: "info" },
   issued: { label: "On loan", tone: "info" },
   partially_returned: { label: "Partly returned", tone: "warning" },
   returned: { label: "Returned", tone: "success" },
@@ -35,19 +39,54 @@ export function RequestStatus({ status }: { status: string }) {
 
 /** Date + time without seconds, in the viewer's locale. */
 export function formatWhen(value: string) {
-  return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(value);
+}
+
+/**
+ * The count that matters at this stage of the request: what was asked for while it waits
+ * for review, what was accepted once approved, and what is still out once handed over.
+ */
+export function itemQuantityText(item: RequestItem, status: string) {
+  if (status === "accepted") {
+    return item.accepted_quantity === item.requested_quantity
+      ? `×${item.accepted_quantity}`
+      : `×${item.accepted_quantity} of ${item.requested_quantity} requested`;
+  }
+  if (status === "issued" || status === "partially_returned") {
+    const out = remainingCount(item);
+    return out === item.issued_quantity ? `×${out} out` : `×${out} of ${item.issued_quantity} still out`;
+  }
+  return `×${item.requested_quantity}`;
 }
 
 export function hasItemIssues(item: RequestItem) {
   return Boolean(item.damaged_quantity || item.missing_quantity || item.needs_fix_quantity);
 }
 
-function formatActor(actor: RequestActor) {
-  return actor.role ? `${actor.username} (${actor.role})` : actor.username;
+/**
+ * An account-less submission whose typed email/phone nobody has confirmed. Check-in requests are
+ * unverified too, but their identity is the roster match (shown as "Checked in"), so they are excluded.
+ */
+export function hasUnverifiedContact(row: HardwareRequest) {
+  return row.requester_contact_verified === false && !row.checkin_verified_at && !row.checkin_purpose;
+}
+
+/** A `checked_in` submission: the requester's identity is a roster match, not an account. */
+export function isCheckedInRequest(row: HardwareRequest) {
+  return Boolean(row.checkin_verified_at || row.checkin_purpose || row.checkin_project_name);
+}
+
+/** Neutral word pill, so staff know a reply may not reach this requester before relying on it. */
+export function UnverifiedContactChip({ row }: { row: HardwareRequest }) {
+  return hasUnverifiedContact(row) ? <Chip tone="neutral" size="sm">Unverified contact</Chip> : null;
 }
 
 /** Everything about one request that does not fit a table row: progress, people, evidence, timeline. */
-export function RequestDetailDrawer({ row, canViewAudit, onClose }: { row: HardwareRequest | null; canViewAudit: boolean; onClose: () => void }) {
+export function RequestDetailDrawer({ row, canViewAudit, canViewEvidence = true, onClose }: {
+  row: HardwareRequest | null; canViewAudit: boolean; onClose: () => void;
+  /** Opening a photo needs UPLOAD_EVIDENCE; without it the buttons would only fail. */
+  canViewEvidence?: boolean;
+}) {
   const [evidenceError, setEvidenceError] = useState("");
   const [opening, setOpening] = useState<number | null>(null);
 
@@ -81,6 +120,7 @@ export function RequestDetailDrawer({ row, canViewAudit, onClose }: { row: Hardw
           <div className="flex flex-wrap items-center gap-2">
             <RequestStatus status={row.status} />
             <span className="text-body-ui text-ink-secondary">{row.requester_display || row.requester_username}</span>
+            <UnverifiedContactChip row={row} />
           </div>
           <StatusStepper status={row.status} />
           <dl className="grid gap-3 rounded-lg border border-line p-4 text-body-ui sm:grid-cols-[max-content_minmax(0,1fr)] sm:gap-x-6">
@@ -96,7 +136,7 @@ export function RequestDetailDrawer({ row, canViewAudit, onClose }: { row: Hardw
             ) : null}
             {attributed?.accepted_by ? <DetailRow label="Accepted by">{formatActor(attributed.accepted_by)}</DetailRow> : null}
             {attributed?.issued_by ? <DetailRow label="Issued by">{formatActor(attributed.issued_by)}</DetailRow> : null}
-            {row.assigned_box_label ? <DetailRow label="Box">{row.assigned_box_label}</DetailRow> : null}
+            {row.assigned_box_label ? <DetailRow label="Container">{row.assigned_box_label}</DetailRow> : null}
             <DetailRow label="Return due">
               {row.return_due_at ? formatWhen(row.return_due_at) : "Not set"}
               {row.return_reminder_sent_at ? ` · reminder sent ${formatWhen(row.return_reminder_sent_at)}` : ""}
@@ -117,7 +157,7 @@ export function RequestDetailDrawer({ row, canViewAudit, onClose }: { row: Hardw
             <ul className="grid gap-2">
               {row.items.map((item) => (
                 <li key={item.id} className="rounded-lg border border-line px-4 py-3 text-body-ui">
-                  <p className="font-semibold text-ink">{item.product_name} <span className="font-normal text-ink-muted">×{item.requested_quantity}</span></p>
+                  <p className="font-semibold text-ink">{item.product_name} <span className="font-normal text-ink-muted">{itemQuantityText(item, row.status)}</span> <ArchivedItemChip item={item} /></p>
                   {item.storage_location ? <p className="text-caption text-ink-muted">Shelf: {item.storage_location}</p> : null}
                 </li>
               ))}
@@ -135,7 +175,7 @@ export function RequestDetailDrawer({ row, canViewAudit, onClose }: { row: Hardw
               </ul>
             ) : null}
           </section>
-          {row.issue_evidence_id || returnIds.length > 0 ? (
+          {canViewEvidence && (row.issue_evidence_id || returnIds.length > 0) ? (
             <section className="grid gap-3">
               <SectionHeading as="h3" title="Evidence" />
               <div className="flex flex-wrap gap-2">

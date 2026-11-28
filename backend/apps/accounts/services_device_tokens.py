@@ -111,5 +111,5 @@ def rotate_device_refresh(raw):
         )
         raise AuthenticationFailed("Invalid device refresh token.")
     if result is None:
-        raise AuthenticationFailed("Device authorization is no longer active.")
+        raise AuthenticationFailed("Device authorisation is no longer active.")
     return result

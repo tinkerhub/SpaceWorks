@@ -44,7 +44,7 @@ export function DirectLoanBorrower({
       showToast("Waiver acceptance recorded.", { tone: "success" });
     },
     onError: (failure, request) => {
-      if (current(request)) showToast(errorText(failure, "Could not record the waiver."), { tone: "error" });
+      if (current(request)) showToast(errorText(failure, "Couldn't record the waiver."), { tone: "error" });
     },
     onSettled: (_data, _error, request) => { owner.finish(request.owner); },
   });

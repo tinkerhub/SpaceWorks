@@ -116,6 +116,8 @@ export function MemberProfilePanel({ makerspaceId }: { makerspaceId: number }) {
     onSuccess: () => {
       showToast("Profile saved", { tone: "success" });
       setDirty(false);
+      // The directory lists this same profile (and hides it when is_visible goes off).
+      void client.invalidateQueries({ queryKey: ["member", "directory", makerspaceId] });
       return client.invalidateQueries({ queryKey: ["member", "profile-page", makerspaceId] });
     },
     onError: () => showToast("Profile not saved", { tone: "error" }),
@@ -187,7 +189,7 @@ export function MemberProfilePanel({ makerspaceId }: { makerspaceId: number }) {
           label="GitHub username"
           helperText={draft.github_contributions !== null ? <><span className="font-mono">{draft.github_contributions}</span> contributions in the last year.</> : undefined}
         >
-          <Input value={draft.github_username} onChange={(event) => patch({ github_username: event.target.value })} />
+          <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.github_username} onChange={(event) => patch({ github_username: event.target.value })} />
         </Field>
 
         <div className="flex flex-col gap-3 border-t border-line pt-5">
@@ -220,7 +222,7 @@ export function MemberProfilePanel({ makerspaceId }: { makerspaceId: number }) {
           </Button>
         </div>
 
-        <ErrorText message={save.error ? (save.error instanceof Error ? save.error.message : "Could not save.") : null} />
+        <ErrorText message={save.error ? (save.error instanceof Error ? save.error.message : "Couldn't save.") : null} />
         <Button variant="primary" className="self-start" loading={save.isPending} loadingLabel="Saving…" onClick={() => save.mutate()}>
           Save profile
         </Button>

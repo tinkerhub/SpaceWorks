@@ -41,10 +41,16 @@ def unavailable_detail(exc=None) -> str:
     return UNAVAILABLE_DETAIL
 
 
+def unavailable_reason(exc=None) -> str:
+    """Machine-readable twin of `unavailable_detail`: a space with no roster set up is not
+    an outage, so the client tells the visitor to ask the desk instead of offering a retry."""
+    return REASON_NOT_CONFIGURED if getattr(exc, "reason", None) == REASON_NOT_CONFIGURED else "unavailable"
+
+
 class CheckinServiceUnavailable(APIException):
     status_code = 503
 
-    def __init__(self, detail=UNAVAILABLE_DETAIL):
+    def __init__(self, detail=UNAVAILABLE_DETAIL, reason="unavailable"):
         # The body is built explicitly rather than left to DRF's default rendering,
         # which emits `{"detail": ...}` with no machine-readable key. The client
         # distinguishes "we could not check" from "you are not checked in" to decide
@@ -52,6 +58,7 @@ class CheckinServiceUnavailable(APIException):
         self.detail = {
             "detail": detail,
             "code": "checkin_unavailable",
+            "reason": reason,
         }
 
 
@@ -68,7 +75,7 @@ def verify(makerspace, *, mid, typed_name):
         # module is not a stable moment.
         roster = client.fetch_roster(makerspace, cached=False)
     except CheckinUnavailable as exc:
-        raise CheckinServiceUnavailable(unavailable_detail(exc)) from exc
+        raise CheckinServiceUnavailable(unavailable_detail(exc), unavailable_reason(exc)) from exc
     purpose = checkin_config(makerspace).purpose
 
     entry = next((item for item in roster if item.mid == mid), None)

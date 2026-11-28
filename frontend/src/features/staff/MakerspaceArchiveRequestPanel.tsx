@@ -4,12 +4,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MakerspaceArchiveRequest } from "../../generated/api";
 import { Button, ConfirmDialog, DangerZone, ErrorText, Field, Skeleton, StatusChip, Textarea, useToast } from "../../components/ui";
 import { StructuredApiError, staffRequest } from "../../lib/api";
+import { formatDateTime } from "../../lib/format";
 
 const REASON_MAX_LENGTH = 2000;
 
 const ERROR_MESSAGES: Record<string, string> = {
   pending_archive_request_exists: "An archive request is already pending for this makerspace.",
-  archive_request_cooldown: "Please wait one hour after the last archive request before filing another.",
+  archive_request_cooldown: "Wait one hour after the last archive request before filing another.",
   superadmin_access_disabled: "Turn on superadmin access before requesting archival.",
   makerspace_already_archived: "This makerspace has already been archived.",
   archive_request_not_pending: "This archive request is no longer pending and cannot be withdrawn.",
@@ -213,13 +214,6 @@ function errorMessage(error: unknown) {
     if (error.code && ERROR_MESSAGES[error.code]) return ERROR_MESSAGES[error.code];
     return error.detail ?? error.message;
   }
-  return error instanceof Error ? error.message : "Unable to update archive requests.";
+  return error instanceof Error ? error.message : "Couldn't update archive requests.";
 }
 
-function formatDateTime(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}

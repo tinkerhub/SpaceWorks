@@ -1,16 +1,20 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { QrCode } from "lucide-react";
 
+import { useDelightTouch } from "../../components/delight/useDelight";
 import { Button, Callout, EmptyState, ErrorText, StatusChip } from "../../components/ui";
 import { AccountCard } from "../account/AccountCard";
 import { staffRequestBlob } from "../../lib/api";
+import { cn } from "../../lib/cn";
 import { MemberEventFeedback } from "./MemberEventFeedback";
 import { MemberCalendarActions } from "./MemberCalendarActions";
+import { MemberBookingCancel, MemberEventCancel } from "./MemberCancelActions";
 import { statusLabel, statusTone } from "./memberUi";
+import { formatDateTime } from "../../lib/format";
 
 type Loan = { label: string; checked_out_at: string; due_at: string | null; overdue: boolean };
 type MachineServiceRequest = { machine_type?: string; title: string; status: string; queue_position: number | null };
-type Booking = { space_name: string; starts_at: string; ends_at: string; status: string };
+type Booking = { booking_id?: number; space_name: string; starts_at: string; ends_at: string; status: string };
 type Registration = {
   registration_id: number;
   event_title: string;
@@ -47,6 +51,7 @@ function CheckInQr({ makerspaceId, registrationId }: { makerspaceId: number; reg
   const [open, setOpen] = useState(false);
   const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const tear = useDelightTouch("pass");
 
   useEffect(() => {
     if (!open) return;
@@ -61,7 +66,7 @@ function CheckInQr({ makerspaceId, registrationId }: { makerspaceId: number; reg
         setSrc(url);
       })
       .catch((cause) => {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not load your code.");
+        if (!cancelled) setError(cause instanceof Error ? cause.message : "Couldn't load your code.");
       });
     return () => {
       cancelled = true;
@@ -81,7 +86,7 @@ function CheckInQr({ makerspaceId, registrationId }: { makerspaceId: number; reg
     </Button>
     {/* Unmounted rather than hidden, so the blob is released and keyboard users cannot tab
         into an image that is not on screen. */}
-    {open && src ? <img src={src} alt="Your check-in QR code" className="max-w-[220px] rounded-md border border-line bg-white p-2" /> : null}
+    {open && src ? <img src={src} alt="Your check-in QR code" className={cn("max-w-[220px] rounded-md border border-line bg-white p-2", tear)} /> : null}
     {open && error ? <ErrorText message={error} /> : null}
   </div>;
 }
@@ -99,7 +104,7 @@ function Row({ children }: { children: ReactNode }) {
   return <li className="flex flex-col gap-2 px-4 py-3">{children}</li>;
 }
 function When({ value }: { value: string }) {
-  return <span className="font-mono text-caption text-ink-muted">{new Date(value).toLocaleString()}</span>;
+  return <span className="font-mono text-caption text-ink-muted">{formatDateTime(value)}</span>;
 }
 const REGISTRATION_LABELS: Record<string, string> = {
   pending_approval: "Awaiting approval",
@@ -121,21 +126,23 @@ function RequestRows({ rows }: { rows: MachineServiceRequest[] }) {
   </Row>)}</Rows>;
 }
 
-function BookingRows({ rows }: { rows: Booking[] }) {
+function BookingRows({ rows, makerspaceId, makerspaceSlug }: { rows: Booking[]; makerspaceId: number; makerspaceSlug: string }) {
   if (!rows.length) return <Empty />;
-  return <Rows>{rows.map((item) => <Row key={`${item.space_name}-${item.starts_at}`}>
+  return <Rows>{rows.map((item) => <Row key={item.booking_id ?? `${item.space_name}-${item.starts_at}`}>
     <div className="flex flex-wrap items-center gap-2">
       <span className="font-semibold text-ink">{item.space_name}</span>
       <StatusChip size="sm" tone={statusTone(item.status)}>{statusLabel(item.status)}</StatusChip>
     </div>
     <When value={item.starts_at} />
+    <MemberBookingCancel makerspaceId={makerspaceId} makerspaceSlug={makerspaceSlug} bookingId={item.booking_id} status={item.status} startsAt={item.starts_at} />
   </Row>)}</Rows>;
 }
 
 export function MemberActivityPanel({ activity, makerspaceId, makerspaceSlug }: { activity: MemberActivity; makerspaceId: number; makerspaceSlug: string }) {
   const printerRequests = (activity.machine_service_requests ?? []).filter((request) => request.machine_type === "3d_printer");
   const otherServiceRequests = (activity.machine_service_requests ?? []).filter((request) => request.machine_type !== "3d_printer");
-  return <div className="flex flex-col gap-5">
+  const logbook = useDelightTouch("logbook");
+  return <div className={cn("flex flex-col gap-5", logbook)}>
     <Section title="My activity" description={activity.currently_checked_in ? "You are currently checked in." : "You are not currently checked in."}>
       {activity.accountability.waiver_acceptance_required ? <Callout tone="warning">Accept the current waiver before making facility requests.</Callout> : null}
     </Section>
@@ -144,7 +151,7 @@ export function MemberActivityPanel({ activity, makerspaceId, makerspaceSlug }: 
         <span className="font-semibold text-ink">{loan.label}</span>
         {loan.overdue ? <StatusChip size="sm" tone="danger">Overdue</StatusChip> : null}
       </div>
-      <span className="font-mono text-caption text-ink-muted">{loan.due_at ? `Due ${new Date(loan.due_at).toLocaleString()}` : "No due date"}</span>
+      <span className="font-mono text-caption text-ink-muted">{loan.due_at ? `Due ${formatDateTime(loan.due_at)}` : "No due date"}</span>
     </Row>)}</Rows> : <Empty />}</Section>
     {activity.machine_service_requests ? <>
       <Section title="3D print requests"><RequestRows rows={printerRequests} /></Section>
@@ -152,8 +159,8 @@ export function MemberActivityPanel({ activity, makerspaceId, makerspaceSlug }: 
     </> : null}
     {activity.bookings ? <Section title="Bookings">
       <div className="grid gap-5 sm:grid-cols-2">
-        <div className="flex flex-col gap-2"><h3 className="text-label text-ink">Upcoming</h3><BookingRows rows={activity.bookings.upcoming} /></div>
-        <div className="flex flex-col gap-2"><h3 className="text-label text-ink">Past</h3><BookingRows rows={activity.bookings.past} /></div>
+        <div className="flex flex-col gap-2"><h3 className="text-label text-ink">Upcoming</h3><BookingRows rows={activity.bookings.upcoming} makerspaceId={makerspaceId} makerspaceSlug={makerspaceSlug} /></div>
+        <div className="flex flex-col gap-2"><h3 className="text-label text-ink">Past</h3><BookingRows rows={activity.bookings.past} makerspaceId={makerspaceId} makerspaceSlug={makerspaceSlug} /></div>
       </div>
     </Section> : null}
     {activity.event_registrations ? <Section title="Event registrations">
@@ -166,6 +173,7 @@ export function MemberActivityPanel({ activity, makerspaceId, makerspaceSlug }: 
             {item.waitlist_position ? <span className="font-mono text-caption text-ink-muted">{`Waitlist ${item.waitlist_position}`}</span> : null}
           </div>
           {item.status === "pending_approval" ? <p className="text-caption text-ink-muted">No payment until confirmed</p> : null}
+          <MemberEventCancel makerspaceId={makerspaceId} makerspaceSlug={makerspaceSlug} registrationId={item.registration_id} status={item.status} startsAt={item.starts_at} />
           {item.checkin_token ? <CheckInQr makerspaceId={makerspaceId} registrationId={item.registration_id} /> : null}
           <MemberEventFeedback makerspaceId={makerspaceId} makerspaceSlug={makerspaceSlug} registrationId={item.registration_id} feedbackPath={item.feedback_path} certificate={item.certificate} />
         </Row>)}</Rows> : <Empty />}
@@ -173,7 +181,7 @@ export function MemberActivityPanel({ activity, makerspaceId, makerspaceSlug }: 
     </Section> : null}
     <Section title="Recent presence">{activity.recent_presence_sessions.length ? <Rows>{activity.recent_presence_sessions.map((item) => <Row key={item.started_at}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-caption text-ink-secondary">{new Date(item.started_at).toLocaleString()} to {new Date(item.expires_at).toLocaleString()}</span>
+        <span className="font-mono text-caption text-ink-secondary">{formatDateTime(item.started_at)} to {formatDateTime(item.expires_at)}</span>
         {item.active ? <StatusChip size="sm" tone="success">Active</StatusChip> : null}
       </div>
     </Row>)}</Rows> : <Empty />}</Section>

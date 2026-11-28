@@ -29,8 +29,35 @@ def _unit(request, machine):
     return unit
 
 
+def _clamp_reconcile(pool, delta):
+    """Fit a completion/failure settlement inside the pool instead of refusing it.
+
+    A job that used more than it reserved (or a refund the pool can no longer hold) is
+    a physical fact: refusing it rolled back `complete`/`fail` and stranded the job in
+    progress on a RUNNING machine. The pool is debited to empty (or credited to full)
+    and the uncovered difference is reported in the audit meta for staff to correct.
+    """
+    after = pool.remaining_grams + delta
+    if after < 0:
+        return -pool.remaining_grams, {"shortfall": str(-after)}
+    if after > pool.initial_grams:
+        return pool.initial_grams - pool.remaining_grams, {"uncredited": str(after - pool.initial_grams)}
+    return delta, {}
+
+
 def _apply(pool, actor, *, kind, delta, service_request=None, usage_entry=None, reason="", metering_unit=None):
     delta = Decimal(delta).quantize(Decimal("0.01"))
+    clamped = {}
+    if kind == MachineConsumableAdjustment.Kind.RECONCILE:
+        delta, clamped = _clamp_reconcile(pool, delta)
+        if not delta:
+            # Nothing left to move (an adjustment row may not be zero), but the uncovered
+            # use is still recorded so the ledger gap is visible.
+            audit.record(actor, f"machine_consumable_pool.{kind}", makerspace=pool.makerspace, target=pool,
+                         meta={"pool_id": pool.pk, "adjustment_id": None, "quantity_delta": "0.00",
+                               "remaining_grams": str(pool.remaining_grams),
+                               "request_id": getattr(service_request, "pk", None), **clamped})
+            return None
     after = pool.remaining_grams + delta
     if after < 0:
         unit = "grams" if pool.unit == "grams" else pool.unit
@@ -49,8 +76,10 @@ def _apply(pool, actor, *, kind, delta, service_request=None, usage_entry=None, 
     audit.record(actor, f"machine_consumable_pool.{kind}", makerspace=pool.makerspace, target=row,
                  meta={"pool_id": pool.pk, "adjustment_id": row.pk, "quantity_delta": str(delta),
                        "remaining_grams": str(after), "request_id": getattr(service_request, "pk", None),
-                       "usage_entry_id": getattr(usage_entry, "pk", None)})
-    if delta < 0:
+                       "usage_entry_id": getattr(usage_entry, "pk", None), **clamped})
+    # Retiring empties a pool on purpose; flagging it would queue a restock for stock
+    # that is being withdrawn.
+    if delta < 0 and kind != MachineConsumableAdjustment.Kind.RETIRE:
         from apps.machines.low_stock import maybe_flag_low_stock
         maybe_flag_low_stock(actor, pool)
     return row

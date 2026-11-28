@@ -6,12 +6,28 @@ from apps.accounts.models import User
 from apps.audit import services as audit
 from apps.boxes.access import qr_for_action, target_for_rebind
 from apps.boxes.exceptions import Conflict
-from apps.boxes.asset_rebind import move_asset_across_makerspaces, preflight_asset_move
+from apps.boxes.asset_rebind import (
+    OUTSTANDING_REQUEST_STATUSES,
+    move_asset_across_makerspaces,
+    preflight_asset_move,
+)
 from apps.boxes.models import QrCode, QrScanEvent
 from apps.boxes.qr_admission import current_qr_actor, fresh_qr, qr_write
 from apps.boxes.rebind_results import QrRebindResult
+from apps.hardware_requests.asset_link_models import HardwareRequestItemAsset
+from apps.hardware_requests.models import PublicToolLoan
 from apps.hardware_requests.self_checkout_workflow import qr_has_active_loan
+from apps.inventory.models import InventoryAsset, TrackingMode
 from apps.makerspaces.guards import require_module
+
+# A unit in one of these states is mid-workflow or gone; moving a label onto or off it
+# would break the scan trail the issue/return evidence relies on.
+UNREBINDABLE_ASSET_STATUSES = (
+    InventoryAsset.Status.RESERVED,
+    InventoryAsset.Status.ISSUED,
+    InventoryAsset.Status.RETIRED,
+    InventoryAsset.Status.LOST,
+)
 
 
 def preflight_rebind(user, qr_id, data):
@@ -61,6 +77,7 @@ def _rebind_locked(user, qr, initial_target, data):
     require_module(qr.makerspace_id, "qr_management")
     cross = target.makerspace_id != qr.makerspace_id
     _require_rebind_permission(user, qr, target, target_type, cross, asset_move=False)
+    _guard_rebind_targets(qr, target, target_type)
     if _target_has_qr(qr, target, target_type):
         raise Conflict("Target already has an active QR code.")
 
@@ -102,6 +119,42 @@ def _rebind_locked(user, qr, initial_target, data):
         },
     )
     return QrRebindResult(qr=qr)
+
+
+def _guard_rebind_targets(qr, target, target_type):
+    """Refuse a same-makerspace rebind whose old or new subject is not safe to relabel."""
+    if target_type == QrCode.TargetType.PRODUCT:
+        if target.tracking_mode == TrackingMode.INDIVIDUAL:
+            raise ValidationError("Individual-tracked inventory requires unit QR codes.")
+        if target.is_archived:
+            raise ValidationError("Cannot bind a QR code to an archived item.")
+    else:
+        if target.product.is_archived:
+            raise ValidationError("Cannot bind a QR code to a unit of an archived item.")
+        _guard_asset_rebindable(target, qr.makerspace_id, "new")
+    if qr.target_type == QrCode.TargetType.ASSET:
+        old_asset = (
+            InventoryAsset.objects.select_for_update()
+            .filter(pk=qr.target_id, makerspace_id=qr.makerspace_id)
+            .first()
+        )
+        if old_asset is not None:
+            _guard_asset_rebindable(old_asset, qr.makerspace_id, "current")
+
+
+def _guard_asset_rebindable(asset, makerspace_id, which):
+    if asset.status in UNREBINDABLE_ASSET_STATUSES:
+        raise Conflict(f"The {which} unit is {asset.get_status_display().lower()}; its QR code cannot be moved.")
+    if HardwareRequestItemAsset.objects.filter(
+        asset=asset,
+        outcome=HardwareRequestItemAsset.Outcome.ISSUED,
+        request_item__request__status__in=OUTSTANDING_REQUEST_STATUSES,
+    ).exists() or PublicToolLoan.objects.filter(
+        makerspace_id=makerspace_id,
+        status=PublicToolLoan.Status.CHECKED_OUT,
+        asset_ids__contains=[asset.id],
+    ).exists():
+        raise Conflict(f"The {which} unit is on an outstanding loan; its QR code cannot be moved.")
 
 
 def _locked_target(user, target_type, target_id):
@@ -156,7 +209,11 @@ def _target_name(target, target_type):
 def _rename_target(user, target, target_type, old_name, new_name):
     if target_type == QrCode.TargetType.PRODUCT:
         target.name = new_name
-        target.save(update_fields=["name", "updated_at"])
+        try:
+            with transaction.atomic():
+                target.save(update_fields=["name", "updated_at"])
+        except IntegrityError as exc:
+            raise ValidationError("The item could not be renamed; that name conflicts with another item.") from exc
     else:
         target.asset_tag = new_name
         try:

@@ -9,6 +9,7 @@ import { moduleEnabled } from "../../lib/modules";
 import type { Makerspace } from "./panels/shared";
 import { staffTabPath } from "./staffTabs";
 import { ChatDestinationRows, type ChatDestinationsHealth } from "./IntegrationHealthDestinations";
+import { formatDate } from "../../lib/format";
 
 type HealthStatus = "ok" | "warn" | "error" | "unknown";
 
@@ -96,7 +97,8 @@ export function IntegrationHealthPanel({ makerspace, singleTenantLocked = false 
             ) : null}
             {telegramOn ? (
               <Button asChild variant="secondary" size="sm">
-                <a href="#telegram-settings-title">Telegram test</a>
+                {/* Telegram lives on the Notifications & email tab; the settings URL opens it and focuses the card. */}
+                <Link to="?group=notifications&section=telegram">Telegram test</Link>
               </Button>
             ) : null}
           </>
@@ -234,5 +236,5 @@ function relativeTime(value: string) {
   if (absMs < hour) return rtf.format(Math.round(diffMs / minute), "minute");
   if (absMs < day) return rtf.format(Math.round(diffMs / hour), "hour");
   if (absMs < 7 * day) return rtf.format(Math.round(diffMs / day), "day");
-  return new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return formatDate(value);
 }

@@ -22,7 +22,7 @@ describe("AppErrorBoundary", () => {
   it("shows a friendly fallback instead of a blank page and retries on request", () => {
     render(<AppErrorBoundary><Flaky /></AppErrorBoundary>);
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong");
+    expect(screen.getByRole("alert")).toHaveTextContent("This page couldn't be shown");
     expect(screen.getByRole("button", { name: "Reload page" })).toBeInTheDocument();
 
     shouldThrow = false;

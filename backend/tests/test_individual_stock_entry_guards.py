@@ -30,7 +30,7 @@ def test_individual_create_refuses_nonzero_initial_stock(counts):
     assert AuditLog.objects.count() == before
 
 
-@pytest.mark.parametrize("mode,total,available", [("individual", 0, 0), ("quantity", 4, 3)])
+@pytest.mark.parametrize("mode,total,available", [("individual", 0, 0), ("quantity", 4, 4)])
 def test_zero_individual_and_normal_quantity_create(mode, total, available):
     space = make_space("stock-entry-success")
     actor = make_member("stock-entry-success", space)

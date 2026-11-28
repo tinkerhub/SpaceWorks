@@ -4,33 +4,49 @@ import { Slot } from "@radix-ui/react-slot";
 import { cn } from "../../lib/cn";
 import { Spinner } from "./Spinner";
 
-export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger" | "danger-quiet" | "inverse" | "success" | "warn";
+export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger" | "danger-solid" | "danger-quiet" | "inverse" | "success" | "warn";
 export type ButtonSize = "sm" | "md" | "lg";
 
+// Space Works Design System button (docs/components/button.md, brand spec B): 10px control radius, Outfit 600,
+// 44px minimum target at every size, opaque fills with their on-* labels in rest/hover/pressed, explicit opaque
+// disabled state (CR-DISABLED-01) for both native `disabled` and a guarded `aria-disabled="true"` (which keeps the
+// button focusable). Colour changes instantly; only the 0.98 press sink moves (motion/hover-press). The 44px
+// target is a minimum width as well as height. Labels may wrap on phones rather than overflow a narrow card; from
+// sm they stay on one line.
 const base =
-  "relative inline-flex min-w-0 max-w-full select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-180 ease-standard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus enabled:active:scale-[0.98] disabled:cursor-not-allowed aria-disabled:pointer-events-none motion-reduce:enabled:active:scale-100";
+  "relative inline-flex min-w-11 max-w-full select-none items-center justify-center gap-2 whitespace-normal text-center sm:whitespace-nowrap rounded-control border border-transparent font-semibold transition-transform duration-fast ease-standard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus enabled:active:scale-[0.98] disabled:cursor-not-allowed aria-disabled:pointer-events-none motion-reduce:enabled:active:scale-100";
+
+const disabledFill = "disabled:border-line disabled:bg-surface disabled:text-muted aria-disabled:border-line aria-disabled:bg-surface aria-disabled:text-muted";
 
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-primary text-on-primary hover:bg-accent-bright disabled:bg-emphasis disabled:text-ink-muted",
-  secondary: "border border-line-strong bg-canvas text-ink hover:bg-subtle disabled:text-ink-muted disabled:hover:bg-canvas",
-  quiet: "text-ink-secondary underline-offset-4 hover:text-ink hover:underline disabled:text-ink-disabled disabled:no-underline",
-  danger: "border-[1.5px] border-danger-fg bg-canvas text-danger-fg hover:bg-danger-bg disabled:border-line-strong disabled:text-ink-muted disabled:hover:bg-canvas",
-  "danger-quiet": "text-danger-fg underline-offset-4 hover:underline disabled:text-ink-disabled disabled:no-underline",
-  inverse: "bg-canvas text-ink hover:bg-subtle disabled:bg-emphasis disabled:text-ink-muted",
-  success: "bg-success-bg text-success-fg hover:bg-success/45 disabled:bg-emphasis disabled:text-ink-muted",
-  warn: "bg-warning-bg text-warning-fg hover:bg-warn/50 disabled:bg-emphasis disabled:text-ink-muted",
+  // DS primary: Maker Teal.
+  primary: `bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-active ${disabledFill}`,
+  // DS neutral: panel fill, essential boundary (boundary-strong), neutral hover/pressed layers.
+  secondary: `border-line-strong bg-panel text-ink hover:bg-hover active:bg-line ${disabledFill}`,
+  // DS ghost: accent ink, soft accent ground on hover.
+  quiet: "text-accent-ink hover:bg-accent-soft active:bg-accent-soft active:text-ink disabled:bg-transparent disabled:text-muted aria-disabled:bg-transparent aria-disabled:text-muted",
+  // DS danger outline: opens a consequential confirmation.
+  danger: `border-danger bg-panel text-danger hover:border-danger-hover hover:text-danger-hover active:bg-hover ${disabledFill}`,
+  // DS filled danger: the final, irreversible confirmation only (ConfirmDialog's destructive confirm).
+  "danger-solid": `bg-danger text-on-danger hover:bg-danger-hover active:bg-danger-active ${disabledFill}`,
+  "danger-quiet": "text-danger underline-offset-4 hover:text-danger-hover hover:underline disabled:text-muted aria-disabled:text-muted",
+  inverse: `bg-panel text-ink hover:bg-hover active:bg-line ${disabledFill}`,
+  success: `bg-success text-on-success hover:bg-success-hover active:bg-success-active ${disabledFill}`,
+  warn: `bg-warn text-on-warn hover:bg-warn-hover active:bg-warn-active ${disabledFill}`,
 };
 
+// DS button (tokens component.button): 44px minimum, 12px inline and 8px block padding, 14/20 Outfit 600 label.
+// The DS has one button size, so `sm` matches it; `lg` is the 50-52px full-width auth action (16/24 label).
 const sizes: Record<ButtonSize, string> = {
-  sm: "min-h-9 px-3.5 py-1.5 text-sm pointer-coarse:min-h-11",
-  md: "min-h-11 px-[18px] py-2.5 text-[15px]",
-  lg: "min-h-[52px] px-6 py-3.5 text-[17px]",
+  sm: "min-h-11 px-3 py-2 text-sm",
+  md: "min-h-11 px-3 py-2 text-sm",
+  lg: "min-h-[52px] px-6 py-3 text-base",
 };
 
 const quietSizes: Record<ButtonSize, string> = {
-  sm: "min-h-9 px-1.5 text-sm pointer-coarse:min-h-11",
-  md: "min-h-11 px-2 text-[15px]",
-  lg: "min-h-[52px] px-2.5 text-[17px]",
+  sm: "min-h-11 px-2 text-sm",
+  md: "min-h-11 px-3 text-sm",
+  lg: "min-h-[52px] px-4 text-base",
 };
 
 export type ButtonClassOptions = { variant?: ButtonVariant; size?: ButtonSize; fullWidth?: boolean; className?: string };
@@ -55,7 +71,7 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   asChild?: boolean;
 };
 
-/** Pill button. One `primary` per view; destructive actions use `danger` and confirm first. */
+/** Button (DS 10px control). One `primary` per view; destructive actions use `danger` and confirm first. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = "secondary", size = "md", fullWidth, loading = false, loadingLabel, startIcon, endIcon, asChild = false, className, children, disabled, type, ...props },
   ref,
@@ -68,7 +84,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       </Slot>
     );
   }
-  const icon = (node: ReactNode) => (node ? <span aria-hidden="true" className="inline-flex shrink-0 [&>svg]:size-[18px]">{node}</span> : null);
+  // DS icons render at 16px beside a 14px label and 20px beside the large 16px label (brand spec G).
+  const iconSize = size === "lg" ? "[&>svg]:size-5" : "[&>svg]:size-4";
+  const icon = (node: ReactNode) => (node ? <span aria-hidden="true" className={cn("inline-flex shrink-0", iconSize)}>{node}</span> : null);
   return (
     <button ref={ref} type={type ?? "button"} className={classes} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
       {/* The idle label stays in layout (transparent) while loading, so the width holds and,
@@ -80,7 +98,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       </span>
       {loading ? (
         <span className="absolute inset-0 inline-flex items-center justify-center gap-2 px-3">
-          <Spinner decorative className="size-4" />
+          <Spinner decorative mono className="size-4" />
           {loadingLabel ? <span className="truncate">{loadingLabel}</span> : null}
         </span>
       ) : null}

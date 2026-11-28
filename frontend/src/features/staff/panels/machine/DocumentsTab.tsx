@@ -139,7 +139,7 @@ function OwnedDocumentsTab({ machineId, canEdit }: Props) {
             <li key={document.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-canvas p-3">
               <FileText aria-hidden="true" className="size-5 shrink-0 text-ink-muted" />
               <span className="min-w-0 flex-1">
-                <strong className="block truncate text-body-ui font-semibold text-ink">{document.original_filename}</strong>
+                <strong className="block text-body-ui font-semibold text-ink [overflow-wrap:anywhere]">{document.original_filename}</strong>
                 <span className="flex flex-wrap items-center gap-x-2 text-caption text-ink-muted">
                   <Chip size="sm">{DOC_TYPES.find((type) => type.value === document.doc_type)?.label ?? document.doc_type}</Chip>
                   {formatBytes(document.size_bytes)} · <When value={document.created_at} />
@@ -155,7 +155,7 @@ function OwnedDocumentsTab({ machineId, canEdit }: Props) {
         <form className="grid gap-3 rounded-lg border border-line bg-subtle p-4 sm:grid-cols-[minmax(0,1fr)_10rem] items-start"
           onSubmit={(event) => { event.preventDefault(); void upload(); }}>
           <Field label="File" helperText="PDF, image or CAD file.">
-            <Input ref={fileInput} type="file" accept={ACCEPT} className="py-2" disabled={uploading} onChange={(event) => { if (canEditUpload()) setFile(event.target.files?.[0] ?? null); }} required />
+            <Input ref={fileInput} type="file" accept={ACCEPT} disabled={uploading} onChange={(event) => { if (canEditUpload()) setFile(event.target.files?.[0] ?? null); }} required />
           </Field>
           <Field label="Document type">
             <Dropdown value={docType} disabled={uploading} onChange={(event) => { if (canEditUpload()) setDocType(event.target.value); }} required>

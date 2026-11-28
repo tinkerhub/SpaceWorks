@@ -13,7 +13,7 @@ vi.mock("../../../../lib/api", () => ({ staffRequest }));
 vi.mock("./OverviewTab", () => ({ OverviewTab: () => null }));
 
 const stock: PrinterPool = {
-  id: 1, machine_id: null, machine_type_id: 2, material: "Drawer PLA",
+  id: 1, machine_id: null, machine_type_id: 2, material: "Drawer PLA", can_change: true,
   unit: "grams", initial_grams: "100", remaining_grams: "75", is_active: true,
   created_at: "", updated_at: "",
 };

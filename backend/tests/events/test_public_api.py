@@ -341,11 +341,14 @@ def test_cancelled_email_reregisters_and_active_duplicate_matches_generic_respon
     cancelled.refresh_from_db()
     assert reactivated.status_code == 201
     assert reactivated.data == {'status': EventRegistration.Status.REGISTERED}
-    assert cancelled.status == EventRegistration.Status.REGISTERED
-    assert cancelled.created_at > original_created_at
-    assert event.registrations.filter(email='guest@example.com').count() == 1
+    # The cancelled row stays cancelled history; the re-registration is a new row.
+    assert cancelled.status == EventRegistration.Status.CANCELLED
+    assert cancelled.created_at == original_created_at
+    assert event.registrations.filter(email='guest@example.com').count() == 2
+    fresh_row = event.registrations.exclude(pk=cancelled.pk).get(email='guest@example.com')
+    assert fresh_row.status == EventRegistration.Status.REGISTERED
     assert {
-        'registration_id': cancelled.pk,
+        'registration_id': fresh_row.pk,
         'status': EventRegistration.Status.REGISTERED,
     } in AuditLog.objects.filter(
         action='event.registration_created',

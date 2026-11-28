@@ -95,14 +95,15 @@ def _normalize_row(makerspace, row, mapping):
     for field in ["is_public", "public_self_checkout_enabled", "show_public_count"]:
         if field in data:
             data[field] = _bool_value(data[field])
-    data.setdefault("is_public", True)
-    data.setdefault("public_self_checkout_enabled", False)
-    data.setdefault("show_public_count", False)
-    data.setdefault("tracking_mode", TrackingMode.QUANTITY)
-    data.setdefault("public_availability_mode", PublicAvailabilityMode.STATUS_ONLY)
-    if data["tracking_mode"] not in TrackingMode.values:
+    # No defaults for the settings columns here: an UPDATE writes only what the file
+    # mapped, so an unmapped column never resets a hidden item to public or empties its
+    # box. Defaults are filled in for CREATE rows only (`apply_create_defaults`).
+    if "tracking_mode" in data and data["tracking_mode"] not in TrackingMode.values:
         errors["tracking_mode"] = "Invalid tracking mode."
-    if data["public_availability_mode"] not in PublicAvailabilityMode.values:
+    if (
+        "public_availability_mode" in data
+        and data["public_availability_mode"] not in PublicAvailabilityMode.values
+    ):
         errors["public_availability_mode"] = "Invalid public availability mode."
 
     total_used = sum(
@@ -118,14 +119,17 @@ def _normalize_row(makerspace, row, mapping):
     if "total_quantity" in data and total_used > data["total_quantity"]:
         errors["total_quantity"] = "Quantity buckets cannot exceed total quantity."
 
-    box_code = data.pop("box_code", None)
-    data["box_id"] = None
-    if box_code:
-        box = Box.objects.filter(makerspace=makerspace, code=box_code).first()
-        if box is None:
-            errors["box_code"] = "Box code does not exist in this makerspace."
-        else:
-            data["box_id"] = box.id
+    # `box_id` is present only when the box_code column was mapped; a mapped blank cell
+    # clears the box, an unmapped column leaves it alone.
+    if "box_code" in data:
+        box_code = data.pop("box_code")
+        data["box_id"] = None
+        if box_code:
+            box = Box.objects.filter(makerspace=makerspace, code=box_code).first()
+            if box is None:
+                errors["box_code"] = "Box code does not exist in this makerspace."
+            else:
+                data["box_id"] = box.id
     image_key = str(data.get("image_key") or "").strip()
     if image_key and not image_key.startswith(f"items/{makerspace.id}/"):
         errors["image_key"] = "Image key must belong to this makerspace."
@@ -137,6 +141,22 @@ def _normalize_row(makerspace, row, mapping):
         data["category_name"] = category_name
         data["category_id"] = category.id if category else None
     return data, errors, warnings
+
+
+CREATE_DEFAULTS = {
+    "is_public": True,
+    "public_self_checkout_enabled": False,
+    "show_public_count": False,
+    "tracking_mode": TrackingMode.QUANTITY,
+    "public_availability_mode": PublicAvailabilityMode.STATUS_ONLY,
+    "box_id": None,
+}
+
+
+def apply_create_defaults(normalized):
+    """Fill the settings a new product needs; never applied to an existing one."""
+    for field, value in CREATE_DEFAULTS.items():
+        normalized.setdefault(field, value)
 
 
 def _int_value(value, field, errors):
@@ -196,4 +216,11 @@ def _create_bucket_errors(normalized):
             for field in ("total_quantity", "available_quantity")
             if normalized.get(field)
         })
+    elif not errors and normalized.get("total_quantity", 0) != normalized.get("available_quantity", 0):
+        # Same rule as the create API: anything else would leave units in no bucket,
+        # which the next adjustment silently drops from the total.
+        errors["available_quantity"] = (
+            "A new item starts with every unit available, so total and available must match. "
+            "Record damaged or lost units with Adjust quantities after the import."
+        )
     return errors

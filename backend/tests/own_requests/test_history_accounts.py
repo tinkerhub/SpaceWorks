@@ -47,6 +47,11 @@ def test_shared_account_helper_refuses_unfit_principals_on_both_lists(history_la
     # including inactive/stub accounts normally rejected even earlier by JWT auth.
     for route in ROUTES:
         response = lab.client.get(history_url(lab, route))
+        if changes == {"access_status": "restricted"} and route == "hardware_requests:own-requests":
+            # A restricted member's return-only session must see what they hold
+            # (`restricted_session`); machine-service history stays refused.
+            assert response.status_code == 200
+            continue
         assert response.status_code == 403 and "results" not in response.data
 
 

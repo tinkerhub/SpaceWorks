@@ -22,6 +22,8 @@ from apps.admin_api.permissions import IsActiveStaff, require_action
 from apps.audit import services as audit
 from apps.boxes.models import Box, BoxScan, QrCode, QrScanEvent
 from apps.boxes.serializers import BoxSerializer
+from apps.hardware_requests.box_holding import with_box_holder
+from apps.inventory.models import InventoryAsset
 from apps.makerspaces.guards import require_module, require_module_locked
 from apps.tenant_migration.gate_runtime import boundary_tenant_write
 from apps.operations.serializers import (
@@ -75,7 +77,8 @@ class ContainerListCreateView(generics.ListCreateAPIView):
         makerspace_id = self.kwargs["makerspace_id"]
         require_module(makerspace_id, "containers")
         require_action(self.request.user, rbac.Action.VIEW_INVENTORY, makerspace_id)
-        return _with_active_box_qr(Box.objects.filter(makerspace_id=makerspace_id)).order_by("label")
+        boxes = _with_active_box_qr(Box.objects.filter(makerspace_id=makerspace_id))
+        return with_box_holder(boxes).order_by("label")
 
     def create(self, request, *args, **kwargs):
         # The module answer wins before payload validation, like every other module gate.
@@ -217,7 +220,10 @@ class ContainerContentsView(APIView):
                 ],
                 "assets": [
                     {"id": a.id, "asset_tag": a.asset_tag, "product": a.product.name, "status": a.status}
-                    for a in box.assets.select_related("product").order_by("asset_tag")
+                    # Retired units hold no stock: they stay in history, not in the box.
+                    for a in box.assets.select_related("product")
+                    .exclude(status=InventoryAsset.Status.RETIRED)
+                    .order_by("asset_tag")
                 ],
                 "children": BoxSerializer(children, many=True).data,
             }

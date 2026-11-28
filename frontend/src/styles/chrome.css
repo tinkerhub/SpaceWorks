@@ -1,57 +1,6 @@
-/* Chrome, overlays and motion. Durations: 120 press, 180 hover/fade, 240 panels and
-   dialogs, 360 success moments; easing cubic-bezier(.2,.8,.2,1). */
+/* Chrome and overlay geometry. Motion for these layers lives in styles/motion.css. */
 @layer components {
   .material-chrome { background-color: rgb(var(--color-panel)); }
-}
-
-@keyframes sw-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-/* Dialogs centre with layout (grid / translate), so the keyframes animate only transform. */
-@keyframes sw-dialog-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes sw-drawer-in {
-  from { opacity: 0; transform: translateX(24px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes sw-toast-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes sw-success-in {
-  from { opacity: 0; transform: scale(0.6); }
-  to { opacity: 1; transform: scale(1); }
-}
-/* Loader: three dots hop one after another. */
-@keyframes sw-dot-jump {
-  0%, 45%, 100% { transform: translateY(0); }
-  20% { transform: translateY(-80%); }
-}
-.sw-overlay-in { animation: sw-fade-in 180ms ease-out both; }
-.sw-dialog-in { animation: sw-dialog-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.sw-drawer-in { animation: sw-drawer-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.sw-toast-in { animation: sw-toast-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.sw-success-in { animation: sw-success-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.sw-dot-jump { animation: sw-dot-jump 1.2s cubic-bezier(0.45, 0, 0.3, 1) infinite; }
-
-/* Unlayered so it overrides component and utility motion: no translate/scale, fades only. */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-  :is(.desk-button, .desk-button-primary, .desk-button-secondary, .desk-button-success,
-    .desk-button-warn, .desk-button-danger, .desk-button-ghost):active,
-  .blueprint-card img {
-    transform: none !important;
-    translate: none !important;
-    scale: none !important;
-  }
 }
 
 /* Respect browser chrome and display cutouts while keeping dialog contents scrollable. */
@@ -75,6 +24,24 @@
 }
 @media (min-width: 640px) {
   .dialog-overlay { --dialog-gutter: 1rem; }
+}
+/* Phones: every dialog is a bottom sheet (DS dialog / drawer-sheet: "Modal supplies the bottom-sheet phone
+   variant"). Full width, docked to the bottom edge with only its top corners rounded, the home-indicator inset
+   kept clear by a transparent bottom border the panel's own fill shows through (so a panel's padding utilities
+   still apply and nothing scrolls under the indicator), and the rise-from-the-bottom motion in styles/motion.css. The
+   footer sits outside the scrolling body, so the primary action stays on screen; with `interactive-widget=
+   resizes-content` (index.html) the sheet also shrinks above the on-screen keyboard where the browser honours it. */
+@media (max-width: 639.98px) {
+  .dialog-overlay {
+    --dialog-bottom: 0px;
+    place-items: end stretch;
+    padding: var(--dialog-top) 0 0;
+  }
+  .dialog-panel {
+    max-width: none;
+    border-bottom: env(safe-area-inset-bottom, 0px) solid transparent;
+    border-radius: 16px 16px 0 0;
+  }
 }
 /* Keep editable controls readable on phones/tablets, including raw controls outside desk-input. */
 @media (max-width: 1199px), (pointer: coarse) {

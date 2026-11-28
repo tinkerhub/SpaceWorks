@@ -41,7 +41,7 @@ async function choose(name: string) {
   fireEvent.click(screen.getByRole("option", { name }));
 }
 function title(value = "Enclosure") { fireEvent.change(screen.getByLabelText(/^title$/i), { target: { value } }); }
-function submit() { fireEvent.click(screen.getByRole("button", { name: "Submit service request" })); }
+function submit() { fireEvent.click(screen.getByRole("button", { name: "Send service request" })); }
 
 beforeEach(() => {
   window.localStorage.clear();

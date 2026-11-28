@@ -59,6 +59,7 @@ class MyMembershipRequestSerializer(serializers.Serializer):
     makerspace = serializers.DictField()
     state = serializers.CharField()
     kind = serializers.CharField()
+    claimed = serializers.BooleanField()
 
 
 class MyMembershipsSerializer(serializers.Serializer):

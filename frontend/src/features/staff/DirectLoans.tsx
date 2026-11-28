@@ -23,11 +23,16 @@ import { moduleEnabled } from "../../lib/modules";
 import { EvidenceUpload } from "./panels/EvidenceUpload";
 import { Panel, type Makerspace, useStaffGet } from "./panels/shared";
 
-export function DirectLoans({ makerspace }: { makerspace: Makerspace }) {
-  return <DirectLoanVisit key={`${makerspace.id}:${getSessionGeneration()}`} makerspace={makerspace} />;
+// Issuing needs ISSUE_DIRECT_LOAN and taking a handout back needs RETURN_REQUEST
+// (`CanReturnDirectLoan`); the list takes either. A role holding only the first gets no
+// Return; a return-only role gets the list and Return but no new-handout form.
+type Access = { canIssue: boolean; canReturn: boolean; canViewEvidence: boolean };
+export function DirectLoans({ makerspace, canIssue = true, canReturn = true, canViewEvidence = true }: { makerspace: Makerspace } & Partial<Access>) {
+  return <DirectLoanVisit key={`${makerspace.id}:${getSessionGeneration()}`} makerspace={makerspace} access={{ canIssue, canReturn, canViewEvidence }} />;
 }
 
-function DirectLoanVisit({ makerspace }: { makerspace: Makerspace }) {
+function DirectLoanVisit({ makerspace, access }: { makerspace: Makerspace; access: Access }) {
+  const { canReturn } = access;
   const [borrowerId, setBorrowerId] = useState("");
   const [lineRows, setLineRows] = useState<LineDraft[]>([FIRST_LINE]);
   const [scanned, setScanned] = useState<ScannedPayload[]>([]);
@@ -58,16 +63,16 @@ function DirectLoanVisit({ makerspace }: { makerspace: Makerspace }) {
     setReturnNotes("");
     setReturnQrPayload("");
   };
-  const products = useStaffGet<{ results: ProductOption[] }>(["inventory-all", makerspace.id], `/admin/makerspace/${makerspace.id}/inventory?page_size=1000`);
+  const products = useStaffGet<{ results: ProductOption[] }>(["inventory-all", makerspace.id], `/admin/makerspace/${makerspace.id}/inventory?page_size=1000`, access.canIssue);
   // Fetch ALL containers (distinct cache key from the shared ["containers"] entry so a
   // truncated first page can't leak in): the dropdown + the scan membership check both
   // need the complete list, else a valid container past page one falsely reads as "not found".
   // The `containers` module guards that endpoint: without it there is nothing to pick.
   const containersOn = moduleEnabled(makerspace.enabled_modules, "containers");
-  const containers = useStaffGet<ContainerResponse>(["containers-all", makerspace.id], `/admin/makerspace/${makerspace.id}/containers?page_size=1000`, containersOn);
+  const containers = useStaffGet<ContainerResponse>(["containers-all", makerspace.id], `/admin/makerspace/${makerspace.id}/containers?page_size=1000`, containersOn && access.canIssue);
   // A DRF ListAPIView answers with the paginated envelope, not a bare array; listResults
   // unwraps both, so `.map` can never take the whole panel down.
-  const members = useStaffGet<DirectLoanMemberResponse>(["direct-loan-members", makerspace.id], `/admin/makerspace/${makerspace.id}/direct-loan-members?page_size=1000`);
+  const members = useStaffGet<DirectLoanMemberResponse>(["direct-loan-members", makerspace.id], `/admin/makerspace/${makerspace.id}/direct-loan-members?page_size=1000`, access.canIssue);
   const memberOptions = listResults(members.data);
   const containerOptions = listResults(containers.data);
   const activeProducts = (products.data?.results ?? []).filter((product) => !product.is_archived);
@@ -83,10 +88,13 @@ function DirectLoanVisit({ makerspace }: { makerspace: Makerspace }) {
     const product = productById.get(Number(line.productId));
     return Boolean(product) && product?.tracking_mode !== "individual" && Number(line.quantity) > 0;
   });
+  // An individually tracked product picked in a manual line is never sent: its units are
+  // handed out by scanning their QR codes. Say so instead of dropping the line silently.
+  const unitTrackedLines = lineRows.filter((line) => productById.get(Number(line.productId))?.tracking_mode === "individual");
   const hasIssueContent = validManualLines.length > 0 || scanned.length > 0 || pastedQrPayloads.length > 0 || Boolean(containerId);
 
-  const issue = useDirectLoanMutation(`issue:${makerspace.id}:${formKey}`, makerspace, "Handout issued.", "Could not issue the handout.", resetIssueForm);
-  const returnLoan = useDirectLoanMutation(`return:${makerspace.id}:${returningLoan?.id}:${returnVisit}`, makerspace, "Return recorded.", "Could not record the return.", resetReturnState);
+  const issue = useDirectLoanMutation(`issue:${makerspace.id}:${formKey}`, makerspace, "Handout issued.", "Couldn't issue the handout.", resetIssueForm);
+  const returnLoan = useDirectLoanMutation(`return:${makerspace.id}:${returningLoan?.id}:${returnVisit}`, makerspace, "Return recorded.", "Couldn't record the return.", resetReturnState);
   const submitIssue = () => {
     if (!canIssue || !issue.editable()) return;
     issue.submit(`/admin/makerspace/${makerspace.id}/direct-loans`, {
@@ -129,12 +137,12 @@ function DirectLoanVisit({ makerspace }: { makerspace: Makerspace }) {
   ].filter(Boolean);
 
   return (
-    <Panel title="Direct handout" description={`Lend tools to ${membershipOn ? "a member" : "someone"} at the desk, with a photo of what went out.`}>
+    <Panel title="Direct handout" description={access.canIssue ? `Lend tools to ${membershipOn ? "a member" : "someone"} at the desk, with a photo of what went out.` : "Take back tools lent from the desk."}>
       <div className="grid gap-8">
-        <Card as="section" padding="lg" className="grid gap-6">
+        {access.canIssue ? <Card as="section" padding="lg" className="grid gap-6">
           <CardHeader className="mb-0" title="New handout" description={`Every handout needs ${membershipOn ? "a member" : "a borrower"}, what's going out and an issue photo.`} />
           <DirectLoanBorrower
-            key={formKey}
+            key={`borrower-${formKey}`}
             disabled={issue.isPending}
             canEdit={issue.editable}
             makerspaceId={makerspace.id}
@@ -146,7 +154,7 @@ function DirectLoanVisit({ makerspace }: { makerspace: Makerspace }) {
             membershipOn={membershipOn}
           />
           <DirectLoanItems
-            key={formKey}
+            key={`items-${formKey}`}
             disabled={issue.isPending}
             canEdit={issue.editable}
             products={activeProducts}
@@ -168,6 +176,12 @@ function DirectLoanVisit({ makerspace }: { makerspace: Makerspace }) {
               <Textarea rows={3} value={issueRemark} disabled={issue.isPending} onChange={(event) => { if (issue.editable()) setIssueRemark(event.target.value); }} />
             </Field>
           </div>
+          {unitTrackedLines.length ? (
+            <p className="text-body-ui text-warning-fg" role="status">
+              {unitTrackedLines.map((line) => productById.get(Number(line.productId))?.name).join(", ")}
+              {unitTrackedLines.length === 1 ? " is" : " are"} tracked per unit and won't be issued from the item list: scan the unit's QR to add an individually tracked item.
+            </p>
+          ) : null}
           <ErrorText message={issue.error?.message} />
           <ErrorText message={products.error?.message} />
           <ErrorText message={containers.error?.message} />
@@ -179,12 +193,12 @@ function DirectLoanVisit({ makerspace }: { makerspace: Makerspace }) {
               Issue direct handout
             </Button>
           </div>
-        </Card>
-        {claimCodesOn ? <MemberClaimCodes makerspaceId={makerspace.id} members={memberOptions} membershipOn={membershipOn} /> : null}
+        </Card> : null}
         <div className="grid gap-3">
-          <DirectLoanList loans={loans.results} loading={loans.isLoading} error={loans.error} onReturn={openReturnModal} />
+          <DirectLoanList loans={loans.results} loading={loans.isLoading} error={loans.error} onReturn={canReturn ? openReturnModal : undefined} canIssue={access.canIssue} canViewEvidence={access.canViewEvidence} />
           <Pagination page={loans.page} totalPages={loans.totalPages} onChange={loans.setPage} count={loans.count} pageSize={loans.pageSize} />
         </div>
+        {claimCodesOn && access.canIssue ? <MemberClaimCodes makerspaceId={makerspace.id} members={memberOptions} membershipOn={membershipOn} /> : null}
       </div>
       <DirectLoanReturnModal
         key={returnVisit}

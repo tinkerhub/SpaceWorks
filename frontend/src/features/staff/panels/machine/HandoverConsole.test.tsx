@@ -97,7 +97,7 @@ describe("HandoverConsole", () => {
       </QueryClientProvider>,
     );
     fireEvent.click(await screen.findByRole("button", { name: /record payment/i }));
-    expect(await screen.findByText(/Couldn't record that payment\. You do not have permission/)).toBeVisible();
+    expect((await screen.findAllByText(/Couldn't record that payment\. You do not have permission/))[0]).toBeVisible();
     expect(screen.queryByText(/settled already/)).not.toBeInTheDocument();
   });
 });

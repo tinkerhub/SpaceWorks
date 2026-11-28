@@ -213,7 +213,7 @@ describe("invitation local publication ownership", () => {
     await act(async () => { profile.resolve(invitationMember); });
     await waitFor(() => expect(redeemCalls()).toHaveLength(1));
     expect(JSON.parse(redeemCalls()[0][1].body).token).toBe("A");
-    expect(screen.getByText("Redeeming invitation...")).toBeInTheDocument();
+    expect(screen.getByText("Redeeming invitation…")).toBeInTheDocument();
     await act(async () => { redemption.resolve(invitationRedeemed); });
     await screen.findByRole("heading", { name: "Staff sign-in" });
     expect(screen.getByLabelText("Username or email")).toHaveValue(invitationMember.username);

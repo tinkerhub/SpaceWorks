@@ -68,18 +68,32 @@ class EventSeriesSummarySerializer(serializers.ModelSerializer):
 class EventSeriesDetailSerializer(EventSeriesSummarySerializer):
     created_by_id = serializers.IntegerField(allow_null=True, read_only=True)
     image_url = serializers.SerializerMethodField()
+    can_complete = serializers.SerializerMethodField()
 
     class Meta(EventSeriesSummarySerializer.Meta):
         fields = EventSeriesSummarySerializer.Meta.fields + (
             "description", "location", "location_kind", "custom_form", "capacity",
             "payment_amount", "registration_requires_approval",
             "registration_cutoff_lead_minutes", "is_public", "created_by_id", "created_at",
-            "image_url",
+            "image_url", "can_complete",
         )
 
     @extend_schema_field(OpenApiTypes.URI)
     def get_image_url(self, obj):
         return public_image_storage.public_url(obj.image_key) or None
+
+    @extend_schema_field(OpenApiTypes.BOOL)
+    def get_can_complete(self, obj):
+        """Exactly `complete_series`' preconditions, so the console never offers a 409."""
+        from django.utils import timezone
+
+        from apps.events.services_recurrence import recurrence_exhausted
+
+        return (
+            obj.status == EventSeries.Status.PUBLISHED
+            and recurrence_exhausted(obj, now=timezone.now())
+            and not obj.occurrences.filter(status="published").exists()
+        )
 
 
 class EventSeriesMutationResponseSerializer(serializers.Serializer):
@@ -94,3 +108,12 @@ class EventSeriesListResponseSerializer(serializers.Serializer):
     next = serializers.CharField(allow_null=True)
     previous = serializers.CharField(allow_null=True)
     results = EventSeriesSummarySerializer(many=True)
+
+
+class EventSeriesSchedulePreviewSerializer(serializers.Serializer):
+    """What a PATCH would cancel; returned instead of saving when ``?preview=true``."""
+
+    recurrence_changed = serializers.BooleanField(read_only=True)
+    cancelled_occurrence_count = serializers.IntegerField(read_only=True)
+    removed_draft_count = serializers.IntegerField(read_only=True)
+    affected_registration_count = serializers.IntegerField(read_only=True)

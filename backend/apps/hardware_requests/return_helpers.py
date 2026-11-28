@@ -18,6 +18,12 @@ OUTCOME_MAP = {
     "damaged": (HardwareRequestItemAsset.Outcome.DAMAGED, InventoryAsset.Status.DAMAGED),
     "missing": (HardwareRequestItemAsset.Outcome.LOST, InventoryAsset.Status.LOST),
 }
+# One audit entry per unit flipped at return, named for where the unit went.
+ASSET_RETURN_ACTIONS = {
+    InventoryAsset.Status.AVAILABLE: "asset.returned",
+    InventoryAsset.Status.DAMAGED: "asset.damaged",
+    InventoryAsset.Status.LOST: "asset.lost",
+}
 
 
 def build_resolutions(locked, resolutions):
@@ -122,6 +128,8 @@ def flip_individual_asset_returns(actor, locked, resolutions, event):
             )
             continue
         _flip_asset_links(
+            actor,
+            locked,
             item,
             resolution["returned"],
             HardwareRequestItemAsset.Outcome.RETURNED,
@@ -151,6 +159,7 @@ def _flip_exact_asset_links(actor, locked, item, asset_outcomes, event, now):
         outcome, asset_status = OUTCOME_MAP[asset["outcome"]]
         _set_link_outcome(link, outcome, asset_status, event, now)
         qr = qr_by_asset.get(link.asset_id)
+        audit_asset_return(actor, locked, item, link.asset, event, qr)
         if qr is not None:
             QrScanEvent.objects.create(
                 makerspace=locked.makerspace,
@@ -173,7 +182,7 @@ def _active_asset_qrs(locked, asset_ids):
     }
 
 
-def _flip_asset_links(item, quantity, outcome, asset_status, event, now):
+def _flip_asset_links(actor, locked, item, quantity, outcome, asset_status, event, now):
     if quantity <= 0:
         return
     links = list(
@@ -186,6 +195,24 @@ def _flip_asset_links(item, quantity, outcome, asset_status, event, now):
         raise ReturnValidationError("Return quantity exceeds linked issued assets.")
     for link in links:
         _set_link_outcome(link, outcome, asset_status, event, now)
+        audit_asset_return(actor, locked, item, link.asset, event, None)
+
+
+def audit_asset_return(actor, locked, item, asset, event, qr):
+    """Audit one unit's return outcome (reviewed and direct-loan returns)."""
+    audit.record(
+        actor,
+        ASSET_RETURN_ACTIONS[asset.status],
+        makerspace=locked.makerspace,
+        target=asset,
+        meta={
+            "request_id": locked.pk,
+            "request_item_id": item.pk,
+            "return_event_id": event.pk if event is not None else None,
+            "qr_id": qr.pk if qr is not None else None,
+            "status": asset.status,
+        },
+    )
 
 
 def _set_link_outcome(link, outcome, asset_status, event, now):

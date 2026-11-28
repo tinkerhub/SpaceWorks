@@ -13,7 +13,7 @@ function mountHeader() {
   return render(<MemoryRouter initialEntries={["/m/forge"]}>
     <MakerspaceSiteHeader homePath="/m/forge" name="Forge" page="Inventory"
       moduleEnabled={(key) => ["public_inventory", "events", "member_accounts"].includes(key)} />
-    <main tabIndex={-1}>Public content</main>
+    <main id="main-content" tabIndex={-1}>Public content</main>
   </MemoryRouter>);
 }
 
@@ -63,5 +63,7 @@ describe("SiteHeader responsive modal lifecycle", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByRole("main").closest('[aria-hidden="true"], [inert]')).toBeNull();
     expect(screen.getByRole("link", { name: "Events" })).toHaveAttribute("aria-current", "page");
+    // DS UX-9.11: a section chosen in the sheet leaves focus on the page, not on the menu button.
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
   });
 });

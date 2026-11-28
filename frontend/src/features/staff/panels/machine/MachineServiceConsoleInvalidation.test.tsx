@@ -56,8 +56,8 @@ describe("MachineServiceConsole cache refresh", () => {
     await waitFor(() => {
       const keys = invalidate.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey));
       expect(keys).toEqual(expect.arrayContaining([
-        JSON.stringify(["machine-service-report", 1]),
-        JSON.stringify(["printer-service-report", 1]),
+        JSON.stringify(["machine-service-report"]),
+        JSON.stringify(["printer-service-report"]),
         JSON.stringify(["payments", 1]),
       ]));
     });

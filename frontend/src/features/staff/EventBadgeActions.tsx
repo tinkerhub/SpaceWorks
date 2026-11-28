@@ -96,10 +96,10 @@ export function EventBadgeActions({ event, makerspaceId, selectedIds, includeAtt
                 </Dropdown>
               </Field>
               <Field label="Card width (mm)">
-                <Input type="number" min="40" max="150" value={draft.card_width_mm} onChange={(e) => setDraft({ ...draft, card_width_mm: Number(e.target.value) })} />
+                <Input type="number" inputMode="numeric" min="40" max="150" value={draft.card_width_mm} onChange={(e) => setDraft({ ...draft, card_width_mm: Number(e.target.value) })} />
               </Field>
               <Field label="Card height (mm)">
-                <Input type="number" min="30" max="120" value={draft.card_height_mm} onChange={(e) => setDraft({ ...draft, card_height_mm: Number(e.target.value) })} />
+                <Input type="number" inputMode="numeric" min="30" max="120" value={draft.card_height_mm} onChange={(e) => setDraft({ ...draft, card_height_mm: Number(e.target.value) })} />
               </Field>
             </div>
             <fieldset className="grid gap-2">
@@ -116,7 +116,7 @@ export function EventBadgeActions({ event, makerspaceId, selectedIds, includeAtt
       ) : null}
       {previewUrl ? (
         <div className="grid gap-2">
-          <iframe className="h-96 w-full rounded-md border border-line" src={previewUrl} title="Attendee badge PDF preview" />
+          <iframe className="h-[min(24rem,60dvh)] w-full rounded-md border border-line" src={previewUrl} title="Attendee badge PDF preview" />
           <Button size="sm" className="w-fit" onClick={() => setPreviewUrl(null)}>Close preview</Button>
         </div>
       ) : null}

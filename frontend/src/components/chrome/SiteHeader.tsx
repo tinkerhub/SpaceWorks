@@ -19,6 +19,9 @@ export type SiteAction = {
   to: string;
   label: string;
   variant: "primary" | "secondary" | "quiet";
+  /** Accessible name when the visible label alone is not enough (e.g. a username). */
+  ariaLabel?: string;
+  icon?: ReactNode;
 };
 
 type SiteHeaderProps = {
@@ -41,24 +44,31 @@ function isActive(pathname: string, link: SiteNavLink) {
 
 /**
  * Public site header: brand, section links (active = muted pill) and the actions on the
- * right. Below md the links and actions move into a menu sheet.
+ * right. Below 1024px the links and actions move into a menu sheet.
  */
 export function SiteHeader({ brand, links, actions, extra }: SiteHeaderProps) {
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const desktop = useMediaQuery("(min-width: 60rem)");
+  // DS house breakpoint (UX-5.3): the section links fold into the menu sheet below 1024px.
+  const desktop = useMediaQuery("(min-width: 64rem)");
   const desktopRef = useRef(desktop);
   desktopRef.current = desktop;
   const navRef = useRef<HTMLElement>(null);
+  // A link chosen in the sheet: focus belongs on the new page, not back on the menu button (DS UX-9.11).
+  const navigated = useRef(false);
+  const closeAfterLink = () => { navigated.current = true; setMenuOpen(false); };
   useEffect(() => {
     if (desktop) setMenuOpen(false);
   }, [desktop]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-canvas/90 backdrop-blur-md">
-      <nav ref={navRef} tabIndex={-1} aria-label="Main navigation" className="mx-auto flex min-h-16 max-w-[var(--sw-chrome-max,1200px)] items-center gap-3 px-4 py-2 sm:px-6 md:gap-6">
+    // Opaque (DS: no alpha tints, no decorative blur). The negative margin + matching padding let the bar's own
+    // fill cover the notch inset that #root pads, so content never shows through it once the header sticks.
+    <header className="sticky top-0 z-40 -mt-[env(safe-area-inset-top)] border-b border-line bg-canvas pt-[env(safe-area-inset-top)]">
+      {/* DS F.3: the 48px platform symbol/lockup with 12px clear space makes a 72px bar. */}
+      <nav ref={navRef} tabIndex={-1} aria-label="Main navigation" className="mx-auto flex min-h-16 max-w-[var(--sw-chrome-max,1200px)] items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6 md:gap-6">
         <div className="min-w-0 shrink">{brand}</div>
-        <ul className="hidden items-center gap-1 md:flex">
+        <ul className="hidden items-center gap-1 min-[64rem]:flex">
           {links.map((link) => (
             <li key={link.to}>
               <Link
@@ -77,24 +87,31 @@ export function SiteHeader({ brand, links, actions, extra }: SiteHeaderProps) {
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {extra}
           <ThemeToggle variant="icon" />
-          <div className="hidden items-center gap-2 md:flex">
+          <div className="hidden items-center gap-2 min-[64rem]:flex">
             {actions.map((action) => (
-              <Link key={action.to + action.label} to={action.to} className={buttonClasses({ variant: action.variant, size: "sm" })}>
+              <Link key={action.to + action.label} to={action.to} aria-label={action.ariaLabel} className={buttonClasses({ variant: action.variant, size: "sm" })}>
+                {action.icon}
                 {action.label}
               </Link>
             ))}
           </div>
           <DialogPrimitive.Root open={!desktop && menuOpen} onOpenChange={setMenuOpen}>
             <DialogPrimitive.Trigger asChild>
-              <IconButton label="Open navigation menu" variant="quiet" className="md:hidden">
+              <IconButton label="Open navigation menu" variant="quiet" className="min-[64rem]:hidden">
                 <MenuIcon />
               </IconButton>
             </DialogPrimitive.Trigger>
             {!desktop ? <DialogPrimitive.Portal>
-              <DialogPrimitive.Overlay className="sw-overlay-in fixed inset-0 z-50 bg-overlay md:hidden" />
+              <DialogPrimitive.Overlay className="sw-overlay-in fixed inset-0 z-50 bg-overlay min-[64rem]:hidden" />
               <DialogPrimitive.Content
-                className="sw-dialog-in fixed inset-x-0 top-0 z-50 max-h-dvh overflow-y-auto rounded-b-2xl border-b border-line bg-canvas p-4 shadow-float md:hidden"
+                className="sw-menu fixed inset-x-0 top-0 z-50 max-h-dvh overflow-y-auto overscroll-contain rounded-b-2xl border-b border-line bg-canvas p-4 pt-[max(1rem,env(safe-area-inset-top))] shadow-float min-[64rem]:hidden"
                 onCloseAutoFocus={(event) => {
+                  if (navigated.current) {
+                    navigated.current = false;
+                    event.preventDefault();
+                    document.getElementById("main-content")?.focus({ preventScroll: true });
+                    return;
+                  }
                   if (!desktopRef.current) return;
                   event.preventDefault();
                   requestAnimationFrame(() => navRef.current?.focus());
@@ -115,7 +132,7 @@ export function SiteHeader({ brand, links, actions, extra }: SiteHeaderProps) {
                     <li key={link.to}>
                       <Link
                         to={link.to}
-                        onClick={() => setMenuOpen(false)}
+                        onClick={closeAfterLink}
                         aria-current={isActive(pathname, link) ? "page" : undefined}
                         className={cn(
                           "flex min-h-12 items-center rounded-md px-3 text-body font-medium text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
@@ -133,9 +150,11 @@ export function SiteHeader({ brand, links, actions, extra }: SiteHeaderProps) {
                       <Link
                         key={action.to + action.label}
                         to={action.to}
-                        onClick={() => setMenuOpen(false)}
+                        aria-label={action.ariaLabel}
+                        onClick={closeAfterLink}
                         className={buttonClasses({ variant: action.variant === "quiet" ? "secondary" : action.variant, fullWidth: true })}
                       >
+                        {action.icon}
                         {action.label}
                       </Link>
                     ))}

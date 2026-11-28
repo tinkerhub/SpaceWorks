@@ -95,6 +95,7 @@ export function MachineCreateForm({ makerspaceId, machineType, onCreated, onCanc
         refreshMachine(createdMachine.id),
         queryClient.invalidateQueries({ queryKey: ["warranty", "machine", createdMachine.id] }),
         queryClient.invalidateQueries({ queryKey: ["warranties"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard", makerspaceId] }),
       ]);
     },
     onError: (error) => notify.failure("Couldn't save the warranty.", error),

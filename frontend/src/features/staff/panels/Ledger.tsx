@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 
+import { HeaderActions } from "../../../components/chrome/HeaderActions";
 import {
-  Button,
   Chip,
   EmptyState,
   ErrorText,
@@ -115,7 +115,7 @@ export function Ledger({ makerspace, isSuperadmin }: { makerspace: Makerspace; i
       return downloadStaffFile(`${ledgerPath}/export?${params.toString()}`, filename);
     },
     onSuccess: (_result, format) => showToast(`Ledger exported as ${format.toUpperCase()}.`, { tone: "success" }),
-    onError: (error) => showToast(errorText(error, "Could not export the ledger."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't export the ledger."), { tone: "error" }),
   });
   const filtered = Boolean(overdueOnly || filter || sourceFilter);
 
@@ -124,19 +124,20 @@ export function Ledger({ makerspace, isSuperadmin }: { makerspace: Makerspace; i
       title="Ledger"
       description="Everything that is out right now, who has it and when it is due back."
       actions={(
-        <>
-          <Button size="sm" startIcon={<Download />} disabled={exportLedger.isPending} onClick={() => exportLedger.mutate("csv")}>Export CSV</Button>
-          <Button size="sm" startIcon={<Download />} disabled={exportLedger.isPending} onClick={() => exportLedger.mutate("xlsx")}>Export XLSX</Button>
-        </>
+        // DS P2: one outline action; both formats share the one "Export" menu.
+        <HeaderActions secondary={{ label: "Export", icon: <Download />, disabled: exportLedger.isPending, menu: [
+          { label: "Export CSV", onSelect: () => exportLedger.mutate("csv") },
+          { label: "Export XLSX", onSelect: () => exportLedger.mutate("xlsx") },
+        ] }} />
       )}
     >
       <div className="grid gap-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-title text-ink">{itemCount} items out</p>
+            <p className="text-title text-ink">{itemCount} {itemCount === 1 ? "item" : "items"} out</p>
             <p className="text-body-ui text-ink-muted">
               {aggregate ? "Across all makerspaces" : makerspace.name}
-              {ledger.data ? ` · ${ledger.data.count} records` : ""}
+              {ledger.data ? ` · ${ledger.data.count} ${ledger.data.count === 1 ? "record" : "records"}` : ""}
             </p>
           </div>
           {isSuperadmin ? (
@@ -154,7 +155,7 @@ export function Ledger({ makerspace, isSuperadmin }: { makerspace: Makerspace; i
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="min-w-0 flex-1">
             <Field label="Search ledger" hideLabel>
-              <SearchInput placeholder="Search holder, email, item, or box" value={filter} onChange={(event) => setFilter(event.target.value)} onClear={() => setFilter("")} />
+              <SearchInput placeholder="Search holder, email, item or container" value={filter} onChange={(event) => setFilter(event.target.value)} onClear={() => setFilter("")} />
             </Field>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -170,7 +171,7 @@ export function Ledger({ makerspace, isSuperadmin }: { makerspace: Makerspace; i
         </div>
 
         {ledger.isLoading ? <LedgerSkeleton aggregate={aggregate} /> : null}
-        {ledger.error ? <ErrorText message={errorText(ledger.error, "Could not load the ledger.")} /> : null}
+        {ledger.error ? <ErrorText message={errorText(ledger.error, "Couldn't load the ledger.")} /> : null}
         {!ledger.isLoading && !ledger.error && !rows.length ? (
           <EmptyState
             title={filtered ? "Nothing matches these filters" : "No items are currently out"}
@@ -198,7 +199,7 @@ export function Ledger({ makerspace, isSuperadmin }: { makerspace: Makerspace; i
                   <TR key={`${row.source}-${row.reference_id}-${row.makerspace_id}-${row.item_name}`}>
                     <TD className="align-top">
                       <div className="max-w-56 break-words font-semibold text-ink">{row.item_name}</div>
-                      {row.container ? <div className="mt-0.5 break-words text-caption text-ink-muted">Box <span className="font-mono">{row.container}</span></div> : null}
+                      {row.container ? <div className="mt-0.5 break-words text-caption text-ink-muted">Container <span className="font-mono">{row.container}</span></div> : null}
                       <UnitLines row={row} />
                     </TD>
                     <TD className="align-top"><span className="block max-w-48 break-words">{row.holder}</span></TD>

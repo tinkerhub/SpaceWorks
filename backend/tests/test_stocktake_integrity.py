@@ -78,7 +78,7 @@ def test_stocktake_rejects_issued_asset_count_before_line_create():
     assert (product.available_quantity, product.issued_quantity, product.total_quantity) == (0, 1, 1)
 
 
-def test_stocktake_apply_rejects_stale_product_expected_quantity():
+def test_stocktake_apply_skips_stale_product_expected_quantity():
     makerspace = make_space("stocktake-stale")
     actor = make_user(
         "stocktake-stale-super",
@@ -102,14 +102,15 @@ def test_stocktake_apply_rejects_stale_product_expected_quantity():
     product.available_quantity = 3
     product.save(update_fields=["available_quantity", "updated_at"])
 
-    with pytest.raises(ValidationError, match="stale"):
-        services.apply_stocktake_adjustments(actor, stocktake)
+    applied = services.apply_stocktake_adjustments(actor, stocktake)
 
     product.refresh_from_db()
     stocktake.refresh_from_db()
     assert product.available_quantity == 3
-    assert stocktake.status == StocktakeSession.Status.APPROVED
+    assert stocktake.status == StocktakeSession.Status.APPLIED
     assert StocktakeLedgerEntry.objects.count() == 0
+    assert len(applied.skipped_lines) == 1
+    assert "stale" in applied.skipped_lines[0]["reason"]
 
 
 def test_stocktake_duplicate_product_line_constraint_handles_null_container():
@@ -241,7 +242,7 @@ def test_container_scoped_stocktake_rejects_legacy_child_box_line_at_apply_time(
     assert StocktakeLedgerEntry.objects.count() == 0
 
 
-def test_stocktake_apply_rejects_asset_that_became_unstocktakeable_after_count():
+def test_stocktake_apply_skips_asset_that_became_unstocktakeable_after_count():
     makerspace = make_space("stocktake-stale-issued-asset")
     actor = make_user(
         "stocktake-stale-issued-asset-super",
@@ -279,11 +280,12 @@ def test_stocktake_apply_rejects_asset_that_became_unstocktakeable_after_count()
     product.issued_quantity = 1
     product.save(update_fields=["available_quantity", "issued_quantity", "updated_at"])
 
-    with pytest.raises(ValidationError, match="available, damaged, or lost"):
-        services.apply_stocktake_adjustments(actor, stocktake)
+    applied = services.apply_stocktake_adjustments(actor, stocktake)
 
     product.refresh_from_db()
     stocktake.refresh_from_db()
     assert (product.available_quantity, product.issued_quantity, product.total_quantity) == (0, 1, 1)
-    assert stocktake.status == StocktakeSession.Status.APPROVED
+    assert stocktake.status == StocktakeSession.Status.APPLIED
     assert StocktakeLedgerEntry.objects.count() == 0
+    assert "available, damaged, or lost" in applied.skipped_lines[0]["reason"]
+    assert applied.skipped_lines[0]["label"] == "STALE-ASSET-1"

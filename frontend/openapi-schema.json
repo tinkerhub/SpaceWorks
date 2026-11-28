@@ -2,7 +2,7 @@
     "openapi": "3.0.3",
     "info": {
         "title": "Space Works API",
-        "version": "0.9.0",
+        "version": "1.0.0",
         "description": "Multi-tenant makerspace hardware loan system.\n\nPublic flow: browse inventory, search with `q`, page with `page`, sign in as a member, submit a borrow request, then track it by public token.\n\nAdmin flow: authenticate with JWT, manage makerspaces, inventory, staff, QR labels, bulk imports, request review, issue, and return.\n\nAuthentication: staff/admin endpoints use `Authorization: Bearer <access>`. Public browser endpoints can use `X-Publishable-Key` when public key hardening is enabled. Server API clients send `X-Client-Id`, `X-Timestamp`, `X-Nonce`, and `X-Signature`. Generate a unique, unpredictable `X-Nonce` for every request and sign the byte sequence `METHOD\\nFULL_PATH\\nTIMESTAMP\\nNONCE\\nBODY` with HMAC-SHA256. The nonce uses 1-128 characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `~`, and `-`. A deployment may temporarily accept the legacy nonce-less signed format while `APICLIENT_REQUIRE_NONCE` is disabled."
     },
     "paths": {
@@ -1081,6 +1081,55 @@
                             }
                         },
                         "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/assets/{id}/retire": {
+            "post": {
+                "operationId": "api_v1_admin_assets_retire_create",
+                "description": "Takes the unit out of inventory for good: its status becomes retired, its active QR code is revoked and the item's total drops by one.",
+                "summary": "Retire one individual unit",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Admin inventory"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InventoryAssetAdmin"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "The asset_units or staff_admin module is disabled, or the assets quota is reached."
+                    },
+                    "403": {
+                        "description": "Active staff access and edit inventory permission required."
+                    },
+                    "404": {
+                        "description": "Not found in the accessible inventory scope."
+                    },
+                    "409": {
+                        "description": "asset_retire_refused: already retired, reserved, issued, on an open loan, or the last available unit held for an accepted request."
                     }
                 }
             }
@@ -2618,11 +2667,100 @@
                         "content": {
                             "application/json": {
                                 "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": "Unexpected request body or events module disabled."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
                                     "$ref": "#/components/schemas/HardwareRequestError"
                                 }
                             }
                         },
-                        "description": "Unexpected request body."
+                        "description": "Authentication is required."
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Event management is required."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Registration not found."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Event state or capacity conflict."
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/event-registrations/{id}/cancel/": {
+            "post": {
+                "operationId": "api_v1_admin_event_registrations_cancel_create",
+                "description": "Frees the seat (promoting the waitlist under the event policy), cancels a pending charge and marks a settled charge refund-owed. No gateway refund. After commit the registrant is emailed (events member template registration_cancelled, noting a refund is owed when it is) unless the email module is off.",
+                "summary": "Cancel an event registration",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Admin events"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EventRegistrationAdmin"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": "Unexpected request body or events module disabled."
                     },
                     "401": {
                         "content": {
@@ -2844,11 +2982,12 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                    "type": "object",
+                                    "additionalProperties": {}
                                 }
                             }
                         },
-                        "description": "Unexpected request body."
+                        "description": "Unexpected request body or events module disabled."
                     },
                     "401": {
                         "content": {
@@ -2930,11 +3069,12 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                    "type": "object",
+                                    "additionalProperties": {}
                                 }
                             }
                         },
-                        "description": "Unexpected request body."
+                        "description": "Unexpected request body or events module disabled."
                     },
                     "401": {
                         "content": {
@@ -3286,6 +3426,14 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "preview",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "When true nothing is saved: the response counts the upcoming dates and active registrations a schedule change would cancel."
                     }
                 ],
                 "tags": [
@@ -3320,7 +3468,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/EventSeriesMutationResponse"
+                                    "$ref": "#/components/schemas/EventSeriesUpdateOrPreview"
                                 }
                             }
                         },
@@ -4384,6 +4532,54 @@
                         "description": "Event state or capacity conflict."
                     }
                 }
+            },
+            "delete": {
+                "operationId": "api_v1_admin_events_destroy",
+                "summary": "Delete a draft event nothing references",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Admin events"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": "Invalid event details."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Event state or capacity conflict."
+                    }
+                }
             }
         },
         "/api/v1/admin/events/{id}/badge-template/": {
@@ -4634,7 +4830,7 @@
         "/api/v1/admin/events/{id}/cancel/": {
             "post": {
                 "operationId": "api_v1_admin_events_cancel_create",
-                "summary": "Cancel an event",
+                "summary": "Cancel a draft or published event",
                 "parameters": [
                     {
                         "in": "path",
@@ -6607,7 +6803,7 @@
                         "description": ""
                     },
                     "400": {
-                        "description": "Invalid field, or a quantity bucket was sent."
+                        "description": "Invalid field, a quantity bucket was sent, the staff_admin module is disabled, switching to individual tracking while the asset_units module is disabled, or unarchiving would exceed the managed product or asset limit (limit_reached)."
                     },
                     "409": {
                         "content": {
@@ -6617,7 +6813,7 @@
                                 }
                             }
                         },
-                        "description": "tracking_mode_locked: the tracking mode cannot change while the product holds stock, has unit assets or is on an open request."
+                        "description": "tracking_mode_locked: the tracking mode cannot change while the product holds stock, has unit assets or is on an open request; use the convert-to-units / convert-to-quantity actions for stocked items."
                     }
                 }
             }
@@ -6676,7 +6872,17 @@
                         "description": ""
                     },
                     "400": {
-                        "description": "Invalid adjustment, insufficient stock, or individual item: use QR Tools and unit-status workflows instead."
+                        "description": "Invalid adjustment (a delta outside +/-1,000,000), insufficient stock, or individual item: use QR Tools and unit-status workflows instead."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "stale_count: an expected_* count no longer matches the item (stale screen or repeated submit); nothing changed."
                     }
                 }
             }
@@ -6761,6 +6967,118 @@
                             }
                         },
                         "description": "Workflow conflict."
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/inventory/{id}/convert-to-quantity": {
+            "post": {
+                "operationId": "api_v1_admin_inventory_convert_to_quantity_create",
+                "description": "Keeps the counts derived from the units, switches the item to quantity tracking, marks every unit record retired and revokes each unit's active QR code.",
+                "summary": "Convert an individual item back to quantity tracking",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Admin inventory"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InventoryProductAdmin"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "The asset_units or staff_admin module is disabled, or the assets quota is reached."
+                    },
+                    "403": {
+                        "description": "Active staff access and edit inventory permission required."
+                    },
+                    "404": {
+                        "description": "Not found in the accessible inventory scope."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "tracking_mode_locked: already quantity-tracked, a unit is reserved, issued or on an open loan, an open request holds the item, or a problem report on it awaits triage."
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/inventory/{id}/convert-to-units": {
+            "post": {
+                "operationId": "api_v1_admin_inventory_convert_to_units_create",
+                "description": "Creates one unit record per counted unit (available, damaged, lost and fix-shelf units keep their status) and switches the item to individual tracking; the total is unchanged. Units are created without QR codes: generate them in QR Tools (\"Generate missing/new unit QRs\" labels units that have none first).",
+                "summary": "Convert a quantity item to individual unit tracking",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Admin inventory"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InventoryProductAdmin"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "The asset_units or staff_admin module is disabled, or the assets quota is reached."
+                    },
+                    "403": {
+                        "description": "Active staff access and edit inventory permission required."
+                    },
+                    "404": {
+                        "description": "Not found in the accessible inventory scope."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "tracking_mode_locked: already individual, units reserved or issued, an open request holds the item, a problem report on it awaits triage, leftover unit records, counts that do not add up, or more units than one conversion may create."
                     }
                 }
             }
@@ -7502,6 +7820,9 @@
                             }
                         },
                         "description": ""
+                    },
+                    "403": {
+                        "description": "A type-wide pool needs a link to its whole machine type."
                     }
                 }
             }
@@ -7557,6 +7878,9 @@
                             }
                         },
                         "description": ""
+                    },
+                    "403": {
+                        "description": "A type-wide pool needs a link to its whole machine type."
                     }
                 }
             }
@@ -8791,7 +9115,7 @@
                         "description": ""
                     },
                     "403": {
-                        "description": "Machine operation is not permitted."
+                        "description": "Machine management is not permitted."
                     },
                     "404": {
                         "description": "Machine not found."
@@ -9822,6 +10146,9 @@
                             }
                         },
                         "description": ""
+                    },
+                    "400": {
+                        "description": "A service job is in progress on the machine."
                     }
                 }
             }
@@ -9880,7 +10207,7 @@
                         "description": ""
                     },
                     "400": {
-                        "description": "Invalid machine status."
+                        "description": "Invalid machine status, or a service job is in progress on the machine."
                     }
                 }
             }
@@ -16360,7 +16687,7 @@
             },
             "post": {
                 "operationId": "api_v1_admin_makerspace_inventory_create",
-                "description": "Individual products must start with zero total and available stock. Generate verified units in QR Tools afterwards.",
+                "description": "Quantity products start with every unit available: total_quantity and available_quantity must match (send either one and the other is set equal). Individual products must start with zero stock and need the asset_units module; generate verified units in QR Tools afterwards.",
                 "summary": "List or create inventory products",
                 "parameters": [
                     {
@@ -16412,7 +16739,7 @@
                         "description": ""
                     },
                     "400": {
-                        "description": "Invalid product, nonzero individual initial stock, or protected quantity buckets supplied."
+                        "description": "Invalid product, total and available that differ, nonzero individual initial stock, individual tracking without the asset_units module, or protected quantity buckets supplied."
                     }
                 }
             }
@@ -18556,7 +18883,7 @@
         },
         "/api/v1/admin/makerspace/{makerspace_id}/payments": {
             "get": {
-                "operationId": "api_v1_admin_makerspace_payments_list",
+                "operationId": "api_v1_admin_makerspace_payments_retrieve",
                 "summary": "List makerspace payments for reconciliation",
                 "parameters": [
                     {
@@ -18566,6 +18893,20 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "refund_owed",
+                        "schema": {
+                            "type": "boolean"
+                        }
                     },
                     {
                         "in": "query",
@@ -18608,10 +18949,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/PaymentReconciliation"
-                                    }
+                                    "$ref": "#/components/schemas/PaymentReconciliationPage"
                                 }
                             }
                         },
@@ -18664,6 +19002,91 @@
             "post": {
                 "operationId": "api_v1_admin_makerspace_payments_mark_offline_create",
                 "summary": "Mark a payment paid offline",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "makerspace_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "payment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Payments"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaymentReconciliation"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Invalid payment request."
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Permission denied."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Payment or makerspace not found."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Payment is already terminal."
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/makerspace/{makerspace_id}/payments/{payment_id}/mark-refunded": {
+            "post": {
+                "operationId": "api_v1_admin_makerspace_payments_mark_refunded_create",
+                "description": "Record that a refund owed on a cancelled booking/registration was paid back.\n\nBookkeeping only -- no gateway call. Same subject authority as mark-offline/waive.\nGated on the `payments` module: refund-owed rows only arise from paid booking/event\ncharges, and with payments off this surface (like the console panel) is absent.",
+                "summary": "Mark an owed refund as paid back",
                 "parameters": [
                     {
                         "in": "path",
@@ -19170,6 +19593,7 @@
         "/api/v1/admin/makerspace/{makerspace_id}/problem-reports/{id}/resolve": {
             "post": {
                 "operationId": "api_v1_admin_makerspace_problem_reports_resolve_create",
+                "description": "Legacy shortcut for triage with outcome no_issue: quarantined units return to available stock and the report is closed. Idempotent.",
                 "summary": "Resolve a public problem report",
                 "parameters": [
                     {
@@ -22616,6 +23040,9 @@
                     },
                     "400": {
                         "description": "Invalid pool, a unit other than the type's metering unit, or a type that uses no consumables."
+                    },
+                    "403": {
+                        "description": "A type-wide pool needs a link to its whole machine type."
                     }
                 }
             }
@@ -25249,6 +25676,89 @@
             }
         },
         "/api/v1/admin/makerspaces/{makerspace_id}/waiver": {
+            "get": {
+                "operationId": "api_v1_admin_makerspaces_waiver_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "makerspace_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Admin memberships"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MemberWaiverResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
             "put": {
                 "operationId": "api_v1_admin_makerspaces_waiver_update",
                 "parameters": [
@@ -29012,6 +29522,7 @@
         "/api/v1/admin/products/{id}/assets/generate": {
             "post": {
                 "operationId": "api_v1_admin_products_assets_generate_create",
+                "description": "Gives units of the product an active QR code. By default (QR Tools) units that have none -- such as units just converted from quantity tracking -- are labelled first and only the rest of `count` creates new units. With `add_units: true` (the item editor's Add units) exactly `count` new units are created, and every unlabelled existing unit is labelled as well without using up the count. New units count against the asset quota. `assets` lists every unit labelled or created.",
                 "summary": "Generate asset units",
                 "parameters": [
                     {
@@ -31355,6 +31866,25 @@
                 "tags": [
                     "Admin bookings"
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BookableSpaceDeactivate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BookableSpaceDeactivate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BookableSpaceDeactivate"
+                            }
+                        }
+                    }
+                },
                 "security": [
                     {
                         "jwtAuth": []
@@ -31415,8 +31945,199 @@
             }
         },
         "/api/v1/admin/spaces/{id}/image/": {
+            "post": {
+                "operationId": "api_v1_admin_spaces_image_create",
+                "description": "`spaces/<pk>/image/`: DELETE clears; POST presigns and PUT attaches.\n\nPOST/PUT speak the console's shared `ImageUploader` protocol (flat presign response,\nPUT `{object_key}` to attach), the same shape as event and machine images, so the\nspace form can reuse that component. They run the exact checks of the split\n`presign/` and `finalize/` routes, which stay for existing clients.",
+                "summary": "Create a space image upload URL (uploader protocol)",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Admin bookings"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SpaceImagePresignRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SpaceImagePresignRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SpaceImagePresignRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SpaceImageFlatPresignResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Invalid request."
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Permission denied."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Not found."
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Service unavailable."
+                    }
+                }
+            },
+            "put": {
+                "operationId": "api_v1_admin_spaces_image_update",
+                "description": "`spaces/<pk>/image/`: DELETE clears; POST presigns and PUT attaches.\n\nPOST/PUT speak the console's shared `ImageUploader` protocol (flat presign response,\nPUT `{object_key}` to attach), the same shape as event and machine images, so the\nspace form can reuse that component. They run the exact checks of the split\n`presign/` and `finalize/` routes, which stay for existing clients.",
+                "summary": "Attach an uploaded space image (uploader protocol)",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Admin bookings"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SpaceImageFinalizeRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SpaceImageFinalizeRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SpaceImageFinalizeRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BookableSpaceAdmin"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Invalid request."
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Permission denied."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Not found."
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Service unavailable."
+                    }
+                }
+            },
             "delete": {
                 "operationId": "api_v1_admin_spaces_image_destroy",
+                "description": "`spaces/<pk>/image/`: DELETE clears; POST presigns and PUT attaches.\n\nPOST/PUT speak the console's shared `ImageUploader` protocol (flat presign response,\nPUT `{object_key}` to attach), the same shape as event and machine images, so the\nspace form can reuse that component. They run the exact checks of the split\n`presign/` and `finalize/` routes, which stay for existing clients.",
                 "summary": "Delete a space image",
                 "parameters": [
                     {
@@ -31675,6 +32396,82 @@
                 }
             }
         },
+        "/api/v1/admin/spaces/{id}/reactivate/": {
+            "post": {
+                "operationId": "api_v1_admin_spaces_reactivate_create",
+                "summary": "Reactivate a deactivated bookable space",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Admin bookings"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BookableSpaceAdmin"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Invalid request."
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Permission denied."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Not found."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Workflow conflict."
+                    }
+                }
+            }
+        },
         "/api/v1/admin/stock-transfers/{id}": {
             "get": {
                 "operationId": "api_v1_admin_stock_transfers_retrieve",
@@ -31788,6 +32585,7 @@
         "/api/v1/admin/stocktakes/{id}/apply-adjustments": {
             "post": {
                 "operationId": "api_v1_admin_stocktakes_apply_adjustments_create",
+                "description": "Applies every counted line atomically, except lines whose item changed since the count (reserved/issued unit, moved stock, item converted to unit tracking, unknown condition): those are skipped and listed in `skipped_lines` with a reason. A malformed line still refuses the whole apply.",
                 "summary": "Apply stocktake adjustments",
                 "parameters": [
                     {
@@ -31812,7 +32610,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Stocktake"
+                                    "$ref": "#/components/schemas/StocktakeApplyResult"
                                 }
                             }
                         },
@@ -31832,7 +32630,7 @@
                         "description": "Authentication credentials were not provided."
                     },
                     "403": {
-                        "description": "Needs manage_makerspace in the stocktake's makerspace and must not be the person who completed it; stocktakes with no recorded completer are superadmin-only."
+                        "description": "Needs manage_makerspace in the stocktake's makerspace. The person who completed the count may approve and apply it themselves."
                     },
                     "404": {
                         "description": "Not found."
@@ -31887,7 +32685,7 @@
                         "description": "Authentication credentials were not provided."
                     },
                     "403": {
-                        "description": "Needs manage_makerspace in the stocktake's makerspace and must not be the person who completed it; stocktakes with no recorded completer are superadmin-only."
+                        "description": "Needs manage_makerspace in the stocktake's makerspace. The person who completed the count may approve and apply it themselves."
                     },
                     "404": {
                         "description": "Not found."
@@ -35841,6 +36639,102 @@
                 }
             }
         },
+        "/api/v1/member/makerspaces/{makerspace_id}/bookings/{id}/cancel/": {
+            "post": {
+                "operationId": "api_v1_member_makerspaces_bookings_cancel_create",
+                "description": "Pending or confirmed bookings that have not started. A pending charge is cancelled; a settled charge is marked refund-owed for staff to pay back. No gateway refund is issued.",
+                "summary": "Cancel the caller's own future booking",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "makerspace_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Member bookings"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MemberBookingCancelResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": "Unexpected body or bookings module disabled."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Authentication is required."
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "An active membership is required."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Owned booking not found."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Booking is not open or has already started."
+                    }
+                }
+            }
+        },
         "/api/v1/member/makerspaces/{makerspace_id}/collaborative-events/": {
             "get": {
                 "operationId": "api_v1_member_makerspaces_collaborative_events_list",
@@ -36502,6 +37396,102 @@
                             }
                         },
                         "description": "Rate limit exceeded."
+                    }
+                }
+            }
+        },
+        "/api/v1/member/makerspaces/{makerspace_id}/event-registrations/{id}/cancel/": {
+            "post": {
+                "operationId": "api_v1_member_makerspaces_event_registrations_cancel_create",
+                "description": "Allowed until the event starts. Frees the seat (promoting the waitlist under the event's policy), cancels a pending charge, and marks a settled charge refund-owed for staff to pay back. No gateway refund is issued.",
+                "summary": "Cancel the caller's event registration",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "makerspace_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Member events"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MemberRegistrationCancelResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": "Invalid body or events module disabled (field-keyed errors)."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Authentication is required."
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "An active membership is required."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Owned registration not found."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": "Registration is not live, or the event has already started."
                     }
                 }
             }
@@ -37456,6 +38446,164 @@
                         "description": ""
                     },
                     "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/member/makerspaces/{makerspace_id}/verifications": {
+            "get": {
+                "operationId": "api_v1_member_makerspaces_verifications_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "makerspace_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Memberships"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MemberPendingVerificationPage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/member/makerspaces/{makerspace_id}/verifications/{membership_id}/verify": {
+            "post": {
+                "operationId": "api_v1_member_makerspaces_verifications_verify_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "makerspace_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "membership_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "Memberships"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MemberVerificationResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HardwareRequestError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -38694,7 +39842,7 @@
         "/api/v1/procurement/to-buy/{id}/move-to-inventory": {
             "post": {
                 "operationId": "api_v1_procurement_to_buy_move_to_inventory_create",
-                "description": "Quantity-tracked stock only. Creating or topping up individual items returns 400 without changing procurement or stock. Create a zero-stock item in Inventory, verify units and generate them in QR Tools instead.",
+                "description": "Quantity-tracked stock only. Creating or topping up individual items, or topping up an archived item, returns 400 without changing procurement or stock. Create a zero-stock item in Inventory, verify units and generate them in QR Tools instead.",
                 "summary": "Move a received hardware to-buy item into inventory",
                 "parameters": [
                     {
@@ -38746,7 +39894,7 @@
                         "description": ""
                     },
                     "400": {
-                        "description": "Invalid move or individual-tracked create/topup; use Inventory and QR Tools for verified unit stock."
+                        "description": "Invalid move, individual-tracked create/topup, or topup of an archived item; use Inventory and QR Tools for verified unit stock."
                     },
                     "401": {
                         "description": "Authentication credentials were not provided."
@@ -41411,7 +42559,7 @@
         "/api/v1/public/{makerspace_slug}/requests/mine": {
             "get": {
                 "operationId": "api_v1_public_requests_mine_list",
-                "description": "Requires an active personal account. Returns only requests owned by the signed-in account, newest first; community membership and current check-in are not required. Uses pages of 24 and the public status field allowlist.",
+                "description": "Requires an active personal account; a restricted member's return-only session may also read it. Returns only requests owned by the signed-in account, newest first; community membership and current check-in are not required. Uses pages of 24 and the public status field allowlist.",
                 "summary": "List my hardware requests in this makerspace",
                 "parameters": [
                     {
@@ -43275,6 +44423,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "product_is_archived": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "requires_asset_qr": {
                         "type": "boolean",
                         "readOnly": true
@@ -43322,6 +44474,7 @@
                     "missing_quantity",
                     "needs_fix_quantity",
                     "product_id",
+                    "product_is_archived",
                     "product_name",
                     "requested_quantity",
                     "requires_asset_qr",
@@ -44157,6 +45310,11 @@
                     "create_print_batch": {
                         "type": "boolean",
                         "default": false
+                    },
+                    "add_units": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "false (QR Tools): label units that have no active QR first; only the rest of `count` creates new units. true (Add units): create exactly `count` new units; unlabelled existing units are labelled too but do not use up the count."
                     }
                 },
                 "required": [
@@ -44362,6 +45520,9 @@
                     "is_machine_only": {
                         "type": "boolean"
                     },
+                    "can_see_machines": {
+                        "type": "boolean"
+                    },
                     "can_refer": {
                         "type": "boolean"
                     },
@@ -44384,6 +45545,7 @@
                     "actions",
                     "can_configure_machine_types",
                     "can_refer",
+                    "can_see_machines",
                     "can_verify",
                     "currency",
                     "id",
@@ -44405,6 +45567,36 @@
                 ],
                 "type": "string",
                 "description": "* `membership` - membership\n* `organization` - organization"
+            },
+            "AuthOrganization": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "slug": {
+                        "type": "string"
+                    },
+                    "governance_actions": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "organizes_events": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "governance_actions",
+                    "id",
+                    "name",
+                    "organizes_events",
+                    "slug"
+                ]
             },
             "AuthUserPayload": {
                 "type": "object",
@@ -44443,11 +45635,24 @@
                             "$ref": "#/components/schemas/AuthMembership"
                         }
                     },
+                    "organizations": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AuthOrganization"
+                        }
+                    },
                     "staff_context": {
                         "$ref": "#/components/schemas/StaffContext"
+                    },
+                    "access_status": {
+                        "$ref": "#/components/schemas/AccessStatusEnum"
+                    },
+                    "return_only": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
+                    "access_status",
                     "display_name",
                     "email",
                     "email_verified",
@@ -44455,7 +45660,9 @@
                     "is_superuser",
                     "makerspaces",
                     "must_change_password",
+                    "organizations",
                     "phone",
+                    "return_only",
                     "role",
                     "username"
                 ]
@@ -44861,6 +46068,16 @@
                     }
                 }
             },
+            "BookableSpaceDeactivate": {
+                "type": "object",
+                "properties": {
+                    "close_future_bookings": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Also reject pending and cancel confirmed bookings that have not started, through the booking workflow (audited, requester notified, pending payments cancelled)."
+                    }
+                }
+            },
             "BookableSpaceListResponse": {
                 "type": "object",
                 "properties": {
@@ -45206,6 +46423,11 @@
                         "nullable": true,
                         "readOnly": true
                     },
+                    "held_by_request_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "readOnly": true
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -45220,6 +46442,7 @@
                 "required": [
                     "code",
                     "created_at",
+                    "held_by_request_id",
                     "id",
                     "label",
                     "makerspace",
@@ -46134,6 +47357,11 @@
                         "type": "object",
                         "nullable": true,
                         "readOnly": true
+                    },
+                    "my_registration_status": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -46150,6 +47378,7 @@
                     "image_url",
                     "location",
                     "location_kind",
+                    "my_registration_status",
                     "organizers",
                     "registration_open",
                     "registration_requires_approval",
@@ -47070,6 +48299,25 @@
                     "target_type"
                 ]
             },
+            "DirectLoanDepartedAsset": {
+                "type": "object",
+                "properties": {
+                    "asset_id": {
+                        "type": "integer"
+                    },
+                    "asset_tag": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "asset_id",
+                    "asset_tag",
+                    "status"
+                ]
+            },
             "DirectLoanIssue": {
                 "type": "object",
                 "properties": {
@@ -47214,10 +48462,17 @@
                         "items": {
                             "$ref": "#/components/schemas/DirectLoanReturnAsset"
                         }
+                    },
+                    "departed_assets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DirectLoanDepartedAsset"
+                        }
                     }
                 },
                 "required": [
                     "assets",
+                    "departed_assets",
                     "item_id",
                     "product_name",
                     "remaining_quantity",
@@ -48659,9 +49914,15 @@
                         "type": "string",
                         "format": "uri",
                         "readOnly": true
+                    },
+                    "can_complete": {
+                        "type": "boolean",
+                        "description": "Exactly `complete_series`' preconditions, so the console never offers a 409.",
+                        "readOnly": true
                     }
                 },
                 "required": [
+                    "can_complete",
                     "created_at",
                     "created_by_id",
                     "dtstart_local_date",
@@ -48746,6 +50007,34 @@
                     "created_occurrence_ids",
                     "removed_occurrence_ids",
                     "series"
+                ]
+            },
+            "EventSeriesSchedulePreview": {
+                "type": "object",
+                "description": "What a PATCH would cancel; returned instead of saving when ``?preview=true``.",
+                "properties": {
+                    "recurrence_changed": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "cancelled_occurrence_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "removed_draft_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "affected_registration_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "affected_registration_count",
+                    "cancelled_occurrence_count",
+                    "recurrence_changed",
+                    "removed_draft_count"
                 ]
             },
             "EventSeriesSummary": {
@@ -48844,6 +50133,16 @@
                     "status",
                     "title",
                     "updated_at"
+                ]
+            },
+            "EventSeriesUpdateOrPreview": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/EventSeriesMutationResponse"
+                    },
+                    {
+                        "$ref": "#/components/schemas/EventSeriesSchedulePreview"
+                    }
                 ]
             },
             "EventSeriesWrite": {
@@ -50761,18 +52060,36 @@
                 "properties": {
                     "delta_available": {
                         "type": "integer",
+                        "maximum": 1000000,
+                        "minimum": -1000000,
                         "default": 0
                     },
                     "delta_damaged": {
                         "type": "integer",
+                        "maximum": 1000000,
+                        "minimum": -1000000,
                         "default": 0
                     },
                     "delta_lost": {
                         "type": "integer",
+                        "maximum": 1000000,
+                        "minimum": -1000000,
                         "default": 0
                     },
                     "reason": {
                         "type": "string"
+                    },
+                    "expected_available": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "expected_damaged": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "expected_lost": {
+                        "type": "integer",
+                        "minimum": 0
                     }
                 },
                 "required": [
@@ -50844,6 +52161,10 @@
                         "minimum": 0,
                         "default": 0
                     },
+                    "asset_qr_payload": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
                     "disposition": {
                         "allOf": [
                             {
@@ -50852,10 +52173,7 @@
                         ],
                         "default": "needs_fix"
                     }
-                },
-                "required": [
-                    "item_id"
-                ]
+                }
             },
             "IssueRequest": {
                 "type": "object",
@@ -52414,6 +53732,11 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "can_manage_type_pools": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Whether this caller may add or change the type's type-wide consumable pools. False when the caller's machine scope reaches single machines of the type, not the whole type."
+                    },
                     "can_manage_public_queue": {
                         "type": "boolean",
                         "readOnly": true
@@ -52422,6 +53745,7 @@
                 "required": [
                     "can_create_machine",
                     "can_manage_public_queue",
+                    "can_manage_type_pools",
                     "capability_config",
                     "effective_config",
                     "icon",
@@ -53814,6 +55138,22 @@
                     "verified_members"
                 ]
             },
+            "MemberBookingCancelResponse": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Status88cEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "status"
+                ]
+            },
             "MemberCalendarFeedIssue": {
                 "type": "object",
                 "properties": {
@@ -54210,6 +55550,16 @@
                         "type": "string",
                         "format": "date-time",
                         "readOnly": true
+                    },
+                    "refund_due_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "refunded_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -54218,6 +55568,59 @@
                     "id",
                     "subject_label",
                     "subject_type"
+                ]
+            },
+            "MemberPendingVerification": {
+                "type": "object",
+                "properties": {
+                    "membership_id": {
+                        "type": "integer"
+                    },
+                    "username": {
+                        "type": "string"
+                    },
+                    "display_name": {
+                        "type": "string"
+                    },
+                    "activated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "activated_at",
+                    "display_name",
+                    "membership_id",
+                    "username"
+                ]
+            },
+            "MemberPendingVerificationPage": {
+                "type": "object",
+                "properties": {
+                    "count": {
+                        "type": "integer"
+                    },
+                    "next": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MemberPendingVerification"
+                        }
+                    }
+                },
+                "required": [
+                    "count",
+                    "next",
+                    "previous",
+                    "results"
                 ]
             },
             "MemberPresenceActivity": {
@@ -54313,6 +55716,22 @@
                     "title"
                 ]
             },
+            "MemberRegistrationCancelResponse": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Status88cEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "status"
+                ]
+            },
             "MemberSignUp": {
                 "type": "object",
                 "properties": {
@@ -54355,6 +55774,22 @@
                 },
                 "required": [
                     "detail"
+                ]
+            },
+            "MemberVerificationResult": {
+                "type": "object",
+                "properties": {
+                    "membership_id": {
+                        "type": "integer"
+                    },
+                    "verified_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "membership_id",
+                    "verified_at"
                 ]
             },
             "MemberWaiverResponse": {
@@ -54575,10 +56010,20 @@
                         "type": "string",
                         "format": "date-time",
                         "nullable": true
+                    },
+                    "claimed": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "approvable": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
+                    "approvable",
                     "assigned_role",
+                    "claimed",
                     "created_at",
                     "id",
                     "kind",
@@ -55063,9 +56508,13 @@
                     },
                     "kind": {
                         "type": "string"
+                    },
+                    "claimed": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
+                    "claimed",
                     "kind",
                     "makerspace",
                     "state"
@@ -57797,6 +59246,11 @@
                         "nullable": true,
                         "readOnly": true
                     },
+                    "held_by_request_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "readOnly": true
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -59229,6 +60683,18 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "refund_due_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "refunded_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -59245,11 +60711,41 @@
                     "created_at",
                     "currency",
                     "id",
+                    "refund_due_at",
+                    "refunded_at",
                     "status",
                     "subject_id",
                     "subject_label",
                     "subject_type",
                     "updated_at"
+                ]
+            },
+            "PaymentReconciliationPage": {
+                "type": "object",
+                "properties": {
+                    "count": {
+                        "type": "integer"
+                    },
+                    "next": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PaymentReconciliation"
+                        }
+                    }
+                },
+                "required": [
+                    "count",
+                    "next",
+                    "previous",
+                    "results"
                 ]
             },
             "PaymentReconciliationReport": {
@@ -59798,9 +61294,15 @@
                         "type": "string",
                         "format": "date-time",
                         "readOnly": true
+                    },
+                    "can_change": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Whether this caller may adjust, restock or re-publish the pool. False for a type-wide pool when the caller's machine scope reaches one machine of the type, not the whole type."
                     }
                 },
                 "required": [
+                    "can_change",
                     "created_at",
                     "id",
                     "initial_grams",
@@ -65187,6 +66689,33 @@
                     "object_key"
                 ]
             },
+            "SpaceImageFlatPresignResponse": {
+                "type": "object",
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "method": {
+                        "$ref": "#/components/schemas/MethodEnum"
+                    },
+                    "fields": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    },
+                    "headers": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    },
+                    "object_key": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "object_key",
+                    "url"
+                ]
+            },
             "SpaceImagePresignRequest": {
                 "type": "object",
                 "properties": {
@@ -65330,6 +66859,16 @@
                         "format": "date-time",
                         "readOnly": true
                     },
+                    "refund_due_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "refunded_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
                     "amount": {
                         "type": "string",
                         "format": "decimal",
@@ -65375,12 +66914,26 @@
                     "currency": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "refund_due_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "refunded_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
                     "amount",
                     "currency",
                     "id",
+                    "refund_due_at",
+                    "refunded_at",
                     "status"
                 ]
             },
@@ -65535,6 +67088,13 @@
                 "type": "string",
                 "description": "* `ok` - ok\n* `warn` - warn\n* `error` - error\n* `unknown` - unknown"
             },
+            "Status88cEnum": {
+                "enum": [
+                    "cancelled"
+                ],
+                "type": "string",
+                "description": "* `cancelled` - cancelled"
+            },
             "StatusA39Enum": {
                 "enum": [
                     "pending",
@@ -65552,6 +67112,18 @@
                 ],
                 "type": "string",
                 "description": "* `invited` - Invited\n* `accepted` - Accepted\n* `declined` - Declined"
+            },
+            "StatusB9fEnum": {
+                "enum": [
+                    "draft",
+                    "counting",
+                    "completed",
+                    "approved",
+                    "applied",
+                    "cancelled"
+                ],
+                "type": "string",
+                "description": "* `draft` - Draft\n* `counting` - Counting\n* `completed` - Completed\n* `approved` - Approved\n* `applied` - Applied\n* `cancelled` - Cancelled"
             },
             "StatusE1dEnum": {
                 "enum": [
@@ -65779,7 +67351,7 @@
                         "nullable": true
                     },
                     "status": {
-                        "$ref": "#/components/schemas/StocktakeStatusEnum"
+                        "$ref": "#/components/schemas/StatusB9fEnum"
                     },
                     "started_by": {
                         "type": "integer",
@@ -65833,6 +67405,87 @@
                     "id",
                     "lines",
                     "makerspace",
+                    "started_at"
+                ]
+            },
+            "StocktakeApplyResult": {
+                "type": "object",
+                "description": "The applied stocktake plus the lines apply skipped because they changed since the count.\n\nSkipped lines are also kept in the `stocktake.adjustments_applied` audit entry.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "makerspace": {
+                        "type": "integer"
+                    },
+                    "container": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/StatusB9fEnum"
+                    },
+                    "started_by": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "completed_by": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "approved_by": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "started_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "completed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "approved_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "notes": {
+                        "type": "string"
+                    },
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StocktakeLine"
+                        },
+                        "readOnly": true
+                    },
+                    "can_approve": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "can_apply": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "skipped_lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StocktakeSkippedLine"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "can_apply",
+                    "can_approve",
+                    "id",
+                    "lines",
+                    "makerspace",
+                    "skipped_lines",
                     "started_at"
                 ]
             },
@@ -65908,6 +67561,7 @@
                     },
                     "counted_quantity": {
                         "type": "integer",
+                        "maximum": 1000000,
                         "minimum": 0
                     },
                     "condition": {
@@ -65976,17 +67630,34 @@
                     "type"
                 ]
             },
-            "StocktakeStatusEnum": {
-                "enum": [
-                    "draft",
-                    "counting",
-                    "completed",
-                    "approved",
-                    "applied",
-                    "cancelled"
-                ],
-                "type": "string",
-                "description": "* `draft` - Draft\n* `counting` - Counting\n* `completed` - Completed\n* `approved` - Approved\n* `applied` - Applied\n* `cancelled` - Cancelled"
+            "StocktakeSkippedLine": {
+                "type": "object",
+                "properties": {
+                    "line_id": {
+                        "type": "integer"
+                    },
+                    "product_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "asset_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "asset_id",
+                    "label",
+                    "line_id",
+                    "product_id",
+                    "reason"
+                ]
             },
             "StrategyEnum": {
                 "enum": [

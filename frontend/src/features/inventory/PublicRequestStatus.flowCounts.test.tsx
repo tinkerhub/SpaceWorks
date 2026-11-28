@@ -10,11 +10,11 @@ afterEach(() => net.dispose());
 const mount = () => net.mount(<Routes><Route path="/m/:slug/request" element={<PublicRequestStatusPage />} /></Routes>, "/m/a/request?token=partial");
 
 describe("public hardware status uses request flow quantities", () => {
-  it("distinguishes requested, partially approved, issued and partially returned quantities", async () => {
+  it("distinguishes requested, partially accepted, issued and partially returned quantities", async () => {
     net.status.mockImplementation(async () => json(hardware("partial")));
     mount(); await screen.findByText("Tool partial");
     const item = within(screen.getByText("Tool partial").closest("li")!);
-    for (const [label, value] of [["Requested", "9"], ["Approved", "6"], ["Handed out", "4"], ["Returned", "2"]]) {
+    for (const [label, value] of [["Requested", "9"], ["Accepted", "6"], ["Handed out", "4"], ["Returned", "2"]]) {
       expect(item.getByText(label).parentElement?.querySelector("dd")).toHaveTextContent(value);
     }
     expect(screen.getByText("Some items are back; the rest are still out.")).toBeVisible();
@@ -29,7 +29,7 @@ describe("public hardware status uses request flow quantities", () => {
     mount(); await screen.findByText("Legacy tool");
     const legacy = within(screen.getByText("Legacy tool").closest("li")!);
     expect(legacy.getByText("Requested").parentElement?.querySelector("dd")).toHaveTextContent("3");
-    for (const label of ["Approved", "Handed out", "Returned"]) expect(legacy.queryByText(label)).not.toBeInTheDocument();
+    for (const label of ["Accepted", "Handed out", "Returned"]) expect(legacy.queryByText(label)).not.toBeInTheDocument();
     const current = within(screen.getByText("Not yet handed out").closest("li")!);
     for (const label of ["Handed out", "Returned"]) expect(current.getByText(label).parentElement?.querySelector("dd")).toHaveTextContent("0");
   });

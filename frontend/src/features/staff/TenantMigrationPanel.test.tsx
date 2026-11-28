@@ -151,7 +151,7 @@ describe("TenantMigrationPanel identity decisions", () => {
     await chooseMigrationOption(decisions, "Identity resolution for Ada Maker", "Link existing account");
     fireEvent.change(decisions.getByRole("spinbutton", { name: "Target user ID for Ada Maker" }), { target: { value: "42" } });
     await chooseMigrationOption(decisions, "Membership for Ada Maker", "Do not import membership");
-    fireEvent.click(await findMigrationButton(decisions, "Submit all identity decisions"));
+    fireEvent.click(await findMigrationButton(decisions, "Save all identity decisions"));
 
     await waitFor(() => expect(staffRequest).toHaveBeenCalledWith(
       `/admin/platform/tenant-migrations/imports/${baseJob.id}/identity-decisions`,
@@ -216,7 +216,7 @@ describe("TenantMigrationPanel cutover", () => {
     renderPanel();
     const target = selectMigrationStep("Target import");
     expect(await target.findByText("Importing")).toBeVisible();
-    expect(target.getByText(/Import finalization is still running/)).toBeVisible();
+    expect(target.getByText(/Import finalisation is still running/)).toBeVisible();
     expect(target.getAllByText(/archives are outside the purge guarantee/i).length).toBeGreaterThan(0);
   });
 

@@ -14,6 +14,7 @@ function pool(id: number, material: string, remaining: string, threshold: string
     id,
     machine_id: null,
     machine_type_id: null,
+    can_change: true,
     material,
     color: "Signal red",
     brand: "Maker",
@@ -50,10 +51,10 @@ describe("ConsumablePoolList", () => {
       pool(3, "Healthy ABS", "75", "10"),
     ]);
 
-    // Status chips: the word on its matching soft tone, never colour alone.
-    expect(screen.getByText("Empty").parentElement).toHaveClass("bg-danger-bg");
-    expect(screen.getByText("Low stock").parentElement).toHaveClass("bg-warning-bg");
-    expect(screen.getByText("In stock").parentElement).toHaveClass("bg-success-bg");
+    // Status pills (DS CR-STATUS-01): the word on its tone, never colour alone.
+    expect(screen.getByText("Empty").parentElement).toHaveClass("border-danger-line", "text-danger");
+    expect(screen.getByText("Low stock").parentElement).toHaveClass("bg-warn", "text-on-warn");
+    expect(screen.getByText("In stock").parentElement).toHaveClass("bg-success", "text-on-success");
     expect(screen.getByRole("progressbar", { name: "Maker Healthy ABS Signal red remaining" })).toHaveAttribute("aria-valuenow", "75");
     expect(screen.getAllByText("Colour: Signal red")).toHaveLength(3);
     expect(screen.getByText("75", { selector: "strong" }).parentElement).toHaveTextContent("75 / 100 grams");

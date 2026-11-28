@@ -2,12 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Space Works — Open Source Makerspace Manager</title>
     <meta
       name="description"
-      content="Space Works — Open Source Makerspace Manager. Self-hostable, multi-tenant platform to run your whole makerspace: inventory, tool & equipment lending, QR tracking, and 3D printing. No spreadsheets."
+      content="Space Works — Open Source Makerspace Manager. Self-hostable, multi-makerspace platform to run your whole makerspace: inventory, tool & equipment lending, QR tracking, and 3D printing. No spreadsheets."
     />
+    <!-- Browser chrome follows the app's chosen theme (DS page colours: Warm Cream light, black dark). boot.js
+         sets it before first paint and ThemeToggle updates it on every change. -->
+    <meta name="theme-color" content="#FFF4E8" />
+    <script src="/boot.js"></script>
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/favicon.png" />
     <meta property="og:type" content="website" />
@@ -16,14 +20,18 @@
       property="og:description"
       content="Self-hostable platform to run your whole makerspace — inventory, lending, equipment and 3D printing. Every part, tool and project — on one shelf."
     />
-    <meta property="og:image" content="/favicon.png" />
-    <meta name="twitter:card" content="summary" />
+    <!-- Link previews use the DS social card (Cream 1200x630, stacked lockup). Vite resolves these two meta
+         contents at build time and emits the image as a hashed asset; only the favicon stays the Tinker Space tile. -->
+    <meta property="og:image" content="/vendor/spaceworks-design-system/icons/og-1200x630.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Space Works — Open Source Makerspace Manager" />
     <meta
       name="twitter:description"
       content="Self-hostable platform to run your whole makerspace — inventory, lending, equipment and 3D printing. Every part, tool and project — on one shelf."
     />
-    <meta name="twitter:image" content="/favicon.png" />
+    <meta name="twitter:image" content="/vendor/spaceworks-design-system/icons/og-1200x630.png" />
     <script src="/config.js"></script>
   </head>
   <body>

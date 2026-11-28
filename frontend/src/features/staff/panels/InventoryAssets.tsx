@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { Button, Card, EmptyState, ErrorBlock, SectionHeading, Skeleton, useToast } from "../../../components/ui";
+import { Button, Callout, Card, ConfirmDialog, EmptyState, ErrorBlock, ErrorText, SectionHeading, Skeleton, useToast } from "../../../components/ui";
 import { staffRequest } from "../../../lib/api";
 import { QrImage } from "./QrImage";
 import { AssetEditForm } from "./AssetEditForm";
 import { errorText, StatusWord, useStaffGet } from "./shared";
 import type { Actor, InventoryAssetRow, LendingHistoryResponse, QrHistoryResponse } from "./inventoryForm";
+import { formatActor } from "./actorLabel";
+import { formatDateTime } from "../../../lib/format";
 
 export function QrHistory({ title, queryKey, path }: { title: string; queryKey: unknown[]; path: string }) {
   const [open, setOpen] = useState(false);
@@ -34,8 +36,22 @@ export function QrHistory({ title, queryKey, path }: { title: string; queryKey: 
   );
 }
 
-// Viewing assets needs VIEW_INVENTORY; editing an asset and the fix-status actions are
-// EDIT_INVENTORY on the server, so a view-only role gets the list without the controls.
+const NOT_RETIRABLE = new Set(["retired", "reserved", "issued"]);
+
+// The unit list, retire and fix-status routes all require `asset_units`; without it the
+// list would only ever show a 400, so the section explains the module instead.
+export function AssetUnitsSection({ assetUnitsEnabled, ...props }: Parameters<typeof IndividualAssets>[0] & { assetUnitsEnabled: boolean }) {
+  if (assetUnitsEnabled) return <IndividualAssets {...props} />;
+  return (
+    <section className="grid gap-3 border-t border-line pt-5">
+      <SectionHeading as="h3" title="Individual assets" />
+      <Callout tone="info">Unit records need the Asset units module. Turn it on to view, edit or retire units.</Callout>
+    </section>
+  );
+}
+
+// Viewing assets needs VIEW_INVENTORY; editing an asset, the fix-status actions and
+// retiring are EDIT_INVENTORY on the server, so a view-only role gets the list only.
 export function IndividualAssets({ productId, makerspaceId, refreshInventory, canEdit, containersEnabled }: {
   productId: number; makerspaceId: number; refreshInventory: () => void; canEdit: boolean; containersEnabled: boolean;
 }) {
@@ -66,7 +82,18 @@ export function IndividualAssets({ productId, makerspaceId, refreshInventory, ca
       queryClient.invalidateQueries({ queryKey: ["needs-fix-shelf", makerspaceId] });
       refreshInventory();
     },
-    onError: (error) => showToast(errorText(error, "Could not change the asset's status."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't change the asset's status."), { tone: "error" }),
+  });
+  const [retireTarget, setRetireTarget] = useState<InventoryAssetRow | null>(null);
+  const retire = useMutation({
+    mutationFn: (asset: InventoryAssetRow) => staffRequest(`/admin/assets/${asset.id}/retire`, { method: "POST" }),
+    onSuccess: (_data, asset) => {
+      setRetireTarget(null);
+      showToast(`${asset.asset_tag} retired`, { tone: "success" });
+      queryClient.invalidateQueries({ queryKey: ["inventory-assets", productId] });
+      queryClient.invalidateQueries({ queryKey: ["needs-fix-shelf", makerspaceId] });
+      refreshInventory();
+    },
   });
   const rows = assets.data?.results ?? [];
   return (
@@ -87,7 +114,7 @@ export function IndividualAssets({ productId, makerspaceId, refreshInventory, ca
                     <StatusWord status={asset.status} tone={asset.status === "maintenance" ? "warning" : undefined} />
                   </p>
                   <p className="text-caption text-ink-muted">{[asset.serial_number ? `Serial ${asset.serial_number}` : "", asset.box_label ?? ""].filter(Boolean).join(" · ") || "No serial or container"}</p>
-                  <p className="truncate text-caption text-ink-muted">{asset.qr_code_id ? <span className="font-mono">QR #{asset.qr_code_id} · {asset.qr_payload ?? ""}</span> : "No QR linked"}</p>
+                  <p className="text-caption text-ink-muted [overflow-wrap:anywhere]">{asset.qr_code_id ? <span className="font-mono">QR #{asset.qr_code_id} · {asset.qr_payload ?? ""}</span> : "No QR linked"}</p>
                 </div>
               </div>
               {canEdit ? (
@@ -98,7 +125,10 @@ export function IndividualAssets({ productId, makerspaceId, refreshInventory, ca
                   {asset.status === "maintenance" ? (
                     <Button size="sm" variant="success" disabled={action.isPending} onClick={() => action.mutate({ assetId: asset.id, action: "repair", tag: asset.asset_tag })}>Move back to inventory</Button>
                   ) : (
-                    <Button size="sm" variant="warn" disabled={action.isPending || !["available", "damaged"].includes(asset.status)} onClick={() => action.mutate({ assetId: asset.id, action: "shelve", tag: asset.asset_tag })}>To Fix</Button>
+                    <Button size="sm" variant="warn" disabled={action.isPending || !["available", "damaged"].includes(asset.status)} onClick={() => action.mutate({ assetId: asset.id, action: "shelve", tag: asset.asset_tag })}>Move to fix shelf</Button>
+                  )}
+                  {NOT_RETIRABLE.has(asset.status) ? null : (
+                    <Button size="sm" variant="danger" disabled={retire.isPending} onClick={() => { retire.reset(); setRetireTarget(asset); }}>Retire unit</Button>
                   )}
                 </div>
               ) : null}
@@ -111,6 +141,18 @@ export function IndividualAssets({ productId, makerspaceId, refreshInventory, ca
         ))}
       </div>
       <ErrorBlock error={action.error} />
+      <ConfirmDialog
+        open={Boolean(retireTarget)}
+        title={retireTarget ? `Retire ${retireTarget.asset_tag}?` : "Retire unit?"}
+        message="The unit leaves inventory for good: the item's total drops by one and its QR label stops working. Its tag and history stay on record."
+        confirmLabel="Retire unit"
+        tone="danger"
+        pending={retire.isPending}
+        onCancel={() => setRetireTarget(null)}
+        onConfirm={() => { if (retireTarget) retire.mutate(retireTarget); }}
+      >
+        <ErrorText message={retire.error ? errorText(retire.error, "Couldn't retire the unit.") : undefined} />
+      </ConfirmDialog>
     </section>
   );
 }
@@ -153,15 +195,10 @@ function AttributionLine({ acceptedBy, issuedBy }: { acceptedBy: Actor | null; i
   return parts.length ? <p className="text-caption text-ink-muted">{parts.join(" · ")}</p> : null;
 }
 
-function formatActor(actor: Actor) {
-  return actor.role ? `${actor.username} (${actor.role})` : actor.username;
-}
-
 function humanize(value: string) {
   return value.replace(/_/g, " ").replace(/^\w/, (match) => match.toUpperCase());
 }
 
 function formatDate(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(value);
 }

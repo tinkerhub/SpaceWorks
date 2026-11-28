@@ -11,6 +11,18 @@ from apps.inventory.models import InventoryProduct, TrackingMode
 from apps.procurement.models import ToBuyItem
 
 
+# Procurement only receives quantity stock; the console form says the same thing.
+INDIVIDUAL_RECEIVE_MESSAGE = (
+    "Procurement receives quantity stock only. To receive into individually tracked units, "
+    "add the item as quantity and convert it to units from the inventory item "
+    "(Convert to individual units)."
+)
+MAX_RECEIVE_QUANTITY = 1_000_000
+ARCHIVED_RECEIVE_MESSAGE = (
+    "This item is archived. Unarchive it in Inventory first, or receive the stock as a new item."
+)
+
+
 class MoveMode:
     CREATE = "create"
     TOPUP = "topup"
@@ -45,7 +57,7 @@ def move_to_inventory(
 
         if mode == MoveMode.CREATE:
             if tracking_mode == TrackingMode.INDIVIDUAL:
-                raise ValidationError({"tracking_mode": "Procurement supports quantity stock only. Create an individual item with zero stock in Inventory, then generate verified units in QR Tools."})
+                raise ValidationError({"tracking_mode": INDIVIDUAL_RECEIVE_MESSAGE})
             product = _create_inventory_product(
                 locked,
                 box_id=box_id,
@@ -65,7 +77,11 @@ def move_to_inventory(
 
         product = InventoryProduct.objects.select_for_update().get(pk=product.pk)
         if product.tracking_mode == TrackingMode.INDIVIDUAL:
-            raise ValidationError({"product_id": "Individual items cannot be topped up here. Verify physical units and generate them in QR Tools."})
+            raise ValidationError({"product_id": INDIVIDUAL_RECEIVE_MESSAGE})
+        if product.is_archived:
+            # Stock received into an archived item lands where no list, request form or
+            # count shows it; the delivery would look like it never arrived.
+            raise ValidationError({"product_id": ARCHIVED_RECEIVE_MESSAGE})
         try:
             product = availability.adjust_quantities(
                 product,
@@ -145,6 +161,9 @@ def _positive_quantity(value):
         raise ValidationError({"quantity": "Quantity must be a positive integer."}) from exc
     if quantity < 1:
         raise ValidationError({"quantity": "Quantity must be at least 1."})
+    if quantity > MAX_RECEIVE_QUANTITY:
+        # The stock buckets are 32-bit: a typo must be a 400, not a database overflow.
+        raise ValidationError({"quantity": f"Receive at most {MAX_RECEIVE_QUANTITY:,} at once."})
     return quantity
 
 

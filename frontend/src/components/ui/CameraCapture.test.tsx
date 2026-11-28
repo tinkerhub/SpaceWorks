@@ -130,7 +130,7 @@ describe("CameraCapture", () => {
 
     fireEvent.click(await readyCamera());
 
-    expect(await screen.findByText(/could not be encoded/i)).toBeInTheDocument();
+    expect(await screen.findByText(/couldn't be encoded/i)).toBeInTheDocument();
   });
 
   it("stops the active track on close", async () => {

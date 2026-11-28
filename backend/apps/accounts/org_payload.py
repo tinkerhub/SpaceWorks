@@ -12,6 +12,7 @@ def membership_makerspace_entry(
     actions,
     can_configure_machine_types,
     is_machine_only,
+    can_see_machines,
 ):
     """Serialize one real membership while preserving its identity semantics."""
     assigned_role = membership.assigned_role
@@ -35,6 +36,7 @@ def membership_makerspace_entry(
         "actions": actions,
         "can_configure_machine_types": can_configure_machine_types,
         "is_machine_only": is_machine_only,
+        "can_see_machines": can_see_machines,
         "can_refer": membership.can_refer,
         "can_verify": membership.can_verify,
         "verified_at": membership.verified_at,
@@ -123,6 +125,9 @@ def organization_makerspace_entries(user, *, makerspace_ids=None):
                 "actions": set(),
                 "can_configure_machine_types": False,
                 "is_machine_only": False,
+                # Every machine surface reads a LOCAL role or operator row; an
+                # organization grant alone never reaches one (`can_see_machines`).
+                "can_see_machines": False,
                 "can_refer": False,
                 "can_verify": False,
                 "verified_at": None,
@@ -135,4 +140,59 @@ def organization_makerspace_entries(user, *, makerspace_ids=None):
 
     for entry in entries.values():
         entry["actions"] = sorted(entry["actions"])
+    return entries
+
+
+def organization_console_entries(user):
+    """The organizations whose staff-console pages this user may be offered.
+
+    One query, whatever the number of organizations. An entry appears only when the
+    membership is active in an active organization AND confers something the console
+    can show: governance (profile / invitations / members) or event-organizer authority
+    (the "Organized events" list). A plain org member with neither gets no entry, so
+    ordinary staff see no new navigation. Superadmins get none either -- they administer
+    organizations in /control/, and every organization is "theirs".
+
+    Navigation only, never authority: every org endpoint re-checks governance and the
+    organizer predicate server-side.
+    """
+    if user.is_superuser or user.role == User.Role.SUPERADMIN:
+        return []
+    from apps.organizations.governance import GOVERNANCE_ACTIONS
+    from apps.organizations.models import OrganizationMembership
+
+    organizer_grants = (
+        rbac.actions_satisfying(rbac.Action.MANAGE_EVENTS) & rbac.ORGANIZATION_GRANTABLE_ACTIONS
+    )
+    rows = (
+        OrganizationMembership.objects.filter(
+            user=user,
+            status=OrganizationMembership.Status.ACTIVE,
+            organization__is_active=True,
+        )
+        .values_list(
+            "organization_id", "organization__name", "organization__slug",
+            "governance_actions", "granted_actions",
+        )
+        .order_by("organization__name", "organization_id")
+    )
+    entries = []
+    for organization_id, name, slug, governance, granted in rows:
+        governance = governance if isinstance(governance, list) else []
+        granted = granted if isinstance(granted, list) else []
+        governance_actions = sorted(
+            {action for action in governance if isinstance(action, str) and action in GOVERNANCE_ACTIONS}
+        )
+        organizes_events = any(
+            isinstance(action, str) and action in organizer_grants for action in granted
+        )
+        if not governance_actions and not organizes_events:
+            continue
+        entries.append({
+            "id": organization_id,
+            "name": name,
+            "slug": slug,
+            "governance_actions": governance_actions,
+            "organizes_events": organizes_events,
+        })
     return entries

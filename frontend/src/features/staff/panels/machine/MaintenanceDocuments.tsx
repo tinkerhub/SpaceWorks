@@ -78,7 +78,7 @@ function OwnedMaintenanceDocuments({
       setPendingKey({ key: contract.object_key, origin });
       await finish(contract.object_key, guard);
     } catch (caught) {
-      if (owner.isCurrent(action)) fail(caught, "Unable to upload document.");
+      if (owner.isCurrent(action)) fail(caught, "Couldn't upload document.");
     } finally {
       if (owner.isCurrent(action)) setUploading(false);
       owner.finish(action);
@@ -95,7 +95,7 @@ function OwnedMaintenanceDocuments({
     try {
       await finish(retry.key, guard);
     } catch (caught) {
-      if (owner.isCurrent(action)) fail(caught, "Unable to finalize document.");
+      if (owner.isCurrent(action)) fail(caught, "Couldn't finalise document.");
     } finally {
       if (owner.isCurrent(action)) setUploading(false);
       owner.finish(action);
@@ -183,7 +183,6 @@ function OwnedMaintenanceDocuments({
             <Input
               ref={input}
               type="file"
-              className="py-2"
               accept=".pdf,.jpg,.jpeg,.png,.webp,.stl,.3mf,.step,.stp,.obj,.amf,.ply,.gcode,.gco,.iges,.igs,.dxf"
               disabled={uploading}
               onChange={(event) => {
@@ -196,7 +195,7 @@ function OwnedMaintenanceDocuments({
           </Field>
           <Button disabled={!file} loading={uploading} loadingLabel="Uploading…" onClick={() => void upload()}>Upload</Button>
           {pendingKey && pendingKey.origin.isCurrent() ? (
-            <Button disabled={uploading} onClick={() => void retryFinalize()}>Retry finalize</Button>
+            <Button disabled={uploading} onClick={() => void retryFinalize()}>Retry finalise</Button>
           ) : null}
         </div>
       ) : null}

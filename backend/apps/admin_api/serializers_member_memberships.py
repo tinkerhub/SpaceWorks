@@ -2,6 +2,7 @@ from rest_framework import serializers
 from drf_spectacular.utils import extend_schema_field, inline_serializer
 
 from apps.admin_api.serializers_payment_summary import PaymentSummaryMixin
+from apps.makerspaces.membership_rejoin import invitation_claimed
 from apps.makerspaces.models import MakerspaceMembership, MembershipRequest
 from apps.makerspaces.waiver_state import active_waiver_for, current_acceptance
 
@@ -99,10 +100,27 @@ class MembershipCapabilitiesSerializer(serializers.Serializer):
 class MembershipRequestSerializer(serializers.ModelSerializer):
     user = serializers.SerializerMethodField()
     assigned_role = serializers.SerializerMethodField()
+    # False only for an invitation its invitee has not accepted yet: the console shows
+    # "Waiting for the invitee to accept" instead of an Approve the server would refuse.
+    claimed = serializers.SerializerMethodField()
+    # The unverified-invitee escape hatch (`membership_rejoin.require_invitation_claimed`).
+    approvable = serializers.SerializerMethodField()
 
     class Meta:
         model = MembershipRequest
-        fields = ("id", "kind", "state", "invite_email", "user", "assigned_role", "decision_note", "created_at", "decided_at")
+        fields = ("id", "kind", "state", "invite_email", "user", "assigned_role", "decision_note", "created_at", "decided_at",
+                  "claimed", "approvable")
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_claimed(self, obj):
+        return invitation_claimed(obj)
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_approvable(self, obj):
+        if obj.state not in (MembershipRequest.State.REQUESTED, MembershipRequest.State.INVITED):
+            return False
+        unverified = obj.user_id is not None and obj.user.email_verified_at is None
+        return unverified or invitation_claimed(obj)
 
     @extend_schema_field(inline_serializer("MembershipRequestUser", {
         "id": serializers.IntegerField(),

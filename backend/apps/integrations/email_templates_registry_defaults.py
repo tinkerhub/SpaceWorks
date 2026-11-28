@@ -8,9 +8,9 @@ HARDWARE_REQUESTER_DEFAULTS = {
         ),
     },
     "request_accepted": {
-        "subject": "{{ makerspace.name }} request approved",
+        "subject": "{{ makerspace.name }} request accepted",
         "text": (
-            "Your makerspace request #{{ request.id }} has been approved."
+            "Your makerspace request #{{ request.id }} has been accepted."
             "{% if request.return_due_at %}\n\nReturn by: {{ request.return_due_at }}{% endif %}"
         ),
     },
@@ -28,7 +28,7 @@ HARDWARE_REQUESTER_DEFAULTS = {
     "request_issued": {
         "subject": "{{ makerspace.name }} request issued",
         "text": (
-            "Your approved makerspace request #{{ request.id }} has been handed out."
+            "Your accepted makerspace request #{{ request.id }} has been handed out."
             "{% if request.return_due_at %}\n\nReturn by: {{ request.return_due_at }}{% endif %}"
         ),
     },
@@ -247,7 +247,7 @@ Email: {{ print_request.contact_email }}{% elif print_request.requester.email %}
 Email: {{ print_request.requester.email }}{% endif %}{% if print_request.contact_phone %}
 Phone: {{ print_request.contact_phone }}{% endif %}{% if print_request.material %}
 Material: {{ print_request.material }}{% endif %}{% if print_request.color %}
-Color: {{ print_request.color }}{% endif %}
+Colour: {{ print_request.color }}{% endif %}
 Quantity: {{ print_request.quantity }}{% if print_request.reason %}
 Reason: {{ print_request.reason }}{% endif %}{% if print_request.reprint_of_id %}
 Reprint of: #{{ print_request.reprint_of_id }}{% endif %}"""

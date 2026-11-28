@@ -1,15 +1,16 @@
 import { StructuredApiError } from "../../lib/api";
+import { formatDateTime } from "../../lib/format";
 
 /** Plain words for a failed evidence-photo fetch; an expired photo (410) says when. */
 export function evidenceErrorText(error: unknown) {
   if (error instanceof StructuredApiError && error.status === 410) {
     const expiredAt = error.body.object_expired_at;
     const when = typeof expiredAt === "string"
-      ? new Date(expiredAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+      ? formatDateTime(expiredAt)
       : "an unknown date";
     return `Photo expired on ${when} under retention policy.`;
   }
-  return error instanceof Error ? error.message : "Could not load evidence photo.";
+  return error instanceof Error ? error.message : "Couldn't load evidence photo.";
 }
 
 export const QR_NOT_RECOGNISED = "QR code not recognised on this site.";
@@ -23,7 +24,7 @@ export function isQrNotRecognised(error: unknown) {
 }
 
 /** Plain words for a failed QR resolve/scan. */
-export function qrResolveErrorText(error: unknown, fallback = "Could not read that QR code. Try again.") {
+export function qrResolveErrorText(error: unknown, fallback = "Couldn't read that QR code. Try again.") {
   if (isQrNotRecognised(error)) return QR_NOT_RECOGNISED;
   return error instanceof Error && error.message ? error.message : fallback;
 }

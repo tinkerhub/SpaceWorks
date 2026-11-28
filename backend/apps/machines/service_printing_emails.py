@@ -78,7 +78,7 @@ def _staff_body(event, request):
     if row.material:
         lines.append(f"Material: {row.material}")
     if row.color:
-        lines.append(f"Color: {row.color}")
+        lines.append(f"Colour: {row.color}")
     lines.append(f"Quantity: {row.quantity}")
     if row.reason:
         lines.append(f"Reason: {row.reason}")

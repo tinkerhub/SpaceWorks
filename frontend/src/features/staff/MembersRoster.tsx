@@ -1,5 +1,6 @@
 import { Avatar, Button, CheckboxField, Dropdown, EmptyState, SkeletonRows, StatusChip, Table, TBody, TD, TH, THead, TR } from "../../components/ui";
 import type { AdminMembership, PatchedMembershipCapabilities } from "../../generated/api";
+import { useMediaQuery } from "../../lib/useMediaQuery";
 import { PaymentReconcileActions } from "./PaymentReconcileActions";
 
 export type MemberRole = { id: number; name: string; granted_actions: string[]; legacy_role?: string | null };
@@ -22,7 +23,11 @@ type Pending = { role: boolean; capabilities: boolean; verification: boolean; wi
  */
 export type MemberRowAccess = { role: MemberRole | null; roleName: string; locked: "own" | "platform" | null };
 
-/** The roster: one row per membership, with the actions the actor may take on it. */
+/**
+ * The roster: one row per membership, with the actions the actor may take on it. Below sm each
+ * membership is a card instead (QueuesList pattern), so the role select, capability checkboxes
+ * and actions sit under the member rather than past an 880px table's sideways scroll.
+ */
 export function MembersRoster({ makerspaceId, rows, loading, roles, access, pending, handlers }: {
   makerspaceId: number;
   rows: AdminMembership[];
@@ -32,8 +37,32 @@ export function MembersRoster({ makerspaceId, rows, loading, roles, access, pend
   pending: Pending;
   handlers: MemberRowHandlers;
 }) {
+  const phone = useMediaQuery("(max-width: 639.98px)");
   if (!loading && !rows.length) {
     return <EmptyState title="No members yet" description="Invite someone from the Invitations tab, or approve a membership request." />;
+  }
+  if (phone) {
+    if (loading) return <p className="rounded-lg border border-line bg-canvas p-4 text-body-ui text-ink-muted" aria-busy="true">Loading members…</p>;
+    return (
+      <ul aria-label="Members" className="grid gap-3">
+        {rows.map((member) => {
+          const row = { makerspaceId, member, roles, access: access(member), pending, handlers };
+          return (
+            <li key={member.id} className="grid min-w-0 gap-3 rounded-lg border border-line bg-canvas p-4 [overflow-wrap:anywhere]">
+              <MemberIdentity {...row} />
+              <div className="grid gap-1.5">
+                <span className="text-caption text-ink-muted">Role</span>
+                <MemberRoleControl {...row} />
+              </div>
+              <MemberStatus member={member} />
+              {member.status === "active" ? (
+                <div className="border-t border-line pt-3"><MemberActions {...row} /></div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    );
   }
   return (
     <Table label="Members" className="min-w-[880px]">
@@ -62,74 +91,93 @@ export function MembersRoster({ makerspaceId, rows, loading, roles, access, pend
   );
 }
 
-function MemberRow({ makerspaceId, member, roles, access, pending, handlers }: {
+type RowProps = {
   makerspaceId: number;
   member: AdminMembership;
   roles: MemberRole[];
   access: MemberRowAccess;
   pending: Pending;
   handlers: MemberRowHandlers;
-}) {
-  const active = member.status === "active";
-  const displayName = member.user.display_name || member.user.username;
-  const currentRole = access.role;
-  const currentAssignable = !currentRole || roles.some((role) => role.id === currentRole.id);
-  const status = member.status ?? "active";
+};
+
+const displayNameOf = (member: AdminMembership) => member.user.display_name || member.user.username;
+
+function MemberRow(props: RowProps) {
   return (
     <TR>
-      <TD className="align-top">
-        <div className="flex min-w-0 items-start gap-3">
-          <span aria-hidden="true"><Avatar name={displayName} size="sm" /></span>
-          <div className="grid min-w-0 gap-1">
-            <span className="font-semibold text-ink">{displayName}</span>
-            <PaymentReconcileActions makerspaceId={makerspaceId} payment={member.payment} invalidateKeys={[["members", makerspaceId]]} />
-          </div>
-        </div>
-      </TD>
-      <TD className="align-top">
-        {!active ? <span className="text-ink-secondary">{access.roleName}</span>
-          : access.locked ? (
-            <div className="grid gap-0.5">
-              <span className="text-ink">{access.roleName}</span>
-              {access.locked === "platform" ? <span className="text-caption text-ink-muted">Managed by a platform admin</span> : null}
-            </div>
-          ) : (
-            <Dropdown
-              aria-label={`Role for ${displayName}`}
-              className="min-w-44"
-              value={currentRole ? String(currentRole.id) : ""}
-              disabled={pending.role}
-              onChange={(event) => handlers.onChangeRole(member, Number(event.target.value))}
-            >
-              {currentRole ? null : <option value="" disabled>Choose a role</option>}
-              {currentAssignable ? null : <option value={currentRole?.id} disabled>{currentRole?.name}</option>}
-              {roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
-            </Dropdown>
-          )}
-      </TD>
-      <TD className="align-top">
-        <div className="flex flex-wrap gap-1.5">
-          <StatusChip size="sm" tone={active ? "success" : "neutral"}>{status.charAt(0).toUpperCase() + status.slice(1)}</StatusChip>
-          {member.waiver_required ? (
-            <StatusChip size="sm" tone={member.waiver_current ? "success" : "warning"}>{member.waiver_current ? "Waiver current" : "Waiver needed"}</StatusChip>
-          ) : null}
-          <StatusChip size="sm" tone={member.verified_at ? "success" : "neutral"}>{member.verified_at ? "Verified" : "Not verified"}</StatusChip>
-        </div>
-      </TD>
-      <TD className="align-top">
-        {active ? (
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {member.waiver_required && !member.waiver_current ? (
-              <Button size="sm" disabled={pending.witness} onClick={() => handlers.onWitness(member)}>Record witnessed acceptance</Button>
-            ) : null}
-            <CheckboxField label="Can refer" checked={Boolean(member.can_refer)} disabled={pending.capabilities} onCheckedChange={(checked) => handlers.onCapability(member, { can_refer: checked === true })} />
-            <CheckboxField label="Can verify" checked={Boolean(member.can_verify)} disabled={pending.capabilities} onCheckedChange={(checked) => handlers.onCapability(member, { can_verify: checked === true })} />
-            <Button size="sm" disabled={pending.verification} onClick={() => handlers.onVerify(member)}>{member.verified_at ? "Unverify" : "Verify"}</Button>
-            {access.locked === "own" ? <span className="text-caption text-ink-muted">You</span>
-              : access.locked ? null : <Button size="sm" variant="danger-quiet" onClick={() => handlers.onRevoke(member)}>Revoke…</Button>}
-          </div>
-        ) : null}
-      </TD>
+      <TD className="align-top"><MemberIdentity {...props} /></TD>
+      <TD className="align-top"><MemberRoleControl {...props} /></TD>
+      <TD className="align-top"><MemberStatus member={props.member} /></TD>
+      <TD className="align-top">{props.member.status === "active" ? <MemberActions {...props} justify="end" /> : null}</TD>
     </TR>
+  );
+}
+
+function MemberIdentity({ makerspaceId, member }: RowProps) {
+  const displayName = displayNameOf(member);
+  return (
+    <div className="flex min-w-0 items-start gap-3">
+      <span aria-hidden="true"><Avatar name={displayName} size="sm" /></span>
+      <div className="grid min-w-0 gap-1">
+        <span className="font-semibold text-ink">{displayName}</span>
+        <PaymentReconcileActions makerspaceId={makerspaceId} payment={member.payment} invalidateKeys={[["members", makerspaceId]]} />
+      </div>
+    </div>
+  );
+}
+
+function MemberRoleControl({ member, roles, access, pending, handlers }: RowProps) {
+  const displayName = displayNameOf(member);
+  const currentRole = access.role;
+  const currentAssignable = !currentRole || roles.some((role) => role.id === currentRole.id);
+  if (member.status !== "active") return <span className="text-ink-secondary">{access.roleName}</span>;
+  if (access.locked) {
+    return (
+      <div className="grid gap-0.5">
+        <span className="text-ink">{access.roleName}</span>
+        {access.locked === "platform" ? <span className="text-caption text-ink-muted">Managed by a platform admin</span> : null}
+      </div>
+    );
+  }
+  return (
+    <Dropdown
+      aria-label={`Role for ${displayName}`}
+      className="min-w-44"
+      value={currentRole ? String(currentRole.id) : ""}
+      disabled={pending.role}
+      onChange={(event) => handlers.onChangeRole(member, Number(event.target.value))}
+    >
+      {currentRole ? null : <option value="" disabled>Choose a role</option>}
+      {currentAssignable ? null : <option value={currentRole?.id} disabled>{currentRole?.name}</option>}
+      {roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
+    </Dropdown>
+  );
+}
+
+function MemberStatus({ member }: { member: AdminMembership }) {
+  const status = member.status ?? "active";
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      <StatusChip size="sm" tone={member.status === "active" ? "success" : "neutral"}>{status.charAt(0).toUpperCase() + status.slice(1)}</StatusChip>
+      {member.waiver_required ? (
+        <StatusChip size="sm" tone={member.waiver_current ? "success" : "warning"}>{member.waiver_current ? "Waiver current" : "Waiver needed"}</StatusChip>
+      ) : null}
+      <StatusChip size="sm" tone={member.verified_at ? "success" : "neutral"}>{member.verified_at ? "Verified" : "Not verified"}</StatusChip>
+    </div>
+  );
+}
+
+function MemberActions({ member, access, pending, handlers, justify }: RowProps & { justify?: "end" }) {
+  return (
+    <div className={`flex flex-wrap items-center ${justify === "end" ? "justify-end " : ""}gap-2`}>
+      {member.waiver_required && !member.waiver_current ? (
+        <Button size="sm" disabled={pending.witness} onClick={() => handlers.onWitness(member)}>Record witnessed acceptance</Button>
+      ) : null}
+      <CheckboxField label="Can refer" checked={Boolean(member.can_refer)} disabled={pending.capabilities} onCheckedChange={(checked) => handlers.onCapability(member, { can_refer: checked === true })} />
+      <CheckboxField label="Can verify" checked={Boolean(member.can_verify)} disabled={pending.capabilities} onCheckedChange={(checked) => handlers.onCapability(member, { can_verify: checked === true })} />
+      <Button size="sm" disabled={pending.verification} onClick={() => handlers.onVerify(member)}>{member.verified_at ? "Unverify" : "Verify"}</Button>
+      {access.locked === "own" ? <span className="text-caption text-ink-muted">You</span>
+        : access.locked ? null : <Button size="sm" variant="danger-quiet" onClick={() => handlers.onRevoke(member)}>Revoke…</Button>}
+    </div>
   );
 }

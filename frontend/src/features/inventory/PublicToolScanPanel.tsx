@@ -30,7 +30,7 @@ function LoanResult({ loan }: { loan: PublicToolLoan }) {
       <ul className="mt-2 space-y-1">
         {loan.items.map((item) => (
           <li className="flex justify-between gap-3 text-caption" key={item.product_name}>
-            <span className="min-w-0 flex-1">{item.product_name}</span>
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.product_name}</span>
             <span className="shrink-0 font-mono tabular-nums">×{item.quantity}</span>
           </li>
         ))}

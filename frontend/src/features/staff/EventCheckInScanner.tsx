@@ -51,7 +51,7 @@ export default function EventCheckInScanner({
           ? "That is not a check-in code for this event."
           : cause instanceof Error
             ? cause.message
-            : "Could not read that code.",
+            : "Couldn't read that code.",
       );
     }
   };
@@ -75,11 +75,11 @@ export default function EventCheckInScanner({
         setResolved(null);
         showToast("Couldn't check in — scan again", { tone: "error" });
         setError(
-          `${resolved.name} could not be checked in -- the registration changed. Scan again to see its current state.`,
+          `${resolved.name} couldn't be checked in — the registration changed. Scan again to see its current state.`,
         );
         return;
       }
-      const message = cause instanceof Error ? cause.message : "Could not confirm attendance.";
+      const message = cause instanceof Error ? cause.message : "Couldn't confirm attendance.";
       showToast(message, { tone: "error" });
       setError(message);
     }

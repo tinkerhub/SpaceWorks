@@ -27,11 +27,18 @@ describe("Notifications tab follows notifications.views._makerspace_for_manager"
   });
 });
 
-describe("Reports tab follows the report catalog's VIEW_INVENTORY / VIEW_AUDIT scoping", () => {
-  it("is offered to view_inventory or view_audit holders and superadmins", () => {
-    expect(tabsFor(["view_inventory"])).toContain("reports");
+describe("Reports tab follows the report catalog's required-action union", () => {
+  // `_makerspace_for_catalog` unions the reports' required actions: VIEW_AUDIT,
+  // EDIT_INVENTORY and MANAGE_MAKERSPACE. VIEW_INVENTORY alone resolves to a 404.
+  it("is offered to view_audit, edit_inventory or manage_makerspace holders and superadmins", () => {
     expect(tabsFor(["view_audit"])).toContain("reports");
+    expect(tabsFor(["edit_inventory"])).toContain("reports");
+    expect(tabsFor(["manage_makerspace"])).toContain("reports");
     expect(tabsFor([], true)).toContain("reports");
+  });
+
+  it("is withheld from a view_inventory-only role, whose catalog request 404s", () => {
+    expect(tabsFor(["view_inventory"])).not.toContain("reports");
   });
 
   it("is withheld from machine and printing roles, which would land on a 404", () => {
@@ -64,6 +71,28 @@ describe("request queue capabilities", () => {
     const access = getStaffAccess(["view_inventory", "accept_request", "reject_request", "issue_request", "return_request"], false, false);
     expect(access.canReturnRequest).toBe(true);
     expect(access.canReviewRequests).toBe(true);
+  });
+});
+
+describe("inventory-backed tabs follow the implied view_inventory", () => {
+  // edit_inventory, manage_qr and issue_direct_loan each imply view_inventory on the server,
+  // because every tab they unlock loads a VIEW_INVENTORY endpoint first. Given UNexpanded
+  // here, so the console agrees with the server even for a list that was not expanded.
+  it.each([
+    ["edit_inventory", ["needsfix", "categories", "stocktake", "transfers"]],
+    ["manage_qr", ["qr", "scanner", "containers"]],
+  ])("%s alone opens its tabs together with Inventory", (action, tabs) => {
+    const access = getStaffAccess([action], false, false);
+    expect(access.canViewInventory).toBe(true);
+    expect(access.allowedTabs).toEqual(expect.arrayContaining([...tabs, "inventory", "ledger"]));
+  });
+
+  it("keeps a direct-loan-only role on the narrow handover console", () => {
+    const access = getStaffAccess(["issue_direct_loan"], false, false);
+    expect(access.canViewInventory).toBe(true);
+    expect(access.handoutOnly).toBe(true);
+    expect(access.allowedTabs).toContain("direct");
+    expect(access.allowedTabs).not.toContain("inventory");
   });
 });
 

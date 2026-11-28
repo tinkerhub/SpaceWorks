@@ -1,0 +1,19 @@
+/* /control/ (django-unfold) typography from the Space Works Design System v2.6.0.
+   Outfit is SIL OFL 1.1 (fonts/OFL-Outfit.txt), copied from the DS submodule because the
+   backend image cannot read frontend/vendor at runtime. Colours live in config/unfold.py.
+   Unfold declares --font-sans inside @layer theme, so this unlayered rule wins. */
+@font-face {
+  font-family: "Outfit";
+  src: url("fonts/Outfit-Variable.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-sans: "Outfit", sans-serif;
+}
+
+body {
+  font-synthesis: none;
+}

@@ -15,7 +15,8 @@ export type HardwareForm = {
   description: string;
   category: string;
   box: string;
-  trackingMode: "quantity" | "individual";
+  // Procurement receives quantity stock only; the server refuses individual tracking.
+  trackingMode: "quantity";
   isPublic: boolean;
   publicAvailabilityMode: "exact_count" | "status_only" | "hidden";
   showPublicCount: boolean;
@@ -51,30 +52,23 @@ export function HardwareMoveForm({ form, setForm, products, categories, containe
         options={[{ value: "create", label: "Create item" }, { value: "topup", label: "Top up" }]}
         className="w-max"
       />
-      <p className="text-caption text-ink-muted">This moves quantity-tracked stock. For individual tools, create an item with zero stock in Inventory and generate verified units in QR Tools.</p>
-      <Field label="Quantity"><Input type="number" min="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></Field>
+      <p className="text-caption text-ink-muted">This receives quantity-tracked stock. To receive into individually tracked units, add the item as quantity and convert it to units from the inventory item (Convert to individual units).</p>
+      <Field label="Quantity"><Input type="number" inputMode="numeric" min="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></Field>
       {form.mode === "topup" ? (
         <Field label="Existing product">
           <Dropdown value={form.productId} onChange={(e) => setForm({ ...form, productId: e.target.value })}>
             <option value="" disabled>Select product</option>
-            {products.filter((product) => product.tracking_mode === "quantity").map((product) => <option key={product.id} value={String(product.id)}>{product.name} ({product.available_quantity} available)</option>)}
+            {products.filter((product) => product.tracking_mode === "quantity" && !product.is_archived).map((product) => <option key={product.id} value={String(product.id)}>{product.name} ({product.available_quantity} available)</option>)}
           </Dropdown>
         </Field>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            <Field label="Tracking mode">
-              <Dropdown value={form.trackingMode} onChange={(e) => setForm({ ...form, trackingMode: e.target.value as HardwareForm["trackingMode"] })}>
-                <option value="quantity">Quantity</option>
-              </Dropdown>
-            </Field>
-          </div>
+          <Field label="Name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="Description" optional><Textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Category">
               <Dropdown value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                <option value="">Uncategorized</option>
+                <option value="">Uncategorised</option>
                 {categories.map((category) => <option key={category.id} value={String(category.id)}>{category.name}</option>)}
               </Dropdown>
             </Field>
@@ -125,10 +119,10 @@ export function PrintingMoveForm({ form, setForm, printers }: { form: PrintingFo
             <Field label="Material"><Input value={form.material} onChange={(e) => setForm({ ...form, material: e.target.value })} /></Field>
             <Field label="Brand" optional><Input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} /></Field>
           </div>
-          <Field label="Color" optional><Input value={form.color} onChange={(event) => setForm({ ...form, color: event.target.value })} /></Field>
+          <Field label="Colour" optional><Input value={form.color} onChange={(event) => setForm({ ...form, color: event.target.value })} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Initial weight (g)"><Input type="number" min="0" step="0.01" value={form.initialWeight} onChange={(e) => setForm({ ...form, initialWeight: e.target.value, remainingWeight: form.remainingWeight || e.target.value })} /></Field>
-            <Field label="Remaining weight (g)"><Input type="number" min="0" step="0.01" value={form.remainingWeight} onChange={(e) => setForm({ ...form, remainingWeight: e.target.value })} /></Field>
+            <Field label="Initial weight (g)"><Input type="number" inputMode="decimal" min="0" step="0.01" value={form.initialWeight} onChange={(e) => setForm({ ...form, initialWeight: e.target.value, remainingWeight: form.remainingWeight || e.target.value })} /></Field>
+            <Field label="Remaining weight (g)"><Input type="number" inputMode="decimal" min="0" step="0.01" value={form.remainingWeight} onChange={(e) => setForm({ ...form, remainingWeight: e.target.value })} /></Field>
           </div>
         </>
       ) : (

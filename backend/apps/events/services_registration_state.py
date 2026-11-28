@@ -6,11 +6,13 @@ from django.utils import timezone
 from apps.events.capacity import spots_left
 from apps.events.exceptions import CapacityConflict, EventInvalidTransition
 from apps.events.models import Event, EventAttendanceCertificate, EventRegistration
+from apps.events.notifications_registrant import schedule_staff_cancelled_registration
 from apps.events.service_payments import (
     cancel_for_registration,
     create_for_registered_registration,
 )
 from apps.events.services_calendar import calendar_registration_changed
+from apps.makerspaces.guards import require_module_locked
 
 
 def _boundary():
@@ -157,10 +159,24 @@ def promote_registration(registration, *, actor):
 
 
 @transaction.atomic
-def cancel_registration(registration, *, actor=None):
+def cancel_registration(
+    registration, *, actor=None, before_start=False, notify_registrant=False
+):
+    """Cancel, free the seat, release/refund-mark the charge and promote the waitlist.
+
+    `before_start=True` is the member self-service rule: once the event has started the
+    member can no longer withdraw (staff still can). Checked under the event lock.
+    `notify_registrant=True` is the staff route only: it emails the registrant after
+    commit; a member cancelling their own place is never emailed.
+    """
     services = _boundary()
     event = services._locked_event(registration.event_id)
+    # Lock order event -> makerspace, as in register(); a module switched off between the
+    # view's unlocked check and here must still refuse.
+    require_module_locked(event.makerspace_id, "events")
     locked = _lock_registration(event, registration.pk)
+    if before_start and timezone.now() >= event.starts_at:
+        raise EventInvalidTransition("This event has already started.")
     if locked.status not in (
         EventRegistration.Status.PENDING_APPROVAL,
         EventRegistration.Status.REGISTERED,
@@ -180,6 +196,9 @@ def cancel_registration(registration, *, actor=None):
     )
     services.notify_event_lifecycle(event, "registration_cancelled", locked.pk)
     cancel_for_registration(locked, actor)
+    if notify_registrant:
+        # After the charge release, so the email can say whether a refund is owed.
+        schedule_staff_cancelled_registration(locked.pk)
     if (
         old_status == EventRegistration.Status.REGISTERED
         and not event.registration_requires_approval

@@ -175,7 +175,7 @@ def write_manifest(root, manifest):
 
 def write_readme(root):
     Path(root, "README.txt").write_text(
-        """SpaceWorks makerspace data export
+        """Space Works makerspace data export
 
 This archive is a human-readable snapshot of data owned by one makerspace. Each
 dataset is a CSV file. It omits integration credentials, bearer tokens, platform

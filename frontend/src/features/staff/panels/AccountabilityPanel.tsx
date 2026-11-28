@@ -9,7 +9,8 @@ import { AnonymousTotals, OverdueList, RepeatOffendersTable, RestrictionsList } 
 import type { AccountabilityResponse, RestrictionTarget } from "./AccountabilityPanelTypes";
 import { errorText, Panel, type Makerspace, useStaffGet } from "./shared";
 
-export function AccountabilityPanel({ makerspace, isSuperadmin }: { makerspace: Makerspace; isSuperadmin: boolean }) {
+// The tab needs VIEW_AUDIT; triaging a problem report needs EDIT_INVENTORY on the server.
+export function AccountabilityPanel({ makerspace, isSuperadmin, canTriage = true }: { makerspace: Makerspace; isSuperadmin: boolean; canTriage?: boolean }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const restrictionFormId = useId();
@@ -45,7 +46,7 @@ export function AccountabilityPanel({ makerspace, isSuperadmin }: { makerspace: 
       showToast(`${vars.username} is restricted.`, { tone: "success" });
       refresh();
     },
-    onError: (error) => showToast(errorText(error, "Could not restrict requester."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't restrict requester."), { tone: "error" }),
   });
   const restore = useMutation({
     mutationFn: (target: RestrictionTarget) => staffRequest(`/admin/users/${target.requester_id}/restore-access`, { method: "POST" }),
@@ -53,7 +54,7 @@ export function AccountabilityPanel({ makerspace, isSuperadmin }: { makerspace: 
       showToast(`Access restored for ${target.username}.`, { tone: "success" });
       refresh();
     },
-    onError: (error) => showToast(errorText(error, "Could not restore access."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't restore access."), { tone: "error" }),
   });
   const openRestriction = (target: RestrictionTarget) => {
     restrict.reset();
@@ -69,9 +70,9 @@ export function AccountabilityPanel({ makerspace, isSuperadmin }: { makerspace: 
   };
 
   return (
-    <Panel title="Accountability" description="Overdue loans, problem reports from returns, and who keeps damaging or losing hardware.">
+    <Panel title="Overdue & problems" description="Overdue loans, problem reports from returns, and who keeps damaging or losing hardware.">
       <div className="grid gap-5">
-        {report.error ? <Callout tone="danger" role="alert" title="Could not load accountability">{errorText(report.error, "Try again in a moment.")}</Callout> : null}
+        {report.error ? <Callout tone="danger" role="alert" title="Couldn't load accountability">{errorText(report.error, "Try again in a moment.")}</Callout> : null}
         <Section title="Overdue loans" loading={report.isLoading}>
           {data ? <OverdueList rows={data.overdue} truncated={data.truncated.overdue} /> : null}
         </Section>
@@ -81,7 +82,7 @@ export function AccountabilityPanel({ makerspace, isSuperadmin }: { makerspace: 
           {data?.problem_reports.length ? (
             <div className="grid gap-3">
               {data.problem_reports.map((row) => (
-                <ProblemReportCard key={row.id} row={row} makerspace={makerspace} onTriaged={refreshAfterTriage} />
+                <ProblemReportCard key={row.id} row={row} makerspace={makerspace} canTriage={canTriage} onTriaged={refreshAfterTriage} />
               ))}
               {data.truncated.problem_reports ? <p className="text-caption text-ink-muted">Showing the oldest open reports only.</p> : null}
             </div>
@@ -109,7 +110,7 @@ export function AccountabilityPanel({ makerspace, isSuperadmin }: { makerspace: 
           {data ? (
             <RestrictionsList rows={data.restrictions} isSuperadmin={isSuperadmin} restorePending={restore.isPending} onRestore={(target) => restore.mutate(target)} />
           ) : null}
-          {restore.error ? <ErrorText message={errorText(restore.error, "Could not restore access.")} /> : null}
+          {restore.error ? <ErrorText message={errorText(restore.error, "Couldn't restore access.")} /> : null}
         </Section>
       </div>
       <Dialog
@@ -133,7 +134,7 @@ export function AccountabilityPanel({ makerspace, isSuperadmin }: { makerspace: 
           <Field label="Reason for restriction" helperText="Shown to staff alongside the restriction.">
             <Textarea rows={4} required value={restrictionReason} onChange={(event) => setRestrictionReason(event.target.value)} />
           </Field>
-          {restrict.error ? <ErrorText message={errorText(restrict.error, "Could not restrict requester.")} /> : null}
+          {restrict.error ? <ErrorText message={errorText(restrict.error, "Couldn't restrict requester.")} /> : null}
         </form>
       </Dialog>
     </Panel>

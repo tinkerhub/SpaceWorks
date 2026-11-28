@@ -113,7 +113,7 @@ describe("global controls require current authoritative context", () => {
       await screen.findByRole("button", { name: "Retry makerspaces" });
       noPanel();
     } else {
-      await screen.findByRole("heading", { name: outcome === "error" ? "Could not verify account access" : "Platform settings unavailable" });
+      await screen.findByRole("heading", { name: outcome === "error" ? "Couldn't verify account access" : "Platform settings unavailable" });
       noGlobalControls();
       if (outcome === "error") {
         transport.routes.delete("/auth/me");

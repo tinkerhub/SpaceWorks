@@ -21,7 +21,7 @@ export function BatchLabels({ batchId, batch, loading, error }: { batchId: numbe
   const downloadZip = useMutation({
     mutationFn: () => downloadStaffFile(`/admin/qr-print-batches/${batchId}/download`, `qr-batch-${batchId}.zip`),
     onSuccess: () => showToast("Download started", { tone: "success" }),
-    onError: (failure) => showToast(errorText(failure, "Could not download the batch"), { tone: "error" }),
+    onError: (failure) => showToast(errorText(failure, "Couldn't download the batch"), { tone: "error" }),
   });
   return (
     <Card as="section">
@@ -38,13 +38,13 @@ export function BatchLabels({ batchId, batch, loading, error }: { batchId: numbe
       />
       {error instanceof Error ? <ErrorText message={error.message} /> : null}
       {loading ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy="true">
           {[0, 1, 2, 3].map((key) => <Skeleton key={key} className="aspect-square w-full" />)}
         </div>
       ) : !items.length ? (
         <EmptyState title="No QR labels in this batch" description="Pick an inventory item above to add its QR label here." />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {items.map((item) => (
             <article key={item.id} className="grid gap-2 rounded-lg border border-line bg-canvas p-3 text-center">
               {item.qr_code !== null ? (
@@ -58,7 +58,7 @@ export function BatchLabels({ batchId, batch, loading, error }: { batchId: numbe
           ))}
         </div>
       )}
-      {downloadZip.isError ? <ErrorText message={errorText(downloadZip.error, "Could not download the batch")} /> : null}
+      {downloadZip.isError ? <ErrorText message={errorText(downloadZip.error, "Couldn't download the batch")} /> : null}
     </Card>
   );
 }

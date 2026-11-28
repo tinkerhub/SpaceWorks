@@ -91,26 +91,9 @@ def _locked_pool(pool):
     return MachineConsumablePool.objects.select_for_update(of=("self",)).select_related("makerspace", "machine").get(pk=pool.pk)
 
 
-def _apply(pool, actor, *, kind, delta, service_request=None, usage_entry=None, reason=""):
-    delta = Decimal(delta).quantize(Decimal("0.01"))
-    after = pool.remaining_grams + delta
-    if after < 0:
-        raise ValidationError({"grams": f"Only {pool.remaining_grams} grams remain."})
-    if after > pool.initial_grams:
-        raise ValidationError({"grams": "Adjustment would exceed initial grams."})
-    row = MachineConsumableAdjustment.objects.create(
-        consumable_pool=pool, makerspace=pool.makerspace, kind=kind, quantity_delta=delta,
-        service_request=service_request, usage_entry=usage_entry, reason=str(reason).strip(), created_by=actor,
-    )
-    pool.remaining_grams = after
-    pool.save(update_fields=["remaining_grams", "updated_at"])
-    _audit(actor, f"machine_consumable_pool.{kind}", pool, target=row, pool_id=pool.pk,
-           adjustment_id=row.pk, quantity_delta=str(delta), remaining_grams=str(after),
-           request_id=getattr(service_request, "pk", None), usage_entry_id=getattr(usage_entry, "pk", None))
-    if delta < 0:
-        from apps.machines.low_stock import maybe_flag_low_stock
-        maybe_flag_low_stock(actor, pool)
-    return row
+# Every ledger write in this module goes through `_apply`, which is bound at the bottom of the
+# file to `service_metering._apply` -- the single implementation (clamped reconcile, low-stock
+# flagging). A second local body used to sit here, shadowed and dead.
 
 
 @transaction.atomic
@@ -212,6 +195,8 @@ def retire_pool(pool, actor, *, reason):
 @transaction.atomic
 def log_typed_manual_usage(machine, actor, *, duration_minutes, outcome, percent_complete, reason="", grams=0, quantity=None, metering_unit=None, pool=None, service_request=None, note="", price=None):
     machine = Machine.objects.select_for_update(of=("self",)).select_related("makerspace").get(pk=machine.pk)
+    if not machine.is_active:
+        raise ValidationError("Machine is retired.")
     if outcome not in {"success", "failed"}:
         raise ValidationError({"outcome": "Outcome must be success or failed."})
     if not isinstance(duration_minutes, int) or duration_minutes < 0:

@@ -51,7 +51,7 @@ class StocktakeSessionAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
     list_display = ("id", "makerspace", "container", "status", "started_at", "approved_at")
     list_filter = ("status", "makerspace")
     inlines = (StocktakeLineInline,)
-    # Completing, approving (by a different person) and applying adjust stock; only the
+    # Completing, approving and applying adjust stock; only the
     # actions run that workflow, so the lifecycle fields are not hand-editable.
     def get_readonly_fields(self, request, obj=None):
         return (
@@ -93,11 +93,17 @@ class StocktakeSessionAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
         success_count = 0
         for stocktake in queryset:
             try:
-                service_func(request.user, stocktake)
+                result = service_func(request.user, stocktake)
             except (DRFValidationError, DjangoValidationError, DRFPermissionDenied) as exc:
                 self.message_user(request, f"{stocktake.pk}: {exc}", level=messages.ERROR)
             else:
                 success_count += 1
+                for skipped in getattr(result, "skipped_lines", None) or []:
+                    self.message_user(
+                        request,
+                        f"{stocktake.pk}: skipped {skipped['label'] or 'line ' + str(skipped['line_id'])} - {skipped['reason']}",
+                        level=messages.WARNING,
+                    )
 
         if success_count:
             self.message_user(request, f"{success_label} {success_count} stocktake(s).", level=messages.SUCCESS)

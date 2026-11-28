@@ -12,8 +12,10 @@ import { readStorage, removeStorage, writeStorage } from "../../lib/safeStorage"
 //   * `email-logs` -- a message blocked by the `email` module is recorded as a terminal
 //                     SKIPPED row precisely so the operator can see what the toggle
 //                     suppressed. Gating the log would hide the evidence it exists to show.
-//   * `emailtemplates` -- gated per stream by the server; the hardware and printing
-//                     streams are always present, so the tab always has content.
+//   * `emailtemplates` -- gated per stream AND per actor by the server: an inventory role
+//                     sees hardware, a machine role only the printing/maintenance streams
+//                     its scope reaches. No single module key describes that, so the panel
+//                     reads the list's 404 ("no stream reaches anything") as empty.
 const TAB_MODULES: Record<string, string[]> = {
   direct: ["public_inventory"],
   notifications: ["notifications"],

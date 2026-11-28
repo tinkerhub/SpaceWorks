@@ -137,6 +137,14 @@ class AssetGenerateView(APIView):
     @extend_schema(
         tags=["Asset units"],
         summary="Generate asset units",
+        description=(
+            "Gives units of the product an active QR code. By default (QR Tools) units that have "
+            "none -- such as units just converted from quantity tracking -- are labelled first and "
+            "only the rest of `count` creates new units. With `add_units: true` (the item editor's "
+            "Add units) exactly `count` new units are created, and every unlabelled existing unit "
+            "is labelled as well without using up the count. New units count against the asset "
+            "quota. `assets` lists every unit labelled or created."
+        ),
         request=AssetGenerateSerializer,
         responses={
             201: AssetGenerateResultSerializer,
@@ -200,6 +208,8 @@ class AssetQrView(APIView):
             )
             actor = current_qr_actor(actor)
             require_action(actor, rbac.Action.MANAGE_QR, initial_makerspace_id)
+            if asset.status == InventoryAsset.Status.RETIRED:
+                raise ValidationError("A retired unit cannot get a new QR code; its old label was revoked on purpose.")
             created = False
             if qr is None:
                 qr, created = QrCode.objects.get_or_create(

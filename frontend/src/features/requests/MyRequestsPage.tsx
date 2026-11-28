@@ -16,7 +16,7 @@ export function MyRequestsPage() {
   usePublicSession(space.makerspaceSlug, Boolean(space.bootstrap) && memberAccountsOn && (hardwareOn || machineOn));
   if (modules.loading || space.tenant.loading || space.bootstrapQuery.isLoading) return <Loader label="Loading requests" />;
   if (space.bootstrapQuery.error || space.tenant.error) return <EmptyState tone="error" title="Requests didn't load"
-    description="The makerspace could not be loaded. Please try again."
+    description="The makerspace couldn't be loaded. Try again."
     action={<Button onClick={() => void space.bootstrapQuery.refetch()}>Try again</Button>} />;
   if (!space.bootstrap || (!hardwareOn && !machineOn)) return <NotFoundPage />;
   return <PublicShell header={<MakerspaceSiteHeader {...space.header} moduleEnabled={modules.moduleEnabled} page="My requests" />}>

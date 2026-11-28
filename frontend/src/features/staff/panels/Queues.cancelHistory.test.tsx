@@ -76,7 +76,7 @@ it("history detail shows staff cancellation reason, actor and time with a neutra
   const details = await screen.findByRole("button", { name: "Details for request #1" });
   const tableRow = details.closest("tr")!;
   expect(within(tableRow).getByText("Cancelled")).toBeVisible();
-  expect(within(tableRow).getByText("Cancelled").parentElement).toHaveClass("bg-fill", "text-ink-secondary");
+  expect(within(tableRow).getByText("Cancelled").parentElement).toHaveClass("bg-surface", "text-ink");
   expect(within(tableRow).queryByRole("button", { name: /Cancel request/ })).not.toBeInTheDocument();
   fireEvent.click(details);
   const drawer = within(screen.getByRole("dialog", { name: "Request #1" }));

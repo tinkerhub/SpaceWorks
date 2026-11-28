@@ -107,10 +107,10 @@ Log into the **staff console** address (`/admin`) and:
 4. **Check enabled modules** — as the superadmin, open the **Modules** tab (or run
    `bash scripts/update.sh --modules-only`). A module that is off disappears completely from the
    public and staff screens; turning it back on brings everything back, data included.
-5. **(Optional) Email & Telegram alerts** — Telegram under **Settings → Integrations**, your own mail
-   server under **Settings → Notifications → Email (SMTP)**. Both have a test button. Step by step:
+5. **(Optional) Email & Telegram alerts** — Telegram under **Settings → Notifications & email**, your own mail
+   server under **Settings → Notifications & email → Email (SMTP)**. Both have a test button. Step by step:
    [notifications-setup.md](notifications-setup.md).
-6. **(Optional) Decide who hears what** — in **Settings → Notifications** you can tick which kinds of
+6. **(Optional) Decide who hears what** — in **Settings → Notifications & email** you can tick which kinds of
    alert go out by email, Telegram, Slack, Mattermost or Discord and choose who receives each one;
    reword the messages in the **Email templates** tab.
 
@@ -142,7 +142,7 @@ it with Set status or restore the current status first. Authorized operators can
 Out of the box, an alert goes to everyone whose job covers it — a booking alert reaches the people
 who manage bookings. You do not have to configure anything for that to work.
 
-If you want something different, three settings do it, all under **Settings → Notifications**:
+If you want something different, three settings do it, all under **Settings → Notifications & email**:
 
 - **Who gets notified** — pick recipients for one kind of alert: a role, one named member, everybody,
   or the person the message is about. Leaving it empty means "notify by role", which is the default.

@@ -12,10 +12,12 @@ import {
   type ConsumableMeasurement,
   type MachineConsumable,
 } from "../../machinesApi";
+import { invalidateInventoryViews } from "../../queryInvalidation";
 import { useNotify } from "./machineUi";
 
-export function ConsumablesTab({ machineId, canEdit, canOperate, retired = false }: {
+export function ConsumablesTab({ machineId, makerspaceId, canEdit, canOperate, retired = false }: {
   machineId: number;
+  makerspaceId: number;
   canEdit: boolean;
   canOperate: boolean;
   retired?: boolean;
@@ -45,6 +47,12 @@ export function ConsumablesTab({ machineId, canEdit, canOperate, retired = false
     queryClient.invalidateQueries({ queryKey: machineKeys.consumables(machineId) }),
     queryClient.invalidateQueries({ queryKey: machineKeys.consumableCandidates(machineId) }),
   ]);
+  // A count consumable draws down a real inventory product, so the inventory views that
+  // show its available quantity are stale too. A grams ledger is local to this machine.
+  const afterLogged = (item: MachineConsumable) => {
+    if (item.measurement === "count") invalidateInventoryViews(queryClient, makerspaceId);
+    return refresh();
+  };
   const link = useMutation({
     mutationFn: () => linkMachineConsumable(machineId, measurement === "count" ? {
       measurement,
@@ -92,7 +100,7 @@ export function ConsumablesTab({ machineId, canEdit, canOperate, retired = false
         <ul className="grid gap-2">
           {items.map((item) => (
             <ConsumableRow key={item.id} item={item} machineId={machineId} canLog={canOperate && !retired}
-              canEdit={canEdit} onRemove={() => setUnlinking(item)} onLogged={refresh} />
+              canEdit={canEdit} onRemove={() => setUnlinking(item)} onLogged={() => afterLogged(item)} />
           ))}
         </ul>
       ) : null}
@@ -128,7 +136,7 @@ export function ConsumablesTab({ machineId, canEdit, canOperate, retired = false
               </Field>
             ) : null}
             <Field label={`Low threshold (${measurement})`} helperText="Shows a Low warning at or below this.">
-              <Input type="number" min="0" step={measurement === "count" ? "1" : "0.01"} value={lowThreshold} onChange={(event) => setLowThreshold(event.target.value)} />
+              <Input type="number" inputMode="decimal" min="0" step={measurement === "count" ? "1" : "0.01"} value={lowThreshold} onChange={(event) => setLowThreshold(event.target.value)} />
             </Field>
             <Field label="Note" className="sm:col-span-full">
               <Input maxLength={255} value={note} onChange={(event) => setNote(event.target.value)} />
@@ -196,7 +204,7 @@ function ConsumableRow({ item, machineId, canLog, canEdit, onRemove, onLogged }:
       {canLog ? (
         <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); log.mutate(); }}>
           <Field label={`Use (${item.measurement})`} className="w-36">
-            <Input type="number" min={item.measurement === "count" ? "1" : "0.01"}
+            <Input type="number" inputMode={item.measurement === "count" ? "numeric" : "decimal"} min={item.measurement === "count" ? "1" : "0.01"}
               step={item.measurement === "count" ? "1" : "0.01"} value={quantity}
               onChange={(event) => setQuantity(event.target.value)} required />
           </Field>

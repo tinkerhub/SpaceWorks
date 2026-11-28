@@ -8,6 +8,7 @@ from apps.hardware_requests.asset_link_models import HardwareRequestItemAsset
 from apps.hardware_requests.models import HardwareRequest, PublicToolLoan
 from apps.inventory import availability
 from apps.inventory.models import Category, InventoryAsset, InventoryProduct, TrackingMode
+from apps.makerspaces import limits
 from apps.makerspaces.guards import require_module_locked_for_all
 from apps.makerspaces.models import Makerspace
 from apps.operations.models import InventoryAdjustment, StockTransfer, StockTransferLine
@@ -185,6 +186,9 @@ def _apply_cross_makerspace_line(
             {"product_id": "Destination already has an individual-tracked product with this name."}
         )
     if dest is None:
+        # A new destination product counts against the DESTINATION's managed quota
+        # (no-op on self-hosts); its makerspace row is already locked above.
+        limits.check_quota(Makerspace.objects.get(pk=dest_makerspace_id), "products", adding=1)
         dest = InventoryProduct.objects.create(
             makerspace_id=dest_makerspace_id,
             name=src.name,

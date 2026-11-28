@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Button, Chip, EmptyState, Table, TBody, TD, TH, THead, TR } from "../../../components/ui";
 import { useMediaQuery } from "../../../lib/useMediaQuery";
 import type { HardwareRequest } from "./Queues";
-import { formatWhen, hasItemIssues, RequestDetailDrawer, RequestStatus } from "./QueuesRequestDetail";
+import { ArchivedItemChip } from "./QueuesArchivedChip";
+import { formatWhen, hasItemIssues, itemQuantityText, RequestDetailDrawer, RequestStatus, hasUnverifiedContact, isCheckedInRequest, UnverifiedContactChip } from "./QueuesRequestDetail";
 
 const ON_LOAN = new Set(["issued", "partially_returned"]);
 
@@ -18,6 +19,7 @@ export function RequestList({
   rows,
   actions,
   canViewAudit = false,
+  canViewEvidence = true,
   label,
   emptyTitle = "No requests",
   emptyDescription,
@@ -25,6 +27,7 @@ export function RequestList({
   rows: HardwareRequest[];
   actions: (row: HardwareRequest) => React.ReactNode;
   canViewAudit?: boolean;
+  canViewEvidence?: boolean;
   /** Names the table's scroll region. */
   label?: string;
   emptyTitle?: string;
@@ -86,7 +89,7 @@ export function RequestList({
           </TBody>
         </Table>
       )}
-      <RequestDetailDrawer row={detail} canViewAudit={canViewAudit} onClose={() => setDetailId(null)} />
+      <RequestDetailDrawer row={detail} canViewAudit={canViewAudit} canViewEvidence={canViewEvidence} onClose={() => setDetailId(null)} />
     </>
   );
 }
@@ -98,6 +101,9 @@ function RequestWho({ row }: { row: HardwareRequest }) {
         <span className="font-mono text-ink-muted">#{row.id}</span> {row.requester_display || row.requester_username}
       </p>
       <p className="mt-0.5 line-clamp-2 text-caption text-ink-muted">{row.requested_for || "No note"}</p>
+      {/* Account-less rows carry "Unverified contact"; check-in rows say how the person was identified. */}
+      {hasUnverifiedContact(row) ? <div className="mt-1"><UnverifiedContactChip row={row} /></div> : null}
+      {isCheckedInRequest(row) ? <div className="mt-1"><Chip tone="neutral" size="sm">Checked in</Chip></div> : null}
     </div>
   );
 }
@@ -107,7 +113,7 @@ function RequestItems({ row }: { row: HardwareRequest }) {
     <ul className="grid gap-1">
       {row.items.map((item) => (
         <li key={item.id} className="min-w-0">
-          <span className="text-ink">{item.product_name}</span> <span className="text-ink-muted">×{item.requested_quantity}</span>
+          <span className="text-ink">{item.product_name}</span> <span className="text-ink-muted">{itemQuantityText(item, row.status)}</span> <ArchivedItemChip item={item} />
           {item.storage_location ? <span className="block text-caption text-ink-muted">Shelf: {item.storage_location}</span> : null}
         </li>
       ))}

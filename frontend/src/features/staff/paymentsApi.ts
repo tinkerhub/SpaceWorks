@@ -16,7 +16,7 @@ export const PAYMENT_STATUSES = [
   ["paid_online", "Paid online"],
   ["paid_offline", "Paid offline"],
   ["waived", "Waived"],
-  ["canceled", "Canceled"],
+  ["canceled", "Cancelled"],
 ] as const;
 
 export type PaymentRow = {
@@ -27,9 +27,16 @@ export type PaymentRow = {
   status: (typeof PAYMENT_STATUSES)[number][0];
   amount: string;
   currency: string;
+  /** Set when the subject was cancelled after this charge was settled: money is owed back. */
+  refund_due_at: string | null;
+  /** Set once staff have recorded paying that refund back. No gateway refund is made. */
+  refunded_at: string | null;
   created_at: string;
   updated_at: string;
 };
+
+/** A pseudo-status for the filter: charges with a refund still owed (`?refund_owed=true`). */
+export const REFUND_OWED_FILTER = "refund_owed";
 
 export function paymentListKey(makerspaceId: number, status: string, subject: string) {
   return ["payments", makerspaceId, status, subject] as const;
@@ -37,7 +44,8 @@ export function paymentListKey(makerspaceId: number, status: string, subject: st
 
 export function paymentListPath(makerspaceId: number, status: string, subject: string) {
   const query = new URLSearchParams();
-  if (status) query.set("status", status);
+  if (status === REFUND_OWED_FILTER) query.set("refund_owed", "true");
+  else if (status) query.set("status", status);
   if (subject) query.set("subject_type", subject);
   const suffix = query.toString();
   return `/admin/makerspace/${makerspaceId}/payments${suffix ? `?${suffix}` : ""}`;
@@ -57,6 +65,20 @@ export function reconcilePayment(
   });
 }
 
+export function markPaymentRefunded(makerspaceId: number, paymentId: number) {
+  return staffRequest<PaymentRow>(
+    `/admin/makerspace/${makerspaceId}/payments/${paymentId}/mark-refunded`,
+    { method: "POST" },
+  );
+}
+
+/** "Refund owed" / "Refunded" for a charge whose subject was cancelled after payment. */
+export function refundLabel(row: { refund_due_at?: string | null; refunded_at?: string | null }) {
+  if (row.refunded_at) return "Refunded";
+  if (row.refund_due_at) return "Refund owed";
+  return "";
+}
+
 export function invalidatePaymentViews(queryClient: QueryClient, makerspaceId: number) {
   queryClient.invalidateQueries({ queryKey: ["payments", makerspaceId] });
   queryClient.invalidateQueries({ queryKey: ["operations-report", "payment-reconciliation"] });
@@ -67,6 +89,9 @@ export function invalidatePaymentViews(queryClient: QueryClient, makerspaceId: n
   queryClient.invalidateQueries({ queryKey: ["members", makerspaceId] });
   queryClient.invalidateQueries({ queryKey: eventKeys.all(makerspaceId) });
   queryClient.invalidateQueries({ queryKey: bookingKeys.all(makerspaceId) });
+  // A space's bookings (and their payment chips) are keyed by space, not makerspace, so
+  // the prefix above never reaches an open booking drawer.
+  queryClient.invalidateQueries({ queryKey: bookingKeys.spaceRoot });
 }
 
 /** Chip tone for a payment status: settled = success, open = warning, written off = neutral. */
@@ -80,13 +105,8 @@ export function paymentStatusLabel(status: string) {
   return PAYMENT_STATUSES.find(([key]) => key === status)?.[1] ?? status.replace(/_/g, " ");
 }
 
-export function formatMoney(amount: string, currency: string) {
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency: currency.toUpperCase() }).format(Number(amount));
-  } catch {
-    return `${currency.toUpperCase()} ${amount}`;
-  }
-}
+/** Re-exported so existing staff imports keep resolving; the formatter lives in lib/money. */
+export { formatMoney } from "../../lib/money";
 
 /** The cached `/auth/me` payload; the staff session seeds it on sign-in. */
 export const staffMeKey = ["staff", "me"] as const;

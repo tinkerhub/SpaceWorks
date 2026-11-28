@@ -41,5 +41,5 @@ class DuplicateCheckInOperation(Exception):
 
 class CheckInLeaseExpired(APIException):
     status_code = 410
-    default_detail = "The check-in lease synchronization deadline passed."
+    default_detail = "The check-in lease synchronisation deadline passed."
     default_code = "checkin_lease_expired"

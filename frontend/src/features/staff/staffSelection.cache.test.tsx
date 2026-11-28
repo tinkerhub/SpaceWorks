@@ -89,8 +89,8 @@ describe("staff authorization refresh waits for identity and allowed rows", () =
     const path = phase === "identity" ? "/auth/me" : "/admin/makerspaces";
     transport.routes.set(path, () => json({ detail: "Temporarily unavailable" }, 503));
     fireEvent.click(screen.getByRole("button", { name: "Refresh identity and access" }));
-    if (phase === "identity") await screen.findByRole("heading", { name: "Could not verify account access" });
-    else await screen.findByText(/Could not check makerspace access\. Retry/);
+    if (phase === "identity") await screen.findByRole("heading", { name: "Couldn't verify account access" });
+    else await screen.findByText(/Couldn't check makerspace access\. Retry/);
     noPanel();
     const identityCalls = transport.calls.filter(({ path }) => path === "/auth/me").length;
     transport.routes.delete(path);

@@ -40,7 +40,7 @@ type ModulesResponse = {
 type Change = { key: string; label: string; action: "install" | "uninstall" };
 
 const errorText = (error: unknown) =>
-  error instanceof StructuredApiError ? error.detail ?? error.message : "Unable to change modules.";
+  error instanceof StructuredApiError ? error.detail ?? error.message : "Couldn't change modules.";
 
 const DESCRIPTION = "Switch features on for this makerspace. Uninstalling keeps every row, upload and record; reinstalling restores them.";
 

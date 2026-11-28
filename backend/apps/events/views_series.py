@@ -1,7 +1,12 @@
 from django.db.models import Count, Min, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    OpenApiResponse,
+    PolymorphicProxySerializer,
+    extend_schema,
+)
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.pagination import PageNumberPagination
@@ -16,11 +21,13 @@ from apps.events.serializers_series import (
     EventSeriesDetailSerializer,
     EventSeriesListResponseSerializer,
     EventSeriesMutationResponseSerializer,
+    EventSeriesSchedulePreviewSerializer,
     EventSeriesSummarySerializer,
     EventSeriesWriteSerializer,
 )
 from apps.events.series_authority import can_manage_series, organizer_series_q
 from apps.events import services_series
+from apps.events.services_series_preview import schedule_change_preview
 from apps.hardware_requests.exceptions import ErrorSerializer
 from apps.makerspaces.guards import require_module
 from apps.makerspaces.models import Makerspace
@@ -34,6 +41,13 @@ SERIES_ERRORS = {
     409: OpenApiResponse(ErrorSerializer, description="Series state conflict."),
     429: OpenApiResponse(ErrorSerializer, description="Rate limit exceeded."),
 }
+
+
+UPDATE_OR_PREVIEW = PolymorphicProxySerializer(
+    component_name="EventSeriesUpdateOrPreview",
+    serializers=[EventSeriesMutationResponseSerializer, EventSeriesSchedulePreviewSerializer],
+    resource_type_field_name=None,
+)
 
 
 class _Pagination(PageNumberPagination):
@@ -133,13 +147,26 @@ class EventSeriesDetailView(APIView):
     def get(self, request, pk):
         return Response(EventSeriesDetailSerializer(manageable_series(request.user, pk)).data)
 
-    @extend_schema(tags=["Admin event series"], request=EventSeriesWriteSerializer, responses={200: EventSeriesMutationResponseSerializer, **SERIES_ERRORS})
+    @extend_schema(
+        tags=["Admin event series"], request=EventSeriesWriteSerializer,
+        parameters=[OpenApiParameter(
+            "preview", bool, OpenApiParameter.QUERY, required=False,
+            description=(
+                "When true nothing is saved: the response counts the upcoming dates and "
+                "active registrations a schedule change would cancel."
+            ),
+        )],
+        responses={200: UPDATE_OR_PREVIEW, **SERIES_ERRORS},
+    )
     def patch(self, request, pk):
         series = manageable_series(request.user, pk)
         serializer = EventSeriesWriteSerializer(series, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         changes = dict(serializer.validated_data)
         effective_from = changes.pop("effective_from", None)
+        if request.query_params.get("preview") == "true":
+            preview = schedule_change_preview(series, effective_from=effective_from, **changes)
+            return Response(EventSeriesSchedulePreviewSerializer(preview).data)
         series, created, removed = services_series.update_series(
             series, actor=request.user, effective_from=effective_from, **changes
         )

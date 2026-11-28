@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { machineKeys, type MachineType } from "../machinesApi";
+import { STAFF_TAB_KEYS, TAB_GROUPS } from "../staffAccess";
 import { StaffSidebarNav, type StaffNavProps } from "./StaffSidebarNav";
 import { NAV_GROUPS_OPEN_KEY } from "./useNavGroupsOpen";
 
@@ -42,10 +43,13 @@ function storedOpen() {
 
 beforeEach(() => window.localStorage.clear());
 
+// Nine rows: past the short-console threshold, so groups start folded.
+const longTabs = ["dashboard", "requests", "inventory", "stocktake", "categories", "containers", "machines", "users", "settings"];
+
 describe("StaffSidebarNav groups", () => {
-  it("starts every group folded, unfolds one from its heading and remembers it", () => {
-    const { unmount } = renderNav();
-    const heading = screen.getByRole("button", { name: "Inventory" });
+  it("starts a long console folded, unfolds one from its heading and remembers it", () => {
+    const { unmount } = renderNav({ allowedTabs: longTabs });
+    const heading = screen.getByRole("button", { name: "Inventory setup" });
     expect(heading).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "Admin" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("link", { name: "Categories" })).toBeNull();
@@ -53,17 +57,61 @@ describe("StaffSidebarNav groups", () => {
     fireEvent.click(heading);
     expect(heading).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("link", { name: "Categories" })).toBeVisible();
-    expect(storedOpen()).toContain("Inventory");
+    expect(storedOpen()).toContain("Inventory setup");
 
     unmount();
-    renderNav();
-    expect(screen.getByRole("button", { name: "Inventory" })).toHaveAttribute("aria-expanded", "true");
+    renderNav({ allowedTabs: longTabs });
+    expect(screen.getByRole("button", { name: "Inventory setup" })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("opens the group holding the active tab", () => {
-    renderNav({ activeTab: "settings" });
+    renderNav({ allowedTabs: longTabs, activeTab: "settings" });
     expect(screen.getByRole("button", { name: "Admin" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("link", { name: "Settings" })).toBeVisible();
+  });
+
+  it("starts a short console fully open without storing a choice", () => {
+    renderNav();
+    for (const name of ["Operate", "Inventory setup", "Admin"]) {
+      expect(screen.getByRole("button", { name })).toHaveAttribute("aria-expanded", "true");
+    }
+    expect(screen.getByRole("link", { name: "Categories" })).toBeVisible();
+    expect(window.localStorage.getItem(NAV_GROUPS_OPEN_KEY)).toBeNull();
+  });
+
+  it("keeps a short console's explicit fold across remounts", () => {
+    const { unmount } = renderNav();
+    fireEvent.click(screen.getByRole("button", { name: "Admin" }));
+    expect(screen.getByRole("button", { name: "Admin" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Inventory setup" })).toHaveAttribute("aria-expanded", "true");
+    expect(storedOpen()).not.toContain("Admin");
+    expect(storedOpen()).toContain("Inventory setup");
+
+    unmount();
+    renderNav();
+    expect(screen.getByRole("button", { name: "Admin" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Inventory setup" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("honours a stored all-folded choice on a short console, still opening the active group", () => {
+    window.localStorage.setItem(NAV_GROUPS_OPEN_KEY, "[]");
+    renderNav();
+    expect(screen.getByRole("button", { name: "Operate" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Admin" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: "Categories" })).toBeNull();
+  });
+
+  it("places every staff tab in exactly one group", () => {
+    expect(TAB_GROUPS.flatMap((group) => group.tabs).sort()).toEqual([...STAFF_TAB_KEYS].sort());
+  });
+
+  it("groups tabs by desk task", () => {
+    renderNav({ allowedTabs: ["dashboard", "accountability", "inventory", "needsfix", "ledger", "bulk", "reports", "audit"] });
+    const links = (name: string) => within(screen.getByRole("group", { name })).getAllByRole("link").map((link) => link.textContent);
+    expect(links("Operate")).toEqual(["Dashboard", "Overdue & problems"]);
+    expect(links("Inventory")).toEqual(["Inventory", "Fix shelf", "Ledger"]);
+    expect(links("Inventory setup")).toEqual(["Bulk import"]);
+    expect(links("Insights")).toEqual(["Reports", "Audit log"]);
   });
 
   it("keeps single-row groups and the icon rail without fold controls", () => {

@@ -1,5 +1,4 @@
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
@@ -7,7 +6,6 @@ from rest_framework.views import APIView
 
 from apps.accounts import rbac
 from apps.admin_api.permissions import IsActiveStaff, require_action
-from apps.audit import services as audit
 from apps.hardware_requests.models import PublicProblemReport
 from apps.hardware_requests.problem_report_workflow import triage_problem_report
 from apps.makerspaces.guards import require_module
@@ -24,6 +22,10 @@ class ProblemReportResolveView(APIView):
     @extend_schema(
         tags=["Analytics"],
         summary="Resolve a public problem report",
+        description=(
+            "Legacy shortcut for triage with outcome no_issue: quarantined units "
+            "return to available stock and the report is closed. Idempotent."
+        ),
         request=None,
         responses={200: OpenApiTypes.OBJECT},
     )
@@ -35,15 +37,15 @@ class ProblemReportResolveView(APIView):
             PublicProblemReport.objects.filter(makerspace_id=makerspace.id), pk=pk
         )
         if report.resolved_at is None:
-            report.resolved_at = timezone.now()
-            report.resolved_by = request.user
-            report.save(update_fields=["resolved_at", "resolved_by"])
-            audit.record(
+            # Resolving is triage with outcome no_issue: it releases any units the
+            # report quarantined back to available. Stamping resolved_at directly left
+            # them stranded on the needs-fix shelf, with triage refusing forever after.
+            triage_problem_report(
+                report,
                 request.user,
-                "public_problem.resolved",
-                makerspace=makerspace,
-                target=report,
-                meta={"loan_id": report.loan_id},
+                outcome=PublicProblemReport.Outcome.NO_ISSUE,
+                resolutions=[],
+                note="Resolved without triage findings.",
             )
         return Response({"id": report.id, "resolved": True})
 

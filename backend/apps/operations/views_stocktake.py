@@ -20,6 +20,7 @@ from apps.operations.serializers import (
     StocktakeScanResultSerializer,
     StocktakeSerializer,
 )
+from apps.operations.serializers_stocktake import StocktakeApplyResultSerializer
 
 
 STOCKTAKE_ERROR_RESPONSES = {
@@ -111,14 +112,14 @@ class StocktakeCompleteView(APIView):
 REVIEW_ERROR_RESPONSES = {
     **STOCKTAKE_ERROR_RESPONSES,
     403: OpenApiResponse(
-        description="Needs manage_makerspace in the stocktake's makerspace and must not be "
-        "the person who completed it; stocktakes with no recorded completer are superadmin-only.",
+        description="Needs manage_makerspace in the stocktake's makerspace. The person who "
+        "completed the count may approve and apply it themselves.",
     ),
 }
 
 
-# Approve/apply authority (superadmin, or a manage_makerspace holder who did not complete
-# the count) is enforced inside the locked services so /control/ obeys it too.
+# Approve/apply authority (manage_makerspace, the completer included) is enforced inside
+# the locked services so /control/ obeys it too.
 class StocktakeApproveView(APIView):
     permission_classes = [IsActiveStaff]
     serializer_class = EmptySerializer
@@ -134,11 +135,20 @@ class StocktakeApplyAdjustmentsView(APIView):
     permission_classes = [IsActiveStaff]
     serializer_class = EmptySerializer
 
-    @extend_schema(tags=["Stocktake"], summary="Apply stocktake adjustments", request=EmptySerializer, responses={200: StocktakeSerializer, **REVIEW_ERROR_RESPONSES})
+    @extend_schema(
+        tags=["Stocktake"],
+        summary="Apply stocktake adjustments",
+        description="Applies every counted line atomically, except lines whose item changed since "
+        "the count (reserved/issued unit, moved stock, item converted to unit tracking, unknown "
+        "condition): those are skipped and "
+        "listed in `skipped_lines` with a reason. A malformed line still refuses the whole apply.",
+        request=EmptySerializer,
+        responses={200: StocktakeApplyResultSerializer, **REVIEW_ERROR_RESPONSES},
+    )
     def post(self, request, pk, *args, **kwargs):
         stocktake = _stocktake_for_action(request.user, pk, rbac.Action.VIEW_INVENTORY)
         applied = services.apply_stocktake_adjustments(request.user, stocktake)
-        return Response(StocktakeSerializer(applied, context={"request": request}).data)
+        return Response(StocktakeApplyResultSerializer(applied, context={"request": request}).data)
 
 
 def _stocktake_for_action(user, pk, action):

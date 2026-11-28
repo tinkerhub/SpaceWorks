@@ -8,9 +8,11 @@ import {
 } from "../../../components/ui";
 import QrScanner from "../../../components/ui/QrScanner";
 import { staffRequest } from "../../../lib/api";
+import { useMediaQuery } from "../../../lib/useMediaQuery";
 import { errorText, type Makerspace, useStaffGet } from "./shared";
 
 export type StocktakeRow = { id: number; status: string; notes: string; container: number | null; can_approve: boolean; can_apply: boolean };
+export type SkippedLine = { line_id: number; product_id: number | null; asset_id: number | null; label: string; reason: string };
 type StocktakeLine = {
   id: number;
   product: number | null;
@@ -22,7 +24,7 @@ type StocktakeLine = {
   container: number | null;
   notes: string;
 };
-type StocktakeDetail = StocktakeRow & { lines: StocktakeLine[] };
+export type StocktakeDetail = StocktakeRow & { lines: StocktakeLine[] };
 type ProductOption = { id: number; name: string; tracking_mode: string };
 export type ContainerOption = { id: number; label: string; location?: string };
 type AssetOption = { id: number; asset_tag: string; serial_number: string; status: string };
@@ -55,6 +57,8 @@ export function CountSection({ makerspace, stocktakeId }: { makerspace: Makerspa
   const [notes, setNotes] = useState("");
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState<{ text: string; ok: boolean } | null>(null);
+  // Counting happens at the shelf, often on a phone: below sm each recorded line is a card.
+  const phone = useMediaQuery("(max-width: 639.98px)");
   const detail = useStaffGet<StocktakeDetail>(["stocktake-detail", stocktakeId], `/admin/stocktakes/${stocktakeId}`);
   const products = useStaffGet<{ results: ProductOption[] }>(["inventory-all", makerspace.id], `/admin/makerspace/${makerspace.id}/inventory?page_size=1000`);
   const containers = useStaffGet<{ results: ContainerOption[] }>(["stocktake-containers", makerspace.id], `/admin/makerspace/${makerspace.id}/containers?page_size=1000`);
@@ -85,7 +89,7 @@ export function CountSection({ makerspace, stocktakeId }: { makerspace: Makerspa
       queryClient.invalidateQueries({ queryKey: ["stocktakes", makerspace.id] });
       showToast("Count recorded", { tone: "success" });
     },
-    onError: (error) => showToast(errorText(error, "Could not record the count"), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't record the count"), { tone: "error" }),
   });
   const handleScan = async (payload: string) => {
     try {
@@ -110,7 +114,7 @@ export function CountSection({ makerspace, stocktakeId }: { makerspace: Makerspa
       }
       setScanNote({ text: message, ok: true });
     } catch (error) {
-      setScanNote({ text: errorText(error, "Unable to resolve scanned QR"), ok: false });
+      setScanNote({ text: errorText(error, "Couldn't resolve scanned QR"), ok: false });
     }
     setScanning(false);
   };
@@ -178,6 +182,30 @@ export function CountSection({ makerspace, stocktakeId }: { makerspace: Makerspa
         {detail.error instanceof Error ? <ErrorText message={detail.error.message} /> : null}
         {!detail.isLoading && !lines.length ? (
           <EmptyState title="No counts recorded yet" description="Pick an item above, or scan its QR, and record what is on the shelf." />
+        ) : phone ? (
+          detail.isLoading ? <p className="rounded-lg border border-line bg-canvas p-4 text-body-ui text-ink-muted" aria-busy="true">Loading counts…</p> : (
+            <ul aria-label="Recorded counts" className="grid gap-3">
+              {lines.map((line) => (
+                <li key={line.id} className="grid min-w-0 gap-3 rounded-lg border border-line bg-canvas p-4 [overflow-wrap:anywhere]">
+                  <p className="font-semibold text-ink">{line.asset ? assetName(line.asset) : productName(line.product)}</p>
+                  <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-body-ui">
+                    <dt className="text-ink-muted">Container</dt>
+                    <dd className="min-w-0 text-ink">{containerName(line.container)}</dd>
+                    <dt className="text-ink-muted">Expected</dt>
+                    <dd className="tabular-nums text-ink">{line.expected_quantity}</dd>
+                    <dt className="text-ink-muted">Counted</dt>
+                    <dd className="tabular-nums text-ink">{line.counted_quantity}</dd>
+                    <dt className="text-ink-muted">Variance</dt>
+                    <dd className={line.variance_quantity === 0 ? "tabular-nums text-ink-muted" : "font-semibold tabular-nums text-danger-fg"}>{line.variance_quantity}</dd>
+                    <dt className="text-ink-muted">Condition</dt>
+                    <dd className="text-ink">{sentence(line.condition)}</dd>
+                    <dt className="text-ink-muted">Notes</dt>
+                    <dd className="min-w-0 text-ink">{line.notes || "-"}</dd>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          )
         ) : (
           <Table label="Recorded counts" className="min-w-[720px]">
             <THead><tr>{LINE_COLUMNS.map((column) => <TH key={column}>{column}</TH>)}</tr></THead>

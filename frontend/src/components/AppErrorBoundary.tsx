@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { RotateCcw, TriangleAlert } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 
+import { PatchMascot } from "./chrome/PatchMascot";
 import { Button } from "./ui";
 
 type Props = { children: ReactNode };
@@ -30,13 +31,12 @@ export class AppErrorBoundary extends Component<Props, State> {
     return (
       <main className="desk-shell grid min-h-dvh place-items-center px-4 py-10">
         <section role="alert" className="flex w-full max-w-[480px] flex-col items-start gap-4 rounded-2xl border border-line bg-canvas p-6 sm:p-8">
-          <span aria-hidden="true" className="inline-flex size-11 items-center justify-center rounded-full bg-warning-bg text-warning-fg">
-            <TriangleAlert className="size-5" />
-          </span>
+          {/* DS mascot README: Patch is the friendly face of error pages, beside the real copy. */}
+          <PatchMascot size={96} />
           <div className="flex flex-col gap-1.5">
-            <h1 className="text-h3 text-ink">Something went wrong</h1>
+            <h1 className="text-h3 text-ink">This page couldn't be shown</h1>
             <p className="text-body-ui text-ink-secondary">
-              This page hit an unexpected problem and could not be shown. Try again, or reload the page if it keeps happening.
+              It hit an unexpected problem. Try again, or reload the page if it keeps happening.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

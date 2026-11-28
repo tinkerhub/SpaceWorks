@@ -1,26 +1,23 @@
-import { SpaceWorksBadge } from "../../components/SpaceWorksLogo";
 import { Link, Navigate, useLocation } from "react-router-dom";
-import { Button, EmptyState, Loader } from "../../components/ui";
+import { Button, EmptyState } from "../../components/ui";
+import { LogoLoader } from "../../components/brand/BoxLoader";
 import { ChangePasswordGate } from "./ChangePasswordGate";
 import { LoginPanel } from "./LoginPanel";
 import { MakerspacePicker } from "./MakerspacePicker";
 import { StaffAccessDenied } from "./StaffAccessDenied";
 import { StaffWorkspace } from "./StaffWorkspace";
 import { StaffPlatformPage } from "./StaffPlatformPage";
+import { ORGANIZATION_CONSOLE_PATH, organizationConsoleAvailable, StaffOrganizationPage } from "../organizations/StaffOrganizationPage";
 import { RecoveryQuarantinePanel } from "./RecoveryQuarantinePanel";
 import { useStaffSession } from "./useStaffSession";
 import { canManagePlatform, hasOperationalOverride, isGlobalStaffAdmin } from "./staffSelection";
 import { tabFromStaffPath } from "./staffTabs";
 
-// Route-level wait: the mark and a loader centred on the page, with the reason in words.
+// Route-level wait: the DS box-open loader (the animated mark) centred on the page, with the reason in words.
 function StaffLoading({ message }: { message: string }) {
   return (
-    <main className="grid min-h-dvh place-items-center bg-subtle px-4 text-ink">
-      <div className="flex flex-col items-center gap-4 text-center">
-        <SpaceWorksBadge />
-        <Loader label={message} />
-        <p aria-hidden="true" className="text-body-ui text-ink-muted">{message}</p>
-      </div>
+    <main className="grid min-h-dvh place-items-center bg-subtle px-4 text-center text-ink">
+      <LogoLoader label={message} showLabel />
     </main>
   );
 }
@@ -102,7 +99,7 @@ export function StaffApp({ guestOnly = false }: { guestOnly?: boolean }) {
     if (!authorizationError) return <StaffLoading message="Checking account access…" />;
     return (
       <main className="grid min-h-dvh place-items-center bg-subtle px-4 text-ink">
-        <EmptyState title="Could not verify account access" description="Retry to check your current permissions before opening staff pages."
+        <EmptyState title="Couldn't verify account access" description="Retry to check your current permissions before opening staff pages."
           action={<div className="flex flex-wrap justify-center gap-2">
             <Button variant="primary" onClick={refreshAuthUser}>Retry account access</Button>
             <Button variant="secondary" onClick={signOut}>Sign out</Button>
@@ -131,6 +128,16 @@ export function StaffApp({ guestOnly = false }: { guestOnly?: boolean }) {
       onRetry={retryMakerspaces} onSelect={chooseMakerspace} />;
   }
 
+  // Organizations span makerspaces, so their page sits outside any workspace -- reachable
+  // even by an org admin who holds no makerspace role. Offered only to actors whose auth
+  // payload lists an organization role; anyone else is sent back to the console.
+  const organizationAvailable = !guestOnly && organizationConsoleAvailable(user, singleTenantLocked);
+  if (!guestOnly && tabFromStaffPath(location.pathname, false) === "organization") {
+    if (!organizationAvailable) return <Navigate replace to="/admin" />;
+    if (location.pathname !== ORGANIZATION_CONSOLE_PATH) return <Navigate replace to={ORGANIZATION_CONSOLE_PATH} />;
+    return <StaffOrganizationPage user={user} onSignOut={signOut} />;
+  }
+
   const globalPicker = !guestOnly && !singleTenantLocked && isSuperadmin && location.pathname.replace(/\/+$/, "") === "/admin";
   if (selection.kind === "loading" && !(globalPicker && makerspacesLoading)) {
     return <StaffLoading message="Checking makerspace access…" />;
@@ -149,7 +156,7 @@ export function StaffApp({ guestOnly = false }: { guestOnly?: boolean }) {
     return (
       <main className="grid min-h-dvh place-items-center bg-subtle px-4 text-ink">
         <EmptyState
-          title="Could not check makerspace access"
+          title="Couldn't check makerspace access"
           description="Retry to check whether this account can operate this site's makerspace."
           action={<div className="flex flex-wrap justify-center gap-2">
             <Button variant="primary" onClick={retryMakerspaces}>Retry</Button>
@@ -169,6 +176,7 @@ export function StaffApp({ guestOnly = false }: { guestOnly?: boolean }) {
         unavailable={selection.kind === "unavailable"}
         globalAdmin={isSuperadmin}
         platformAvailable={!guestOnly && platformAvailable}
+        organizationAvailable={organizationAvailable}
         originLocked={originLocked}
         onRetry={retryMakerspaces}
         username={user.username}
@@ -189,6 +197,7 @@ export function StaffApp({ guestOnly = false }: { guestOnly?: boolean }) {
       actions={activeActions}
       canConfigureMachineTypes={activeMembership?.can_configure_machine_types ?? operationalSuperadmin}
       isMachineOnly={activeMembership?.is_machine_only ?? false}
+      canSeeMachines={activeMembership?.can_see_machines ?? true}
       guestOnly={guestOnly}
       isSuperadmin={operationalSuperadmin}
       makerspaces={makerspaceList}

@@ -3,7 +3,7 @@ export type RequestCapability = { kind: RequestKind; token: string; saved_at: nu
 export type CapabilityOutcome = { saved: boolean; records: RequestCapability[]; warning?: string };
 const LIMIT = 50;
 const MAX_BYTES = 64_000;
-const warning = "This browser could not verify the saved links. Keep your private reference or link somewhere safe.";
+const warning = "This browser couldn't verify the saved links. Keep your private reference or link somewhere safe.";
 const registryKey = (slug: string) => `spaceworks.requests.${slug}`;
 const legacyKeys = (slug: string) => [`tinkerspace.serviceStatus.${slug}`, `tinkerspace.printStatus.${slug}`];
 
@@ -114,6 +114,6 @@ export function forgetRequestCapabilities(slug: string, target?: RequestCapabili
     writeVerified(slug, records);
     return { saved: true, records };
   } catch {
-    return { saved: false, records, warning: "This browser could not verify that the link was forgotten. It may appear again on this browser." };
+    return { saved: false, records, warning: "This browser couldn't verify that the link was forgotten. It may appear again on this browser." };
   }
 }

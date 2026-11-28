@@ -33,7 +33,7 @@ describe("member password and signup ownership", () => {
     await act(async () => { operation.resolve(loginResult); await changeEpoch(kind); });
     expect(view.authenticated).not.toHaveBeenCalled();
     expect(getAccessToken()).toBe(kind === "new login" ? accessToken("account-B", { user_id: 2 }) : kind === "same-token login" ? accessToken("account-A") : "");
-    expect(screen.queryByText(/Unable to continue/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't continue/)).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Password")).toHaveValue("");
     expect(screen.getByLabelText("Email")).toBeEnabled();

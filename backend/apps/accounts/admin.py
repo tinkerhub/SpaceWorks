@@ -56,7 +56,7 @@ class UserAdmin(
         for name, options in DjangoUserAdmin.fieldsets
     ) + (
         (
-            "Space Works Access",
+            "Space Works access",
             {
                 "fields": (
                     "phone",

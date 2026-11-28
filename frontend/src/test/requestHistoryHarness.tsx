@@ -53,6 +53,8 @@ export function requestHistoryNetwork({ accounts = false, modules = ["request_wo
   });
   const refresh = vi.fn(async (): Promise<Response> => json({ detail: "Signed out" }, 401));
   const signout = vi.fn(async (): Promise<Response> => json({}));
+  // The account's own profile: the public header names the signed-in account with it.
+  const me = vi.fn(async (_url: URL, _init?: RequestInit): Promise<Response> => json({ username: "account-one" }));
   const other = vi.fn(async (url: URL, _init?: RequestInit): Promise<Response> => {
     throw new Error(`Unexpected request history HTTP: ${url}`);
   });
@@ -63,6 +65,7 @@ export function requestHistoryNetwork({ accounts = false, modules = ["request_wo
     if (url.pathname.endsWith("/status")) return status(url, init);
     if (url.pathname.endsWith("/auth/refresh")) return refresh();
     if (url.pathname.endsWith("/auth/logout")) return signout();
+    if (url.pathname.endsWith("/auth/me")) return me(url, init);
     return other(url, init);
   });
   vi.stubGlobal("fetch", fetch);
@@ -87,5 +90,5 @@ export function requestHistoryNetwork({ accounts = false, modules = ["request_wo
     cleanup(); clients.forEach((cache) => cache.clear()); clearAccessToken(); tenantPublishableKeys.clear();
     localStorage.clear(); sessionStorage.clear(); delete window.__TENANT__; vi.unstubAllGlobals();
   }
-  return { bootstraps, bootstrap, mine, status, refresh, signout, other, fetch, client, mount, dispose };
+  return { bootstraps, bootstrap, mine, status, refresh, signout, me, other, fetch, client, mount, dispose };
 }

@@ -56,6 +56,7 @@ describe("MachineTypesPanel capability presets", () => {
   it("rejects blank and case-insensitive duplicate entries before creation", async () => {
     renderPanel();
     fireEvent.click(await screen.findByText("Machine types and pricing"));
+    fireEvent.click(await screen.findByRole("button", { name: "Add machine type" }));
     const createButton = await screen.findByRole("button", { name: "Create type" });
     const createForm = createButton.closest("form");
     expect(createForm).not.toBeNull();
@@ -158,5 +159,33 @@ describe("MachineTypesPanel without payments or bookings", () => {
     expect(await screen.findByRole("button", { name: "Save pricing" })).toBeVisible();
     expect(screen.queryByText("Enable payment")).toBeNull();
     expect(screen.queryByText("Requires booking")).toBeNull();
+  });
+});
+
+describe("MachineTypesPanel layout", () => {
+  it("lists existing types first and folds the create form below them", async () => {
+    renderPanel();
+    fireEvent.click(await screen.findByText("Machine types and pricing"));
+    const typeName = await screen.findByText("Laser cutter");
+    const addToggle = screen.getByRole("button", { name: "Add machine type" });
+    expect(addToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Create type" })).toBeNull();
+    expect(typeName.compareDocumentPosition(addToggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(addToggle);
+    expect(await screen.findByRole("button", { name: "Create type" })).toBeVisible();
+  });
+
+  it("opens the create form by default when there are no types yet", async () => {
+    staffRequest.mockImplementation((path: string) => {
+      if (path === "/admin/makerspaces") return Promise.resolve([{ id: 7, name: "Lab", slug: "lab", enabled_modules: modules }]);
+      if (path.endsWith("machine-type-pricing")) return Promise.resolve({ currency: "INR", results: [] });
+      if (path.endsWith("machine-types")) return Promise.resolve([]);
+      return Promise.resolve(customType);
+    });
+    renderPanel();
+    fireEvent.click(await screen.findByText("Machine types and pricing"));
+    expect(await screen.findByRole("button", { name: "Create type" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add machine type" })).toHaveAttribute("aria-expanded", "true");
   });
 });

@@ -13,6 +13,7 @@ from apps.makerspaces.membership_activation import (
     is_community_request,
     require_membership_module,
 )
+from apps.makerspaces.membership_rejoin import refuse_join_while_invited, require_invitation_claimed, staff_revoked
 from apps.makerspaces.membership_verification import (
     set_can_refer,
     set_can_verify,
@@ -95,7 +96,10 @@ def request_membership(user, makerspace):
         require_membership_module(makerspace)
         if makerspace.membership_policy == Makerspace.MembershipPolicy.INVITE_ONLY:
             raise ValidationError({"detail": "This makerspace is invite-only."})
-        if makerspace.membership_policy == Makerspace.MembershipPolicy.OPEN:
+        refuse_join_while_invited(makerspace, user, normalized_email(user.email))
+        # A staff-revoked member's rejoin is a join request for staff, even on an open space.
+        rejoin = staff_revoked(makerspace, user)
+        if makerspace.membership_policy == Makerspace.MembershipPolicy.OPEN and not rejoin:
             membership = _activate_membership(
                 user, makerspace, user, _member_role(makerspace), source="open"
             )
@@ -112,7 +116,8 @@ def request_membership(user, makerspace):
             )
         except IntegrityError as exc:
             raise ValidationError({"detail": "An open membership request already exists."}, code="conflict") from exc
-        audit.record(user, "membership.requested", makerspace=makerspace, target=request)
+        audit.record(user, "membership.requested", makerspace=makerspace, target=request,
+                     meta={"rejoin_after_revocation": True} if rejoin else None)
         from apps.makerspaces.membership_notifications import notify_membership_request_pending
         notify_membership_request_pending(request)
         return _outcome(outcome="requested", request=request)
@@ -196,7 +201,8 @@ def claim_invitation(user, request_id):
         raise ValidationError({"detail": "Invitation is not claimable."})
     if not user.email or request.invite_email != normalized_email(user.email):
         raise PermissionDenied()
-    if request.auto_activate_on_claim:
+    # A peer referral must not undo a staff revocation: claimed, then waits for approval.
+    if request.auto_activate_on_claim and not staff_revoked(request.makerspace, user):
         if not _eligible_user(user):
             raise ValidationError({"detail": "An active account with a verified email is required."})
         return _activate_membership(user, request.makerspace, user, _member_role(request.makerspace),
@@ -212,6 +218,8 @@ def approve_request(actor, request, assigned_role):
         request = MembershipRequest.objects.select_for_update(of=("self",)).select_related("user").get(pk=request.pk)
         if request.state not in (MembershipRequest.State.REQUESTED, MembershipRequest.State.INVITED):
             raise ValidationError({"detail": "This membership request is no longer open."})
+        # An invitation is an offer: never approve one the invitee has not accepted.
+        require_invitation_claimed(request)
         if not _approvable_user(request.user):
             raise ValidationError({"detail": "The invited member needs an active account."})
         if assigned_role.makerspace_id != makerspace.pk:
@@ -262,6 +270,10 @@ def revoke_request(actor, request, reason=""):
         request = MembershipRequest.objects.select_for_update().get(pk=request.pk)
         if is_community_request(request, request.assigned_role):
             require_membership_module(makerspace)
+        if request.state == MembershipRequest.State.REVOKED:
+            # Already closed: a repeat (double-click, stale tab) changes nothing, so it
+            # must not append a second `membership.revoked` entry for the same row.
+            return request
         if request.state == MembershipRequest.State.ACTIVE and request.user_id:
             membership = MakerspaceMembership.objects.filter(makerspace=makerspace, user=request.user).first()
             if membership:

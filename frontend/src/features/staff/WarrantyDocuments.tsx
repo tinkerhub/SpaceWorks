@@ -60,7 +60,7 @@ export function WarrantyDocuments({ warrantyId, documents, disabled, onChanged }
       showToast("Document removed.", { tone: "success" });
     } catch (err) {
       if (!removeOwner.isCurrent(action)) return;
-      const message = errorText(err, "Could not remove document.");
+      const message = errorText(err, "Couldn't remove document.");
       setDocumentError(message);
       showToast(message, { tone: "error" });
     } finally {
@@ -78,7 +78,7 @@ export function WarrantyDocuments({ warrantyId, documents, disabled, onChanged }
       if (viewOwner.isCurrent(action)) window.open(url, "_blank", "noopener");
     } catch (err) {
       if (!viewOwner.isCurrent(action)) return;
-      const message = errorText(err, "Could not open document.");
+      const message = errorText(err, "Couldn't open document.");
       setDocumentError(message);
       showToast(message, { tone: "error" });
     } finally {

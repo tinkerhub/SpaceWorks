@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 
 import { Skeleton, SkeletonRows, Table, TBody, TH, THead } from "../../../components/ui";
+import { formatDate as formatLocaleDate } from "../../../lib/format";
 
 export type LedgerSource = "request" | "self_checkout" | "direct_handout";
 export type LedgerSourceFilter = "" | "reviewed" | "self_checkout" | "direct";
@@ -93,7 +94,7 @@ export function SortableHeader({
     >
       <button
         type="button"
-        className={`-mx-1 inline-flex min-h-9 items-center gap-1 rounded-md px-1 font-semibold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${align === "right" ? "flex-row-reverse" : ""}`}
+        className={`-mx-1 inline-flex min-h-11 items-center gap-1 rounded-md px-1 font-semibold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${align === "right" ? "flex-row-reverse" : ""}`}
         onClick={() => onSort(sortKey)}
       >
         {label}
@@ -137,5 +138,5 @@ export function formatDate(value: string | null) {
   if (!value) return "\u2014";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "\u2014";
-  return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return formatLocaleDate(date);
 }

@@ -1,5 +1,6 @@
 import { Button, Chip, StatusChip, TD, TR, type StatusTone } from "../../../components/ui";
 import type { ToBuyReceipt } from "./ProcurementReceipts";
+import { formatDateTime as formatLocaleDateTime } from "../../../lib/format";
 
 export type Kind = "hardware" | "printing";
 export type ToBuyStatus = "requested" | "approved" | "ordered" | "received" | "cancelled";
@@ -110,7 +111,7 @@ export function ProcurementRow({ item, makerspaceSlug, onEdit, onMove }: {
   );
 }
 
-function MoveState({ item, makerspaceSlug }: { item: ToBuyItem; makerspaceSlug: string }) {
+export function MoveState({ item, makerspaceSlug }: { item: ToBuyItem; makerspaceSlug: string }) {
   if (!item.moved_to_inventory_at) return <>—</>;
   if (item.resulting_product) {
     return <a className="font-semibold text-accent-ink underline underline-offset-4" href={`/m/${makerspaceSlug}/admin/inventory`}>Inventory #{item.resulting_product}</a>;
@@ -120,7 +121,7 @@ function MoveState({ item, makerspaceSlug }: { item: ToBuyItem; makerspaceSlug: 
   return <>Moved</>;
 }
 
-function ItemLink({ link }: { link: string }) {
+export function ItemLink({ link }: { link: string }) {
   const href = safeHref(link);
   if (href) return <a className="text-caption font-semibold text-accent-ink underline underline-offset-4" href={href} target="_blank" rel="noreferrer">Link<span className="sr-only"> (opens in a new tab)</span></a>;
   if (link) return <span className="block max-w-56 break-all text-caption text-ink-muted" title={link}>{link}</span>;
@@ -153,7 +154,7 @@ export function labelStatus(status: ToBuyStatus) {
   return status.charAt(0).toUpperCase() + status.slice(1).replace("_", " ");
 }
 
-function formatDateTime(value: string | null) {
+export function formatDateTime(value: string | null) {
   if (!value) return "—";
-  return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return formatLocaleDateTime(value);
 }

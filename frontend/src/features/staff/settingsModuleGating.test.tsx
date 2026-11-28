@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
@@ -52,13 +53,18 @@ function space(modules: string[]): Makerspace {
 
 function wrap(node: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  // The settings panel keeps its group in the query string, so it needs a router.
+  return render(<MemoryRouter><QueryClientProvider client={client}>{node}</QueryClientProvider></MemoryRouter>);
 }
 
+// No sidebar tabs: these tests pin the inline cards only. Links to other pages are covered
+// in settingsSearch.test.tsx.
 function renderSettings(modules: string[], canManageMakerspace = true) {
   const makerspace = space(modules);
   staffRequest.mockResolvedValue(makerspace);
-  return wrap(<MakerspaceSettingsPanel makerspace={makerspace} isSuperadmin={false} canManageMakerspace={canManageMakerspace} />);
+  return wrap(
+    <MakerspaceSettingsPanel makerspace={makerspace} isSuperadmin={false} canManageMakerspace={canManageMakerspace} canManageMachines={false} allowedTabs={[]} />,
+  );
 }
 
 beforeEach(() => {
@@ -69,7 +75,7 @@ beforeEach(() => {
 // by visiting every tab and collecting which card stubs (and inline cards) ever mounted.
 const INLINE_CARDS = ["Public print status recovery", "Staff email notifications"];
 async function mountedAcrossTabs() {
-  await screen.findByText("card:general");
+  await screen.findByText("card:branding");
   const seen = new Set<string>();
   const tabs = screen.getAllByRole("tab");
   for (const tab of tabs) {
@@ -85,9 +91,9 @@ describe("settings cards follow the module switches", () => {
   it("mounts no card for a switched-off module", async () => {
     renderSettings(CORE);
     const { seen, tabs } = await mountedAcrossTabs();
-    // A tab whose cards are all switched off is not offered at all -- with no email or
+    // A group whose cards are all switched off is not offered at all -- with no email or
     // chat module there is nothing to notify through, so Notifications goes too.
-    expect(tabs).toEqual(["General", "Integrations", "Domain & access"]);
+    expect(tabs).toEqual(["Profile & public page", "Members & access", "Loans & inventory", "Payments & integrations", "Platform, data & domain"]);
     expect(seen.has("destinations")).toBe(false);
     expect(seen.has("general")).toBe(true);
     for (const card of GATED_CARDS) expect(seen.has(card)).toBe(false);
@@ -97,7 +103,10 @@ describe("settings cards follow the module switches", () => {
   it("matches the production check-in module set: no membership, booking, payment or webhook cards", async () => {
     renderSettings([...CORE, "printing", "machines", "machine_service", "maintenance", "notifications", "email", "telegram"]);
     const { seen, tabs } = await mountedAcrossTabs();
-    expect(tabs).toEqual(["General", "Machines", "Notifications", "Integrations", "Domain & access"]);
+    expect(tabs).toEqual([
+      "Profile & public page", "Members & access", "Machines & printing", "Loans & inventory",
+      "Notifications & email", "Payments & integrations", "Platform, data & domain",
+    ]);
     for (const card of ["membership", "geofence", "payments", "booking-emails", "booking-rules", "webhooks"]) {
       expect(seen.has(card)).toBe(false);
     }
@@ -107,7 +116,10 @@ describe("settings cards follow the module switches", () => {
   it("mounts each card once its module is on", async () => {
     renderSettings([...CORE, "membership", "payments", "bookings", "machine_service", "printing", "email", "telegram", "slack"]);
     const { seen, tabs } = await mountedAcrossTabs();
-    expect(tabs).toEqual(["General", "Bookings", "Machines", "Notifications", "Integrations", "Domain & access"]);
+    expect(tabs).toEqual([
+      "Profile & public page", "Members & access", "Bookings", "Machines & printing", "Loans & inventory",
+      "Notifications & email", "Payments & integrations", "Platform, data & domain",
+    ]);
     for (const card of GATED_CARDS) expect(seen.has(card)).toBe(true);
     for (const title of INLINE_CARDS) expect(seen.has(title)).toBe(true);
   });
@@ -115,19 +127,29 @@ describe("settings cards follow the module switches", () => {
   it("offers chat rooms only with a chat module", async () => {
     renderSettings([...CORE, "email"]);
     const { seen, tabs } = await mountedAcrossTabs();
-    expect(tabs).toEqual(["General", "Notifications", "Integrations", "Domain & access"]);
+    expect(tabs).toEqual([
+      "Profile & public page", "Members & access", "Loans & inventory", "Notifications & email",
+      "Payments & integrations", "Platform, data & domain",
+    ]);
     expect(seen.has("destinations")).toBe(false);
   });
 
-  it("offers evidence retention in General with events off, to managers only", async () => {
+  it("offers evidence retention under Loans & inventory with events off, to managers only", async () => {
     renderSettings([...CORE, "email", "telegram"], true);
+    await screen.findByText("card:branding");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Loans & inventory" }));
     expect(await screen.findByText("card:evidence-retention")).toBeInTheDocument();
   });
 
   it("hides evidence retention from an actor who cannot manage the makerspace", async () => {
     renderSettings(CORE, false);
-    await screen.findByText("card:general");
-    expect(screen.queryByText("card:evidence-retention")).not.toBeInTheDocument();
+    await screen.findByText("card:branding");
+    // General and Item codes keep the group itself; only the retention card is withheld.
+    expect(screen.getByRole("tab", { name: "Loans & inventory" })).toBeInTheDocument();
+    for (const tab of screen.getAllByRole("tab")) {
+      fireEvent.mouseDown(tab);
+      expect(screen.queryByText("card:evidence-retention")).not.toBeInTheDocument();
+    }
   });
 
   it("shows the Telegram settings to a Space Manager in Settings", async () => {
@@ -144,8 +166,8 @@ describe("settings cards follow the module switches", () => {
 
   it("keeps the archive request as the last card on the page", async () => {
     renderSettings(CORE);
-    await screen.findByText("card:general");
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Domain & access" }));
+    await screen.findByText("card:branding");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Platform, data & domain" }));
     const panel = screen.getByRole("tabpanel");
     expect(panel.lastElementChild).toHaveTextContent("card:archive");
   });

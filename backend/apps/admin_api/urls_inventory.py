@@ -1,6 +1,7 @@
 from django.urls import path
 
 from apps.admin_api import views
+from apps.admin_api import views_inventory_conversion as conversion
 
 
 urlpatterns = [
@@ -19,6 +20,9 @@ urlpatterns = [
     path("inventory/<int:product_pk>/assets", views.InventoryAssetListView.as_view(), name="admin-inventory-assets"),
     path("assets/<int:pk>", views.InventoryAssetDetailView.as_view(), name="admin-inventory-asset-detail"),
     path("assets/<int:pk>/fix-status", views.InventoryAssetStatusActionView.as_view(), name="admin-inventory-asset-fix-status"),
+    path("assets/<int:pk>/retire", conversion.InventoryAssetRetireView.as_view(), name="admin-inventory-asset-retire"),
+    path("inventory/<int:pk>/convert-to-units", conversion.InventoryConvertToUnitsView.as_view(), name="admin-inventory-convert-to-units"),
+    path("inventory/<int:pk>/convert-to-quantity", conversion.InventoryConvertToQuantityView.as_view(), name="admin-inventory-convert-to-quantity"),
     path("assets/<int:pk>/qr-history", views.AssetQrHistoryView.as_view(), name="admin-inventory-asset-qr-history"),
     path(
         "inventory/<int:pk>/image",

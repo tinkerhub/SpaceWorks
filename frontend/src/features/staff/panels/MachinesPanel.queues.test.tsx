@@ -14,11 +14,11 @@ function expectWorkspaceView(title: string, activeName: "Requests" | "Machines &
   const views = within(screen.getByRole("navigation", { name: "Presses views" }));
   const active = views.getByRole("link", { name: activeName });
   expect(views.getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page")).toEqual([active]);
-  expect(active).toHaveClass("bg-primary", "text-on-primary");
+  expect(active).toHaveClass("bg-accent", "text-on-accent");
   const inactive = views.getByRole("link", { name: activeName === "Requests" ? "Machines & stock" : "Requests" });
   expect(inactive).not.toHaveAttribute("aria-current");
-  expect(inactive).toHaveClass("text-ink-secondary");
-  expect(inactive).not.toHaveClass("bg-primary");
+  expect(inactive).toHaveClass("text-accent-ink");
+  expect(inactive).not.toHaveClass("bg-accent");
 }
 
 describe("equipment and requests in one machine workspace", () => {
@@ -120,7 +120,7 @@ describe("unreachable queue resolution", () => {
     if (fail) {
       await waitFor(() => expect(view.client.getQueryState(source === "machines" ? machineKeys.list(1) : machineKeys.types(1))?.status).toBe("error"));
       expect(screen.queryByText("Loading machine type")).not.toBeInTheDocument();
-      expect(screen.getByText("Could not load machine type")).toBeVisible();
+      expect(screen.getByText("Couldn't load machine type")).toBeVisible();
       expect(screen.getByLabelText("Current path")).toHaveTextContent("999-stale/queue");
       retry = true;
       fireEvent.click(screen.getByRole("button", { name: "Retry machine data" }));

@@ -435,6 +435,17 @@ a rename or any change to its `granted_actions`, while a no-op PATCH echoing the
 Its slug is how invitations, referrals, open joins and tenant migration find the community role, and
 "grants no actions" is what makes an invitation a community one — editing either would silently turn
 every member into staff.
+**Implied actions are resolved, never stored** (`rbac_actions.IMPLIED_ACTIONS`, expanded by
+`expand_implied_actions` and reversed for JSON-containment queries by `actions_satisfying`).
+`MANAGE_MACHINES` implies `MANAGE_PRINTING` + `COLLECT_SERVICE_REQUEST`; `EDIT_INVENTORY`, `MANAGE_QR`
+and `ISSUE_DIRECT_LOAN` each imply `VIEW_INVENTORY`, because every surface they unlock (needs-fix,
+categories, stocktake, transfers, QR tools, scanner, containers, the direct-handout picker) loads a
+`VIEW_INVENTORY` endpoint first — held alone they produced tabs that 403 on open. Consequences to keep:
+the role-grant ceiling compares STORED grants against the granter's EXPANDED actions, so an implied
+action never makes a grant exceed the ceiling; `VIEW_INVENTORY` is itself in `HANDOUT_ACTIONS`, so
+`is_handout_only` is unchanged for a direct-loan desk; and the frontend mirror
+(`features/staff/impliedActions.ts`, used by `staffAccess.ts` and the role editor, which shows an
+implied action ticked-and-locked without saving it) must change in the same commit as the backend table.
 
 **`apps/makerspaces/module_registry.py` is the single source of truth for module keys.** All 31
 `ModuleDefinition`s live there (`key`, `label`, `description`, `app_label`, `enforcement`, `group`,
@@ -727,7 +738,13 @@ them.
 RBAC state, so gating it wholesale would lock a makerspace out of its own staff administration.
 **Never gated:** membership list/create, role assignment, revoke, capabilities, staff roster,
 `memberships/me`. **Gated by `membership`:** public join request, request queue/approve/revoke,
-verify/unverify, member waiver + accept, member activity, referrals. The queue/approve/revoke gate applies
+verify/unverify (and the member-area verify queue), member activity, referrals. **Member waiver
+read/accept and presence start/current** are gated by `guards.require_member_self_service`:
+`membership` **OR** the `inventory.self_checkout` feature, because self-checkout calls
+`require_active_member_presence` (session + accepted waiver) even with the module off -- gating them on
+`membership` alone would make every self-checkout refuse forever on the account-less profile. With
+neither on, nothing consumes them and they 400. Presence **end** is never gated (it only removes
+authority), and staff waiver publish/witness stay core liability controls (2026-11). The queue/approve/revoke gate applies
 to **community rows only** (a join request, or an invitation whose role grants no actions —
 `membership_activation.is_community_request`) and is re-checked under the makerspace lock inside the
 service, at claim and activation too: a community invitation sent before the module went off can no
@@ -738,8 +755,29 @@ intent down **one** path in `membership_services.invite_membership`, discriminat
 role granting actions is a staff invitation and must keep working with the module off. Module gates are
 **additive `AND`s** — `refer_membership` still checks `referrals_enabled` and `can_refer`.
 
+**Membership consent and re-admission rules (2026-11, `membership_rejoin.py`).**
+- **An invitation is approvable only once its invitee accepted it, staff roles included.**
+  `approve_request` calls `require_invitation_claimed`: `requested_by == user` (the marker a claim
+  writes) or, for invitations claimed before that marker existed, an append-only
+  `membership.invitation_claimed` audit row. A `user` bound at invite time because the address matched
+  an existing account is NOT acceptance. Sole exception, the pre-existing no-SMTP escape hatch: an
+  invitee whose email is unverified cannot claim through any surface, so a manager may still approve
+  them (pinned by `test_membership_m2`/`test_membership_j1`). The admin request row exposes
+  server-derived `claimed`/`approvable`; the console never infers approvability from `user`.
+- **A staff-revoked member never rejoins instantly.** `staff_revoked` = a revoked row whose revoker is
+  not the member. On an OPEN space `request_membership` turns their Join into a `requested` row
+  (audit meta `rejoin_after_revocation`); a referral claim for them waits for approval instead of
+  auto-activating. A Join is refused outright while an unaccepted invitation waits for the person
+  (`invitation_pending`) -- accept it instead.
+- **Dues are per activation period.** `membership_payments._get_or_create` reuses an open (pending)
+  dues charge and otherwise raises a new one at the CURRENT `membership_dues_amount`; older
+  cancelled/paid charges stay as immutable history. The database allows several membership-dues rows per
+  membership but at most one pending (`payment_one_open_membership_dues`); every other subject keeps
+  `payment_one_per_subject`. `scoped_payment_context` orders oldest-first so the roster shows the newest.
+
 **Payments (Stripe, C.2/C.3; dormant until configured).** `apps/payments.Payment` is the **single payment
-authority** (one row per subject via unique `(makerspace, subject_type, subject_id)`; positive amount;
+authority** (one row per subject via unique `(makerspace, subject_type, subject_id)` -- except
+membership dues, one row per activation period with at most one pending, see above; positive amount;
 statuses pending/paid_online/paid_offline/waived/canceled; terminal rows immutable — **enforced by a Postgres
 BEFORE UPDATE/DELETE trigger that blocks terminal-row mutation AND blocks DELETE unless the purge GUC
 `app.allow_immutable_delete='on'` is set; `Payment`+`ProcessedStripeEvent` are in the lifecycle purge graph**).
@@ -775,6 +813,21 @@ settlement is a `Payment` act it carries Payment's authority — `_require_subje
 `_require_machine_scope` — so a handout-only desk role can mark a job **collected** but needs payment
 authority granted before it can record cash; that is a role-configuration task, not a code change. Amounts are staff-private (serializer split); requesters/members see status + own
 checkout link only.
+
+**Refund owed is bookkeeping beside a terminal charge, never a status change (2026-11).** Cancelling a
+booking or an event registration (member, staff, space deactivation, or a whole-event cancel) routes
+money through `payments.refunds.release_for_cancelled_subject`: a PENDING charge is cancelled as before;
+a PAID (`paid_online`/`paid_offline`) charge gets `refund_due_at` and a `payment.refund_due` audit entry;
+waived/cancelled need nothing. Staff close it with **Mark refunded**
+(`POST admin/makerspace/<id>/payments/<pid>/mark-refunded`, `refunds.mark_refunded`: same
+`_require_subject_authority` as mark-offline, idempotent on repeat, 409 `refund_not_due` otherwise),
+which sets `refunded_at` and audits `payment.refunded`. **No gateway refund is ever issued.** Both
+markers are write-once in `Payment.save()` and in the terminal-guard trigger (`payments/0015`), and two
+check constraints keep `refund_due_at` on paid rows only and `refunded_at` behind `refund_due_at`. Who
+set each marker lives only in the append-only audit log — deliberately no new `accounts.User` FK on the
+ledger. Unlike mark-offline/waive, Mark refunded is **gated on the `payments` module** (owner directive:
+nothing new runs with the module off). The staff payment list is DRF-paginated (24) with a
+`refund_owed=true` filter.
 
 **Payment credentials, subjects, and reconciliation (Phase C final tracks).** Self-hosted makerspaces
 may manage their own encrypted Stripe credentials; managed hosting resolves through platform Stripe
@@ -1196,30 +1249,38 @@ from `index.css` and `tailwind.config.ts`.
   byte-identical: `tone-*-ink` stays **fixed dark** in dark mode like `on-*`, while `{name}-ink` goes
   **light**. So all 39 `tone-*-ink` call sites map to **`on-*`**; mapping them to `-ink` puts light text on
   a light pastel fill. Fills map straight across.
-- **Colour is surface-coded**: `accent` = interaction, primary actions, active nav, staff chrome;
-  `secondary` (pink) = every stranger-facing surface (public catalogue, member area, auth, kiosk);
-  `success`/`warn` keep their status meaning; `danger` is the only non-pastel.
+- **The palette is the Space Works Design System's, from the submodule.** `frontend/src/index.css` imports
+  `vendor/spaceworks-design-system/tokens/tokens.css` (v2.6.0 @ 5225d59) and declares no `--color-*` of its
+  own; change colours by bumping the submodule, never by redeclaring a triplet. `accent` (Maker Teal) =
+  interaction, primary actions, active nav, staff chrome; `brand` = the stranger-facing main action
+  (`.desk-button-secondary`); the old Tailwind name `secondary` is now Workshop Orange (DS `emphasis`), the
+  decorative second colour; `success`/`warn`/`info` keep their status meaning; `danger` is the only red.
+  See `/DESIGN.md` for the full old-to-new map.
 - **The display face was never unused — it was suppressed.** `@layer base` maps every `h1`–`h6` to the
-  display face (Bricolage Grotesque Variable 800 since the D5 redesign; Figtree Variable is the UI/body face,
-  JetBrains Mono is for codes, IDs and QR values only — all self-hosted via `@fontsource`, imported in
-  `main.tsx`). The scale lives in `frontend/src/styles/type.css` as `text-display-*`, `text-h1..h4`,
+  display face (Outfit Bold 700: open-licence fonts only, Gilroy is deliberately not shipped and
+  `frontend/postcss.config.js` strips its `@font-face`; Outfit 400-700 is also the UI/body face and sets
+  codes, IDs and QR values with tabular figures — the DS has no monospace family, so `font-mono` resolves to
+  Outfit; Unbounded is `font-accent`. All come from the submodule's `fonts/` through tokens.css's
+  `@font-face` rules; `font-synthesis: none` is on). The scale lives in `frontend/src/styles/type.css` as `text-display-*`, `text-h1..h4`,
   `text-title`, `text-body*`, `text-label`, `text-caption`, `text-overline`, `text-mono`; the legacy
   `.title-page` / `.title-panel` / `.title-section` / `.eyebrow` names share those rules (h1 / h3 / h4-ish /
   overline) so the decision sits in one place, not in 450 class strings. `lib/cn.ts` registers the custom
   `text-*` / `shadow-*` names with tailwind-merge — without it `cn("text-h1", "text-ink")` drops the size.
-- **Two token layers, and `line` changed meaning.** `--color-*` triplets are the palette (and what the
-  contrast guard parses); `--sw-*` roles map onto them (`canvas`, `subtle`, `fill`, `emphasis`, `line`,
+- **Two token layers, and `line` changed meaning.** `--color-*` triplets are the DS palette (and what the
+  contrast guard parses, from the submodule's tokens.css); `--sw-*` roles in `styles/roles.css` map onto them (`canvas`, `subtle`, `fill`, `emphasis`, `line`,
   `line-strong`, `ink-secondary`, `ink-muted`, `primary`, `{success,warning,danger,info}-{bg,fg}`). The
-  Tailwind name `line` is now the soft divider (ink 12% / white 10%), not full ink; `shadow-brutal*` and
+  Tailwind name `line` is the DS decorative divider, never an essential boundary (`line-strong` is DS
+  boundary-strong); `shadow-brutal*` and
   `shadow-hardsoft-*` survive only as aliases of the flat/raised shadows. Breakpoints are sm 640 / md 960 /
   lg 1200.
-- `tests/test_frontend_theme_contrast.py` also guards `success-ink`, `warn-ink`, `info-ink` — omitted while
-  the palette was effectively one colour and those inks appeared only inside solid fills.
+- `tests/test_frontend_theme_contrast.py` asserts the DS contrast matrix's required pairs (brand spec section I):
+  every text ink on the four neutrals and six soft grounds, every `on-*` label on its fill in rest/hover/active,
+  the sidebar, focus and the control boundary. It fails (not skips) when the submodule is not checked out.
 - **Buttons are a CLOSED FAMILY in `@layer components`**, not per-component class strings: `desk-button`
-  (neutral outline), `-primary` (staff main action, sky fill), `-secondary` (public/member main action,
-  pink fill), `-success`, `-warn` (soft status fills), `-danger` (outline, never a solid fill), `-ghost`
-  (quiet tertiary, underline on hover); `desk-button-sm` / `-lg` are size modifiers. All are pills in
-  sentence case. Each carries `min-h-11` and the same `focus-visible` ring, so adopting one fixes the touch
+  (neutral outline), `-primary` (staff main action, teal fill), `-secondary` (public/member main action, DS
+  brand fill), `-success`, `-warn` (solid status fills with their `on-*` labels), `-danger` (outline, never a solid fill), `-ghost`
+  (quiet tertiary, accent ink); `desk-button-sm` / `-lg` are size modifiers. All use the DS 10px control
+  radius and sentence case. Each carries `min-h-11` at every size and the same `focus-visible` ring, so adopting one fixes the touch
   target and the keyboard focus together — most of why the family exists. The React `Button` in
   `components/ui` is the same family as a component (`primary | secondary | quiet | danger | danger-quiet |
   inverse | success | warn`).
@@ -1366,26 +1427,52 @@ loan shows the contact the borrower gave rather than the principal's internal `m
 the principal is refused at the write side by
 `accounts.principal_guards.refuse_anonymous_requester_access_mutation` — it would restrict every future
 account-less requester at once — and the read-side exclusion is the backstop for rows predating that guard.
+The staff console marks an account-less request's row and drawer **Unverified contact** when
+`requester_contact_verified` is false (`QueuesRequestDetail.hasUnverifiedContact`); check-in requests are
+excluded because their identity is the roster match, shown as **Checked in**, not the absent contact.
 ## Inventory and stocktake integrity (D2)
 
 - **Tracking mode** changes only through `availability_tracking.change_tracking_mode` (locked; empty product
   only: no non-zero bucket, no assets, no open loan). A refusal is `TrackingModeChangeRefused` -> 409
   `tracking_mode_locked`. Product PATCH, bulk-import update and asset generation all use it; the `/control/`
-  change form shows `tracking_mode` and the quantity buckets read-only.
+  change form shows `tracking_mode` and the quantity buckets read-only. A **stocked** product converts only
+  through `availability_conversion` (`convert-to-units` / `convert-to-quantity`), which also refuses (409
+  `tracking_mode_locked`) while a self-checkout problem report on the product awaits triage: triage settles
+  the report's units on the backing they came back on, so converting first would leave it nothing to move.
 - **Individual-tracked reservations** are never recomputed from asset rows: `reserved_quantity` is owned by
   the request workflow, so reconciliation must keep it.
 - **Stock transfers** may only move an asset to `available`, `maintenance` or `damaged`, and refuse issued or
   loan-linked assets (checked under the lock).
 - **Product stocktake lines are quantity-only.** Individual-tracked tools must be counted through
-  asset rows/QRs; creation and application both reject aggregate product adjustments, including legacy
-  lines. Batched asset generation also rechecks `qr_print_batches` under the makerspace lock.
+  asset rows/QRs. Creation refuses an aggregate line (400); application **skips** one (legacy, or counted
+  before the item was converted to unit tracking) and lists it in `skipped_lines` with a reason, applying
+  the rest — it never writes an aggregate count onto unit-backed buckets. Batched asset generation also
+  rechecks `qr_print_batches` under the makerspace lock.
+- **Asset generation has two count semantics** (`POST /admin/products/<pk>/assets/generate`). Default
+  (QR Tools): units without an active QR are labelled first and only the rest of `count` creates units.
+  `add_units: true` (the item editor's Add units): exactly `count` new units are created and every
+  unlabelled live unit is labelled on top, so the stock always grows by `count`; the quota check covers only
+  the new units and the audit meta records `labelled_existing`/`created`. Retired units never get a QR.
 - **Cross-makerspace quantity transfers** match destination categories by their local slug, never a
   foreign category FK. A missing destination match remains uncategorized. Missing/foreign stock
   references return scoped 404s and roll back the entire operation.
-- **Stocktake approve/apply**: superadmin, or a `manage_makerspace` holder who is not the stocktake's
-  `completed_by`; legacy rows with no completer stay superadmin-only. The rule lives in
-  `operations/stocktake_authority.py`, is enforced inside the locked services (so `/control/` obeys it) and
-  is exposed as `can_approve`/`can_apply`.
+- **Stocktake approve/apply**: any `manage_makerspace` holder in the stocktake's makerspace (superadmin
+  included, except where the makerspace is hidden from them), **including the person who completed the
+  count** — the owner chose self-approval over the former four-eyes rule (2026-11), and rows with no
+  recorded completer follow the same rule. Accountability is the record, not a second person:
+  `completed_by` and `approved_by` are both kept and the `stocktake.approved` audit entry carries
+  `completed_by_id` beside the approving actor. The rule lives in `operations/stocktake_authority.py`, is
+  enforced inside the locked services (so `/control/` obeys it) and is exposed as `can_approve`/`can_apply`.
+- **One request per box.** A container assigned to an open request (`accepted`, `issued` or
+  `partially_returned`) cannot be assigned to another until that request is returned, closed with issue or
+  cancelled (cancellation clears the assignment). `handover_workflow.assign_box` refuses under the box row
+  lock: another request holding it as **accepted** is a 400 `box_validation_error`, one with it **out on
+  loan** a 409 `box_unavailable`; both name the other request number. It is deliberately *not* a DB
+  constraint: shared accepted assignments made before the rule (2026-11) still exist, so re-scanning the
+  box a request already holds is allowed and those pairs still issue and return — the older
+  `uniq_active_loan_per_box` constraint still lets only one of them be out at a time. The holding statuses
+  and the holder lookup live in `hardware_requests/box_holding.py`; the container list/detail expose the
+  holder as `held_by_request_id`, which the issue form's container picker uses to disable held boxes.
 - **Bulk import** refuses reserved/issued/damaged/lost columns on create, bounds quantities, and attaches
   `image_key` through `public_image_attach.finalize_product_image`. A **create** row with
   `tracking_mode=individual` must carry `total_quantity`/`available_quantity` of 0 (per-row error otherwise,
@@ -1401,6 +1488,42 @@ account-less requester at once — and the read-side exclusion is the backstop f
   physical units before generating assets. Reservation errors distinguish missing unit rows from
   unavailable/reserved units and identify the product.
 
+- **Manual quantity adjustments carry optional preconditions** (`POST /admin/inventory/<pk>/adjust-quantity`).
+  Each delta is bounded to ±1,000,000 (`serializers_inventory_assets.MAX_ADJUSTMENT`; the buckets are
+  32-bit, so a typo is a 400, never an overflow 500) and at least one delta must be non-zero.
+  `expected_available` / `expected_damaged` / `expected_lost` are the counts the client computed its
+  deltas from (the console's "Set available 5" is a delta from the count on screen);
+  `availability_manual_adjustments.adjust_manual_quantities` compares them **under the product row
+  lock** and refuses a mismatch with `StaleStockCount` -> 409 `stale_count`, writing nothing. That turns
+  a stale screen or a double submit into a reload prompt instead of a wrong number. Omitted fields are
+  not checked. The `/control/` **Adjust quantities** action validates with the same
+  `InventoryQuantityAdjustmentSerializer` (it does not send expectations) — never a parallel form with
+  its own bounds.
+- **Archived items** (`InventoryProduct.is_archived`) leave the lending catalogue but never strand stock.
+  `request_workflow.accept_request` refuses (400 `validation_error`) a line with a non-zero accepted
+  quantity whose product is archived, reading the flag from product rows it locks in pk order first
+  (the order `reserve_for_request` re-locks them in); declining that line with 0 is allowed. A request
+  accepted **before** the archive still issues and returns, and archiving stays allowed while stock is
+  reserved or on loan — the console's archive confirmation states those counts. Direct handout and
+  self-checkout already refuse archived items. Staff request rows expose `product_is_archived` so review
+  shows an **Archived** chip. The fix shelf keeps listing archived items (broken units must still be
+  repaired or scrapped) and marks them; container contents list no **retired** units (history keeps them).
+- **Reports: history includes archived items, shelf figures do not.** `taken-items`, `most-lent`,
+  `top-borrowers` (and the organization-wide borrower ranking) count past loans of archived items. The
+  summary's shelf figures (`products`, `assets`, `available`/`damaged`/`missing_quantity`) exclude them;
+  its loan figures (`active_loans`, `issued_quantity`) include them, so the two always agree — an open
+  loan is not ended by an archive.
+- **Unarchiving is a quota event.** An archived item and its live units are outside the `products` /
+  `assets` counters, so `inventory/archive_quota.lock_product` (makerspace row, then product row) checks
+  both before an unarchive. The staff PATCH and the `/control/` change form (`InventoryProductAdminForm.clean`,
+  inside the admin's atomic change view) both go through it.
+- **Every product/asset creation point checks `limits.check_quota`**, including the ones that are not a
+  "create" in the UI: a stock-transfer **split row** (`services_transfer_splits`), a **cross-makerspace
+  destination product** (destination's quota) and a **cross-makerspace asset move** (`boxes/asset_rebind`:
+  one asset, plus one product when no same-name destination item exists — checked before the product row
+  locks). Managed limits are dormant on self-hosts (`resource_limit` returns `None`), so these are no-ops
+  there.
+
 ## Handover roles and the retired Guest Admin
 
 **Guest Admin is no longer a built-in role** (migration `makerspaces/0052`); handover staff get a **custom
@@ -1410,7 +1533,9 @@ for `rbac.is_handout_only`, which decides how narrow the console is. A handout r
 requests, creates **direct handouts** (`ISSUE_DIRECT_LOAN` is in the set, pinned by
 `test_guest_admin_can_create_direct_loan`), processes scoped returns, and uploads evidence — through the
 same evidence/QR/remark/audit workflow as staff. It still cannot accept/reject requests, edit inventory,
-or manage QR unless granted those actions. **Both enum members are gone**: `makerspaces/0053` moved every
+or manage QR unless granted those actions. `ISSUE_DIRECT_LOAN` implies `VIEW_INVENTORY` (the handout
+picker lists inventory); because `VIEW_INVENTORY` is a handout action too, a role holding only direct
+loans still reads as handover-only. **Both enum members are gone**: `makerspaces/0053` moved every
 remaining `role="guest_admin"` membership onto a real role row (reusing the space's untouched handover
 role only when its actions still equal the frozen six, else creating a collision-safe "Front Desk" role)
 and `0054` dropped the choice; `accounts/0009`/`0010` did the same for `User.Role.GUEST_ADMIN`. The
@@ -1523,8 +1648,9 @@ not module keys** (one app can own several keys — `printing`/`machines`/`machi
 - **A sidebar entry must be omitted, not permission-hidden.** Unfold calls `str(link)` on every item to
   compute `active` **before** consulting the permission callback, so a `reverse_lazy` to a route the
   tombstoned app no longer registers raises `NoReverseMatch` and 500s the whole console.
-  `_item(..., app_label=...)` returns `None` and `_prune_navigation` drops it (and any group left
-  empty). `config/unfold.py` reads the env directly because settings *imports* it.
+  `_item(..., app_label=...)` in `config/unfold_navigation.py` returns `None` and `prune_navigation`
+  drops it (and any group left empty). That module reads the env directly because settings imports
+  `config/unfold.py`, which imports it.
 - **URL includes are spliced in place, never appended** (`config.urls.separable`): resolution is
   order-sensitive. `include()` is evaluated only when the app is active, because a genuinely gutted app
   has no urlconf to import.
@@ -1622,6 +1748,45 @@ Moved here from "Hard Rules", where it had been appended and had grown to ~430 l
     Requests and manual usage use the id; the report keeps the slug. A test that stubs the
     transport cannot catch this — the existing report test answered regardless of query string, so
     the regression test asserts on the **request URL**.
+  - **Changing TYPE-WIDE stock needs a TYPE link; a machine link only reads it.** `scoped_pools`
+    reaches a pool scoped to a machine type through a link to *any one machine* of that type, which
+    is right for reading it and for drawing from it on that machine. Correcting/restocking it or
+    flipping its public visibility (`_mutable_pool` in `views_machine_service_printer.py`) also
+    requires `consumable_scope.can_manage_type_pools` (which is `access.can_create_machine`) on the
+    pool's type — the same rule as pricing and machine creation, because that stock serves every
+    machine of the type. **Creating** a type-wide pool needs it too (2026-11): `_scoped_types` reaches a
+    type through one linked machine, which used to let a single-machine role add type-wide stock it
+    could then not adjust. Machine-specific and makerspace-shared pools keep the `scoped_pools` rule,
+    so a single-machine role still creates stock with `machine_id` for its own machine.
+  - **The console hides what the pool endpoints refuse (owner decision, 2026-11).** The machine-type
+    list carries `can_manage_type_pools` (the batched twin of `can_manage_type_pools`, equal to
+    `can_create_machine`), and every staff pool row carries `can_change`
+    (`consumable_scope.can_change_pool`, the exact `_mutable_pool` rule). `ConsumablePoolList` shows
+    Adjust stock / Visible to requesters only where `can_change` holds, and `MachineTypePage` shows the
+    type-wide create form only with `can_manage_type_pools`; without it the form creates
+    machine-specific stock for the type's machines the caller can edit, and is absent when there are
+    none. `tests/machines/test_type_pool_capability_flag.py` pins each flag to the endpoint outcome.
+  - **Per-machine staff run EVERY setting of their machine; type-wide settings stay type-wide.** A
+    `RoleMachineScope` link satisfies `covers_machine`, so `is_machine_admin`/`can_manage_machine`
+    and every surface built on them (details, status, publicity, usage and error logs, machine-level
+    consumable links, operators, documents, image, retire/unretire, maintenance, warranty,
+    machine-specific stock, manual usage, and that machine's bucket queue) already accept it — audited
+    2026-11, no per-machine surface required a type link. What stays type-scoped: registering a
+    machine of the type, type-wide stock, type pricing, the public printer queue setup, and type
+    configuration (Space Manager). A pooled-queue job with no machine assigned is type-wide work and
+    stays invisible to a single-machine role until it is assigned to its machine. Pinned three ways
+    (own machine allowed, another machine of the same type refused, type-wide refused) by
+    `tests/machines/test_single_machine_settings_matrix.py`.
+  - **The machine team's inventory exception: the count-consumable picker.**
+    `MachineConsumableCandidatesView` lists every non-archived quantity-tracked product in the
+    makerspace, non-public ones included, **without** `VIEW_INVENTORY` — the default Machine
+    Manager holds no inventory action, and requiring one would take linking away from the
+    machine's own team. It is bounded instead: it needs `can_manage_machine` on that machine
+    (linking needs manage, so operate-only operators get nothing from it), and it serializes only
+    `id`, `name` and `available`. Do not widen the serializer or drop back to operate. The debit
+    paths (`log_consumption`, `debit_consumptions`) re-check the linked product at use time
+    (`services_consumables.count_product_problem`): an archived or no-longer-quantity-tracked
+    product is a 400 telling staff to update the link, never an inventory-ledger 500.
 
 **Staff Machines console has one workspace per type, with equipment and requests views.** `MachinesPanel` owns the
 machines/types queries, ONE permission-gated canonical pool query, the status filter, service drafts,
@@ -1699,6 +1864,17 @@ Load-bearing console details:
   space or is global. The built-in printer also requires `printing`, including legacy machine-id
   submissions. Never publish private hardware as a side effect. Catalog GET never writes; only
   type id/name/icon, printer flag, safe file policy and compatible public material choices leave it.
+- **A request aimed at ONE machine QUEUES while that machine is busy (owner decision, 2026-11).**
+  `service_workflow.submit` on a machine target (the public legacy `machine_id` path and the staff
+  create-for-member route) used `_require_available`, so it 409'd unless the machine was idle while a
+  pooled type proposal was accepted. It now uses `_require_queueable`, and the default bucket
+  `get_or_create_default_bucket`, both on `models_service_requests.machine_accepts_queued_requests`
+  (the one rule — the bucket helper had its own idle-only check): idle, running and reserved
+  machines accept a PENDING request in that machine's default bucket with `assigned_machine` set, so
+  it lists under that machine (`?machine=` filter, machine-scoped staff) and ranks in the bucket's
+  queue positions. **Start still requires idle** (`_require_available` in `start`), and a retired,
+  maintenance or offline machine still refuses submission with `service_machine_unavailable` — those
+  are out of service, not busy. Identity, check-in, throttle, module and audit rules are unchanged.
 - **The staff start form follows the request's server-reported `allocation_policy`.** Only an
   explicit `first_idle` permits a blank machine for either printers or other types. Staff selection,
   legacy buckets, unknown/missing policy and drafts whose row left the list require a specific
@@ -2059,6 +2235,12 @@ Load-bearing console details:
     tab is **omitted**, not permission-hidden, and the unread badge lives inside that link so it
     stops polling with it. The flag defaults permissive so a caller that has not loaded it yet does
     not flicker the tab away.
+  - **`can_see_machines` rides the same payload** and gates the Machines tab the same way. It is
+    `machines.access_payload.machines_visible`, the batched twin of `access.can_see_machines`
+    (role scope EXEMPT or non-empty, a directly stored type `managing_action`, or a live operator
+    row), so the two must change together; `tests/machines/test_can_see_machines_payload.py`
+    pins the parity. It only narrows (`canSeePrinting && canSeeMachines`) and defaults `true` when
+    absent; organization-only entries are always `false`.
 - **`ToBuyItem.machine_type` narrows procurement, and `NULL` means LEGACY — never "shared"
   (phase 6b).** `MANAGE_MACHINES` implies `MANAGE_PRINTING`, and `procurement/access.py` keys the
   PRINTING stream off that action, so a laser-scoped role read **every** printing To Buy row in the
@@ -2272,6 +2454,35 @@ Load-bearing console details:
   that ships no events app — caught by the tombstone suite.
 - **Purging `events` at a collaborator must clear `registered_via_makerspace` on registrations hosted
   elsewhere**, or reinstalling resurrects supposedly purged activity and profile history.
+- **A re-registration after a cancellation is a NEW `EventRegistration` row, never a revived one
+  (2026-11).** Reviving the cancelled row also revived its subject id, and `Payment` is one row per
+  subject, so `_get_or_create` found the CANCELLED charge and raised nothing — a free seat. Email
+  uniqueness (`uniq_event_registration_email_live` / `_email_hash_live`, `events/0023`) now applies to
+  non-cancelled rows only; `_existing_registration` ignores cancelled rows, so a live duplicate is still
+  `DuplicateRegistration` and a rejected one still `RegistrationRejected`. The cancelled row keeps its
+  provenance, QR token, calendar UID, audit trail and cancelled charge as history. Anything that looks a
+  registration up by `(event, member)` must exclude cancelled rows (the collaborative retry path does).
+- **Cancellation has two callers and one service.** `cancel_registration` serves the member route
+  (`member/makerspaces/<id>/event-registrations/<pk>/cancel/`, ownership via `registrations_for_space`
+  with `include_disabled_hosts=True` so a host with `events` off answers 400, not 404) and the staff
+  route (`admin/event-registrations/<pk>/cancel/`, `_manageable_registration`). It re-checks the module
+  under the event lock (event → makerspace order). `before_start=True` (member route only) refuses once
+  `event.starts_at` has passed; staff may still cancel. Ported from upstream `8491a867`.
+- **Only staff cancellations email the registrant (owner decision, 2026-11).** The staff route passes
+  `notify_registrant=True`; the member route never does, so self-cancel sends no email. `cancel()` of a
+  PUBLISHED event emails every PENDING_APPROVAL/REGISTERED/WAITLISTED registrant, regardless of
+  `notify` (that flag only folds a series' STAFF alert). Both go through
+  `events/notifications_registrant.py`: scheduled on commit after the charge is released (so a paid place
+  reads refund-owed), rendered from the `events`/`requester` templates `registration_cancelled` and
+  `cancelled`, and sent with `dispatch_email` (the `email` module gate and EmailLog apply), never through
+  `notify_lifecycle` — the Events channel-matrix row stays a staff-alert switch, and the staff alerts are
+  not duplicated. Each registrant's send is fail-safe on its own.
+- **Drafts: cancel, or delete only when unreferenced.** `cancel()` accepts DRAFT (no notification —
+  it was never public). `delete_draft` refuses a non-draft, a series date (the series schedule owns
+  those) and any draft with a registration or check-in event, releasing the image key on commit under
+  `storage_lifecycle`; the audit entry (`event.deleted`) is written before the row goes.
+- **`EventSeriesDetailSerializer.can_complete` mirrors `complete_series` exactly** (published,
+  `recurrence_exhausted`, no published date), so the console never offers a button that can only 409.
 - **`MemberProfile.show_attended_events` is consent, not configurability.** `is_visible` publishes the
   fields the member typed into the profile form; attendance is neither typed nor on that form. The
   `activity` payload is now a typed nested serializer that **omits** absent keys — a zero says
@@ -3006,6 +3217,14 @@ encoder always emits canonical output, so stored envelopes are unaffected.
   has `role`, `role_id` and `role_slug` null with `role_name` naming the organization; a makerspace
   reached both ways appears **once**, as the membership entry, with the actions unioned. `user_payload`
   is deliberately O(1) in queries — resolve org spaces in one batched query, never per makerspace.
+- **`organizations` in the auth payload is console NAVIGATION, never authority** (2026-11).
+  `org_payload.organization_console_entries` (one query) lists an active membership of an active
+  organization only when it carries a known governance action or an organizer grant (an action
+  satisfying `manage_events`); superadmins get `[]` (they use `/control/`), and device, claim and
+  origin-pinned sessions get `[]` because the org endpoints are cross-tenant and a pinned staff origin
+  refuses them. The staff console's `/admin/organization` page (profile, invitations, members,
+  organized events) renders only for a non-empty list and outside any makerspace workspace; every
+  call re-authorizes server-side. Ordinary staff must see no new navigation.
 - **Purge scoping is the cross-tenant footgun.** Purging makerspace C deletes only
   `OrganizationMakerspace(makerspace=C)` and only `EventOrganizer` rows whose **event is hosted by C**.
   Never delete organizers via `organization__makerspaces=C`, and never delete the shared `Organization`
@@ -3122,6 +3341,14 @@ freezes whichever object the attribute held at that moment.
 AND re-matches the submitted name to it. Both halves must agree, or a caller could pair someone
 else's mid — freely readable from the public roster — with their own name.
 
+**The per-person (mid) budget is charged only AFTER the fresh roster matched the name.**
+`CheckinMidThrottle`/`CheckinMidUploadThrottle` are charged by `checkin.throttles.charge_verified_mid`,
+called from `principal.resolve_request_principal` and `checkin_submit.verify_and_resolve` between
+`verification.verify` and principal resolution -- never by a view before verification. Every mid is
+readable from the public roster, so a bucket charged on an unverified mid let anyone exhaust a named
+person's budget from rotating IPs. What stands in front of the upstream call is each view's per-IP /
+per-account throttle (DRF `initial()`), which must stay on every check-in surface.
+
 **Replay is checked BEFORE the upstream call.** A retry of an already-accepted submission must
 still return the original request after the person has checked out or while upstream is down.
 The idempotency payload fingerprint MUST include the mid: two people sharing a display name would
@@ -3162,6 +3389,45 @@ environment (positive `CHECKIN_TIMEOUT` always; non-blank `CHECKIN_REQUIRED_PURP
 `CHECKIN_API_URL` is set) and never queries. A `checked_in` makerspace whose roster resolves to nothing,
 or whose purpose resolves blank, fails closed at request time with `checkin_unavailable` and the
 "not set up for this makerspace" detail.
+
+**Restriction stops new borrowing, not giving hardware back.** A RESTRICTED check-in principal or member
+may still return their OWN public self-checkout loan (and obtain the return-evidence upload URL for it):
+`identity.resolve_principal(..., allow_restricted=True)` and
+`require_active_member_presence(..., allow_restricted=True)` are passed only by the self-checkout return
+view and the evidence-URL view for `evidence_type="return"`. Checkout, issue evidence, borrow requests
+and machine jobs stay refused. SUSPENDED and inactive accounts stay refused everywhere. The return keeps
+every other rule unchanged: return photo, remark, loan ownership (`RequesterBlocked`), scans and the
+`public_tool.returned` audit entry. A restricted MEMBER reaches this path through a **return-only
+session** (below); self-checkout CHECKOUT re-checks standing on a locked row (below).
+
+**A RESTRICTED member signs in to a return-only session (owner decision, 2026-11).** Password login,
+the browser refresh and browser (web-delivery, member-surface) social/OIDC login admit a RESTRICTED
+account that holds **no staff authority anywhere** (`restricted_session.holds_staff_authority`:
+superuser/`is_staff`/staff role, any active membership with actions, org authority or governance).
+SUSPENDED, inactive and tenant-dump accounts, RESTRICTED staff, native device grants and phone login keep
+the old refusal. The session is confined centrally in `SpaceWorksJWTAuthentication`, keyed on the
+account's **current** `access_status` read from the user row on every request -- not on a token claim --
+so restricting a signed-in member narrows their live session at once and restoring them widens it
+again. `restricted_session.RETURN_ONLY_ROUTES` (by URL name + method) is the whole allowlist: `auth-me`,
+`auth-logout`, `hardware_requests:own-requests` (its `require_history_account(..., allow_restricted=True)`),
+`public-tool-evidence-url` (the view still admits only `evidence_type="return"`), `public-tool-return`,
+and `presence-start`/`-current`/`-end` (a member return requires an open presence session). A read of a
+view whose `permission_classes` are all `AllowAny`, any claim-matrix `AnonymousRead` route, and
+`auth-login` are served **anonymously** (the bearer ignored), so public pages keep working while signed
+in. Every other route answers **403 `{"detail": "Account access is restricted.", "code":
+"account_restricted"}`** before the view runs. Do not add a route to the allowlist that lets the member
+borrow, submit, register, pay or change identity; each listed view must still enforce ownership itself.
+`user_payload` carries `access_status` and `return_only`; the SPA's member area renders the
+restricted landing (`RestrictedMemberArea`) on the `account_restricted` 403.
+
+**Self-checkout CHECKOUT re-checks standing at checkout time.** The view guard
+(`require_active_member_presence`, or check-in principal resolution) reads the account row on every
+request, and `self_checkout_workflow.checkout_tool` repeats it as the first step of its transaction:
+`self_checkout_standing.require_borrowing_standing` locks the user row `FOR NO KEY UPDATE` and applies
+`presence.guard.has_account_standing` (the same predicate the desk handout's
+`require_eligible_borrower` uses), raising `RequesterBlocked` (403 `requester_blocked`). The lock orders
+the checkout against a concurrent restriction (a single UPDATE of that row), so a loan is never written
+for an account restricted before it committed. Returns never call it.
 
 **Principals are per-person, never the shared anonymous sentinel.** `CheckinIdentity` maps one
 upstream mid to one walk-in `User`. This is not a preference — four mechanisms break without it:
@@ -3212,6 +3478,19 @@ against the roster for borrow requests, self-checkout and print requests; a sign
 public borrow request under the account (owner decision 2026-10-22). The desk copy mirrors this. Membership, waiver and presence wording appears only when the
 `membership` module is on. Pinned by `tests/checkin/test_public_desk_contract.py` and
 `frontend/src/features/inventory/PublicRequestHeader.test.ts`.
+
+**The lookup fails closed with the submit's own refusal (2026-11).** `CheckinLookupView` answers the
+borrow submit's exact 400 (`{"module": "request_workflow is disabled ..."}`) before any upstream fetch
+when no consumer of a roster identity is on -- `request_workflow`, `machine_service`, `printing` or
+`inventory.self_checkout`. Any one of them keeps it available (self-checkout and machine requests use the
+same identity).
+
+**A body shaped for the OTHER account-less mode is a typed 409 `request_mode_changed`**
+(`checkin_submit.mode_changed_response`, borrow submit only): on `anyone`, a `checkin_mid` with no
+`contact_email`; on `checked_in`, a `contact_email` with no `checkin_mid`. It exists for a form left open
+while the operator switched modes. Deliberately narrow: a body carrying its own mode's identity field is
+never matched, stray fields or not, so a correct submission cannot trip it. The public form shows the
+detail with a Reload button.
 
 **Direct handouts require presence only when membership is on.** `direct_loan_workflow.require_eligible_borrower`
 applies the membership + waiver + presence check with `membership` installed and an active-account check

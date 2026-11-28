@@ -25,9 +25,10 @@ type ConfirmDialogProps = {
 };
 
 /**
- * Confirmation for consequential actions. Destructive confirmations use the danger
- * button; pass `confirmText` for type-to-confirm. Escape, the backdrop and Cancel all
- * cancel, except while the action is pending.
+ * Confirmation for consequential actions (DS docs/components/dialog.md). The opener is the danger
+ * outline; this dialog's destructive confirm is the one filled danger button (final confirmation
+ * only). Pass `confirmText` for type-to-confirm. Escape, the backdrop and Cancel all cancel, except
+ * while the action is pending. Actions stack on phones (confirm on top) and sit at the end from sm.
  */
 export function ConfirmDialog({
   open,
@@ -68,21 +69,21 @@ export function ConfirmDialog({
       role="alertdialog"
       hideClose
       footer={(
-        <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
           <Button variant="secondary" disabled={busy} onClick={cancel}>
             {cancelLabel}
           </Button>
-          <Button variant={danger ? "danger" : "primary"} loading={busy} disabled={locked} onClick={onConfirm}>
+          <Button variant={danger ? "danger-solid" : "primary"} loading={busy} disabled={locked} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </div>
       )}
     >
-      <div className="grid gap-3.5">
+      <div className="grid gap-3">
         {message ? <p className="text-body-ui text-ink-secondary">{message}</p> : null}
         {children}
         {confirmText ? (
-          <div className="grid gap-1.5">
+          <div className="grid gap-2">
             <label htmlFor={inputId} className="text-label text-ink">
               Type <span className="font-mono">{confirmText}</span> to confirm
             </label>

@@ -57,6 +57,7 @@ export function StaffTabContent({
   canIssueDirectLoan,
   canIssueRequest = false,
   canReturnRequest,
+  canViewEvidence = false,
   canReviewRequests,
   canCancelRequests = false,
   canCollectServiceRequests,
@@ -72,6 +73,7 @@ export function StaffTabContent({
   canSeePrinting,
   canViewAudit,
   singleTenantLocked = false,
+  allowedTabs = [],
 }: {
   activeMakerspace?: Makerspace;
   activeTab: string;
@@ -86,6 +88,7 @@ export function StaffTabContent({
   canIssueDirectLoan: boolean;
   canIssueRequest?: boolean;
   canReturnRequest: boolean;
+  canViewEvidence?: boolean;
   canReviewRequests: boolean;
   canCancelRequests?: boolean;
   canCollectServiceRequests: boolean;
@@ -102,6 +105,8 @@ export function StaffTabContent({
   canViewAudit: boolean;
   // Machine links, and hiding platform-only (deployment, aggregate) surfaces on an origin-locked site.
   singleTenantLocked?: boolean;
+  /** The sidebar's own tab list (permissions + modules), so Settings links match it. */
+  allowedTabs?: readonly string[];
 }) {
   if (!activeMakerspace) {
     return <Panel title="No makerspace">Assign a makerspace to this account.</Panel>;
@@ -111,7 +116,7 @@ export function StaffTabContent({
     <StaffPanelErrorBoundary resetKey={`${makerspaceKey}:${activeTab}`}>
       <Suspense fallback={<div className="p-4"><Skeleton className="h-40 w-full" /></div>}>
       {activeTab === "dashboard" ? (
-        <DashboardPanel key={makerspaceKey} makerspace={activeMakerspace} canManageMakerspace={canManageMakerspace} />
+        <DashboardPanel key={makerspaceKey} makerspace={activeMakerspace} canManageMakerspace={canManageMakerspace} allowedTabs={allowedTabs} singleTenantLocked={singleTenantLocked} />
       ) : null}
       {activeTab === "notifications" ? (
         <NotificationInbox key={makerspaceKey} makerspace={activeMakerspace} />
@@ -127,6 +132,7 @@ export function StaffTabContent({
           canReviewRequests={canReviewRequests}
           canIssueRequest={canIssueRequest}
           canCancelRequests={canCancelRequests}
+          canViewEvidence={canViewEvidence}
         />
       ) : null}
       {activeTab === "inventory" ? (
@@ -136,6 +142,7 @@ export function StaffTabContent({
           canViewAudit={canViewAudit}
           canUseToBuy={canUseToBuy}
           canEditInventory={canEditInventory}
+          canManageQr={canManageQr}
         />
       ) : null}
       {activeTab === "needsfix" && canEditInventory ? <NeedsFixShelf key={makerspaceKey} makerspace={activeMakerspace} /> : null}
@@ -208,7 +215,7 @@ export function StaffTabContent({
         />
       ) : null}
       {activeTab === "accountability" && canViewAudit ? (
-        <AccountabilityPanel key={makerspaceKey} makerspace={activeMakerspace} isSuperadmin={isSuperadmin} />
+        <AccountabilityPanel key={makerspaceKey} makerspace={activeMakerspace} isSuperadmin={isSuperadmin} canTriage={canEditInventory} />
       ) : null}
       {activeTab === "reports" ? (
         <OperationsReports
@@ -223,7 +230,9 @@ export function StaffTabContent({
           singleTenantLocked={singleTenantLocked}
         />
       ) : null}
-      {activeTab === "direct" && canIssueDirectLoan ? <DirectLoans key={makerspaceKey} makerspace={activeMakerspace} /> : null}
+      {activeTab === "direct" && (canIssueDirectLoan || canReturnRequest) ? (
+        <DirectLoans key={makerspaceKey} makerspace={activeMakerspace} canIssue={canIssueDirectLoan} canReturn={canReturnRequest} canViewEvidence={canViewEvidence} />
+      ) : null}
       {activeTab === "handover" && canCollectServiceRequests ? (
         <HandoverConsole key={makerspaceKey} makerspaceId={makerspaceKey} enabled />
       ) : null}
@@ -251,6 +260,8 @@ export function StaffTabContent({
           makerspace={activeMakerspace}
           isSuperadmin={isSuperadmin}
           canManageMakerspace={canManageMakerspace}
+          canManageMachines={canManageMachines}
+          allowedTabs={allowedTabs}
           singleTenantLocked={singleTenantLocked}
         />
       ) : null}

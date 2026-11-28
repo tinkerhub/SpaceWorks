@@ -12,10 +12,11 @@ import { PublicSelfCheckoutResult } from "./PublicSelfCheckoutResult";
 import { usePublicToolOperation } from "./usePublicToolOperation";
 
 type Mode = "checkout" | "return";
-type Props = { makerspaceSlug: string; requiresCheckin: boolean; sessionReady: boolean };
+// `returnOnly`: a restricted member's return-only session (no checkout mode at all).
+type Props = { makerspaceSlug: string; requiresCheckin: boolean; sessionReady: boolean; returnOnly?: boolean };
 
 export function PublicSelfCheckoutView(props: Props) {
-  const [mode, setMode] = useState<Mode>("checkout");
+  const [mode, setMode] = useState<Mode>(props.returnOnly ? "return" : "checkout");
   const [confirmed, setConfirmed] = useState<CheckinMatch | null>(null);
   const [visit, setVisit] = useState(0);
   const owner = useAuthActionOwner(JSON.stringify([props.makerspaceSlug, visit, mode, confirmed?.mid, confirmed?.name]));
@@ -32,7 +33,7 @@ export function PublicSelfCheckoutView(props: Props) {
     }} />;
 }
 
-function CheckoutContent({ makerspaceSlug, requiresCheckin, sessionReady, mode, confirmed, owner, onMode, onConfirm }: Props & {
+function CheckoutContent({ makerspaceSlug, requiresCheckin, sessionReady, returnOnly, mode, confirmed, owner, onMode, onConfirm }: Props & {
   mode: Mode; confirmed: CheckinMatch | null; owner: ReturnType<typeof useAuthActionOwner>;
   onMode: (mode: Mode) => void; onConfirm: (match: CheckinMatch | null) => void;
 }) {
@@ -78,11 +79,11 @@ function CheckoutContent({ makerspaceSlug, requiresCheckin, sessionReady, mode, 
     <Card className="space-y-4">
       {requiresCheckin ? <CheckinIdentityStep makerspaceSlug={makerspaceSlug} confirmed={confirmed}
         onConfirm={onConfirm} disabled={loan.pending} /> : null}
-      <SegmentedControl ariaLabel="Checkout mode" className="grid w-full grid-cols-2" value={mode}
+      {returnOnly ? null : <SegmentedControl ariaLabel="Checkout mode" className="grid w-full grid-cols-2" value={mode}
         onValueChange={onMode} options={[
           { value: "checkout", label: "Use (check out)", disabled: loan.pending },
           { value: "return", label: "Return", disabled: loan.pending },
-        ]} />
+        ]} />}
       {mode === "checkout" ? (
         <PublicEvidenceUpload key={`issue-${uploadKey}`} slug={makerspaceSlug} evidenceType="issue"
           checkinIdentity={requiresCheckin ? confirmed ?? undefined : undefined} disabled={!identityReady || loan.pending}

@@ -47,10 +47,10 @@ class ToBuyMoveBaseView(APIView):
 class ToBuyMoveToInventoryView(ToBuyMoveBaseView):
     @extend_schema(
         summary="Move a received hardware to-buy item into inventory",
-        description="Quantity-tracked stock only. Creating or topping up individual items returns 400 without changing procurement or stock. Create a zero-stock item in Inventory, verify units and generate them in QR Tools instead.",
+        description="Quantity-tracked stock only. Creating or topping up individual items, or topping up an archived item, returns 400 without changing procurement or stock. Create a zero-stock item in Inventory, verify units and generate them in QR Tools instead.",
         request=MoveToInventoryRequestSerializer,
         responses={200: ToBuyItemSerializer, **PROCUREMENT_ERROR_RESPONSES,
-                   400: OpenApiResponse(description="Invalid move or individual-tracked create/topup; use Inventory and QR Tools for verified unit stock.")},
+                   400: OpenApiResponse(description="Invalid move, individual-tracked create/topup, or topup of an archived item; use Inventory and QR Tools for verified unit stock.")},
     )
     def post(self, request, pk, *args, **kwargs):
         item = self.get_item(pk)

@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getSessionGeneration } from "../../lib/api";
 import {
@@ -28,6 +28,9 @@ const writes = () => staffRequest.mock.calls.filter(([, options]) => options?.me
 const openTab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
 
 describe("Users follows the StaffTabContent active makerspace", () => {
+  // StaffTabContent lazy-loads Users. Warm that chunk once so the first test's 1s findBy
+  // window measures the panel, not a cold module transform (which alone can exceed it).
+  beforeAll(async () => { await import("./panels/Users"); });
   beforeEach(() => { staffRequest.mockReset().mockImplementation(usersScopeTransport); });
 
   it("reads Demo staff, roles and capabilities despite Alpha being first, with no second makerspace chooser", async () => {

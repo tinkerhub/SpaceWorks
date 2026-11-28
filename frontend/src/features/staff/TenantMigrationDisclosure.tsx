@@ -10,6 +10,7 @@ import {
   tenantMigrationKeys,
 } from "./tenantMigrationApi";
 import { ErrorText, migrationError, StatusPill } from "./tenantMigrationUi";
+import { formatDateTime } from "../../lib/format";
 
 export function TenantMigrationDisclosure({ makerspaceId }: { makerspaceId: number }) {
   const client = useQueryClient();
@@ -97,7 +98,7 @@ export function TenantMigrationDisclosure({ makerspaceId }: { makerspaceId: numb
                   <>
                     <span className="block break-words">{identity.email || "No email"} · {identity.phone || "No phone"}</span>
                     <span className="block">{identity.first_name} {identity.last_name} · @{identity.username} · user {identity.id}</span>
-                    <span className="block">Joined {new Date(identity.date_joined).toLocaleString()}</span>
+                    <span className="block">Joined {formatDateTime(identity.date_joined)}</span>
                     <span className="mt-1 block font-semibold text-ink">{decisions[identity.id] ? "Disclose this identity" : "Withhold this identity"}</span>
                   </>
                 )}

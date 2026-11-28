@@ -1,0 +1,4 @@
+[submodule "frontend/vendor/spaceworks-design-system"]
+	path = frontend/vendor/spaceworks-design-system
+	url = https://github.com/SpaceWorks-Labs/SpaceWorks-Design-System.git
+	shallow = true

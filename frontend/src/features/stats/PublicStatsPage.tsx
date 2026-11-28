@@ -19,7 +19,7 @@ export function PublicStatsPage() {
         <PageHeader
           kicker="Public stats"
           title={<MakerspaceBrand name={displayName} logoUrl={bootstrap?.makerspace?.logo_url} size="lg" />}
-          description="Live community activity from the public catalog."
+          description="Live community activity from the public catalogue."
         />
 
         <div className="mt-8 space-y-10">

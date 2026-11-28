@@ -38,7 +38,7 @@ export function EmailTemplateTypeSelector({
             onClick={() => onSelect(machineType)}
           >
             {machineType.name}
-            {machineType.is_overridden ? <span className="text-caption opacity-80">· Edited</span> : null}
+            {machineType.is_overridden ? <span className="text-caption font-normal">· Edited</span> : null}
           </FilterChip>
         ))}
       </div>

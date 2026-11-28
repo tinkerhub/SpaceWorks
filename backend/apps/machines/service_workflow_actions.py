@@ -30,6 +30,7 @@ from apps.machines.service_workflow_helpers import (
     _require_edge,
     _require_module,
     _require_printer_start_inputs,
+    _require_queueable,
     _validate_capability_payload,
 )
 
@@ -50,7 +51,8 @@ def submit(bucket_or_machine, requester, *, requester_name, contact_email, conta
                 raise ServiceMachineUnavailable("Service queue is inactive.")
             bucket, queue, assigned = None, target, None
         else:
-            _require_available(target)
+            # Queued, not refused, while the machine is busy; `start` waits for it to idle.
+            _require_queueable(target)
             bucket = get_or_create_default_bucket(target, makerspace=makerspace)
             queue, assigned = None, target
         service_request = MachineServiceRequest.objects.create(
@@ -185,7 +187,7 @@ def start(service_request, actor, machine_scope, *, machine_id=None, estimated_m
 
 def complete(service_request, actor, *, actual_minutes, consumptions, actual_grams=None, actual_quantity=None):
     with transaction.atomic():
-        from apps.machines.service_payments import create_for_completed_request, requires_counter_settlement
+        from apps.machines.service_payments import create_counter_charge, create_for_completed_request, requires_counter_settlement
         from apps.payments.availability import online_payments_enabled
         _assert_request_write_allowed(service_request)
         locked = _locked_request(service_request)
@@ -218,19 +220,9 @@ def complete(service_request, actor, *, actual_minutes, consumptions, actual_gra
         except Exception:
             counter_settlement = False
         if counter_settlement:
-            try:
-                from apps.machines.service_pricing import compute_amount
-                from apps.payments.models import MakerspacePaymentSettings, Payment
-                from apps.payments.offline_payments import create_offline_payment
-                create_offline_payment(
-                    makerspace=locked.makerspace, subject_type=Payment.SubjectType.MACHINE_SERVICE_REQUEST,
-                    subject_id=locked.pk, member=locked.member or locked.requester,
-                    amount=compute_amount(locked),
-                    currency=MakerspacePaymentSettings.for_makerspace(locked.makerspace).default_currency,
-                    created_by=actor,
-                )
-            except Exception:
-                pass
+            # Never-block, but never silent: a failure is logged and audited as
+            # `machine_service_request.charge_failed` (see service_payments).
+            create_counter_charge(locked, actor)
         else:
             create_for_completed_request(locked, actor)
         return locked

@@ -71,8 +71,8 @@ export function EventFields({ values, setValues, disabled = false, approvalLocke
       <Input className="font-mono" value={values.timezone_name} onChange={(e) => set("timezone_name", e.target.value)} required disabled={disabled} maxLength={64} />
     </Field>
     <Field label="Location" optional><Input value={values.location} onChange={(e) => set("location", e.target.value)} disabled={disabled} maxLength={255} /></Field>
-    <Field label="Capacity" helperText="Use 0 for unlimited."><Input type="number" min="0" value={values.capacity} onChange={(e) => set("capacity", Number(e.target.value))} disabled={disabled} /></Field>
-    <Field label={withCurrency("Registration price", currency)} helperText="Charged only when a place is confirmed."><Input type="number" min="0" step="0.01" value={values.payment_amount} onChange={(e) => set("payment_amount", e.target.value)} disabled={disabled} /></Field>
+    <Field label="Capacity" helperText="Use 0 for unlimited."><Input type="number" inputMode="numeric" min="0" value={values.capacity} onChange={(e) => set("capacity", Number(e.target.value))} disabled={disabled} /></Field>
+    <Field label={withCurrency("Registration price", currency)} helperText="Charged only when a place is confirmed."><Input type="number" inputMode="decimal" min="0" step="0.01" value={values.payment_amount} onChange={(e) => set("payment_amount", e.target.value)} disabled={disabled} /></Field>
     <Field label="Registration cutoff">
       <Dropdown value={cutoffMode} disabled={disabled} onChange={(e) => setCutoffMode(e.target.value)}>
         <option value="none">No cutoff</option>
@@ -81,7 +81,7 @@ export function EventFields({ values, setValues, disabled = false, approvalLocke
       </Dropdown>
     </Field>
     {cutoffMode === "absolute" ? <Field label="Cutoff time"><Input type="datetime-local" value={values.registration_cutoff_at ?? ""} onChange={(e) => set("registration_cutoff_at", e.target.value)} disabled={disabled} required /></Field> : null}
-    {cutoffMode === "lead" ? <Field label="Minutes before start"><Input type="number" min="0" value={values.registration_cutoff_lead_minutes ?? 0} onChange={(e) => set("registration_cutoff_lead_minutes", Number(e.target.value))} disabled={disabled} /></Field> : null}
+    {cutoffMode === "lead" ? <Field label="Minutes before start"><Input type="number" inputMode="numeric" min="0" value={values.registration_cutoff_lead_minutes ?? 0} onChange={(e) => set("registration_cutoff_lead_minutes", Number(e.target.value))} disabled={disabled} /></Field> : null}
     <Field label="Description" optional className="sm:col-span-2"><Textarea value={values.description} onChange={(e) => set("description", e.target.value)} disabled={disabled} /></Field>
     <CheckboxField
       className="sm:col-span-2"

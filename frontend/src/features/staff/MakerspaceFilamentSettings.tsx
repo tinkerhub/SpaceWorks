@@ -71,6 +71,7 @@ export function MakerspaceFilamentSettings({ makerspace, settings, loading }: Pr
           >
             <Input
               type="number"
+              inputMode="decimal"
               min={0}
               step="0.01"
               value={thresholdInput}

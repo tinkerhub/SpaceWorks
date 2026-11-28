@@ -50,4 +50,16 @@ describe("EventSeriesFields", () => {
     expect(payload.title).toBe("Weekly class");
     expect(payload.location).toBe("Studio");
   });
+
+  it("keeps rule parts the form does not edit, so a title edit is not a schedule change", () => {
+    const payload = seriesPayload({
+      ...emptySeriesForm,
+      recurrence_rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=TU;COUNT=8",
+      frequency: "WEEKLY",
+      interval: 1,
+      byday: "TU",
+    });
+
+    expect(payload.recurrence_rule).toBe("FREQ=WEEKLY;INTERVAL=1;BYDAY=TU;COUNT=8");
+  });
 });

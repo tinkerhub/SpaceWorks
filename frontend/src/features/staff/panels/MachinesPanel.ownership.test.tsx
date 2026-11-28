@@ -6,8 +6,8 @@ import { serviceJob, serviceMachine, serviceRead, serviceType, setValue } from "
 import { cleanUploadSession, held, http, json, mountStaff, release, resetUploadSession, type HttpCall } from "../../../test/staffUploadHarness";
 
 const types = [
-  { ...serviceType("generic", 1), name: "Presses", capability_config: { metering_unit: "count" as const, requires_booking: false, uses_consumables: true } },
-  { ...serviceType("generic", 3), name: "Cutters", capability_config: { metering_unit: "count" as const, requires_booking: false, uses_consumables: true } },
+  { ...serviceType("generic", 1), can_manage_type_pools: true, name: "Presses", capability_config: { metering_unit: "count" as const, requires_booking: false, uses_consumables: true } },
+  { ...serviceType("generic", 3), can_manage_type_pools: true, name: "Cutters", capability_config: { metering_unit: "count" as const, requires_booking: false, uses_consumables: true } },
 ];
 beforeEach(() => { resetUploadSession(); });
 afterEach(() => { cleanUploadSession(); });

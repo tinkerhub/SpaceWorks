@@ -147,5 +147,5 @@ it.each(["actor", "visit"])("committed assignment after %s departure refreshes o
   expect(net.writes().map((call) => call.path)).toEqual(["/admin/requests/1/assign-box"]);
   expect(actions.assignedContainerCode).toBe("");
   expect(actions.acceptRow?.id).toBe(2);
-  expect(screen.queryByText(/issued\.|Could not issue/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/issued\.|Couldn't issue/)).not.toBeInTheDocument();
 });

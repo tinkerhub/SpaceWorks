@@ -222,7 +222,10 @@ def returned_report(lab, qr):
     loan = return_public(lab, qr, report=True)
     report = PublicProblemReport.objects.get(loan=loan)
     assert report.request_id == loan.request_id and report.resolved_at is None
-    stock(lab, lab.total, 0, 0)
+    # A reported problem parks the returned unit on the needs-fix shelf until triage.
+    lab.product.refresh_from_db()
+    assert (lab.product.available_quantity, lab.product.issued_quantity) == (lab.total - 1, 0)
+    assert lab.product.needs_fix_quantity == 1
     return report
 
 

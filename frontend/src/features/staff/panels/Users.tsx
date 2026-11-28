@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { UserPlus } from "lucide-react";
 
 import { Button, ConfirmDialog, Dropdown, EmptyState, ErrorText, Field, Tabs, TabsContent, TabsList, TabsTrigger, useToast } from "../../../components/ui";
+import { HeaderActions } from "../../../components/chrome/HeaderActions";
 import { staffRequest, type StaffAuthUser } from "../../../lib/api";
 import { moduleEnabled } from "../../../lib/modules";
 import { Panel, errorText, useStaffGet, type Makerspace } from "./shared";
@@ -199,10 +200,8 @@ export function Users({ makerspaces, isSuperadmin, currentUser, onAuthRefresh }:
     <Panel
       title="Users"
       description={description}
-      actions={<>
-        {isSuperadmin ? <Button variant="secondary" onClick={() => setMakerspaceOpen(true)}>Create makerspace</Button> : null}
-        <Button variant="primary" startIcon={<UserPlus />} onClick={openAdd} disabled={!assignableRoles.length}>Add staff</Button>
-      </>}
+      actions={<HeaderActions secondary={isSuperadmin ? { label: "Create makerspace", onSelect: () => setMakerspaceOpen(true) } : undefined}
+        primary={<Button variant="primary" startIcon={<UserPlus />} onClick={openAdd} disabled={!assignableRoles.length}>Add staff</Button>} />}
     >
       <div className="grid gap-5">
         {makerspaces.length > 1 ? (

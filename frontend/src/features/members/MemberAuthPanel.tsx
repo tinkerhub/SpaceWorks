@@ -87,7 +87,7 @@ export function MemberAuthPanel({
         if (result.surface !== "verification_only" && owner.isCurrent(action)) onAuthenticated();
       }
     } catch (nextError) {
-      if (owner.isCurrent(action)) update({ pending: false, error: nextError instanceof Error ? nextError.message : "Unable to continue." });
+      if (owner.isCurrent(action)) update({ pending: false, error: nextError instanceof Error ? nextError.message : "Couldn't continue." });
     } finally {
       if (owner.finish(action)) setStored((state) => state.context === action.context ? { ...state, pending: false } : state);
     }
@@ -106,7 +106,7 @@ export function MemberAuthPanel({
       if (resend) update({ pending: false, notice: "If the details are valid, a verification email has been sent." });
       else { update({ pending: false, password: "" }); if (owner.isCurrent(action)) onAuthenticated(); }
     } catch (nextError) {
-      if (owner.isCurrent(action)) update({ pending: false, error: nextError instanceof Error ? nextError.message : resend ? "Unable to resend the code." : "Unable to verify email." });
+      if (owner.isCurrent(action)) update({ pending: false, error: nextError instanceof Error ? nextError.message : resend ? "Couldn't resend the code." : "Couldn't verify email." });
     } finally {
       if (owner.finish(action)) setStored((state) => state.context === action.context ? { ...state, pending: false } : state);
     }
@@ -168,7 +168,7 @@ export function MemberAuthPanel({
               <Input disabled={pending} autoComplete="name" value={displayName} onChange={(event) => edit({ displayName: event.target.value })} required />
             </Field>
             <Field label="Phone" optional id="member-phone">
-              <Input disabled={pending} autoComplete="tel" value={phone} onChange={(event) => edit({ phone: event.target.value })} />
+              <Input disabled={pending} type="tel" autoComplete="tel" value={phone} onChange={(event) => edit({ phone: event.target.value })} />
             </Field>
           </>
         ) : null}
@@ -224,7 +224,7 @@ export function MemberAuthPanel({
               if (owner.isCurrent(action)) onAuthenticated();
             } catch (nextError) {
               if (owner.isCurrent(action)) update({ password: "", pending: false,
-                error: nextError instanceof Error ? nextError.message : "Unable to continue." });
+                error: nextError instanceof Error ? nextError.message : "Couldn't continue." });
             } finally {
               if (owner.finish(action)) setStored((state) => state.context === action.context ? { ...state, pending: false } : state);
             }

@@ -1,5 +1,5 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 // This config file runs in Node, but the project carries no @types/node (the app
 // itself is browser-only). Declaring the one global we need keeps `tsc -b` happy
@@ -22,5 +22,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    // The design-system submodule ships its own Node tests; they are not app tests.
+    exclude: [...configDefaults.exclude, "vendor/**"],
   },
 });

@@ -2,6 +2,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.inventory import availability
 from apps.inventory.models import InventoryProduct, TrackingMode
+from apps.makerspaces import limits
 
 
 def move_quantity_stock(source_product, destination_container, quantity):
@@ -63,6 +64,9 @@ def _destination_product(source_product, destination_container):
 
 
 def _create_destination_product(source_product, destination_container):
+    # A split row is a new product against the managed quota (a no-op on self-hosts).
+    # apply_stock_transfer already holds this makerspace row lock, so it serializes.
+    limits.check_quota(source_product.makerspace, "products", adding=1)
     return InventoryProduct.objects.create(
         makerspace=source_product.makerspace,
         box=destination_container,

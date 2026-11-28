@@ -26,7 +26,7 @@ const columns = (onOpen: (id: number) => void): DataTableColumn<BookableSpace>[]
     render: (space) => (
       <button
         type="button"
-        className="grid rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="grid min-h-11 content-center rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         onClick={() => onOpen(space.id)}
       >
         <span className="text-label text-ink underline-offset-4 hover:underline">{space.name}</span>
@@ -36,8 +36,8 @@ const columns = (onOpen: (id: number) => void): DataTableColumn<BookableSpace>[]
   },
   { key: "kind", header: "Type", render: (space) => KIND_LABELS[space.kind] ?? space.kind.replace("_", " ") },
   { key: "approval_mode", header: "Approval", render: (space) => space.approval_mode === "approve" ? "Staff approval" : "Instant" },
-  { key: "is_public", header: "Public", render: (space) => <Chip tone={space.is_public ? "info" : "neutral"} size="sm">{space.is_public ? "Public" : "Private"}</Chip> },
-  { key: "is_active", header: "Status", render: (space) => <StatusChip tone={space.is_active ? "success" : "neutral"} size="sm">{space.is_active ? "Active" : "Inactive"}</StatusChip> },
+  { key: "is_public", header: "Public", phone: "status", render: (space) => <Chip tone={space.is_public ? "info" : "neutral"} size="sm">{space.is_public ? "Public" : "Private"}</Chip> },
+  { key: "is_active", header: "Status", phone: "status", render: (space) => <StatusChip tone={space.is_active ? "success" : "neutral"} size="sm">{space.is_active ? "Active" : "Inactive"}</StatusChip> },
 ];
 
 export function BookingsPanel({ makerspaceId }: { makerspaceId: number }) {
@@ -51,7 +51,7 @@ export function BookingsPanel({ makerspaceId }: { makerspaceId: number }) {
   const apiError = spaces.error instanceof StructuredApiError ? spaces.error : null;
 
   if (apiError?.status === 403) {
-    return <Panel title="Bookings" description={DESCRIPTION}><Callout tone="info">Only Space Managers can manage bookings.</Callout></Panel>;
+    return <Panel title="Bookings" description={DESCRIPTION}><Callout tone="info">Your role in this makerspace does not include managing bookings.</Callout></Panel>;
   }
   if (apiError?.status === 400) {
     return <Panel title="Bookings" description={DESCRIPTION}><Callout tone="info">The Bookings module is not enabled for this makerspace.</Callout></Panel>;

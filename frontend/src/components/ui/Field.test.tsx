@@ -94,6 +94,52 @@ describe("SearchInput", () => {
   });
 });
 
+describe("SearchInput Escape (DS SearchField)", () => {
+  it("clears a non-empty query on Escape, keeps focus and stops the key there", () => {
+    const onClear = vi.fn();
+    const outer = vi.fn();
+    render(
+      <div onKeyDown={outer}>
+        <SearchInput aria-label="Search" value="drill" onChange={() => undefined} onClear={onClear} />
+      </div>,
+    );
+    const input = screen.getByRole("searchbox", { name: "Search" });
+    input.focus();
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(onClear).toHaveBeenCalledTimes(1);
+    expect(outer).not.toHaveBeenCalled();
+    expect(input).toHaveFocus();
+    // The clear button is pointer-only; keyboard users clear with Escape.
+    expect(screen.getByRole("button", { name: "Clear search" })).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("lets Escape through when empty, read-only or opted out", () => {
+    const onClear = vi.fn();
+    const outer = vi.fn();
+    const { rerender } = render(
+      <div onKeyDown={outer}>
+        <SearchInput aria-label="Search" value="" onChange={() => undefined} onClear={onClear} />
+      </div>,
+    );
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+    rerender(
+      <div onKeyDown={outer}>
+        <SearchInput aria-label="Search" value="drill" readOnly onClear={onClear} />
+      </div>,
+    );
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+    rerender(
+      <div onKeyDown={outer}>
+        <SearchInput aria-label="Search" value="drill" onChange={() => undefined} onClear={onClear} clearOnEscape={false} />
+      </div>,
+    );
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+    expect(onClear).not.toHaveBeenCalled();
+    expect(outer).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe("Button", () => {
   it("disables itself and reports busy while loading, keeping its name", () => {
     const onClick = vi.fn();
@@ -104,6 +150,20 @@ describe("Button", () => {
     expect(button).toHaveAttribute("aria-busy", "true");
     fireEvent.click(button);
     expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("follows the DS button geometry: 44px minimum both ways, 12px inline padding, 16px icons", () => {
+    render(<Button startIcon={<svg data-testid="icon" />}>Save changes</Button>);
+    const button = screen.getByRole("button", { name: "Save changes" });
+    expect(button).toHaveClass("min-h-11", "min-w-11", "px-3", "py-2", "rounded-control");
+    expect(screen.getByTestId("icon").parentElement).toHaveClass("[&>svg]:size-4");
+  });
+
+  it("keeps an aria-disabled button focusable with the explicit opaque disabled look", () => {
+    render(<Button variant="primary" aria-disabled="true">Save changes</Button>);
+    const button = screen.getByRole("button", { name: "Save changes" });
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveClass("aria-disabled:bg-surface", "aria-disabled:text-muted", "aria-disabled:border-line");
   });
 
   it("defaults to type=button so it never submits a form by accident", () => {

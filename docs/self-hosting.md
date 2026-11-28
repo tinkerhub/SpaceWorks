@@ -6,7 +6,7 @@ For a new makerspace, use the official
 [SpaceWorks-Labs project and its current installation guide](https://github.com/SpaceWorks-Labs/SpaceWorks).
 This checkout is TinkerHub's customized edition. Its release archives, images and host runtime must
 come from a compatible release of that edition; do not combine an upstream image with this checkout's
-host scripts. The unreleased 0.9.0 host bundle requires its matching future release archive.
+host scripts. The 1.0.0 host bundle requires its matching release archive.
 
 ## Pinned curl install
 
@@ -413,7 +413,164 @@ fingerprints only `.env` and the selected Compose files.
 
 ### Upgrade notes: manual steps per release
 
-**2026-11: one local machine-management permission (unreleased).** Deploy the matching frontend and
+**1.0.0 (2026-11): single-machine staff and busy-machine requests.** No migration and no manual
+step; deploy the frontend and backend together (machine-type rows gain `can_manage_type_pools`, staff
+pool rows gain `can_change`). Two owner decisions change behaviour:
+
+- **Staff linked to single machines.** A role whose machine scope names individual machines (not their
+  whole type) keeps every setting of those machines, and the console no longer shows it type-wide stock
+  controls the server refuses: Adjust stock and Visible to requesters are hidden on type-wide pools, and
+  Add consumable pool instead adds stock for one of its own machines. Adding **type-wide** stock is now
+  refused (403) for such a role, as adjusting it already was. Type-linked roles and Space Managers see
+  no change. See [staff roles](staff-roles.md#which-machines-a-person-manages).
+- **Busy machines queue requests.** A service request for one specific machine is accepted and waits in
+  that machine's queue while the machine is running or reserved, instead of being refused; staff start
+  it once the machine is idle. Machines in maintenance, offline or retired still refuse new requests.
+
+**1.0.0 (2026-11): one request per box, stocktake self-approval, "Accepted" wording.** No
+migration and no manual step; deploy the frontend and backend together (the container list gains
+`held_by_request_id`). Three owner decisions change behaviour:
+
+- **One request per box.** Assigning a container that another open request (accepted, issued or
+  partially returned) already holds is now refused with a message naming that request: a 400 while the
+  other request is only accepted, the existing 409 once it is out on loan. The box frees when that
+  request is returned, closed or cancelled. The issue form's container list greys out held containers
+  with the request number. Requests that already shared a box before this release are left alone: they
+  still issue and return (one at a time, as before), and re-scanning a request's own box still works.
+- **Stocktake self-approval.** A Space Manager (any `manage_makerspace` holder) may now approve and
+  apply a stocktake they completed themselves; the two-person rule is gone, and completed stocktakes with
+  no recorded completer are no longer superadmin-only. The approval audit entry records who completed
+  the count beside who approved it. See [staff roles](staff-roles.md#stocktake-approval).
+- **"Accepted" everywhere.** Members and the public request status page now say **Accepted** where they
+  said "Approved", matching the staff console. API status values are unchanged.
+
+**1.0.0 (2026-11): events, bookings and payments gaps.** Two migrations run through the
+normal update flow: `payments/0015_payment_refund_markers` (two nullable columns, two check
+constraints, and the payment trigger made to keep them write-once; no row is rewritten) and
+`events/0023_registration_uniqueness_live_rows` (swaps two unique indexes; no row is read or
+written). No new setting or environment variable. On a space with `events`, `bookings` and
+`payments` off — or a deployment that ships those apps tombstoned — nothing below appears or runs
+and the account-less request modes are untouched. What changes:
+
+- **Cancelling registrations.** Members can cancel their own event registration from the member area
+  until the event starts; staff with event management can cancel any live registration from the
+  roster. The seat goes to the waitlist (automatic events) and an unpaid charge is cancelled.
+- **Cancellation emails to registrants.** When **staff** cancel someone's registration, or cancel an
+  event (including a series date) that people are registered, waitlisted or awaiting approval for,
+  each of those people is emailed once after the change is saved. A member cancelling their own
+  registration is **not** emailed. If their charge was paid, the email says a refund is owed. This
+  needs only the `email` module (no setting, and not the Events row of **Notification channels**,
+  which still controls staff alerts); with `email` off the send is recorded as skipped in the email
+  log. Reword it in **Email templates** → Events member messages *Registration cancelled* and
+  *Cancelled*; the built-in *Registration cancelled* wording changed. A reworded template gets the
+  refund sentence through `{{ next_steps }}`, or can test `{{ refund_owed }}` itself.
+- **Re-registering charges again.** Registering after a cancellation now creates a new registration
+  with a **new pending charge**; the cancelled one keeps its cancelled charge. Previously the second
+  attendance was free.
+- **Refund owed.** Cancelling a booking or registration whose charge was already **paid** (by the
+  member, by staff, by closing bookings at deactivation, or by cancelling the whole event) now marks
+  the charge **Refund owed** instead of leaving it looking settled. Nothing is refunded through the
+  payment provider: pay the money back yourself, then press **Mark refunded** in Payments (filter
+  **Refund owed**). Members see *Refund due from the space* / *Refunded* in their payments list.
+- **Payments list is paginated** (24 per page); `GET .../payments` now returns
+  `{count, next, previous, results}` instead of a bare list — update any script that reads it.
+- **Draft events** can be cancelled, and deleted while nobody has registered (series dates are
+  changed through the series instead). **Deactivated spaces can be reactivated**; bookings closed at
+  deactivation stay closed. **Members can cancel their own future bookings** (pending or confirmed)
+  from the member area.
+- **Space photos** can be set in the space drawer. **Complete series** only appears once every date
+  is finished and the schedule has run out.
+
+See [modules](MODULES.md) for events, bookings and payments.
+
+**1.0.0 (2026-11): membership, check-in and organization gaps.** Run migration
+`payments/0016_membership_dues_per_activation` through the normal update flow (it depends on
+`payments/0015_payment_refund_markers`). It only swaps a unique index on payments and rewrites no
+rows, so on a space that never charged membership dues it changes nothing. Deploy the frontend and
+backend together (`/auth/me` gains `organizations`). What changes, all only where the `membership`
+module is installed unless stated:
+
+- **Dues on reactivation.** Re-admitting a revoked member now raises a fresh dues charge at the
+  current price; the earlier cancelled or paid charge stays in history.
+- **Revoked members rejoin by request.** On an *open* space, a member staff revoked who clicks Join
+  sends a join request for staff to approve instead of rejoining at once. A peer referral cannot
+  bring them back either.
+- **Invitations need the invitee's acceptance** before staff can approve them, staff roles included
+  (this one also applies with `membership` off). The queue shows **Waiting for the invitee to
+  accept** until they do. The self-host escape hatch stays: an invitee whose email is unverified
+  (no SMTP) can still be approved directly. A person with an open invitation is shown **Accept
+  invitation** instead of Join.
+- **Presence check-in and member waiver read/accept** now refuse with `membership` off **unless
+  self-checkout is on** (self-checkout needs a presence session and an accepted waiver). Self-checkout
+  is on by default, so a space running self-checkout sees no change. Ending a session always works.
+- **Delegated verifiers** (members with *can verify*) get a **Verify members** section in the member area.
+- **Check-in lookup** now refuses (same message as the borrow form) when the borrow, self-checkout,
+  machine-service and printing surfaces are all off. A visitor whose open form belongs to the other
+  account-less mode (the space switched between *anyone* and *checked in*) gets "This makerspace
+  changed how requests work. Reload the page." with a Reload button. Correct submissions are unchanged.
+- **Organization console.** Organization admins and org-only event managers get an **Organization**
+  page in the staff console (profile, invitation links, members, organized events). It never
+  appears for other staff or on a site pinned to one makerspace.
+
+See [staff roles](staff-roles.md) and [check-in mode](checkin-mode.md).
+
+**1.0.0 (2026-11): archived inventory items.** No migration, no manual step, and no stock number
+changes. A pending request line for an **archived** item can no longer be accepted (the review shows an
+**Archived** chip and the accept dialog declines that line); unarchive the item first if you still want
+to lend it. Requests accepted before the archive still issue and return as usual. The archive
+confirmation now says how many units are reserved or on loan. The fix shelf keeps listing archived items,
+marked **Archived**, and container contents no longer list retired units. The `taken-items`,
+`most-lent` and `top-borrowers` reports now include loans of items archived later, and the summary's
+`issued_quantity` counts units still on loan from archived items (matching `active_loans`). In
+`/control/`, **Adjust quantities** now enforces the console's limits (each change at most ±1,000,000,
+and at least one non-zero), and unarchiving an item checks the item and unit quotas. Managed-platform
+quotas now also cover stock-transfer split rows and items or units moved into another makerspace;
+self-hosts have no quotas, so nothing changes there. On narrower screens the staff inventory table
+hides the Tracking, Damaged and Lost columns (damaged/lost appear under Available; tracking is in the
+item's edit view).
+
+**1.0.0 (2026-11): return-only sign-in for restricted members.** No migration and no manual step;
+deploy the frontend and backend together (`/auth/login` and `/auth/me` gain `access_status` and
+`return_only`). A **restricted** member (not suspended, holding no staff role anywhere) can now sign in
+with a password or a web social/OIDC login, but only to a return-only session: their items out, the
+self-checkout **Return** flow with its photo and remark, presence, and sign out. Every other API call
+answers 403 `account_restricted`, including member pages that used to work for a token issued before
+the restriction. Restricted staff, suspended accounts, phone login and the native app are unchanged.
+Self-checkout **checkout** now re-checks the borrower's standing inside the checkout itself, so a
+member restricted or suspended while signed in is refused at their next checkout (403
+`requester_blocked`), not at their next sign-in. Nothing changes for active accounts or for check-in
+mode spaces.
+
+**1.0.0 (2026-11): check-in limits and restricted returns.** No migration and no manual step.
+`THROTTLE_CHECKIN_MID` / `THROTTLE_CHECKIN_MID_UPLOAD` now count only submissions whose typed name matched
+the roster person, so a stranger who reads someone's roster entry can no longer use up their limit; wrong
+guesses fall under the existing per-IP limits. A **restricted** borrower (check-in person or member) can
+now return a tool they self-checked-out, with the usual photo and remark; checkout stays refused and
+suspended accounts are unchanged. Staff request lists now mark account-less requests whose contact was
+never verified with **Unverified contact**. See [check-in mode](checkin-mode.md#6-what-staff-see).
+
+**1.0.0 (2026-11): staff role placement fixes.** No migration and no manual step; deploy the
+frontend and backend together (`/auth/me` gains `can_see_machines`). No stored role is rewritten.
+Read access widens in two places only: a role holding `manage_makerspace` without `view_inventory` can
+now open **Settings**, and a role holding `return_request` can list **Direct handout** loans to take them
+back (issuing still needs `issue_direct_loan`). Two controls now hide instead of failing: **Machines** for
+a machine role whose scope reaches nothing, and photo buttons for roles without `upload_evidence`. The role
+editor warns when a role can issue or return but lacks `upload_evidence`. See
+[staff roles](staff-roles.md).
+
+**1.0.0 (2026-11): Space Works design system.** Hosts that pull release images need nothing. If you
+build the frontend from a git checkout (Docker build, Netlify or `npm run build`), run
+`git submodule update --init` first: colours, fonts, logos and motion now come from the pinned
+`frontend/vendor/spaceworks-design-system` submodule. The favicon is unchanged.
+
+**1.0.0 (2026-11): inventory actions include viewing inventory.** No migration and no manual
+step. `edit_inventory`, `manage_qr` and `issue_direct_loan` now each include `view_inventory`, both
+for local roles and organization grants, so a custom role holding one of them alone can open the
+sections it was already shown. Stored role grants are not rewritten. Review any custom role that
+deliberately held one of these without `view_inventory`: it can now read the inventory list. See
+[staff roles](staff-roles.md#actions-that-include-others).
+
+**1.0.0 (2026-11): one local machine-management permission.** Deploy the matching frontend and
 backend and run migration `machines/0026_consolidate_local_printing_roles` through the normal update
 flow. It depends on machines `0025` and makerspaces `0076`. **Manage machines** now covers selected
 machines/types, including printing; the `printing` module remains a separate feature switch. Save
@@ -585,7 +742,8 @@ objects instead of trusting a declared upload size. Retention keeps the immutabl
 and audit trail after deleting eligible object versions.
 
 Before tenant purge, take a fresh database backup. Purge uses an explicit two-step confirmation/retry
-in `/control/`. The first confirmed attempt commits irreversible purge intent and reports the fixed
+in `/control/` (**Organizations & makerspaces → Makerspaces**; receipts and their retries are under
+**Exports, migration & purge → Purge receipts**). The first confirmed attempt commits irreversible purge intent and reports the fixed
 retry time; it prevents reopening the tenant. A storage outage retains the tenant graph and cleanup
 locators for retry. Successful graph removal creates a read-only purge receipt with the last verified
 storage time. An already-admitted upload can finish after its URL expires, so retain the receipt and
@@ -649,7 +807,8 @@ maintenance roles; updating the host bundle alone does not install this fix.
 source-local receipt. Storage versions are removed before the frozen graph; provider failure keeps
 that graph and its cleanup locators. Pending intents block reinstall, capture and storage recalculation.
 Successful deletion settles only the original verified charge obligations. Explicit late-byte retries
-are available to an active superadmin in `/control/`, grant no additional quota credit, and refuse
+are available to an active superadmin in `/control/` (**Exports, migration & purge → Module purge
+receipts**), grant no additional quota credit, and refuse
 changed tenants, references, recovery generations or storage origins. Receipts are excluded from
 portable exports and invalidated by recovery; never copy one as deletion authority. There is no force
 rebind. A changed frozen graph requires a verified pre-intent recovery point or deliberate whole-tenant
@@ -732,7 +891,7 @@ Existing printer URLs remain available. New catalog/upload/token routes require 
 **2026-10 (0.8.5): default currency is INR.** The payment-settings default moved from `usd` to
 `inr`, and the migration flips every makerspace still set to `usd` to `inr` (any other currency is
 left alone; payments already raised keep their own currency). A makerspace that really charges in
-US dollars must set it back under Settings → Payments → Currency after upgrading.
+US dollars must set it back under Settings → Payments & integrations → Stripe payments after upgrading.
 
 **2026-10 (0.8.5): machine-type settings per makerspace.** No manual step. Built-in machine
 types are no longer fixed: a Space Manager can set a built-in type's metering unit, whether it
@@ -751,7 +910,7 @@ platform-unique item-code prefix (initials of its name, e.g. "Tinkerspace Kochi"
 old default categories (Microcontrollers → `MCU`, Sensors → `SNS`, Actuators → `ACT`, Cables → `CBL`,
 Accessories → `MOD`), adds the missing standard categories and gives every categorised item a letter.
 Nothing is renamed or deleted; the old "SBCs" and "Microprocessors" categories stay without a code for
-you to merge into `MCU`. Check or change the prefix under Settings → General → Item codes. Details:
+you to merge into `MCU`. Check or change the prefix under Settings → Loans & inventory → Item codes. Details:
 [docs/item-codes.md](item-codes.md).
 
 **2026-10 (0.8.5): block public readiness at the proxy.** Add this inside the `{$PUBLIC_DOMAIN}` site
@@ -912,7 +1071,7 @@ box; it stays dormant here.) End-to-end:
 
    Caddy (`deploy/Caddyfile`) terminates HTTPS and forwards both the public site and the `/admin`
    staff console to this deployment.
-3. **Set the domain in Settings.** As a **superadmin**, open the makerspace's **Settings → Domain & access → Custom
+3. **Set the domain in Settings.** As a **superadmin**, open the makerspace's **Settings → Platform, data & domain → Custom
    domain**, enter the hostname, and Save. It shows **Active** immediately (no TXT record, no Verify
    step). Only a superadmin may set it — the staff-auth/CORS allowlist is process-global (not
    tenant-scoped), so on a multi-makerspace box an untrusted Space Manager must never be able to inject
@@ -990,7 +1149,7 @@ Non-reset rollback instead requires the archive to match the installed keys.
 | `MAKERSPACE_FRONTEND_IMAGE` | no (default `ghcr.io/spaceworks-hq/spaceworks-frontend`) | Frontend image name without a tag; keep it paired with the backend image |
 | `SPACEWORKS_OCI_DIGEST` | for signed FULL backup | Actual backend repository digest, exactly `sha256:` plus 64 lowercase hex digits. Host setup/init/update provision it after pulling; manual/cloud hosts use the host helper and refresh trusted records before startup. Source builds clear it; never substitute config Id or tag. |
 | `SPACEWORKS_DEPLOY_RUNNER` | repository variable for automatic deploys | Set `true` in GitHub Actions variables after runner setup; `false` disables automatic deployment jobs. This is not a host `.env` setting |
-| `CHECKIN_API_URL` | for `checked_in` mode, unless every such makerspace sets its own roster | **Deployment default** public upstream roster URL; matching establishes presence eligibility, not identity. A makerspace can set its own roster URL in **Settings → Domain & access → Check-in** (or `set_request_access --checkin-api-url`), which overrides this for that makerspace only |
+| `CHECKIN_API_URL` | for `checked_in` mode, unless every such makerspace sets its own roster | **Deployment default** public upstream roster URL; matching establishes presence eligibility, not identity. A makerspace can set its own roster URL in **Settings → Members & access → Check-in** (or `set_request_access --checkin-api-url`), which overrides this for that makerspace only |
 | `CHECKIN_PROVIDER_NAME` | no | Default name of your check-in system shown to borrowers; empty means "TinkerHub" for a TinkerHub roster URL, otherwise neutral wording. A makerspace with its own roster URL does not inherit it. See [checkin-mode.md](checkin-mode.md) |
 | `CHECKIN_REQUIRED_PURPOSE` | no (default `Working on a project`) | Default required roster purpose; a makerspace may override it. The makerspace mode and upstream space ID are set in the console's Check-in card or with `manage.py set_request_access --mode checked_in --checkin-space-id N`. See [checkin-mode.md](checkin-mode.md) |
 | `CHECKIN_TIMEOUT`, `CHECKIN_CACHE_SECONDS` | no (`5.0`, `30`) | Roster request timeout (must be positive; checked at startup) and name-search cache, in seconds. Apply to every roster, the deployment's and each makerspace's |
@@ -1197,7 +1356,7 @@ One backend can serve **many makerspaces**. A makerspace without its own server 
 additional tenant on another makerspace's instance — each tenant gets its own makerspace record,
 public URL/slug, branding, and (optionally) its own branded domain, all isolated by makerspace
 scoping. To give a tenant its own branded site, set its **Custom domain**
-(`Makerspace.frontend_domain`) under **Settings → Domain & access**; that single field drives CORS,
+(`Makerspace.frontend_domain`) under **Settings → Platform, data & domain**; that single field drives CORS,
 bootstrap resolution, and the staff-auth allowlist. See `docs/single-tenant-frontend.md`.
 
 Browser frontends must use publishable configuration only. Do not place HMAC secrets in JavaScript bundles.

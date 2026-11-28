@@ -31,6 +31,7 @@ from apps.bookings.views_admin_spaces import (
     BookableSpaceImageFinalizeView,
     BookableSpaceImagePresignView,
     BookableSpaceListCreateView,
+    BookableSpaceReactivateView,
 )
 
 urlpatterns = [
@@ -48,6 +49,11 @@ urlpatterns = [
         'spaces/<int:pk>/deactivate/',
         BookableSpaceDeactivateView.as_view(),
         name='admin-bookable-space-deactivate',
+    ),
+    path(
+        'spaces/<int:pk>/reactivate/',
+        BookableSpaceReactivateView.as_view(),
+        name='admin-bookable-space-reactivate',
     ),
     path(
         'spaces/<int:pk>/image/presign/',

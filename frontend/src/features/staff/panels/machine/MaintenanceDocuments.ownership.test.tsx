@@ -36,11 +36,11 @@ it("owns pending across raw bytes, blocks duplicate/file edits, and retries only
   expect(screen.getByRole("button", { name: "Uploading…" })).toBeDisabled();
   expect(net.calls.find((call) => call.path.endsWith("presign/"))?.body.filename).toBe(pdf.name);
   await release(raw, noContent());
-  const retry = await screen.findByRole("button", { name: "Retry finalize" });
+  const retry = await screen.findByRole("button", { name: "Retry finalise" });
   await waitFor(() => expect(retry).toBeEnabled());
   expect(await screen.findByText("Transient finalizer failure")).toBeVisible();
   act(() => { fireEvent.click(retry); fireEvent.click(retry); });
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Retry finalize" })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Retry finalise" })).not.toBeInTheDocument());
   expect(net.calls.filter((call) => call.path.endsWith("presign/"))).toHaveLength(1);
   expect(net.calls.filter((call) => call.path === storageUrl)).toHaveLength(1);
   expect(net.calls.filter((call) => call.path === "/admin/maintenance/logs/11/documents/").map((call) => call.body)).toEqual([
@@ -58,13 +58,13 @@ it.each(["resource", "session", "visit"])("a transient receipt key cannot be ado
   const view = mountStaff(<MaintenanceDocuments {...props} />);
   chooseFile("Add supporting document");
   fireEvent.click(screen.getByRole("button", { name: "Upload" }));
-  await screen.findByRole("button", { name: "Retry finalize" });
+  await screen.findByRole("button", { name: "Retry finalise" });
   if (change === "session") { login("B"); view.rerender(<MaintenanceDocuments {...props} />); }
   else {
     view.rerender(<MaintenanceDocuments {...props} machineId={2} logId={22} />);
     if (change === "visit") view.rerender(<MaintenanceDocuments {...props} />);
   }
-  expect(screen.queryByRole("button", { name: "Retry finalize" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Retry finalise" })).not.toBeInTheDocument();
   expect(screen.queryByText("Try finalization again")).not.toBeInTheDocument();
   expect(net.calls.filter((call) => call.path === "/admin/maintenance/logs/11/documents/")).toHaveLength(1);
   fail = false;
@@ -101,7 +101,7 @@ it("resource departure during a held presign cannot start storage or install a r
   view.rerender(<MaintenanceDocuments {...props} machineId={2} logId={22} />);
   await release(presign, json(contract()));
   expect(net.calls.some((call) => call.path === storageUrl)).toBe(false);
-  expect(screen.queryByRole("button", { name: "Retry finalize" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Retry finalise" })).not.toBeInTheDocument();
   expect(screen.queryByText("Attachment uploaded")).not.toBeInTheDocument();
 });
 

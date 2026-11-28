@@ -7,7 +7,7 @@ from apps.audit.services import record
 from apps.inventory import public_image_storage
 from apps.machines import access, storage
 from apps.machines.models import (
-    Machine, MachineDocument, MachineErrorLog, MachineOperator, MachineUsageEntry,
+    Machine, MachineDocument, MachineErrorLog, MachineOperator, MachineServiceRequest, MachineUsageEntry,
 )
 from apps.machines.usage_totals import machine_usage_total
 from apps.makerspaces import limits
@@ -18,6 +18,23 @@ from apps.object_storage_lifecycle import storage_lifecycle
 def _retired(machine):
     if not machine.is_active:
         raise ValidationError("Machine is retired.")
+
+
+def _refuse_if_running_job(machine, attempted):
+    """A machine running a service job is freed only by completing or failing that job.
+
+    Changing the status by hand (or retiring the machine) left the job IN_PROGRESS on a
+    machine the queue then saw as free, so a second job could start on the same hardware.
+    """
+    job = MachineServiceRequest.objects.filter(
+        assigned_machine=machine, status=MachineServiceRequest.Status.IN_PROGRESS
+    ).order_by("pk").first()
+    if job is not None:
+        title = f' "{job.title}"' if job.title else ""
+        raise ValidationError({"status": (
+            f"Service job #{job.pk}{title} is in progress on this machine. "
+            f"Complete or fail that job before you {attempted}."
+        )})
 
 
 def _audit(machine, actor, action, meta=None):
@@ -34,6 +51,8 @@ def set_status(machine, actor, status):
     _retired(machine)
     machine = Machine.objects.select_for_update().get(pk=machine.pk)
     _retired(machine)
+    if status != machine.status and status != Machine.Status.RUNNING:
+        _refuse_if_running_job(machine, "change its status")
     old_status = machine.status
     machine.status = status
     machine.save(update_fields=["status", "updated_at"])
@@ -185,6 +204,7 @@ def retire_machine(machine, actor):
     if not access.can_retire_machine(actor, machine):
         raise PermissionDenied()
     machine = Machine.objects.select_for_update().get(pk=machine.pk)
+    _refuse_if_running_job(machine, "retire it")
     old_status = machine.status
     machine.is_active = False
     machine.status = Machine.Status.OFFLINE

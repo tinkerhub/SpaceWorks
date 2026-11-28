@@ -32,7 +32,7 @@ def render_certificate_pdf(certificate):
     canvas.setLineWidth(1.5)
     canvas.rect(12 * mm, 12 * mm, width - 24 * mm, height - 24 * mm)
     canvas.setFont("CertificateVeraBold", 28)
-    canvas.drawCentredString(width / 2, height - 48 * mm, "Certificate of Attendance")
+    canvas.drawCentredString(width / 2, height - 48 * mm, "Certificate of attendance")
     canvas.setFont("CertificateVera", 14)
     canvas.drawCentredString(width / 2, height - 70 * mm, "This certifies that")
     canvas.setFont("CertificateVeraBold", 24)

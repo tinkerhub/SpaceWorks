@@ -124,7 +124,7 @@ export function OperatorsTab({ machineId, canDelegate, retired = false }: { mach
                 <TD>
                   <span className="flex min-w-0 items-center gap-2.5">
                     <span aria-hidden="true" className="inline-flex"><Avatar name={operator.username} size="sm" /></span>
-                    <span className="truncate font-semibold">{operator.username}</span>
+                    <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{operator.username}</span>
                   </span>
                 </TD>
                 <TD className="min-w-36">

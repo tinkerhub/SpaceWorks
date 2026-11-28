@@ -3,7 +3,7 @@
 
 export const openApiInfo = {
   "title": "Space Works API",
-  "version": "0.9.0"
+  "version": "1.0.0"
 } as const;
 
 export const openApiTags = [
@@ -47,6 +47,7 @@ export const openApiTags = [
   "Ledger",
   "Makerspaces",
   "Member activity",
+  "Member bookings",
   "Member events",
   "Member profile",
   "Memberships",
@@ -89,6 +90,7 @@ export const openApiPaths = [
   "/api/v1/admin/assets/{id}/fix-status",
   "/api/v1/admin/assets/{id}/qr",
   "/api/v1/admin/assets/{id}/qr-history",
+  "/api/v1/admin/assets/{id}/retire",
   "/api/v1/admin/assets/{id}/warranty",
   "/api/v1/admin/audit-logs",
   "/api/v1/admin/backups/{archive_id}/download-url",
@@ -109,6 +111,7 @@ export const openApiPaths = [
   "/api/v1/admin/event-collaborations/{id}/remove/",
   "/api/v1/admin/event-collaborations/{id}/respond/",
   "/api/v1/admin/event-registrations/{id}/approve/",
+  "/api/v1/admin/event-registrations/{id}/cancel/",
   "/api/v1/admin/event-registrations/{id}/correct-attendance/",
   "/api/v1/admin/event-registrations/{id}/mark-attended/",
   "/api/v1/admin/event-registrations/{id}/promote/",
@@ -149,6 +152,8 @@ export const openApiPaths = [
   "/api/v1/admin/inventory/{id}",
   "/api/v1/admin/inventory/{id}/adjust-quantity",
   "/api/v1/admin/inventory/{id}/chain-of-custody",
+  "/api/v1/admin/inventory/{id}/convert-to-quantity",
+  "/api/v1/admin/inventory/{id}/convert-to-units",
   "/api/v1/admin/inventory/{id}/image",
   "/api/v1/admin/inventory/{id}/lending-history",
   "/api/v1/admin/inventory/{id}/needs-fix",
@@ -283,6 +288,7 @@ export const openApiPaths = [
   "/api/v1/admin/makerspace/{makerspace_id}/payments/bulk/mark-offline",
   "/api/v1/admin/makerspace/{makerspace_id}/payments/bulk/waive",
   "/api/v1/admin/makerspace/{makerspace_id}/payments/{payment_id}/mark-offline",
+  "/api/v1/admin/makerspace/{makerspace_id}/payments/{payment_id}/mark-refunded",
   "/api/v1/admin/makerspace/{makerspace_id}/payments/{payment_id}/waive",
   "/api/v1/admin/makerspace/{makerspace_id}/pending-requests",
   "/api/v1/admin/makerspace/{makerspace_id}/presence-sessions/current",
@@ -401,6 +407,7 @@ export const openApiPaths = [
   "/api/v1/admin/spaces/{id}/image/",
   "/api/v1/admin/spaces/{id}/image/finalize/",
   "/api/v1/admin/spaces/{id}/image/presign/",
+  "/api/v1/admin/spaces/{id}/reactivate/",
   "/api/v1/admin/stock-transfers/{id}",
   "/api/v1/admin/stocktakes/{id}",
   "/api/v1/admin/stocktakes/{id}/apply-adjustments",
@@ -468,6 +475,7 @@ export const openApiPaths = [
   "/api/v1/internal/tls-check",
   "/api/v1/member/archived-payments",
   "/api/v1/member/makerspaces/{makerspace_id}/activity",
+  "/api/v1/member/makerspaces/{makerspace_id}/bookings/{id}/cancel/",
   "/api/v1/member/makerspaces/{makerspace_id}/collaborative-events/",
   "/api/v1/member/makerspaces/{makerspace_id}/collaborative-events/{id}/register/",
   "/api/v1/member/makerspaces/{makerspace_id}/directory",
@@ -475,6 +483,7 @@ export const openApiPaths = [
   "/api/v1/member/makerspaces/{makerspace_id}/event-calendar-feed/",
   "/api/v1/member/makerspaces/{makerspace_id}/event-certificates/{id}/download/",
   "/api/v1/member/makerspaces/{makerspace_id}/event-registrations/calendar.ics",
+  "/api/v1/member/makerspaces/{makerspace_id}/event-registrations/{id}/cancel/",
   "/api/v1/member/makerspaces/{makerspace_id}/event-registrations/{id}/feedback/",
   "/api/v1/member/makerspaces/{makerspace_id}/event-registrations/{id}/qr",
   "/api/v1/member/makerspaces/{makerspace_id}/payments",
@@ -483,6 +492,8 @@ export const openApiPaths = [
   "/api/v1/member/makerspaces/{makerspace_id}/profile",
   "/api/v1/member/makerspaces/{makerspace_id}/profile/image",
   "/api/v1/member/makerspaces/{makerspace_id}/referrals",
+  "/api/v1/member/makerspaces/{makerspace_id}/verifications",
+  "/api/v1/member/makerspaces/{makerspace_id}/verifications/{membership_id}/verify",
   "/api/v1/member/makerspaces/{makerspace_id}/waiver",
   "/api/v1/member/makerspaces/{makerspace_id}/waiver/accept",
   "/api/v1/memberships/invitations",
@@ -652,6 +663,7 @@ export type AdminRequestItem = {
   "product_name": string;
   "storage_location": string;
   "tracking_mode": string;
+  "product_is_archived": boolean;
   "requires_asset_qr": boolean;
   "requested_quantity": number;
   "accepted_quantity": number;
@@ -849,6 +861,7 @@ export type AssetGenerate = {
   "serial_numbers"?: Array<string>;
   "print_batch_id"?: number | null;
   "create_print_batch"?: boolean;
+  "add_units"?: boolean;
 };
 
 export type AssetGenerateItem = {
@@ -910,6 +923,7 @@ export type AuthMembership = {
   "actions": Array<string>;
   "can_configure_machine_types": boolean;
   "is_machine_only": boolean;
+  "can_see_machines": boolean;
   "can_refer": boolean;
   "can_verify": boolean;
   "verified_at": string | null;
@@ -918,6 +932,14 @@ export type AuthMembership = {
 };
 
 export type AuthMembershipSourceEnum = "membership" | "organization";
+
+export type AuthOrganization = {
+  "id": number;
+  "name": string;
+  "slug": string;
+  "governance_actions": Array<string>;
+  "organizes_events": boolean;
+};
 
 export type AuthUserPayload = {
   "id": number;
@@ -930,7 +952,10 @@ export type AuthUserPayload = {
   "is_superuser": boolean;
   "must_change_password": boolean;
   "makerspaces": Array<AuthMembership>;
+  "organizations": Array<AuthOrganization>;
   "staff_context"?: StaffContext;
+  "access_status": AccessStatusEnum;
+  "return_only": boolean;
 };
 
 export type AvailabilityEnum = "Available" | "Limited" | "Full";
@@ -1021,6 +1046,10 @@ export type BookableSpaceBookingRules = {
   "approval_mode"?: ApprovalModeEnum;
 };
 
+export type BookableSpaceDeactivate = {
+  "close_future_bookings"?: boolean;
+};
+
 export type BookableSpaceListResponse = {
   "count": number;
   "next"?: string | null;
@@ -1100,6 +1129,7 @@ export type Box = {
   "description"?: string;
   "is_active"?: boolean;
   "qr_code_id": number | null;
+  "held_by_request_id": number | null;
   "created_at": string;
   "updated_at": string;
 };
@@ -1331,6 +1361,7 @@ export type CollaborativeEvent = {
   "host_waiver": HostWaiver | null;
   "organizers": Array<EventOrganizerSummary>;
   "series": Record<string, unknown> | null;
+  "my_registration_status": string | null;
 };
 
 export type CollaborativeEventRegistrationInput = {
@@ -1573,6 +1604,12 @@ export type DirectLoan = {
   "return_items": Array<DirectLoanReturnItem>;
 };
 
+export type DirectLoanDepartedAsset = {
+  "asset_id": number;
+  "asset_tag": string;
+  "status": string;
+};
+
 export type DirectLoanIssue = {
   "borrower_id": number;
   "evidence_id": number;
@@ -1613,6 +1650,7 @@ export type DirectLoanReturnItem = {
   "remaining_quantity": number;
   "tracking_mode": string;
   "assets": Array<DirectLoanReturnAsset>;
+  "departed_assets": Array<DirectLoanDepartedAsset>;
 };
 
 export type DirectLoanUserAttribution = {
@@ -1958,6 +1996,7 @@ export type EventSeriesDetail = {
   "created_by_id": number | null;
   "created_at": string;
   "image_url": string;
+  "can_complete": boolean;
 };
 
 export type EventSeriesListResponse = {
@@ -1972,6 +2011,13 @@ export type EventSeriesMutationResponse = {
   "created_occurrence_ids": Array<number>;
   "removed_occurrence_ids": Array<number>;
   "affected_count": number;
+};
+
+export type EventSeriesSchedulePreview = {
+  "recurrence_changed": boolean;
+  "cancelled_occurrence_count": number;
+  "removed_draft_count": number;
+  "affected_registration_count": number;
 };
 
 export type EventSeriesSummary = {
@@ -1992,6 +2038,8 @@ export type EventSeriesSummary = {
   "last_generation_error_code": string;
   "updated_at": string;
 };
+
+export type EventSeriesUpdateOrPreview = EventSeriesMutationResponse | EventSeriesSchedulePreview;
 
 export type EventSeriesWrite = {
   "title": string;
@@ -2492,6 +2540,9 @@ export type InventoryQuantityAdjustment = {
   "delta_damaged"?: number;
   "delta_lost"?: number;
   "reason": string;
+  "expected_available"?: number;
+  "expected_damaged"?: number;
+  "expected_lost"?: number;
 };
 
 export type Invitation = {
@@ -2511,8 +2562,9 @@ export type InvitationList = {
 };
 
 export type IssueReject = {
-  "item_id": number;
+  "item_id"?: number;
   "broken"?: number;
+  "asset_qr_payload"?: string;
   "disposition"?: DispositionEnum;
 };
 
@@ -2859,6 +2911,7 @@ export type MachineTypeAccess = {
   "effective_config": EffectiveTypeConfig;
   "makerspace": number | null;
   "can_create_machine": boolean;
+  "can_manage_type_pools": boolean;
   "can_manage_public_queue": boolean;
 };
 
@@ -3191,6 +3244,10 @@ export type MemberActivityRow = {
   "verified_members": number;
 };
 
+export type MemberBookingCancelResponse = {
+  "status": Status88cEnum;
+};
+
 export type MemberCalendarFeedIssue = {
   "confirm_bearer_risk": boolean;
 };
@@ -3287,6 +3344,22 @@ export type MemberPayment = {
   "status"?: Status66aEnum;
   "checkout_url": string;
   "created_at": string;
+  "refund_due_at"?: string | null;
+  "refunded_at"?: string | null;
+};
+
+export type MemberPendingVerification = {
+  "membership_id": number;
+  "username": string;
+  "display_name": string;
+  "activated_at": string | null;
+};
+
+export type MemberPendingVerificationPage = {
+  "count": number;
+  "next": string | null;
+  "previous": string | null;
+  "results": Array<MemberPendingVerification>;
 };
 
 export type MemberPresenceActivity = {
@@ -3309,6 +3382,10 @@ export type MemberPrintActivity = {
   "queue_position": number | null;
   "queue_approved_ahead": number | null;
   "queue_awaiting_review_ahead": number | null;
+};
+
+export type MemberRegistrationCancelResponse = {
+  "status": Status88cEnum;
 };
 
 export type MembershipCreate = {
@@ -3354,6 +3431,8 @@ export type MembershipRequest = {
   "decision_note"?: string;
   "created_at": string;
   "decided_at"?: string | null;
+  "claimed": boolean;
+  "approvable": boolean;
 };
 
 export type MembershipRequestCreate = {
@@ -3394,6 +3473,11 @@ export type MemberSignUp = {
 
 export type MemberVerificationAck = {
   "detail": string;
+};
+
+export type MemberVerificationResult = {
+  "membership_id": number;
+  "verified_at": string;
 };
 
 export type MemberWaiverResponse = {
@@ -3499,6 +3583,7 @@ export type MyMembershipRequest = {
 };
   "state": string;
   "kind": string;
+  "claimed": boolean;
 };
 
 export type MyMembershipRow = {
@@ -4168,6 +4253,7 @@ export type PatchedBox = {
   "description"?: string;
   "is_active"?: boolean;
   "qr_code_id"?: number | null;
+  "held_by_request_id"?: number | null;
   "created_at"?: string;
   "updated_at"?: string;
 };
@@ -4541,8 +4627,17 @@ export type PaymentReconciliation = {
   "status": Status66aEnum;
   "amount": string;
   "currency": string;
+  "refund_due_at": string | null;
+  "refunded_at": string | null;
   "created_at": string;
   "updated_at": string;
+};
+
+export type PaymentReconciliationPage = {
+  "count": number;
+  "next": string | null;
+  "previous": string | null;
+  "results": Array<PaymentReconciliation>;
 };
 
 export type PaymentReconciliationReport = {
@@ -4682,6 +4777,7 @@ export type PrinterPool = {
   "opened_at"?: string | null;
   "created_at": string;
   "updated_at": string;
+  "can_change": boolean;
 };
 
 export type PrinterPoolCorrection = {
@@ -6051,6 +6147,18 @@ export type SpaceImageFinalizeRequest = {
   "object_key": string;
 };
 
+export type SpaceImageFlatPresignResponse = {
+  "url": string;
+  "method"?: MethodEnum;
+  "fields"?: {
+  [key: string]: unknown;
+};
+  "headers"?: {
+  [key: string]: unknown;
+};
+  "object_key": string;
+};
+
 export type SpaceImagePresignRequest = {
   "filename": string;
   "content_type": string;
@@ -6096,6 +6204,8 @@ export type StaffPayment = {
   "status"?: Status66aEnum;
   "checkout_url": string;
   "created_at": string;
+  "refund_due_at"?: string | null;
+  "refunded_at"?: string | null;
   "amount": string;
   "currency": string;
 };
@@ -6105,6 +6215,8 @@ export type StaffPaymentSummary = {
   "status": Status66aEnum;
   "amount": string;
   "currency": string;
+  "refund_due_at": string | null;
+  "refunded_at": string | null;
 };
 
 export type StageEnum = "requested" | "claimed" | "preflight" | "quiesced" | "db_restoring" | "objects_restoring" | "validating" | "completed" | "restored_quarantined" | "rolling_back" | "failed" | "aborted";
@@ -6146,9 +6258,13 @@ export type Status66aEnum = "pending" | "paid_online" | "paid_offline" | "waived
 
 export type Status83eEnum = "ok" | "warn" | "error" | "unknown";
 
+export type Status88cEnum = "cancelled";
+
 export type StatusA39Enum = "pending" | "verified" | "failed";
 
 export type StatusB9dEnum = "invited" | "accepted" | "declined";
+
+export type StatusB9fEnum = "draft" | "counting" | "completed" | "approved" | "applied" | "cancelled";
 
 export type StatusE1dEnum = "pending" | "running" | "available" | "failed";
 
@@ -6162,7 +6278,7 @@ export type Stocktake = {
   "id": number;
   "makerspace": number;
   "container"?: number | null;
-  "status"?: StocktakeStatusEnum;
+  "status"?: StatusB9fEnum;
   "started_by"?: number | null;
   "completed_by"?: number | null;
   "approved_by"?: number | null;
@@ -6173,6 +6289,24 @@ export type Stocktake = {
   "lines": Array<StocktakeLine>;
   "can_approve": boolean;
   "can_apply": boolean;
+};
+
+export type StocktakeApplyResult = {
+  "id": number;
+  "makerspace": number;
+  "container"?: number | null;
+  "status"?: StatusB9fEnum;
+  "started_by"?: number | null;
+  "completed_by"?: number | null;
+  "approved_by"?: number | null;
+  "started_at": string;
+  "completed_at"?: string | null;
+  "approved_at"?: string | null;
+  "notes"?: string;
+  "lines": Array<StocktakeLine>;
+  "can_approve": boolean;
+  "can_apply": boolean;
+  "skipped_lines": Array<StocktakeSkippedLine>;
 };
 
 export type StocktakeCreate = {
@@ -6218,7 +6352,13 @@ export type StocktakeScanResult = {
   "status"?: string;
 };
 
-export type StocktakeStatusEnum = "draft" | "counting" | "completed" | "approved" | "applied" | "cancelled";
+export type StocktakeSkippedLine = {
+  "line_id": number;
+  "product_id": number | null;
+  "asset_id": number | null;
+  "label": string;
+  "reason": string;
+};
 
 export type StockTransfer = {
   "id": number;

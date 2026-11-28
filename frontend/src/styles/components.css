@@ -1,140 +1,142 @@
-/* Shared surface classes. The NAMES are a contract with ~1,100 call sites; the look is
-   flat cards (1px soft line, no shadow), pill buttons/chips and sentence-case text.
-   Buttons are a closed family: each carries min-h-11 (44px touch target) and the
-   same focus-visible ring. */
+/* Shared surface classes. The NAMES are a contract with ~1,100 call sites; the look follows Space Works Design
+   System brand B (interaction states) and C (status pills): flat cards with a 1px decorative line, opaque fills with
+   their on-* labels, hover colour-only, explicit opaque disabled states (CR-DISABLED-01). Buttons are a closed
+   family: each carries min-h-11 (44px touch target) and the same focus-visible ring. Press/hover motion is in
+   styles/motion.css. */
 @layer components {
   .blueprint-bg {
     background-color: rgb(var(--color-surface));
-    background-image: radial-gradient(circle, var(--sw-line-strong) 1.5px, transparent 1.6px);
+    background-image: radial-gradient(circle, rgb(var(--color-line)) 1.5px, transparent 1.6px);
     background-size: 16px 16px;
   }
   .skip-link { @apply sr-only; }
   .skip-link:focus-visible {
-    @apply not-sr-only fixed left-3 top-3 z-[100] rounded-full bg-primary px-4 py-2.5 text-sm font-bold text-on-primary shadow-float outline-2 outline-offset-2 outline-focus;
+    @apply not-sr-only fixed left-3 top-3 z-[100] rounded-full bg-primary px-4 py-2.5 text-sm font-bold text-on-primary shadow-overlay outline-2 outline-offset-2 outline-focus;
   }
 
-  .desk-shell { @apply min-h-screen min-w-0 bg-bg text-ink; }
+  .desk-shell { @apply min-h-dvh min-w-0 bg-bg text-ink; }
   .desk-panel {
     @apply min-w-0 rounded-lg border border-line bg-panel;
     overflow-wrap: anywhere;
   }
 
-  /* ---------- Buttons: pills, Figtree 600, sentence case ---------- */
-  .desk-button, .desk-button-primary, .desk-button-secondary, .desk-button-success,
-  .desk-button-warn, .desk-button-danger, .desk-button-ghost {
-    @apply relative inline-flex min-h-11 min-w-0 max-w-full select-none items-center justify-center gap-2 rounded-full border border-transparent px-[18px] py-2 text-[15px] font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed;
+  /* ---------- Buttons: 10px control radius (CR-RADIUS-01), Outfit 600 14/20, sentence case ----------
+     DS tokens component.button: 44px minimum height AND width, 12px inline / 8px block padding; 16px icons beside
+     the 14px label, 20px beside the large 16/24 label (brand spec G). */
+  .desk-button, .desk-button-primary, .desk-button-secondary,
+  .desk-button-success, .desk-button-warn, .desk-button-danger, .desk-button-ghost {
+    @apply relative inline-flex min-h-11 min-w-11 max-w-full select-none items-center justify-center gap-2 rounded-control border border-transparent px-3 py-2 text-sm leading-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed aria-disabled:pointer-events-none aria-disabled:cursor-not-allowed;
     overflow-wrap: anywhere;
-    transition: background-color 180ms var(--sw-ease), border-color 180ms var(--sw-ease),
-      color 180ms var(--sw-ease), box-shadow 180ms var(--sw-ease), transform 120ms var(--sw-ease);
   }
-  :is(.desk-button, .desk-button-primary, .desk-button-secondary, .desk-button-success,
-    .desk-button-warn, .desk-button-danger, .desk-button-ghost):not(:disabled):active {
-    transform: scale(0.98);
+  :is(.desk-button, .desk-button-primary, .desk-button-secondary,
+    .desk-button-success, .desk-button-warn, .desk-button-danger, .desk-button-ghost) svg {
+    @apply size-4 shrink-0;
   }
-  :is(.desk-button, .desk-button-primary, .desk-button-secondary, .desk-button-success,
-    .desk-button-warn, .desk-button-danger, .desk-button-ghost) svg {
-    @apply size-[18px] shrink-0;
-  }
-  .desk-button-sm { @apply min-h-9 px-3.5 py-1.5 text-sm pointer-coarse:min-h-11; }
-  .desk-button-lg { @apply min-h-[52px] px-6 py-3 text-[17px]; }
+  .desk-button-sm { @apply min-h-11 px-3 py-2 text-sm; }
+  .desk-button-lg { @apply min-h-[52px] px-6 py-3 text-base leading-6; }
+  .desk-button-lg svg { @apply size-5; }
 
-  /* Neutral second action: canvas fill, strong line. */
-  .desk-button { @apply border-line-strong bg-panel text-ink hover:bg-bg disabled:text-muted; }
-  /* The one primary action per view (sky accent). */
+  /* Neutral second action: panel fill, essential boundary, hover/pressed neutral layers. */
+  .desk-button { @apply border-line-strong bg-panel text-ink; }
+  .desk-button:not(:disabled):hover { @apply bg-hover; }
+  .desk-button:not(:disabled):active { @apply bg-line; }
+  /* The one primary action per view: Maker Teal. */
   .desk-button-primary { @apply bg-accent text-on-accent; }
-  .desk-button-primary:not(:disabled):hover { @apply bg-accent-bright; }
-  /* Main action on stranger-facing surfaces (public catalogue, member area, kiosk). */
-  .desk-button-secondary { @apply bg-secondary text-on-secondary; }
-  .desk-button-secondary:not(:disabled):hover {
-    background-color: color-mix(in srgb, rgb(var(--color-secondary)) 82%, rgb(var(--color-ink)));
+  .desk-button-primary:not(:disabled):hover { @apply bg-accent-hover; }
+  .desk-button-primary:not(:disabled):active { @apply bg-accent-active; }
+  /* Main action on stranger-facing surfaces (public catalogue, member area, kiosk): DS `brand`
+     (`desk-button-secondary` keeps its pre-DS name; brand spec H.4 calls it desk-button-brand). */
+  .desk-button-secondary { @apply border-brand-boundary bg-brand text-on-brand; }
+  .desk-button-secondary:not(:disabled):hover { @apply bg-brand-hover; }
+  .desk-button-secondary:not(:disabled):active { @apply bg-brand-active; }
+  /* Status actions: solid fills with their on-* labels (same in both themes). */
+  .desk-button-success { @apply bg-success text-on-success; }
+  .desk-button-success:not(:disabled):hover { @apply bg-success-hover; }
+  .desk-button-success:not(:disabled):active { @apply bg-success-active; }
+  .desk-button-warn { @apply bg-warn text-on-warn; }
+  .desk-button-warn:not(:disabled):hover { @apply bg-warn-hover; }
+  .desk-button-warn:not(:disabled):active { @apply bg-warn-active; }
+  /* Destructive opener: the DS danger outline. The filled danger (final confirmation only) is Button `danger-solid`. */
+  .desk-button-danger { @apply border-danger bg-panel text-danger; }
+  .desk-button-danger:not(:disabled):hover { @apply border-danger-hover text-danger-hover; }
+  .desk-button-danger:not(:disabled):active { @apply border-danger-hover bg-hover text-danger-hover; }
+  /* Quiet tertiary: accent ink, soft accent ground on hover. */
+  .desk-button-ghost { @apply px-3 text-accent-ink underline-offset-4; }
+  .desk-button-ghost:not(:disabled):hover { @apply bg-accent-soft underline; }
+  .desk-button-ghost:not(:disabled):active { @apply bg-accent-soft text-ink; }
+  /* Disabled is explicit and opaque (CR-DISABLED-01), for native disabled and a guarded aria-disabled alike. */
+  :is(.desk-button, .desk-button-primary, .desk-button-secondary,
+    .desk-button-success, .desk-button-warn, .desk-button-danger):is(:disabled, [aria-disabled="true"]) {
+    @apply border-line bg-surface text-muted;
   }
-  .desk-button-primary:disabled, .desk-button-secondary:disabled {
-    @apply bg-emphasis text-muted;
-  }
-  /* Soft status actions. */
-  .desk-button-success { @apply bg-success-bg text-success-fg; }
-  .desk-button-success:not(:disabled):hover {
-    background-color: color-mix(in srgb, rgb(var(--color-success)) 45%, rgb(var(--color-panel)));
-  }
-  .desk-button-warn { @apply bg-warning-bg text-warning-fg; }
-  .desk-button-warn:not(:disabled):hover {
-    background-color: color-mix(in srgb, rgb(var(--color-warn)) 50%, rgb(var(--color-panel)));
-  }
-  .desk-button-success:disabled, .desk-button-warn:disabled { @apply bg-emphasis text-muted; }
-  /* Destructive: outline, never a solid fill. */
-  .desk-button-danger {
-    @apply border-danger bg-panel text-danger hover:bg-danger-bg disabled:border-line-strong disabled:bg-panel disabled:text-muted;
-    border-width: 1.5px;
-  }
-  /* Quiet tertiary: no fill, underline on hover. */
-  .desk-button-ghost {
-    @apply px-3 text-ink-secondary underline-offset-4 hover:text-ink hover:underline disabled:text-ink-disabled disabled:no-underline;
-  }
+  .desk-button-ghost:is(:disabled, [aria-disabled="true"]) { @apply text-muted no-underline; }
 
   /* ---------- Navigation ---------- */
   .desk-nav-item {
-    @apply flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-transparent px-3 py-2 text-[15px] font-medium text-ink-secondary transition-colors duration-150 hover:bg-emphasis hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus;
+    @apply flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-transparent px-3 py-2 text-[15px] font-medium text-ink hover:bg-sidebar-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus;
   }
   .desk-nav-item-active {
-    @apply border-line bg-panel font-semibold text-ink shadow-segment hover:bg-panel hover:text-ink;
+    @apply bg-sidebar-active font-semibold text-on-accent hover:bg-sidebar-active hover:text-on-accent;
   }
-  /* Underline tabs. */
+  /* Underline tabs (DS tabs, brand B): muted normal weight at rest, ink semibold with a 2px state-indicator
+     underline when current. The focus ring is inset so the bar's own scroll clipping never hides it. */
   .desk-tab {
-    @apply relative inline-flex min-h-11 flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-1.5 text-[15px] font-semibold text-muted transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-ink-disabled;
+    @apply relative inline-flex min-h-11 flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-1.5 text-[15px] font-normal text-muted hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-muted;
   }
-  .desk-tab-active { @apply border-accent-ink text-ink hover:text-ink; }
+  .desk-tab-active { @apply border-state-indicator font-semibold text-ink hover:text-ink; }
 
   /* ---------- Action rows ---------- */
   .desk-actions button:not([class*="desk-button"]) { @apply min-h-11 px-3.5 py-1.5; }
   .desk-actions button {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-full border border-line-strong px-3 py-1 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-control border border-line-strong px-3 py-1 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-surface disabled:text-muted;
   }
-  .desk-actions button:not([class*="bg-"]) { @apply bg-panel hover:bg-bg; }
+  .desk-actions button:not([class*="bg-"]) { @apply bg-panel hover:bg-hover; }
   .desk-actions button:not([class*="text-"]) { @apply text-ink hover:text-ink; }
-  .desk-actions button[class*="text-danger"] { @apply hover:text-danger; }
-  .desk-actions button[class*="text-accent"] { @apply hover:text-accent; }
-  .desk-actions button[class*="text-muted"] { @apply hover:text-muted; }
+  .desk-actions button[class*="text-danger"] { @apply hover:text-danger-hover; }
+  .desk-actions button[class*="text-accent"] { @apply hover:text-accent-ink; }
+  .desk-actions button[class*="text-muted"] { @apply hover:text-ink; }
   .desk-actions button[class*="text-ink"] { @apply hover:text-ink; }
   .desk-panel-body > button:not([class*="desk-"]):not([class*="text-"]):not([class*="bg-"]),
   .desk-panel-body > div:not(.desk-actions) > button:not([class*="desk-"]):not([class*="text-"]):not([class*="bg-"]) {
-    @apply inline-flex min-h-11 min-w-0 max-w-full items-center justify-center gap-2 rounded-full bg-accent px-[18px] py-2 text-[15px] font-semibold text-on-accent transition-colors hover:bg-accent-bright focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus;
+    @apply inline-flex min-h-11 min-w-0 max-w-full items-center justify-center gap-2 rounded-control bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus;
   }
 
-  /* ---------- Chips and status labels: soft bg + strong fg, always with a word ---------- */
+  /* ---------- Chips and status pills (DS C, CR-STATUS-01): always with a word ---------- */
   .chip, .status-box {
-    @apply inline-flex min-w-0 max-w-full items-center justify-center gap-1 rounded-full border border-transparent bg-surface px-2.5 py-0.5 text-xs font-semibold leading-snug text-ink-secondary;
+    @apply inline-flex min-h-6 min-w-0 max-w-full items-center justify-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-xs font-semibold leading-snug text-ink;
     overflow-wrap: anywhere;
   }
   .status-box { @apply text-center; }
-  .chip-available, .status-box-done { @apply bg-success-bg text-success-fg; }
-  .chip-active, .status-box-active { @apply bg-info-bg text-info-fg; }
-  .status-box-pending { @apply bg-warning-bg text-warning-fg; }
-  .status-box-danger { @apply bg-danger-bg text-danger-fg; }
+  .chip-available, .status-box-done { @apply border-transparent bg-success text-on-success; }
+  .chip-active, .status-box-active { @apply border-transparent bg-info text-on-info; }
+  .status-box-pending { @apply border-transparent bg-warn text-on-warn; }
+  .status-box-danger { @apply border-danger-line bg-panel text-danger; }
   .status-box-current { box-shadow: inset 0 0 0 1.5px currentColor; }
   .status-box-upcoming { @apply border-dashed border-line-strong bg-transparent text-muted; }
 
-  /* ---------- Cards and tables ---------- */
+  /* ---------- Cards and tables: flat, 16px card radius ---------- */
   .blueprint-card {
-    @apply min-w-0 rounded-lg border border-line bg-panel transition-colors duration-150;
+    @apply min-w-0 rounded-lg border border-line bg-panel;
   }
   .blueprint-band {
-    @apply rounded-t-[15px] border-b border-line px-4 py-2 text-xs font-bold uppercase tracking-[0.06em];
+    @apply rounded-t-[15px] border-b border-line px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em];
   }
   .blueprint-media { @apply overflow-hidden border-b border-line bg-surface; }
   /* `relative`: an absolutely positioned child (an sr-only header) must be clipped by this
      scroller; otherwise its containing block is outside and it widens the whole page. */
   .blueprint-table { @apply relative overflow-x-auto rounded-lg border border-line bg-panel; }
   /* Horizontal scroll hint for wide tables: an edge shade appears on whichever side has
-     more columns, and the canvas-coloured covers (attached to the content) hide it at the ends. */
+     more columns, and the panel-coloured covers (attached to the content) hide it at the ends. */
   .sw-scroll-x {
     background:
       linear-gradient(to right, rgb(var(--color-panel)) 30%, rgb(var(--color-panel) / 0)) left center / 2.5rem 100% no-repeat local,
       linear-gradient(to left, rgb(var(--color-panel)) 30%, rgb(var(--color-panel) / 0)) right center / 2.5rem 100% no-repeat local,
-      radial-gradient(farthest-side at 0 50%, rgb(var(--color-ink) / 0.14), transparent) left center / 0.875rem 100% no-repeat scroll,
-      radial-gradient(farthest-side at 100% 50%, rgb(var(--color-ink) / 0.14), transparent) right center / 0.875rem 100% no-repeat scroll,
+      radial-gradient(farthest-side at 0 50%, rgb(var(--shadow-color) / 0.14), transparent) left center / 0.875rem 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgb(var(--shadow-color) / 0.14), transparent) right center / 0.875rem 100% no-repeat scroll,
       rgb(var(--color-panel));
   }
-  .blueprint-table thead { @apply bg-bg text-[13px] text-muted; }
+  /* DS `.col-header`: 14/20 Outfit 600, sentence case, accent ink. */
+  .blueprint-table thead { @apply bg-panel text-sm text-accent-ink; }
   .blueprint-table th { @apply border-b border-line font-semibold; }
-  .blueprint-table tbody tr { @apply transition-colors hover:bg-bg/60; }
+  .blueprint-table tbody tr { @apply hover:bg-hover; }
 }

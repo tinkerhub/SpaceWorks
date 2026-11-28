@@ -86,6 +86,10 @@ export function WalkInMemberForm({ makerspaceId, onCreated, disabled = false, ca
       return staffRequest<WalkInMember>(request.path, { method: "POST", body: request.body });
     },
     onSuccess: async (member, request) => {
+      // The person is committed as a member whatever happens to this form, so the Members
+      // and Users rosters must show them; the borrower list has its own verified read below.
+      void queryClient.invalidateQueries({ queryKey: ["members", request.makerId] });
+      void queryClient.invalidateQueries({ queryKey: ["staff", "memberships", request.makerId] });
       if (!current(request)) return;
       const saved = { member, request };
       // Record the actual POST result before any refresh can fail, pause, or find no option.
@@ -141,14 +145,14 @@ export function WalkInMemberForm({ makerspaceId, onCreated, disabled = false, ca
         </p>
       ) : <>
         <Field label="Name" id="walk-in-name">
-          <Input value={displayName} disabled={disabled || pending} onChange={(event) => { if (creationEditable()) setDisplayName(event.target.value); }} />
+          <Input autoComplete="off" value={displayName} disabled={disabled || pending} onChange={(event) => { if (creationEditable()) setDisplayName(event.target.value); }} />
         </Field>
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="Email" optional id="walk-in-email">
-            <Input type="email" value={email} disabled={disabled || pending} onChange={(event) => { if (creationEditable()) setEmail(event.target.value); }} />
+            <Input type="email" autoComplete="off" value={email} disabled={disabled || pending} onChange={(event) => { if (creationEditable()) setEmail(event.target.value); }} />
           </Field>
           <Field label="Phone" optional id="walk-in-phone">
-            <Input type="tel" value={phone} disabled={disabled || pending} onChange={(event) => { if (creationEditable()) setPhone(event.target.value); }} />
+            <Input type="tel" autoComplete="off" value={phone} disabled={disabled || pending} onChange={(event) => { if (creationEditable()) setPhone(event.target.value); }} />
           </Field>
         </div>
       </>}

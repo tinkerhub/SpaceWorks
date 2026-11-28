@@ -92,7 +92,7 @@ describe("public inventory route and selection ownership", () => {
     mountLending(<PublicInventoryPage />, client);
     fireEvent.click(productCard().getByRole("button", { name: "Add Logic analyzer" }));
     fillContact();
-    fireEvent.click(requestDesk().getByRole("button", { name: "Submit request" }));
+    fireEvent.click(requestDesk().getByRole("button", { name: "Send request" }));
     await waitFor(() => expect(tenantPublicRequest).toHaveBeenCalledTimes(1));
     fireEvent.click(productCard().getByRole("button", { name: "Add Logic analyzer" }));
     await act(async () => { held.resolve({ public_token: "captured-cart-reference", status: "pending_approval" }); });

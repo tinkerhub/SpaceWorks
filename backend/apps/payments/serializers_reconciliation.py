@@ -17,6 +17,8 @@ class PaymentReconciliationSerializer(serializers.ModelSerializer):
             "status",
             "amount",
             "currency",
+            "refund_due_at",
+            "refunded_at",
             "created_at",
             "updated_at",
         )
@@ -34,6 +36,15 @@ class PaymentListFilterSerializer(serializers.Serializer):
     subject_type = serializers.ChoiceField(
         choices=Payment.SubjectType.choices, required=False
     )
+    # True: only charges with a refund still owed (marked due, not yet refunded).
+    refund_owed = serializers.BooleanField(required=False)
+
+
+class PaymentReconciliationPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.CharField(allow_null=True)
+    previous = serializers.CharField(allow_null=True)
+    results = PaymentReconciliationSerializer(many=True)
 
 
 class PaymentBulkActionSerializer(serializers.Serializer):

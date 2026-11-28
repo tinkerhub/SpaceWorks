@@ -130,8 +130,12 @@ def build_dashboard(
         except Exception:
             pass
         try:
+            # Archived items are out of the lending catalogue (and out of the Inventory
+            # tab this tile links to), so an archived item with nothing left is not
+            # "out of stock" -- counting it made archiving look like it changed nothing.
             counts["low_stock"] = InventoryProduct.objects.filter(
                 makerspace=makerspace,
+                is_archived=False,
                 available_quantity=0,
             ).count()
         except Exception:

@@ -5,6 +5,7 @@ import { CheckCircle2, MailCheck, MailWarning } from "lucide-react";
 import { Avatar, Button, Callout, Chip, StatusChip, buttonClasses } from "../../components/ui";
 import { AccountCard } from "../account/AccountCard";
 import { statusLabel, statusTone } from "./memberUi";
+import { formatTime } from "../../lib/format";
 
 export type Membership = {
   makerspace: { slug: string; name: string };
@@ -33,7 +34,7 @@ export function MemberHeaderCard({ spaceName, username, membership, emailVerifie
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="text-body-ui text-ink-muted">Member area</p>
         <h1 className="break-words text-h1 text-ink">{spaceName ?? "Your makerspace access"}</h1>
-        {username ? <p className="truncate text-body-ui text-ink-secondary">Signed in as {username}</p> : null}
+        {username ? <p className="text-body-ui text-ink-secondary [overflow-wrap:anywhere]">Signed in as {username}</p> : null}
         {membership || emailVerified !== undefined ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {membership ? (
@@ -106,7 +107,7 @@ export function MembershipCards({ membership, waiver, presence, accepting, prese
       <AccountCard
         title="Presence"
         description={active
-          ? <>Active until <span className="font-mono">{new Date(presence?.session?.expires_at ?? "").toLocaleTimeString()}</span></>
+          ? <>Active until <span className="font-mono">{formatTime(presence?.session?.expires_at ?? "")}</span></>
           : "No active session."}
         action={(
           <Button disabled={presenceBusy || (!active && !canStartPresence)} loading={presenceBusy} onClick={onTogglePresence}>

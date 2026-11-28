@@ -28,6 +28,11 @@ function overridesFrom(draft: MachineTypeCapabilityConfig, builtin: EffectiveTyp
   };
 }
 
+/** The three settings this form edits, normalised so a draft and a server value compare equal. */
+function settingsKey(config: MachineTypeCapabilityConfig) {
+  return JSON.stringify([config.metering_unit, config.requires_booking === true, config.metering_unit !== "minutes" && config.uses_consumables !== false]);
+}
+
 /** A built-in type's unit, booking and consumables switch, changed for this makerspace only. */
 function BuiltinTypeSettings({ makerspaceId, machineType, showBooking }: { makerspaceId: number; machineType: MachineType; showBooking: boolean }) {
   const queryClient = useQueryClient();
@@ -36,6 +41,15 @@ function BuiltinTypeSettings({ makerspaceId, machineType, showBooking }: { maker
   // A global type's own capability_config IS the built-in default every makerspace inherits.
   const builtin = effectiveConfig({ capability_config: machineType.capability_config });
   const [draft, setDraft] = useState<MachineTypeCapabilityConfig>(current);
+  // The server value the draft was last taken from. When a refetch brings a different one
+  // (another tab, another manager, a reset), follow it -- unless the draft holds unsaved
+  // edits, which must not be silently thrown away. Adjusting state during render, not in an
+  // effect, so the stale value is never painted.
+  const [synced, setSynced] = useState<MachineTypeCapabilityConfig>(current);
+  if (settingsKey(current) !== settingsKey(synced)) {
+    if (settingsKey(draft) === settingsKey(synced)) setDraft(current);
+    setSynced(current);
+  }
   const printer = isBuiltinPrinterType(machineType);
   const save = useMutation({
     mutationFn: (payload: MachineTypeSettings) => setMachineTypeSettings(makerspaceId, machineType.id, payload),

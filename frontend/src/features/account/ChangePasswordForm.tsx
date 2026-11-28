@@ -33,7 +33,7 @@ function generalMessage(error: unknown): string | null {
     return "Too many attempts. Wait a minute and try again.";
   }
   if (fieldMessage(error, "current_password") || fieldMessage(error, "new_password")) return null;
-  return error instanceof Error ? error.message : "Unable to update the password.";
+  return error instanceof Error ? error.message : "Couldn't update the password.";
 }
 
 // `password_not_set`: an account created through a social or identity-provider sign-in has

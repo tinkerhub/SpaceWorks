@@ -87,7 +87,7 @@ export function EventStationSettings({ eventId }: { eventId: number }) {
       {station?.enabled ? (
         <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); reveal.mutate(); }}>
           <label className="sr-only" htmlFor="station-current-password">Current password</label>
-          <div className="min-w-48 flex-1">
+          <div className="w-full sm:w-auto sm:min-w-48 sm:flex-1">
             <PasswordInput id="station-current-password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Current password" />
           </div>
           <Button type="submit" disabled={!password} loading={reveal.isPending}>Reveal PIN</Button>
