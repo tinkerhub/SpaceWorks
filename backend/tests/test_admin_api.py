@@ -295,7 +295,7 @@ def test_bulk_import_apply_maps_full_supported_inventory_fields(monkeypatch):
                 {
                     "Item": "Clamp Meter",
                     "Total": "5",
-                    "Available": "2",
+                    "Available": "5",  # a new item has nothing on loan yet, so all of it is available
                     "Reserved": "0",
                     "Issued": "0",
                     "Damaged": "0",
@@ -334,7 +334,7 @@ def test_bulk_import_apply_maps_full_supported_inventory_fields(monkeypatch):
     assert response.status_code == 200
     assert response.data["applied"] is True
     product = InventoryProduct.objects.get(makerspace=makerspace, name="Clamp Meter")
-    assert product.available_quantity == 2
+    assert product.available_quantity == 5
     assert product.reserved_quantity == 0
     assert product.issued_quantity == 0
     assert product.damaged_quantity == 0

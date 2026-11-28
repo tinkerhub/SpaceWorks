@@ -59,7 +59,7 @@ def _assert_gate_state(makerspace_id):
     ):
         return
     raise SourceMigrationGateClosed(
-        "This makerspace is temporarily frozen for tenant migration.",
+        "This makerspace is temporarily frozen while it is migrated.",
         purpose=gate.purpose,
     )
 

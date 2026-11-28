@@ -74,7 +74,7 @@ def charge_storage_once(evidence, size, *, no_key=False):
         validated_size = finalized_size_bytes(state)
         if not validated_size or type(size) is not int or size != validated_size:
             raise ValidationError(
-                {"size_bytes": "Evidence size must match the positive finalized size."},
+                {"size_bytes": "Evidence size must match the positive finalised size."},
                 code="invalid_evidence_size",
             )
         if state.quota_charged:
@@ -152,7 +152,7 @@ def _recover_or_wait(evidence, max_bytes):
         if final is not None:
             return _complete(evidence.pk, final)
         if time.monotonic() >= deadline:
-            raise FinalizationInProgress("Evidence finalization is already in progress.")
+            raise FinalizationInProgress("Evidence finalisation is already in progress.")
         time.sleep(FINALIZATION_POLL_SECONDS)
 
 

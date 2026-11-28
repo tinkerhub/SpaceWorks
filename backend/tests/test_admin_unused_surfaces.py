@@ -54,7 +54,7 @@ def test_existing_user_change_form_keeps_account_fields_without_django_permissio
         assert f'name="{field}"' in html
     assert "Personal info" in html
     assert "Important dates" in html
-    assert "Space Works Access" in html
+    assert "Space Works access" in html
 
 
 def test_user_admin_has_no_group_filter_or_horizontal_permission_widgets():

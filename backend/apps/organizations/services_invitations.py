@@ -81,7 +81,7 @@ def create_invitation(
     )
     held_governance, held_grants = _authority_actions(actor, membership)
     if not set(proposed_governance).issubset(held_governance):
-        raise PermissionDenied("You cannot grant organization authority you do not hold.")
+        raise PermissionDenied("You cannot grant organisation authority you do not hold.")
     if not set(proposed_grants).issubset(held_grants):
         raise PermissionDenied("You cannot grant makerspace actions you do not hold.")
 

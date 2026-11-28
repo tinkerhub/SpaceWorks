@@ -238,13 +238,15 @@ _COUNTERS: dict[str, Callable[[object], int]] = {
 }
 
 
-def check_quota(makerspace, key, *, adding=1, no_key=False) -> None:
+def check_quota(makerspace, key, *, adding=1, no_key=False, lock=True) -> None:
     """Raise when a managed limit would be exceeded.
 
     The caller must wrap this check and its create operation in
     ``transaction.atomic()`` so the makerspace row lock serializes creators.
     Queue workflows use ``no_key=True`` to preserve audit FK lock compatibility;
-    other callers retain the stronger default row lock.
+    other callers retain the stronger default row lock. ``lock=False`` reads without
+    the row lock, for paths whose lock order forbids makerspace row locks (the
+    Super Admin cross-makerspace QR move); a race there can overshoot by one.
     """
     from apps.makerspaces import limits
 
@@ -258,7 +260,8 @@ def check_quota(makerspace, key, *, adding=1, no_key=False) -> None:
 
     from apps.makerspaces.models import Makerspace
 
-    locked = Makerspace.objects.select_for_update(no_key=no_key).get(pk=makerspace.pk)
+    rows = Makerspace.objects.select_for_update(no_key=no_key) if lock else Makerspace.objects
+    locked = rows.get(pk=makerspace.pk)
     current = counter(locked)
     if current + adding > limit:
         resource = RESOURCE_LABELS.get(key, key.replace("_", " "))

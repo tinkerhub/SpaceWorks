@@ -99,7 +99,8 @@ def test_bulk_import_create_seeds_total_and_available_but_refuses_workflow_bucke
 
     seeded = authenticated_client(admin).post(
         url,
-        {"rows": [{"name": "Loan Kit", "total_quantity": "6", "available_quantity": "2"}]},
+        # A new item has nothing on loan yet, so total and available must match.
+        {"rows": [{"name": "Loan Kit", "total_quantity": "6", "available_quantity": "6"}]},
         format="json",
     )
 
@@ -107,7 +108,7 @@ def test_bulk_import_create_seeds_total_and_available_but_refuses_workflow_bucke
     assert seeded.data["created"] == 1
     product = InventoryProduct.objects.get(makerspace=makerspace, name="Loan Kit")
     assert product.total_quantity == 6
-    assert product.available_quantity == 2
+    assert product.available_quantity == 6
 
     refused = authenticated_client(admin).post(
         url,

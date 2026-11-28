@@ -7,6 +7,7 @@ OBJECT_MUTATION_PARTICIPANTS = {
     "apps.backup.rollback_cleanup._delete_bytes": "Only the two operation-locked rollback_cleanup owners call this helper, after actual known-tenant source fences and frozen receipt binding checks; source_gate_module_guards pins both edges.",
     "apps.events.services_series._update_series": "update_series retains storage_lifecycle and passes its verified guard through inherited image cleanup.",
     "apps.object_storage_admin.StorageDocumentDeleteAdminMixin._release_images": "Guard-checked release_public_image_on_commit refuses missing ownership; delete entry points retain the lifecycle through commit.",
+    "apps.events.services_lifecycle._delete_draft": "The actual delete_draft storage lifecycle retains the source boundary and passes its verified guard to the image release.",
     "apps.events.services_images._remove_image": "The actual remove_image storage lifecycle retains the source boundary and explicit guard.",
     "apps.events.services_images._update_image": "The actual update_image storage lifecycle retains the source boundary and explicit guard.",
     "apps.events.services_series_images._remove_image": "The actual series remove_image wrapper retains the source boundary and guard.",

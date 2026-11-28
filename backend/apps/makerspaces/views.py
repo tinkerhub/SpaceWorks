@@ -114,7 +114,7 @@ class BootstrapView(APIView):
         )
         if makerspace is None:
             return Response(
-                {"detail": "No active tenant frontend matched."},
+                {"detail": "No active makerspace matches this address."},
                 status=status.HTTP_404_NOT_FOUND,
             )
         return Response(bootstrap_payload(makerspace))

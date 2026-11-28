@@ -94,11 +94,13 @@ def test_the_database_allows_only_one_open_dues_charge_per_membership(monkeypatc
     actor = manager(makerspace, "dues-db-manager")
     first = _activate_membership(actor, makerspace, user("dues-db-member"), role(makerspace, "member"), source="open")
     pending = _dues(first).get()
+    # bulk_create skips Payment.save()'s own constraint validation, so this proves the
+    # database index itself refuses a second open charge.
     with pytest.raises(IntegrityError), transaction.atomic():
-        Payment.objects.create(
+        Payment.objects.bulk_create([Payment(
             makerspace=makerspace, subject_type=pending.subject_type, subject_id=pending.subject_id,
             member=pending.member, amount="1.00", currency=pending.currency, created_by=actor,
-        )
+        )])
 
 
 # --- 2. staff-revoked rejoin ---------------------------------------------------

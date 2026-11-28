@@ -84,7 +84,7 @@ class OrganizationAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
             makerspace_id__in=hidden,
         ).exists():
             raise PermissionDenied(
-                "One or more organizations link to a hidden makerspace."
+                "One or more organisations link to a hidden makerspace."
             )
         return super().get_deleted_objects(objs, request)
 
@@ -95,7 +95,7 @@ class OrganizationAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
             organization__in=queryset, makerspace_id__in=hidden
         ).exists():
             raise PermissionDenied(
-                "One or more organizations link to a hidden makerspace."
+                "One or more organisations link to a hidden makerspace."
             )
         super().delete_queryset(request, queryset)
 
@@ -200,7 +200,7 @@ class OrganizationMembershipForm(forms.ModelForm):
         values = set(actions)
         if values & rbac.ROLE_FORBIDDEN_ACTIONS:
             raise forms.ValidationError(
-                "This action cannot be granted through an organization."
+                "This action cannot be granted through an organisation."
             )
         unknown = values - rbac.ALL_ACTIONS
         if unknown:
@@ -213,7 +213,7 @@ class OrganizationMembershipForm(forms.ModelForm):
             # grant something inert; machine scope for organization grants has to be
             # defined before it can be offered.
             raise forms.ValidationError(
-                "manage_machines cannot be granted through an organization yet: "
+                "manage_machines cannot be granted through an organisation yet: "
                 "machine scope is derived from a makerspace membership."
             )
         return sorted(values)

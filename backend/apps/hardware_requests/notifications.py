@@ -216,7 +216,7 @@ def _build_submitted_request_message(request):
         # The same warning the staff console and /control/ carry. Telegram is where a
         # request is FIRST seen, so omitting it here would mean the one surface that
         # reaches staff instantly is the one that implies the contact is trustworthy.
-        lines.append("Contact NOT verified - confirm identity before handing over.")
+        lines.append("Unverified contact — confirm identity before handing over.")
     if request.requested_for:
         lines.append(f"Requested for: {_clamp(request.requested_for, 300)}")
     items = list(request.items.all())
