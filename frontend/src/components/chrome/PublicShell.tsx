@@ -12,10 +12,11 @@ import { SkipLink } from "../SkipLink";
 export function PublicShell({ header, children, width }: { header: ReactNode; children: ReactNode; width?: "xl" }) {
   const chrome = width === "xl" ? ({ "--sw-chrome-max": "1440px" } as CSSProperties) : undefined;
   return (
-    <div className="flex min-h-dvh min-w-0 flex-col bg-bg text-ink" style={chrome}>
+    // A fixed bottom tab bar (the member area on phones) must never cover the footer's last row (DS UX-2.9).
+    <div className="flex min-h-dvh min-w-0 flex-col bg-bg text-ink has-[[data-bottom-tabs]]:pb-[calc(4rem+env(safe-area-inset-bottom))]" style={chrome}>
       <SkipLink />
       {header}
-      <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
+      <main id="main-content" data-sw-main="" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
         {children}
       </main>
       <SiteFooter />

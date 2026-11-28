@@ -69,6 +69,12 @@ describe("ConfirmDialog", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it("makes the destructive confirm the one filled danger action and the opener style stays an outline", () => {
+    renderDialog();
+    expect(screen.getByRole("button", { name: "Delete" })).toHaveClass("bg-danger", "text-on-danger");
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveClass("border-line-strong", "bg-panel");
+  });
+
   it("renders nothing while closed", () => {
     renderDialog({ open: false });
     expect(screen.queryByRole("alertdialog")).toBeNull();

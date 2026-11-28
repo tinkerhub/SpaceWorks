@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.removeItem(SIDEBAR_COLLAPSED_KEY); });
 
-function mountShell(nav: Partial<StaffShellProps["nav"]> = {}, path = "/m/community-lab/admin/inventory") {
+function mountShell(nav: Partial<StaffShellProps["nav"]> = {}, path = "/m/community-lab/admin/inventory", compactNav: StaffShellProps["compactNav"] = "drawer") {
   const onSelectTab = vi.fn();
   const props: StaffShellProps = {
     nav: { activeMakerspaceSlug: makerspace.slug, activeTab: "inventory", allowedTabs: ["inventory", "qr"], guestOnly: false, singleTenantLocked: false, ...nav },
@@ -32,7 +32,7 @@ function mountShell(nav: Partial<StaffShellProps["nav"]> = {}, path = "/m/commun
     },
     activeMakerspaceId: 7, publicPath: "/m/community-lab", workspaceName: makerspace.name,
     user: { username: "space-manager", email_verified: true, role: "staff", is_superuser: false, must_change_password: false, makerspaces: [] },
-    onPasswordChanged: vi.fn(), onSelectTab, children: <button>Panel action</button>,
+    onPasswordChanged: vi.fn(), onSelectTab, compactNav, children: <button>Panel action</button>,
   };
   const client = regressionClient();
   client.setQueryData(machineKeys.types(7), [{ ...serviceType("generic", 12), makerspace: 7 }]);
@@ -84,6 +84,8 @@ describe("StaffShell responsive modal lifecycle", () => {
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Navigation" })).getByRole("link", { name: "QR Tools" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(onSelectTab).toHaveBeenCalledWith("qr");
+    // DS UX-9.11: after choosing a section, focus lands on the new page, not back on the menu button.
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
     expect(screen.getByRole("main").closest('[aria-hidden="true"], [inert]')).toBeNull();
   });
 
@@ -124,4 +126,49 @@ it("mobile queue deep link selects the unified type row and closes the sheet on 
   fireEvent.click(type);
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Navigation" })).not.toBeInTheDocument());
   expect(onSelectTab).toHaveBeenCalledWith("machines");
+});
+
+describe("StaffShell front-desk bottom tabs (DS UX-9.9, ux-spec §2.5)", () => {
+  const desk = { activeTab: "requests", allowedTabs: ["requests", "direct", "handover"], guestOnly: true, activeMakerspaceSlug: undefined };
+
+  it("replaces the drawer with bottom tabs below 1024px and moves the account chip into the top bar", async () => {
+    const { onSelectTab } = mountShell(desk, "/guest-admin/requests", "bottom-tabs");
+    expect(screen.queryByRole("button", { name: "Open navigation menu" })).not.toBeInTheDocument();
+    // The desktop aside stays mounted (CSS-hidden below 1024px), so pick the bar itself.
+    const bar = document.querySelector("[data-bottom-tabs]") as HTMLElement;
+    expect(bar).toHaveAccessibleName("Staff sections");
+    const tabs = within(bar);
+    expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["Requests", "Direct handout", "Job handover"]);
+    expect(tabs.getByRole("link", { name: "Requests" })).toHaveAttribute("aria-current", "page");
+    expect(tabs.getByRole("link", { name: "Job handover" })).toHaveAttribute("href", "/guest-admin/handover");
+    fireEvent.click(tabs.getByRole("link", { name: "Job handover" }));
+    expect(onSelectTab).toHaveBeenCalledWith("handover");
+    // UX-2.9: the main region is padded so the fixed bar never covers its last row.
+    expect(screen.getByRole("main").className).toContain("safe-area-inset-bottom");
+    const triggers = screen.getAllByRole("button", { name: "space-manager, account menu" });
+    const account = triggers[triggers.length - 1];
+    fireEvent.keyDown(account, { key: "Enter" });
+    expect(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+  });
+
+  it("goes back to the sidebar from 1024px", () => {
+    mountShell(desk, "/guest-admin/requests", "bottom-tabs");
+    act(() => media.resize(1100));
+    expect(document.querySelector("[data-bottom-tabs]")).toBeNull();
+    expect(screen.getByRole("main").className).not.toContain("safe-area-inset-bottom");
+  });
+
+  it("keeps the drawer when the console has more than five destinations", () => {
+    mountShell({ ...desk, allowedTabs: ["requests", "direct", "handover", "payments", "notifications", "inventory"] }, "/guest-admin/requests", "bottom-tabs");
+    expect(document.querySelector("[data-bottom-tabs]")).toBeNull();
+    expect(screen.getByRole("button", { name: "Open navigation menu" })).toBeInTheDocument();
+  });
+
+  it("switches the sidebar to a drawer at the 1024px house breakpoint, not 960px", () => {
+    mountShell();
+    act(() => media.resize(1000));
+    expect(screen.getByRole("button", { name: "Open navigation menu" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation menu" }));
+    expect(screen.getByRole("dialog", { name: "Navigation" })).toBeInTheDocument();
+  });
 });

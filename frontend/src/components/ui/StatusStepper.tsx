@@ -2,7 +2,7 @@ import { Check, X } from "lucide-react";
 
 import { StatusChip } from "./Chip";
 
-const STAGES = ["Requested", "Approved", "Collected", "Returned"] as const;
+const STAGES = ["Requested", "Accepted", "Collected", "Returned"] as const;
 
 function statusStageIndex(status: string): number {
   switch (status) {
@@ -30,11 +30,14 @@ export function statusStageLabel(status: string): string {
 
 type StepState = "completed" | "current" | "upcoming" | "issue";
 
+// DS brand spec C (StatusStepper): completed = the solid success mark (both themes, CR-STATUS-01), current =
+// accent-soft with an accent-ink edge and aria-current="step", issue = the danger pill (panel, danger-line, danger
+// text), upcoming = neutral with a dashed edge, so current and upcoming differ by more than colour.
 const markClasses: Record<StepState, string> = {
-  completed: "border-transparent bg-success-bg text-success-fg",
-  current: "border-accent-ink bg-primary text-on-primary",
-  upcoming: "border-dashed border-line-strong bg-canvas text-ink-muted",
-  issue: "border-transparent bg-danger-bg text-danger-fg",
+  completed: "border-transparent bg-success text-on-success",
+  current: "border-accent-ink bg-accent-soft text-accent-ink",
+  upcoming: "border-dashed border-line-strong bg-surface text-ink-muted",
+  issue: "border-danger-line bg-panel text-danger",
 };
 
 function StepBox({ step, label, state }: { step: number; label: string; state: StepState }) {

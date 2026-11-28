@@ -6,7 +6,6 @@ import { useMediaQuery } from "../../lib/useMediaQuery";
 import { DataTableCards, type CardColumn, type DataTablePhoneRole } from "./DataTableCards";
 import { EmptyState } from "./EmptyState";
 import { SkeletonRows } from "./Skeleton";
-import { Spinner } from "./Spinner";
 
 export type DataTableColumn<T> = {
   key: Extract<keyof T, string> | string; header: ReactNode; render?: (row: T) => ReactNode; sortable?: boolean; className?: string;
@@ -25,15 +24,20 @@ const hideLow = (column: { priority?: "low" }) => (column.priority === "low" ? L
 
 export type { DataTablePhoneRole };
 
-// A 16px checkbox inside a 44px hit area (WCAG 2.5.5); the negative margin keeps the cell size.
+// A 16px native checkbox inside a 44px hit area (DS house target); the negative margin keeps the cell size. The
+// mark uses accent ink, the colour that keeps 3:1 against the panel in dark as well as light.
 const checkHit = "-m-3.5 inline-flex cursor-pointer p-3.5";
+const checkMark = "size-4 cursor-pointer accent-accent-ink";
 
 type SortState = { key: string; direction: "asc" | "desc" };
 
 type DataTableProps<T> = {
   columns: DataTableColumn<T>[]; data: T[]; getRowId?: (row: T) => Key; selectedIds?: Key[];
   onSelectionChange?: (ids: Key[]) => void; loading?: boolean; emptyTitle?: string; emptyDescription?: string; emptyAction?: ReactNode;
+  /** Number of placeholder columns while loading; defaults to the table's own columns. */
   skeletonCols?: number;
+  /** Names a row's checkbox ("Select Drill press"); defaults to "Select row <id>". */
+  rowLabel?: (row: T) => string;
   /** Names the table's scroll region (and the phone card list). */
   caption?: string;
   /** Tighter cell padding for wide tables that must fit the desktop content column. */
@@ -53,11 +57,12 @@ export function DataTable<T>({
   skeletonCols,
   caption,
   compact = false,
+  rowLabel,
 }: DataTableProps<T>) {
   const cellX = compact ? "px-3" : "px-4";
-  // Below sm the rows become stacked cards (DS table: no page overflow on phones). Only one
-  // structure is rendered, so controls never appear twice in the DOM.
-  const phone = useMediaQuery("(max-width: 639.98px)");
+  // Below the DS md breakpoint (768px) the rows become stacked cards (DS table: no page overflow; the desktop
+  // table needs 640px of its own). Only one structure is rendered, so controls never appear twice in the DOM.
+  const phone = useMediaQuery("(max-width: 767.98px)");
   const [sort, setSort] = useState<SortState | null>(null);
   const selectedSet = useMemo(() => new Set(selectedIds ?? []), [selectedIds]);
   const visibleIds = useMemo(() => data.map(getRowId), [data, getRowId]);
@@ -93,7 +98,12 @@ export function DataTable<T>({
     onSelectionChange?.([...next]);
   };
 
-  if (!loading && !data.length) return <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />;
+  // DS P17 empty state: one sentence naming the situation and the next step, announced as a status.
+  if (!loading && !data.length) {
+    const message = emptyDescription ? `${emptyTitle.replace(/[.!?]$/, "")}. ${emptyDescription}` : emptyTitle;
+    return <EmptyState message={message} action={emptyAction} />;
+  }
+  const selectName = (row: T, id: Key) => (rowLabel ? rowLabel(row) : `Select row ${String(id)}`);
 
   if (phone) {
     const firstContent = columns.find((column) => column.key !== "actions" && column.phone !== "lead");
@@ -110,6 +120,7 @@ export function DataTable<T>({
         columns={cardColumns}
         rows={sortedData}
         getRowId={getRowId}
+        rowLabel={selectName}
         loading={loading}
         caption={caption}
         selection={selectionEnabled ? { selected: (id) => selectedSet.has(id), onRow: changeRow, all: allSelected, some: someSelected, onAll: changeAll } : undefined}
@@ -136,15 +147,19 @@ export function DataTable<T>({
       className="sw-scroll-x @container relative w-full min-w-0 overflow-x-auto rounded-lg border border-line"
       role={caption ? "region" : undefined}
       aria-label={caption}
+      aria-busy={loading || undefined}
       tabIndex={caption ? 0 : undefined}
     >
+      {/* One named loading status for the whole table; the placeholder rows are decorative. */}
+      {loading ? <p role="status" className="sr-only">Loading</p> : null}
       <table className="w-full min-w-[640px] border-collapse text-left text-body-ui" aria-busy={loading}>
+        {caption ? <caption className="sr-only">{caption}</caption> : null}
         <thead className="bg-panel text-sm text-accent-ink">
           <tr className="border-b border-line">
             {selectionEnabled ? (
               <th className={`w-10 ${cellX} py-3`} scope="col">
                 <label className={checkHit}>
-                  <input ref={selectAllRef} type="checkbox" className="size-4 cursor-pointer accent-accent" aria-label="Select all rows" checked={allSelected} onChange={(event) => changeAll(event.target.checked)} />
+                  <input ref={selectAllRef} type="checkbox" className={checkMark} aria-label="Select all rows" checked={allSelected} onChange={(event) => changeAll(event.target.checked)} />
                 </label>
               </th>
             ) : null}
@@ -166,23 +181,20 @@ export function DataTable<T>({
           </tr>
         </thead>
         <tbody>
-          {loading && skeletonCols ? (
-            <SkeletonRows rows={6} cols={skeletonCols} />
-          ) : loading ? (
-            <tr>
-              <td className="px-4 py-8 text-center" colSpan={columns.length + (selectionEnabled ? 1 : 0)}>
-                <Spinner />
-              </td>
-            </tr>
+          {loading ? (
+            // DS skeleton: placeholder rows in the final table geometry rather than a centred spinner.
+            <SkeletonRows rows={6} cols={skeletonCols ?? columns.length + (selectionEnabled ? 1 : 0)} />
           ) : (
             sortedData.map((row) => {
               const id = getRowId(row);
+              const selected = selectionEnabled && selectedSet.has(id);
               return (
-                <tr key={id} className="border-b border-line last:border-b-0 hover:bg-hover">
+                // DS table row: 48px, panel at rest, hover layer, accent-soft when selected (with its checked box).
+                <tr key={id} className={`h-12 border-b border-line last:border-b-0 ${selected ? "bg-accent-soft" : "hover:bg-hover"}`}>
                   {selectionEnabled ? (
                     <td className={`${cellX} py-3`}>
                       <label className={checkHit}>
-                        <input type="checkbox" className="size-4 cursor-pointer accent-accent" aria-label={`Select row ${String(id)}`} checked={selectedSet.has(id)} onChange={(event) => changeRow(id, event.target.checked)} />
+                        <input type="checkbox" className={checkMark} aria-label={selectName(row, id)} checked={selectedSet.has(id)} onChange={(event) => changeRow(id, event.target.checked)} />
                       </label>
                     </td>
                   ) : null}

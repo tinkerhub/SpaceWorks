@@ -1,6 +1,8 @@
 import type React from "react";
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
+// DS motion/overlays: keeps the layer mounted (inert) while its exit plays; immediate in tests and under reduced motion.
+import { usePresence } from "../../../vendor/spaceworks-design-system/motion/toast/react/usePresence";
 
 import { cn } from "../../lib/cn";
 import {
@@ -34,11 +36,13 @@ export type ModalProps = {
   closeLabel?: string;
 };
 
+// DS dialog widths: `md` is the bounded standard task (max-w-lg) and `xl` the wide-content dialog (max-w-4xl);
+// `sm` and `lg` sit either side of them. Every size is also capped by the viewport (.dialog-panel).
 const sizeClasses: Record<DialogSize, string> = {
   sm: "max-w-[480px]",
-  md: "max-w-[560px]",
+  md: "max-w-lg",
   lg: "max-w-[760px]",
-  xl: "max-w-[960px]",
+  xl: "max-w-4xl",
 };
 
 /**
@@ -113,13 +117,15 @@ export function Modal({
     if (panel && !panel.contains(document.activeElement)) focusFirstDialogElement(panel);
   }, [amTop]);
 
-  if (!open) return null;
+  const presence = usePresence(open);
+  if (!presence.present) return null;
 
   return (
     <div
       ref={layerRef}
-      inert={!amTop}
-      className={cn("dialog-overlay sw-overlay-in fixed inset-0 z-50 grid place-items-center bg-overlay", backdrop === "blur" && "backdrop-blur-sm")}
+      inert={!amTop || presence.closing}
+      data-state={presence.state}
+      className={cn("dialog-overlay sw-fx-fade fixed inset-0 z-50 grid place-items-center bg-overlay", backdrop === "blur" && "backdrop-blur-sm")}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose();
@@ -128,13 +134,14 @@ export function Modal({
     >
       <div
         ref={panelRef}
+        data-state={presence.state}
         role={role}
         aria-modal={amTop ? "true" : undefined}
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          "dialog-panel desk-panel sw-dialog-in relative flex w-full flex-col overflow-y-auto rounded-lg border-line bg-panel text-ink shadow-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+          "dialog-panel desk-panel sw-fx-pop relative flex w-full flex-col overflow-y-auto rounded-lg border-line bg-panel text-ink shadow-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
           sizeClasses[size],
         )}
       >

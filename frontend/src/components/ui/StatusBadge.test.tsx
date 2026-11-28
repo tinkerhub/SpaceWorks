@@ -13,4 +13,15 @@ describe("StatusBadge tones", () => {
     for (const token of chipToneClasses.accent.split(" ")) expect(badge).toHaveClass(token);
     expect(statusToneMap.lost).toBe("danger");
   });
+
+  it("follows the DS domain vocabulary (brand spec C)", () => {
+    expect(statusToneMap.accepted).toBe("info");
+    expect(statusToneMap.reserved).toBe("info");
+    expect(statusToneMap.limited).toBe("emphasis");
+    expect(statusToneMap.pending_approval).toBe("warn");
+    expect(statusToneMap.retired).toBe("neutral");
+    render(<StatusBadge status="limited" label="2 left" />);
+    const badge = screen.getByText("2 left").parentElement as HTMLElement;
+    for (const token of chipToneClasses.emphasis.split(" ")) expect(badge).toHaveClass(token);
+  });
 });

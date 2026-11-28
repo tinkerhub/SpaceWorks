@@ -51,6 +51,20 @@ function useScrollHints<T extends HTMLElement>() {
       observer.disconnect();
     };
   }, [update]);
+  // DS tabs: a narrow bar scrolls internally and keeps the current tab visible. Runs after every render but
+  // only moves when the current tab itself changes, so it never fights a sideways scroll the user made.
+  const lastActive = useRef<Element | null>(null);
+  useEffect(() => {
+    const el = node.current;
+    const active = el?.querySelector('[aria-current="page"], [role="tab"][data-state="active"]');
+    if (!el || !(active instanceof HTMLElement) || active === lastActive.current) return;
+    lastActive.current = active;
+    const tab = active.getBoundingClientRect();
+    const bar = el.getBoundingClientRect();
+    const clear = 48; // clear of the 44px scroll-hint arrow that covers each edge
+    if (tab.left < bar.left + clear) el.scrollLeft += tab.left - bar.left - clear;
+    else if (tab.right > bar.right - clear) el.scrollLeft += tab.right - bar.right + clear;
+  });
   const scroll = (direction: -1 | 1) => {
     const el = node.current;
     if (!el) return;

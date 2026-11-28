@@ -8,7 +8,7 @@ it("cancelled is a neutral terminal status with no collection or request progres
   const label = within(progress).getByText("Cancelled");
   expect(label.parentElement).toHaveClass("bg-surface", "text-ink");
   expect(within(progress).queryByRole("list")).not.toBeInTheDocument();
-  for (const stage of ["Requested", "Approved", "Collected", "Returned"]) {
+  for (const stage of ["Requested", "Accepted", "Collected", "Returned"]) {
     expect(within(progress).queryByText(stage)).not.toBeInTheDocument();
   }
   expect(progress.querySelector('[aria-current="step"]')).toBeNull();
@@ -16,9 +16,9 @@ it("cancelled is a neutral terminal status with no collection or request progres
 
 it("moving from an approved request to cancellation replaces the progress steps", () => {
   const view = render(<StatusStepper status="accepted" />);
-  const approved = screen.getByRole("navigation", { name: "Request status: Approved" });
+  const approved = screen.getByRole("navigation", { name: "Request status: Accepted" });
   expect(within(approved).getAllByRole("listitem")).toHaveLength(4);
-  expect(within(approved).getByText("Approved").parentElement).toHaveAttribute("aria-current", "step");
+  expect(within(approved).getByText("Accepted").parentElement).toHaveAttribute("aria-current", "step");
   view.rerender(<StatusStepper status="cancelled" />);
   expect(screen.getByRole("navigation", { name: "Request status: Cancelled" })).toHaveTextContent("Cancelled");
   expect(screen.queryByRole("listitem")).not.toBeInTheDocument();

@@ -3,6 +3,7 @@ export { Button, buttonClasses } from "./Button";
 export type { ButtonProps, ButtonSize, ButtonVariant } from "./Button";
 export { IconButton, IconLink, iconButtonClasses } from "./IconButton";
 export type { IconButtonSize, IconButtonVariant } from "./IconButton";
+export { TextLink, linkClasses } from "./Link";
 export { BulkActionToolbar } from "./BulkActionToolbar";
 export { Pagination } from "./Pagination";
 

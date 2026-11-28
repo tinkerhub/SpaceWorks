@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
 
 import { Tooltip } from "../../../components/ui";
@@ -11,6 +11,8 @@ import { useMachineTypeNavLinks } from "./useMachineTypeNavLinks";
 import { useNavGroupsOpen } from "./useNavGroupsOpen";
 // The DS sidebar motion template's hook (motion/sidebar): one indicator box slides to the current row.
 import { useSlideIndicator } from "../../../../vendor/spaceworks-design-system/motion/sidebar/react/useSlideIndicator";
+// The DS route-transition link (motion/route-transition): a plain click changes section inside a View Transition.
+import { TransitionLink } from "../../../../vendor/spaceworks-design-system/motion/route-transition/react/TransitionLink";
 
 export type StaffNavProps = {
   activeMakerspaceId?: number;
@@ -97,7 +99,7 @@ function NavGroup({ group, props, activeTypeId, open, onToggle }: NavGroupProps)
           return (
             <li key={`${tab}/${row.subPath ?? ""}`}>
               <RailTip collapsed={collapsed} label={label}>
-                <Link
+                <TransitionLink
                   to={tab === "platform" ? "/admin/platform" : staffTabPath(tab, guestOnly, activeMakerspaceSlug, singleTenantLocked, row.subPath)}
                   onClick={() => onNavigate(tab)}
                   aria-current={active ? "page" : undefined}
@@ -114,7 +116,7 @@ function NavGroup({ group, props, activeTypeId, open, onToggle }: NavGroupProps)
                   <Icon aria-hidden="true" />
                   {collapsed ? null : <span className="min-w-0 flex-1 truncate">{label}</span>}
                   <UnreadBadge count={unread} collapsed={collapsed} />
-                </Link>
+                </TransitionLink>
               </RailTip>
             </li>
           );

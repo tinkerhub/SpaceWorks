@@ -16,6 +16,8 @@ export type StaffAccountMenuProps = {
   canSwitchMakerspace: boolean;
   canPickMakerspace: boolean;
   collapsed: boolean;
+  /** Where the menu opens; the front desk's top-bar avatar opens it downwards. */
+  menuSide?: "top" | "right" | "bottom";
   onOpenAccount: () => void;
   onPickMakerspace: () => void;
   onSelectMakerspace: (id: number) => void;
@@ -32,6 +34,7 @@ export function StaffAccountMenu({
   canSwitchMakerspace,
   canPickMakerspace,
   collapsed,
+  menuSide,
   onOpenAccount,
   onPickMakerspace,
   onSelectMakerspace,
@@ -66,7 +69,7 @@ export function StaffAccountMenu({
         )}
       </MenuTrigger>
       <MenuContent
-        side={collapsed ? "right" : "top"}
+        side={menuSide ?? (collapsed ? "right" : "top")}
         align={collapsed ? "end" : "start"}
         className="min-w-[240px]"
         onCloseAutoFocus={(event) => {

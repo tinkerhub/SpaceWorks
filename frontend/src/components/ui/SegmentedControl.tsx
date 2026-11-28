@@ -15,7 +15,12 @@ type SegmentedControlProps<T extends string> = {
   className?: string;
 };
 
-/** Pill track with 2–4 segments for switching views (List / Calendar). One segment is always on. */
+/**
+ * DS segmented control (docs/components/segmented-control.md): role="radiogroup" of role="radio" options,
+ * 44px options on a surface track with a line edge and 4px padding/gap, the chosen option a panel thumb with an
+ * outline edge, all at the 10px control radius (no shadow). Tab enters at the chosen option; arrows wrap and
+ * select as they move (selection follows focus), Home/End choose the first/last. One option is always on.
+ */
 export function SegmentedControl<T extends string>({ value, onValueChange, options, ariaLabel, size = "md", className }: SegmentedControlProps<T>) {
   return (
     <ToggleGroupPrimitive.Root
@@ -31,8 +36,12 @@ export function SegmentedControl<T extends string>({ value, onValueChange, optio
           value={option.value}
           disabled={option.disabled}
           aria-label={option.ariaLabel}
+          // Arrow-key focus moves (Radix roving focus) also choose the option, as a native radio group does.
+          onFocus={() => {
+            if (!option.disabled && option.value !== value) onValueChange(option.value);
+          }}
           className={cn(
-            "inline-flex min-w-0 items-center justify-center gap-1.5 rounded-sm border border-transparent font-semibold text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-muted data-[state=on]:border-outline data-[state=on]:bg-panel data-[state=on]:text-ink [&_svg]:size-4",
+            "inline-flex min-w-0 items-center justify-center gap-1.5 rounded-control border border-transparent font-semibold text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-muted data-[state=on]:border-outline data-[state=on]:bg-panel data-[state=on]:text-ink [&_svg]:size-4",
             // DS segmented control: 44px options, px-4 py-2.
             size === "sm" ? "min-h-11 min-w-11 px-3 py-2 text-sm" : "min-h-11 min-w-11 px-4 py-2 text-sm",
           )}

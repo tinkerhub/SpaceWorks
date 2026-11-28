@@ -36,7 +36,7 @@ describe("QrScanner pending camera draft", () => {
 
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(getUserMedia).toHaveBeenCalledWith({ video: { facingMode: "environment" } });
-    expect(screen.getByText("Starting camera...")).toBeInTheDocument();
+    expect(screen.getByText("Starting camera…")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     const input = screen.getByRole("textbox", { name: "Type the code" });
     const draft = "  tool-42  ";

@@ -85,7 +85,7 @@ describe("staff sidebar gating", () => {
 
   it("never lists the removed organization pages", () => {
     const nav = renderWorkspace({ actions: [], superadmin: true, modules: [...CORE, "events", "machines"] });
-    expect(nav.queryByRole("link", { name: /organi[sz]ation|organized events/i, hidden: true })).not.toBeInTheDocument();
+    expect(nav.queryByRole("link", { name: /organi[sz]ation|organi[sz]ed events/i, hidden: true })).not.toBeInTheDocument();
     expect(nav.getByRole("link", { name: "Events" })).toBeInTheDocument();
     expect(nav.getByRole("link", { name: "Machines" })).toBeInTheDocument();
   });

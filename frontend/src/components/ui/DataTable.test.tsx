@@ -40,6 +40,37 @@ describe("DataTable", () => {
     expect(screen.getByRole("region", { name: "Inventory" })).toBeInTheDocument();
   });
 
+  it("names the table, marks selected rows and labels row checkboxes by object", () => {
+    stubPhone(false);
+    render(
+      <DataTable columns={columns} data={rows} caption="Inventory" selectedIds={[2]} onSelectionChange={() => undefined}
+        rowLabel={(row) => `Select ${row.name}`} />,
+    );
+
+    expect(screen.getByRole("table", { name: "Inventory" })).toBeInTheDocument();
+    const selected = screen.getByRole("checkbox", { name: "Select Arduino Uno" });
+    expect(selected).toBeChecked();
+    expect(selected.closest("tr")).toHaveClass("bg-accent-soft");
+    expect(screen.getByRole("checkbox", { name: "Select Soldering iron" }).closest("tr")).not.toHaveClass("bg-accent-soft");
+  });
+
+  it("shows placeholder rows with one loading status instead of a spinner", () => {
+    stubPhone(false);
+    const { container } = render(<DataTable columns={columns} data={[]} loading caption="Inventory" />);
+
+    expect(screen.getByRole("status")).toHaveTextContent("Loading");
+    expect(screen.getByRole("region", { name: "Inventory" })).toHaveAttribute("aria-busy", "true");
+    expect(container.querySelectorAll('tbody tr[aria-hidden="true"]')).toHaveLength(6);
+  });
+
+  it("says why it is empty in one sentence (DS P17)", () => {
+    stubPhone(false);
+    render(<DataTable columns={columns} data={[]} emptyTitle="No categories yet" emptyDescription="Add one above." />);
+
+    expect(screen.getByRole("status")).toHaveTextContent("No categories yet. Add one above.");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
   it("renders one labelled card per row on phones, keeping every column and action", () => {
     stubPhone(true);
     render(<DataTable columns={columns} data={rows} caption="Inventory" />);

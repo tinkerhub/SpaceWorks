@@ -1,7 +1,7 @@
 import type { Key, ReactNode } from "react";
 import { useId } from "react";
 
-import { Spinner } from "./Spinner";
+import { Skeleton } from "./Skeleton";
 
 /**
  * How a column shows in the phone card (DS table "phone roles"): `lead` sits beside the title
@@ -19,6 +19,8 @@ type DataTableCardsProps<T> = {
   columns: CardColumn<T>[];
   rows: T[];
   getRowId: (row: T) => Key;
+  /** The row checkbox's accessible name. */
+  rowLabel: (row: T, id: Key) => string;
   loading: boolean;
   caption?: string;
   selection?: {
@@ -31,28 +33,29 @@ type DataTableCardsProps<T> = {
   sort?: { value: string; options: SortOption[]; onChange: (value: string) => void };
 };
 
-// The checkbox keeps a 44px hit area (DS house target) without growing the card.
+// The checkbox keeps a 44px hit area (DS house target) without growing the card; accent ink keeps the mark 3:1.
 const checkHit = "-m-3 inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center p-3";
+const checkMark = "size-4 cursor-pointer accent-accent-ink";
 
 /**
  * The phone layout of DataTable: one card per row with every column kept, laid out by its
  * phone role. Sorting moves to a select and select-all to a checkbox above the list, so no
- * table feature is lost below the sm breakpoint.
+ * table feature is lost below the md breakpoint.
  */
-export function DataTableCards<T>({ columns, rows, getRowId, loading, caption, selection, sort }: DataTableCardsProps<T>) {
+export function DataTableCards<T>({ columns, rows, getRowId, rowLabel, loading, caption, selection, sort }: DataTableCardsProps<T>) {
   const sortId = useId();
   const by = (role: DataTablePhoneRole) => columns.filter((column) => column.phone === role);
   const [lead, titles, statuses, details, actions] = [by("lead"), by("title"), by("status"), by("detail"), by("actions")];
 
   return (
-    <div className="grid min-w-0 gap-3" aria-busy={loading}>
+    <div className="grid min-w-0 gap-3" aria-busy={loading || undefined}>
       {selection || sort ? (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {selection ? (
             <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-ink">
               <input
                 type="checkbox"
-                className="size-4 cursor-pointer accent-accent"
+                className={checkMark}
                 checked={selection.all}
                 ref={(node) => { if (node) node.indeterminate = selection.some && !selection.all; }}
                 onChange={(event) => selection.onAll(event.target.checked)}
@@ -71,17 +74,29 @@ export function DataTableCards<T>({ columns, rows, getRowId, loading, caption, s
         </div>
       ) : null}
       {loading ? (
-        <div className="grid place-items-center rounded-lg border border-line bg-panel py-8"><Spinner /></div>
+        // DS skeleton: one named status, then decorative cards in the final card geometry.
+        <div className="grid min-w-0 gap-3">
+          <p role="status" className="sr-only">Loading</p>
+          {[0, 1, 2].map((index) => (
+            <div key={index} aria-hidden="true" className="grid gap-3 rounded-lg border border-line bg-panel p-4">
+              <Skeleton className="h-5 w-2/3" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-1/2" />
+            </div>
+          ))}
+        </div>
       ) : (
         <ul aria-label={caption} className="grid min-w-0 gap-3">
           {rows.map((row) => {
             const id = getRowId(row);
+            const selected = selection?.selected(id) ?? false;
             return (
-              <li key={id} className="grid min-w-0 gap-3 rounded-lg border border-line bg-panel p-4 [overflow-wrap:anywhere]">
+              // A selected card takes the DS selected-row ground (accent-soft) beside its checked box.
+              <li key={id} className={`grid min-w-0 gap-3 rounded-lg border border-line p-4 [overflow-wrap:anywhere] ${selected ? "bg-accent-soft" : "bg-panel"}`}>
                 <div className="flex min-w-0 items-start gap-3">
                   {selection ? (
                     <label className={checkHit}>
-                      <input type="checkbox" className="size-4 cursor-pointer accent-accent" aria-label={`Select row ${String(id)}`} checked={selection.selected(id)} onChange={(event) => selection.onRow(id, event.target.checked)} />
+                      <input type="checkbox" className={checkMark} aria-label={rowLabel(row, id)} checked={selected} onChange={(event) => selection.onRow(id, event.target.checked)} />
                     </label>
                   ) : null}
                   {lead.map((column) => <div key={column.key} className="shrink-0">{column.cell(row)}</div>)}
