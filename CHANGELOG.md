@@ -11,6 +11,53 @@ generation stopped afterwards, so **0.3.0 through 0.5.1 were never recorded here
 window see `git log` and the condensed changelog in `CLAUDE.md`, which also carries the design
 rule each change introduced.
 
+## 1.0.0 (2026-11-27)
+
+TinkerHub's edition of Space Works reaches 1.0. Every decision taken for this release, with who took it,
+is in [`DECISIONS.md`](DECISIONS.md); operator steps are in the 1.0.0 entries of the
+[upgrade notes](docs/self-hosting.md#upgrade-notes-manual-steps-per-release). Migrations:
+`events/0023`, `machines/0027`, `payments/0015`, `payments/0016` — rehearsed against data shaped like the
+live deployment with `scripts/check-upgrade-from-main.sh`.
+
+### Inventory
+* Convert items between quantity and unit tracking, retire units, and **Add units** that really adds
+  stock on unit-tracked items (the "can't change count" bug).
+* Every stock change refreshes every screen that shows stock (dashboard, fix shelf, lists, item editor,
+  public catalogue), enforced by a guard test.
+* Quantity audit: stale or repeated "Set available" is refused (409 `stale_count`), bounded inputs,
+  quota checks at every creation point, archived-item rules, triage settles only quarantined stock,
+  stocktake skips converted lines and can be self-approved, one request per container.
+* 200+ end-to-end tests over every inventory edit path, per role, plus randomized sequences.
+
+### Requests, handover and check-in
+* Desk-order handover dialogs, correct quantities, one return flow, "Accepted" wording everywhere.
+* Return-only roles can list what they may take back; restricted members get a return-only sign-in;
+  checkout and desk handout re-check borrower standing inside the transaction.
+* Check-in: honest outage / not-configured / rate-limit messages, the per-person budget is charged only
+  after a name matches, stale-mode forms get 409 `request_mode_changed`.
+
+### Events, bookings, payments, membership, organizations
+* Members and staff can cancel event registrations (staff cancels email the member); re-registering
+  raises a fresh charge; paid cancellations are marked refund-owed with a staff "Mark refunded".
+* Draft events can be cancelled or deleted, booking spaces reactivated, members cancel their bookings.
+* The member list of members-only and partner events shows the member's own registration instead
+  of offering Register again.
+* Membership dues per activation, approved rejoin after revocation, invitations accepted before
+  approval, a verifier screen, and an organization console.
+
+### Machines
+* Busy machines queue specific service requests; type-wide pool controls are limited to type-level
+  staff; per-machine staff manage every setting of their machine.
+
+### Console, design and docs
+* The Space Works design system (submodule `frontend/vendor/spaceworks-design-system`, v2.6.0):
+  colours, open-licence fonts (Outfit, Unbounded — no Gilroy), components, layouts, voice, the animated
+  box-open logo, motion and delight effects; `/control/`, emails and link previews branded. The favicon
+  stays the Tinker Space Inventory tile.
+* Phone layouts throughout (table cards, bottom tabs, sheets, toasts that never cover a sheet's main
+  button), role-by-role feature placement, the `/control/` sidebar grouped by task, and a README
+  following the official project with new 1.0.0 screenshots.
+
 ## 0.7.5 (2026-08-11)
 
 ### Features

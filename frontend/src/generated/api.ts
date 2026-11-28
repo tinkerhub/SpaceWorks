@@ -3,7 +3,7 @@
 
 export const openApiInfo = {
   "title": "Space Works API",
-  "version": "0.9.0"
+  "version": "1.0.0"
 } as const;
 
 export const openApiTags = [
@@ -954,6 +954,8 @@ export type AuthUserPayload = {
   "makerspaces": Array<AuthMembership>;
   "organizations": Array<AuthOrganization>;
   "staff_context"?: StaffContext;
+  "access_status": AccessStatusEnum;
+  "return_only": boolean;
 };
 
 export type AvailabilityEnum = "Available" | "Limited" | "Full";
@@ -1127,6 +1129,7 @@ export type Box = {
   "description"?: string;
   "is_active"?: boolean;
   "qr_code_id": number | null;
+  "held_by_request_id": number | null;
   "created_at": string;
   "updated_at": string;
 };
@@ -1358,6 +1361,7 @@ export type CollaborativeEvent = {
   "host_waiver": HostWaiver | null;
   "organizers": Array<EventOrganizerSummary>;
   "series": Record<string, unknown> | null;
+  "my_registration_status": string | null;
 };
 
 export type CollaborativeEventRegistrationInput = {
@@ -2907,6 +2911,7 @@ export type MachineTypeAccess = {
   "effective_config": EffectiveTypeConfig;
   "makerspace": number | null;
   "can_create_machine": boolean;
+  "can_manage_type_pools": boolean;
   "can_manage_public_queue": boolean;
 };
 
@@ -4248,6 +4253,7 @@ export type PatchedBox = {
   "description"?: string;
   "is_active"?: boolean;
   "qr_code_id"?: number | null;
+  "held_by_request_id"?: number | null;
   "created_at"?: string;
   "updated_at"?: string;
 };
@@ -4771,6 +4777,7 @@ export type PrinterPool = {
   "opened_at"?: string | null;
   "created_at": string;
   "updated_at": string;
+  "can_change": boolean;
 };
 
 export type PrinterPoolCorrection = {

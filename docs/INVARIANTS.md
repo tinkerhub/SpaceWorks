@@ -1456,10 +1456,23 @@ excluded because their identity is the roster match, shown as **Checked in**, no
 - **Cross-makerspace quantity transfers** match destination categories by their local slug, never a
   foreign category FK. A missing destination match remains uncategorized. Missing/foreign stock
   references return scoped 404s and roll back the entire operation.
-- **Stocktake approve/apply**: superadmin, or a `manage_makerspace` holder who is not the stocktake's
-  `completed_by`; legacy rows with no completer stay superadmin-only. The rule lives in
-  `operations/stocktake_authority.py`, is enforced inside the locked services (so `/control/` obeys it) and
-  is exposed as `can_approve`/`can_apply`.
+- **Stocktake approve/apply**: any `manage_makerspace` holder in the stocktake's makerspace (superadmin
+  included, except where the makerspace is hidden from them), **including the person who completed the
+  count** — the owner chose self-approval over the former four-eyes rule (2026-11), and rows with no
+  recorded completer follow the same rule. Accountability is the record, not a second person:
+  `completed_by` and `approved_by` are both kept and the `stocktake.approved` audit entry carries
+  `completed_by_id` beside the approving actor. The rule lives in `operations/stocktake_authority.py`, is
+  enforced inside the locked services (so `/control/` obeys it) and is exposed as `can_approve`/`can_apply`.
+- **One request per box.** A container assigned to an open request (`accepted`, `issued` or
+  `partially_returned`) cannot be assigned to another until that request is returned, closed with issue or
+  cancelled (cancellation clears the assignment). `handover_workflow.assign_box` refuses under the box row
+  lock: another request holding it as **accepted** is a 400 `box_validation_error`, one with it **out on
+  loan** a 409 `box_unavailable`; both name the other request number. It is deliberately *not* a DB
+  constraint: shared accepted assignments made before the rule (2026-11) still exist, so re-scanning the
+  box a request already holds is allowed and those pairs still issue and return — the older
+  `uniq_active_loan_per_box` constraint still lets only one of them be out at a time. The holding statuses
+  and the holder lookup live in `hardware_requests/box_holding.py`; the container list/detail expose the
+  holder as `held_by_request_id`, which the issue form's container picker uses to disable held boxes.
 - **Bulk import** refuses reserved/issued/damaged/lost columns on create, bounds quantities, and attaches
   `image_key` through `public_image_attach.finalize_product_image`. A **create** row with
   `tracking_mode=individual` must carry `total_quantity`/`available_quantity` of 0 (per-row error otherwise,
@@ -1739,9 +1752,31 @@ Moved here from "Hard Rules", where it had been appended and had grown to ~430 l
     reaches a pool scoped to a machine type through a link to *any one machine* of that type, which
     is right for reading it and for drawing from it on that machine. Correcting/restocking it or
     flipping its public visibility (`_mutable_pool` in `views_machine_service_printer.py`) also
-    requires `access.can_create_machine` on the pool's type — the same rule as pricing and machine
-    creation, because that stock serves every machine of the type. Machine-specific and
-    makerspace-shared pools keep the `scoped_pools` rule.
+    requires `consumable_scope.can_manage_type_pools` (which is `access.can_create_machine`) on the
+    pool's type — the same rule as pricing and machine creation, because that stock serves every
+    machine of the type. **Creating** a type-wide pool needs it too (2026-11): `_scoped_types` reaches a
+    type through one linked machine, which used to let a single-machine role add type-wide stock it
+    could then not adjust. Machine-specific and makerspace-shared pools keep the `scoped_pools` rule,
+    so a single-machine role still creates stock with `machine_id` for its own machine.
+  - **The console hides what the pool endpoints refuse (owner decision, 2026-11).** The machine-type
+    list carries `can_manage_type_pools` (the batched twin of `can_manage_type_pools`, equal to
+    `can_create_machine`), and every staff pool row carries `can_change`
+    (`consumable_scope.can_change_pool`, the exact `_mutable_pool` rule). `ConsumablePoolList` shows
+    Adjust stock / Visible to requesters only where `can_change` holds, and `MachineTypePage` shows the
+    type-wide create form only with `can_manage_type_pools`; without it the form creates
+    machine-specific stock for the type's machines the caller can edit, and is absent when there are
+    none. `tests/machines/test_type_pool_capability_flag.py` pins each flag to the endpoint outcome.
+  - **Per-machine staff run EVERY setting of their machine; type-wide settings stay type-wide.** A
+    `RoleMachineScope` link satisfies `covers_machine`, so `is_machine_admin`/`can_manage_machine`
+    and every surface built on them (details, status, publicity, usage and error logs, machine-level
+    consumable links, operators, documents, image, retire/unretire, maintenance, warranty,
+    machine-specific stock, manual usage, and that machine's bucket queue) already accept it — audited
+    2026-11, no per-machine surface required a type link. What stays type-scoped: registering a
+    machine of the type, type-wide stock, type pricing, the public printer queue setup, and type
+    configuration (Space Manager). A pooled-queue job with no machine assigned is type-wide work and
+    stays invisible to a single-machine role until it is assigned to its machine. Pinned three ways
+    (own machine allowed, another machine of the same type refused, type-wide refused) by
+    `tests/machines/test_single_machine_settings_matrix.py`.
   - **The machine team's inventory exception: the count-consumable picker.**
     `MachineConsumableCandidatesView` lists every non-archived quantity-tracked product in the
     makerspace, non-public ones included, **without** `VIEW_INVENTORY` — the default Machine
@@ -1829,6 +1864,17 @@ Load-bearing console details:
   space or is global. The built-in printer also requires `printing`, including legacy machine-id
   submissions. Never publish private hardware as a side effect. Catalog GET never writes; only
   type id/name/icon, printer flag, safe file policy and compatible public material choices leave it.
+- **A request aimed at ONE machine QUEUES while that machine is busy (owner decision, 2026-11).**
+  `service_workflow.submit` on a machine target (the public legacy `machine_id` path and the staff
+  create-for-member route) used `_require_available`, so it 409'd unless the machine was idle while a
+  pooled type proposal was accepted. It now uses `_require_queueable`, and the default bucket
+  `get_or_create_default_bucket`, both on `models_service_requests.machine_accepts_queued_requests`
+  (the one rule — the bucket helper had its own idle-only check): idle, running and reserved
+  machines accept a PENDING request in that machine's default bucket with `assigned_machine` set, so
+  it lists under that machine (`?machine=` filter, machine-scoped staff) and ranks in the bucket's
+  queue positions. **Start still requires idle** (`_require_available` in `start`), and a retired,
+  maintenance or offline machine still refuses submission with `service_machine_unavailable` — those
+  are out of service, not busy. Identity, check-in, throttle, module and audit rules are unchanged.
 - **The staff start form follows the request's server-reported `allocation_policy`.** Only an
   explicit `first_idle` permits a blank machine for either printers or other types. Staff selection,
   legacy buckets, unknown/missing policy and drafts whose row left the list require a specific
@@ -2422,6 +2468,15 @@ Load-bearing console details:
   route (`admin/event-registrations/<pk>/cancel/`, `_manageable_registration`). It re-checks the module
   under the event lock (event → makerspace order). `before_start=True` (member route only) refuses once
   `event.starts_at` has passed; staff may still cancel. Ported from upstream `8491a867`.
+- **Only staff cancellations email the registrant (owner decision, 2026-11).** The staff route passes
+  `notify_registrant=True`; the member route never does, so self-cancel sends no email. `cancel()` of a
+  PUBLISHED event emails every PENDING_APPROVAL/REGISTERED/WAITLISTED registrant, regardless of
+  `notify` (that flag only folds a series' STAFF alert). Both go through
+  `events/notifications_registrant.py`: scheduled on commit after the charge is released (so a paid place
+  reads refund-owed), rendered from the `events`/`requester` templates `registration_cancelled` and
+  `cancelled`, and sent with `dispatch_email` (the `email` module gate and EmailLog apply), never through
+  `notify_lifecycle` — the Events channel-matrix row stays a staff-alert switch, and the staff alerts are
+  not duplicated. Each registrant's send is fail-safe on its own.
 - **Drafts: cancel, or delete only when unreferenced.** `cancel()` accepts DRAFT (no notification —
   it was never public). `delete_draft` refuses a non-draft, a series date (the series schedule owns
   those) and any draft with a registration or check-in event, releasing the image key on commit under
@@ -3342,8 +3397,37 @@ may still return their OWN public self-checkout loan (and obtain the return-evid
 view and the evidence-URL view for `evidence_type="return"`. Checkout, issue evidence, borrow requests
 and machine jobs stay refused. SUSPENDED and inactive accounts stay refused everywhere. The return keeps
 every other rule unchanged: return photo, remark, loan ownership (`RequesterBlocked`), scans and the
-`public_tool.returned` audit entry. A restricted MEMBER still cannot sign in or refresh, so in practice
-only an access token issued before the restriction reaches this path; the desk remains their route.
+`public_tool.returned` audit entry. A restricted MEMBER reaches this path through a **return-only
+session** (below); self-checkout CHECKOUT re-checks standing on a locked row (below).
+
+**A RESTRICTED member signs in to a return-only session (owner decision, 2026-11).** Password login,
+the browser refresh and browser (web-delivery, member-surface) social/OIDC login admit a RESTRICTED
+account that holds **no staff authority anywhere** (`restricted_session.holds_staff_authority`:
+superuser/`is_staff`/staff role, any active membership with actions, org authority or governance).
+SUSPENDED, inactive and tenant-dump accounts, RESTRICTED staff, native device grants and phone login keep
+the old refusal. The session is confined centrally in `SpaceWorksJWTAuthentication`, keyed on the
+account's **current** `access_status` read from the user row on every request -- not on a token claim --
+so restricting a signed-in member narrows their live session at once and restoring them widens it
+again. `restricted_session.RETURN_ONLY_ROUTES` (by URL name + method) is the whole allowlist: `auth-me`,
+`auth-logout`, `hardware_requests:own-requests` (its `require_history_account(..., allow_restricted=True)`),
+`public-tool-evidence-url` (the view still admits only `evidence_type="return"`), `public-tool-return`,
+and `presence-start`/`-current`/`-end` (a member return requires an open presence session). A read of a
+view whose `permission_classes` are all `AllowAny`, any claim-matrix `AnonymousRead` route, and
+`auth-login` are served **anonymously** (the bearer ignored), so public pages keep working while signed
+in. Every other route answers **403 `{"detail": "Account access is restricted.", "code":
+"account_restricted"}`** before the view runs. Do not add a route to the allowlist that lets the member
+borrow, submit, register, pay or change identity; each listed view must still enforce ownership itself.
+`user_payload` carries `access_status` and `return_only`; the SPA's member area renders the
+restricted landing (`RestrictedMemberArea`) on the `account_restricted` 403.
+
+**Self-checkout CHECKOUT re-checks standing at checkout time.** The view guard
+(`require_active_member_presence`, or check-in principal resolution) reads the account row on every
+request, and `self_checkout_workflow.checkout_tool` repeats it as the first step of its transaction:
+`self_checkout_standing.require_borrowing_standing` locks the user row `FOR NO KEY UPDATE` and applies
+`presence.guard.has_account_standing` (the same predicate the desk handout's
+`require_eligible_borrower` uses), raising `RequesterBlocked` (403 `requester_blocked`). The lock orders
+the checkout against a concurrent restriction (a single UPDATE of that row), so a loan is never written
+for an account restricted before it committed. Returns never call it.
 
 **Principals are per-person, never the shared anonymous sentinel.** `CheckinIdentity` maps one
 upstream mid to one walk-in `User`. This is not a preference — four mechanisms break without it:

@@ -8,7 +8,7 @@
 <p><b>Run the space, not spreadsheets.</b> Inventory, machines, events, bookings and members in one self-hosted place, with a trail behind every handover.</p>
 
 <p>
-  <a href="docs/self-hosting.md#upgrade-notes-manual-steps-per-release"><img src="https://img.shields.io/badge/version-0.9.0-006E63?style=flat-square&labelColor=142C2A" alt="Version 0.9.0" /></a>
+  <a href="docs/self-hosting.md#upgrade-notes-manual-steps-per-release"><img src="https://img.shields.io/badge/version-1.0.0-006E63?style=flat-square&labelColor=142C2A" alt="Version 1.0.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0--or--later-006E63?style=flat-square&labelColor=142C2A" alt="Licence: AGPL-3.0-or-later" /></a>
 </p>
 
@@ -38,22 +38,22 @@ audit scope. Each space turns on only the modules it uses. Space Works started i
 
 ## A look around
 
-Captured from this edition with synthetic demonstration data in October 2026, before it adopted the
-Space Works design system, so colours, type and the staff sidebar have changed since. The
-[screenshot gallery](docs/screenshots/README.md) lists every capture.
+Captured from 1.0.0 with synthetic demonstration data in November 2026, in the Space Works design system.
+GitHub shows the dark captures when your theme is dark. The [screenshot gallery](docs/screenshots/README.md)
+lists every capture, including the October 2026 set from before the design system.
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/screenshots/2026-10/public-inventory.jpg" alt="A makerspace's public inventory page: search, filter chips, item cards with availability and quantity pickers, and a member borrowing panel." width="480"><br><b>Browse a space's tools and request them online</b></td>
-<td width="50%" valign="top"><img src="docs/screenshots/2026-10/public-checkin-focused.jpg" alt="The public inventory in check-in mode: a Borrow with check-in panel asking for the visitor's name as it appears in TinkerHub, with the selected equipment and a request purpose." width="480"><br><b>Borrow by checking in, with no member account</b></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/2026-11/public-catalogue-dark.png"><img src="docs/screenshots/2026-11/public-catalogue-light.png" alt="A makerspace's public inventory: search, category chips, item cards with availability, and the member borrowing panel." width="480"></picture><br><b>Browse a space's tools and request them online</b></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/2026-11/staff-dashboard-dark.png"><img src="docs/screenshots/2026-11/staff-dashboard-light.png" alt="The staff dashboard: tiles for requests awaiting issue, pending payments, overdue loans, problem reports, prints and maintenance." width="480"></picture><br><b>See what needs attention right now</b></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/screenshots/2026-10/staff-requests.jpg" alt="The staff Requests page with a request pending review (Accept and Reject actions) and an approved request ready for handover (Issue action)." width="480"><br><b>Review, issue and take back borrow requests</b></td>
-<td width="50%" valign="top"><img src="docs/screenshots/2026-10/staff-direct-handout.jpg" alt="The staff Direct handout form: borrowing member or walk-in, optional container, items, QR codes, issue photo and issue remark." width="480"><br><b>Hand tools out at the desk, with a photo of what went out</b></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/2026-11/requests-queue-dark.png"><img src="docs/screenshots/2026-11/requests-queue-light.png" alt="The staff Requests page: pending review, an accepted request ready for handover with Issue, and active loans." width="480"></picture><br><b>Review, issue and take back borrow requests</b></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/2026-11/item-editor-dark.png"><img src="docs/screenshots/2026-11/item-editor-light.png" alt="The item editor: name, tracking mode, category, description, staff-only storage location and public page settings." width="480"></picture><br><b>Keep every item's details and live counts</b></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/screenshots/2026-10/staff-inventory.jpg" alt="The staff Inventory table with tracking type, total, available, issued, damaged and lost counts for each item." width="480"><br><b>Keep live counts for every item</b></td>
-<td width="50%" valign="top"><img src="docs/screenshots/2026-10/public-machine-service.jpg" alt="The public service request form: choose a machine type, describe the project, pick a filament and attach model files." width="480"><br><b>Request work on any machine type</b></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/2026-11/machines-dark.png"><img src="docs/screenshots/2026-11/machines-light.png" alt="The Machines page: machine types with their machine counts, and the setup section for types and pricing." width="480"></picture><br><b>Run shared machines, operators and service requests</b></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/2026-11/settings-dark.png"><img src="docs/screenshots/2026-11/settings-light.png" alt="Makerspace settings: a settings search, grouped tabs and the branding section." width="480"></picture><br><b>Set up the space in one searchable place</b></td>
 </tr>
 </table>
 

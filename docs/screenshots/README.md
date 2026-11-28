@@ -7,13 +7,29 @@ shows the rendered page; it does not prove that every visible action was execute
 The refresh currently contains **77 captures**. The page and dialog coverage below is an inventory of
 saved images, not a claim that every workflow state is illustrated. Additional public account/detail
 and recovery states are outside this gallery; runtime verification is recorded separately in the audit
-report. Older images outside `2026-10/` are historical and are no longer used by the main README.
+report. Images outside `2026-10/` and `2026-11/` are historical; the main README uses `2026-11/`.
 
 The check-in layout uses a separately labelled synthetic makerspace and a reserved `example.test`
 roster URL. No roster lookup or identity verification was performed. The name field and request card
 were checked at 1280px and 320px: the input border remains complete and the borrow form uses normal
 page scrolling, with no nested or horizontal scroll. The machine Running capture was followed by
 restoring the synthetic machine to its original Idle status.
+
+## 1.0.0 (November 2026)
+
+Six 1280 × 800 captures of 1.0.0 in the Space Works design system, each in a light and a dark theme,
+taken on the laptop with synthetic demonstration data. The main README shows these.
+
+| Page | Light | Dark |
+| --- | --- | --- |
+| Public inventory | [View](2026-11/public-catalogue-light.png) | [View](2026-11/public-catalogue-dark.png) |
+| Staff dashboard | [View](2026-11/staff-dashboard-light.png) | [View](2026-11/staff-dashboard-dark.png) |
+| Requests | [View](2026-11/requests-queue-light.png) | [View](2026-11/requests-queue-dark.png) |
+| Item editor | [View](2026-11/item-editor-light.png) | [View](2026-11/item-editor-dark.png) |
+| Machines | [View](2026-11/machines-light.png) | [View](2026-11/machines-dark.png) |
+| Settings | [View](2026-11/settings-light.png) | [View](2026-11/settings-dark.png) |
+
+The October 2026 captures below show the **0.9.0** look, from before the design system.
 
 ## Public pages and responsive views
 

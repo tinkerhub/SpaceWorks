@@ -265,6 +265,11 @@ starting a build.** These are the rules you must not violate without having read
   ./scripts/dev-docker.sh exec -e DATABASE_URL=postgres://makerspace:makerspace@db:5432/makerspace_manager \
     -T backend pytest tests/backup tests/tenant_migration -q
   ```
+- **The frontend needs the design-system submodule** (`frontend/vendor/spaceworks-design-system`,
+  pinned to a release tag): clone with `--recurse-submodules` or run `git submodule update --init`, and
+  bump it deliberately (check out a tag inside it, commit the pointer). The live TinkerSpace server is
+  read-only for agents: read its state at most once per task and test only on the laptop. Product
+  decisions for 1.0.0 are recorded in `DECISIONS.md`.
 - **Chain every new migration off the ACTUAL leaf** — `ls backend/apps/<app>/migrations/`, never the number
   a spec quotes.
 - **Commits sit local and unpushed on `dev`; pushing is the owner's call alone.** Ask

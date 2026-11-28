@@ -142,8 +142,8 @@
   omit moved codes and empty output returns validation failure, adapted to messages by native admin.
   `views.py`/`services.py` are thin re-export barrels over `views_*`/`services_*`; `serializers.py`
   re-exports the stocktake serializers from `serializers_stocktake.py`. `stocktake_authority.py` is the one
-  approve/apply rule (superadmin, or a `manage_makerspace` holder who is not the stocktake's `completed_by`;
-  legacy rows with no completer stay superadmin-only), enforced inside the locked services so `/control/`
+  approve/apply rule (any `manage_makerspace` holder, the one who completed the count included), enforced
+  inside the locked services so `/control/`
   obeys it too and surfaced to the console as the serializer's `can_approve`/`can_apply`.
   `services_stocktake_workflow._locked_session` is the one stocktake lock helper (makerspace row and its
   `stocktake` module gate first, then the session); `services_qr_assets.generate_assets_with_qr` re-checks
@@ -275,6 +275,8 @@
   transitions (atomic + row-locked + audited; also `assign_box`/`issue_request`/`return_items`);
   `cancellation_workflow.py` owns staff `accepted → cancelled` through the workflow barrel, with the
   PII fence before the request lock and box detachment through `handover_workflow` before product locks.
+  `box_holding.py` is the one-request-per-box rule's source of truth (which statuses hold a box, and the
+  holder lookup `assign_box` refuses on and the container list reports as `held_by_request_id`).
   `inventory/availability_reservations.py` proves exact pooled attribution and releases only that request's
   accepted reservation; ambiguity refuses without repairs. The protected reason is separate from audit
   presence metadata; existing closed actor/time derive the cancellation timeline.

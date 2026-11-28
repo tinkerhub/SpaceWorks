@@ -6,7 +6,7 @@ For a new makerspace, use the official
 [SpaceWorks-Labs project and its current installation guide](https://github.com/SpaceWorks-Labs/SpaceWorks).
 This checkout is TinkerHub's customized edition. Its release archives, images and host runtime must
 come from a compatible release of that edition; do not combine an upstream image with this checkout's
-host scripts. The unreleased 0.9.0 host bundle requires its matching future release archive.
+host scripts. The 1.0.0 host bundle requires its matching release archive.
 
 ## Pinned curl install
 
@@ -413,7 +413,38 @@ fingerprints only `.env` and the selected Compose files.
 
 ### Upgrade notes: manual steps per release
 
-**2026-11: events, bookings and payments gaps (unreleased).** Two migrations run through the
+**1.0.0 (2026-11): single-machine staff and busy-machine requests.** No migration and no manual
+step; deploy the frontend and backend together (machine-type rows gain `can_manage_type_pools`, staff
+pool rows gain `can_change`). Two owner decisions change behaviour:
+
+- **Staff linked to single machines.** A role whose machine scope names individual machines (not their
+  whole type) keeps every setting of those machines, and the console no longer shows it type-wide stock
+  controls the server refuses: Adjust stock and Visible to requesters are hidden on type-wide pools, and
+  Add consumable pool instead adds stock for one of its own machines. Adding **type-wide** stock is now
+  refused (403) for such a role, as adjusting it already was. Type-linked roles and Space Managers see
+  no change. See [staff roles](staff-roles.md#which-machines-a-person-manages).
+- **Busy machines queue requests.** A service request for one specific machine is accepted and waits in
+  that machine's queue while the machine is running or reserved, instead of being refused; staff start
+  it once the machine is idle. Machines in maintenance, offline or retired still refuse new requests.
+
+**1.0.0 (2026-11): one request per box, stocktake self-approval, "Accepted" wording.** No
+migration and no manual step; deploy the frontend and backend together (the container list gains
+`held_by_request_id`). Three owner decisions change behaviour:
+
+- **One request per box.** Assigning a container that another open request (accepted, issued or
+  partially returned) already holds is now refused with a message naming that request: a 400 while the
+  other request is only accepted, the existing 409 once it is out on loan. The box frees when that
+  request is returned, closed or cancelled. The issue form's container list greys out held containers
+  with the request number. Requests that already shared a box before this release are left alone: they
+  still issue and return (one at a time, as before), and re-scanning a request's own box still works.
+- **Stocktake self-approval.** A Space Manager (any `manage_makerspace` holder) may now approve and
+  apply a stocktake they completed themselves; the two-person rule is gone, and completed stocktakes with
+  no recorded completer are no longer superadmin-only. The approval audit entry records who completed
+  the count beside who approved it. See [staff roles](staff-roles.md#stocktake-approval).
+- **"Accepted" everywhere.** Members and the public request status page now say **Accepted** where they
+  said "Approved", matching the staff console. API status values are unchanged.
+
+**1.0.0 (2026-11): events, bookings and payments gaps.** Two migrations run through the
 normal update flow: `payments/0015_payment_refund_markers` (two nullable columns, two check
 constraints, and the payment trigger made to keep them write-once; no row is rewritten) and
 `events/0023_registration_uniqueness_live_rows` (swaps two unique indexes; no row is read or
@@ -424,6 +455,15 @@ and the account-less request modes are untouched. What changes:
 - **Cancelling registrations.** Members can cancel their own event registration from the member area
   until the event starts; staff with event management can cancel any live registration from the
   roster. The seat goes to the waitlist (automatic events) and an unpaid charge is cancelled.
+- **Cancellation emails to registrants.** When **staff** cancel someone's registration, or cancel an
+  event (including a series date) that people are registered, waitlisted or awaiting approval for,
+  each of those people is emailed once after the change is saved. A member cancelling their own
+  registration is **not** emailed. If their charge was paid, the email says a refund is owed. This
+  needs only the `email` module (no setting, and not the Events row of **Notification channels**,
+  which still controls staff alerts); with `email` off the send is recorded as skipped in the email
+  log. Reword it in **Email templates** → Events member messages *Registration cancelled* and
+  *Cancelled*; the built-in *Registration cancelled* wording changed. A reworded template gets the
+  refund sentence through `{{ next_steps }}`, or can test `{{ refund_owed }}` itself.
 - **Re-registering charges again.** Registering after a cancellation now creates a new registration
   with a **new pending charge**; the cancelled one keeps its cancelled charge. Previously the second
   attendance was free.
@@ -443,7 +483,7 @@ and the account-less request modes are untouched. What changes:
 
 See [modules](MODULES.md) for events, bookings and payments.
 
-**2026-11: membership, check-in and organization gaps (unreleased).** Run migration
+**1.0.0 (2026-11): membership, check-in and organization gaps.** Run migration
 `payments/0016_membership_dues_per_activation` through the normal update flow (it depends on
 `payments/0015_payment_refund_markers`). It only swaps a unique index on payments and rewrites no
 rows, so on a space that never charged membership dues it changes nothing. Deploy the frontend and
@@ -474,7 +514,7 @@ module is installed unless stated:
 
 See [staff roles](staff-roles.md) and [check-in mode](checkin-mode.md).
 
-**2026-11: archived inventory items (unreleased).** No migration, no manual step, and no stock number
+**1.0.0 (2026-11): archived inventory items.** No migration, no manual step, and no stock number
 changes. A pending request line for an **archived** item can no longer be accepted (the review shows an
 **Archived** chip and the accept dialog declines that line); unarchive the item first if you still want
 to lend it. Requests accepted before the archive still issue and return as usual. The archive
@@ -489,7 +529,19 @@ self-hosts have no quotas, so nothing changes there. On narrower screens the sta
 hides the Tracking, Damaged and Lost columns (damaged/lost appear under Available; tracking is in the
 item's edit view).
 
-**2026-11: check-in limits and restricted returns (unreleased).** No migration and no manual step.
+**1.0.0 (2026-11): return-only sign-in for restricted members.** No migration and no manual step;
+deploy the frontend and backend together (`/auth/login` and `/auth/me` gain `access_status` and
+`return_only`). A **restricted** member (not suspended, holding no staff role anywhere) can now sign in
+with a password or a web social/OIDC login, but only to a return-only session: their items out, the
+self-checkout **Return** flow with its photo and remark, presence, and sign out. Every other API call
+answers 403 `account_restricted`, including member pages that used to work for a token issued before
+the restriction. Restricted staff, suspended accounts, phone login and the native app are unchanged.
+Self-checkout **checkout** now re-checks the borrower's standing inside the checkout itself, so a
+member restricted or suspended while signed in is refused at their next checkout (403
+`requester_blocked`), not at their next sign-in. Nothing changes for active accounts or for check-in
+mode spaces.
+
+**1.0.0 (2026-11): check-in limits and restricted returns.** No migration and no manual step.
 `THROTTLE_CHECKIN_MID` / `THROTTLE_CHECKIN_MID_UPLOAD` now count only submissions whose typed name matched
 the roster person, so a stranger who reads someone's roster entry can no longer use up their limit; wrong
 guesses fall under the existing per-IP limits. A **restricted** borrower (check-in person or member) can
@@ -497,7 +549,7 @@ now return a tool they self-checked-out, with the usual photo and remark; checko
 suspended accounts are unchanged. Staff request lists now mark account-less requests whose contact was
 never verified with **Unverified contact**. See [check-in mode](checkin-mode.md#6-what-staff-see).
 
-**2026-11: staff role placement fixes (unreleased).** No migration and no manual step; deploy the
+**1.0.0 (2026-11): staff role placement fixes.** No migration and no manual step; deploy the
 frontend and backend together (`/auth/me` gains `can_see_machines`). No stored role is rewritten.
 Read access widens in two places only: a role holding `manage_makerspace` without `view_inventory` can
 now open **Settings**, and a role holding `return_request` can list **Direct handout** loans to take them
@@ -506,19 +558,19 @@ a machine role whose scope reaches nothing, and photo buttons for roles without 
 editor warns when a role can issue or return but lacks `upload_evidence`. See
 [staff roles](staff-roles.md).
 
-**2026-11: Space Works design system (unreleased).** Hosts that pull release images need nothing. If you
+**1.0.0 (2026-11): Space Works design system.** Hosts that pull release images need nothing. If you
 build the frontend from a git checkout (Docker build, Netlify or `npm run build`), run
 `git submodule update --init` first: colours, fonts, logos and motion now come from the pinned
 `frontend/vendor/spaceworks-design-system` submodule. The favicon is unchanged.
 
-**2026-11: inventory actions include viewing inventory (unreleased).** No migration and no manual
+**1.0.0 (2026-11): inventory actions include viewing inventory.** No migration and no manual
 step. `edit_inventory`, `manage_qr` and `issue_direct_loan` now each include `view_inventory`, both
 for local roles and organization grants, so a custom role holding one of them alone can open the
 sections it was already shown. Stored role grants are not rewritten. Review any custom role that
 deliberately held one of these without `view_inventory`: it can now read the inventory list. See
 [staff roles](staff-roles.md#actions-that-include-others).
 
-**2026-11: one local machine-management permission (unreleased).** Deploy the matching frontend and
+**1.0.0 (2026-11): one local machine-management permission.** Deploy the matching frontend and
 backend and run migration `machines/0026_consolidate_local_printing_roles` through the normal update
 flow. It depends on machines `0025` and makerspaces `0076`. **Manage machines** now covers selected
 machines/types, including printing; the `printing` module remains a separate feature switch. Save

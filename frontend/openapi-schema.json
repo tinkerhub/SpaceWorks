@@ -2,7 +2,7 @@
     "openapi": "3.0.3",
     "info": {
         "title": "Space Works API",
-        "version": "0.9.0",
+        "version": "1.0.0",
         "description": "Multi-tenant makerspace hardware loan system.\n\nPublic flow: browse inventory, search with `q`, page with `page`, sign in as a member, submit a borrow request, then track it by public token.\n\nAdmin flow: authenticate with JWT, manage makerspaces, inventory, staff, QR labels, bulk imports, request review, issue, and return.\n\nAuthentication: staff/admin endpoints use `Authorization: Bearer <access>`. Public browser endpoints can use `X-Publishable-Key` when public key hardening is enabled. Server API clients send `X-Client-Id`, `X-Timestamp`, `X-Nonce`, and `X-Signature`. Generate a unique, unpredictable `X-Nonce` for every request and sign the byte sequence `METHOD\\nFULL_PATH\\nTIMESTAMP\\nNONCE\\nBODY` with HMAC-SHA256. The nonce uses 1-128 characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `~`, and `-`. A deployment may temporarily accept the legacy nonce-less signed format while `APICLIENT_REQUIRE_NONCE` is disabled."
     },
     "paths": {
@@ -2720,7 +2720,7 @@
         "/api/v1/admin/event-registrations/{id}/cancel/": {
             "post": {
                 "operationId": "api_v1_admin_event_registrations_cancel_create",
-                "description": "Frees the seat (promoting the waitlist under the event policy), cancels a pending charge and marks a settled charge refund-owed. No gateway refund.",
+                "description": "Frees the seat (promoting the waitlist under the event policy), cancels a pending charge and marks a settled charge refund-owed. No gateway refund. After commit the registrant is emailed (events member template registration_cancelled, noting a refund is owed when it is) unless the email module is off.",
                 "summary": "Cancel an event registration",
                 "parameters": [
                     {
@@ -23040,6 +23040,9 @@
                     },
                     "400": {
                         "description": "Invalid pool, a unit other than the type's metering unit, or a type that uses no consumables."
+                    },
+                    "403": {
+                        "description": "A type-wide pool needs a link to its whole machine type."
                     }
                 }
             }
@@ -32627,7 +32630,7 @@
                         "description": "Authentication credentials were not provided."
                     },
                     "403": {
-                        "description": "Needs manage_makerspace in the stocktake's makerspace and must not be the person who completed it; stocktakes with no recorded completer are superadmin-only."
+                        "description": "Needs manage_makerspace in the stocktake's makerspace. The person who completed the count may approve and apply it themselves."
                     },
                     "404": {
                         "description": "Not found."
@@ -32682,7 +32685,7 @@
                         "description": "Authentication credentials were not provided."
                     },
                     "403": {
-                        "description": "Needs manage_makerspace in the stocktake's makerspace and must not be the person who completed it; stocktakes with no recorded completer are superadmin-only."
+                        "description": "Needs manage_makerspace in the stocktake's makerspace. The person who completed the count may approve and apply it themselves."
                     },
                     "404": {
                         "description": "Not found."
@@ -42556,7 +42559,7 @@
         "/api/v1/public/{makerspace_slug}/requests/mine": {
             "get": {
                 "operationId": "api_v1_public_requests_mine_list",
-                "description": "Requires an active personal account. Returns only requests owned by the signed-in account, newest first; community membership and current check-in are not required. Uses pages of 24 and the public status field allowlist.",
+                "description": "Requires an active personal account; a restricted member's return-only session may also read it. Returns only requests owned by the signed-in account, newest first; community membership and current check-in are not required. Uses pages of 24 and the public status field allowlist.",
                 "summary": "List my hardware requests in this makerspace",
                 "parameters": [
                     {
@@ -45640,9 +45643,16 @@
                     },
                     "staff_context": {
                         "$ref": "#/components/schemas/StaffContext"
+                    },
+                    "access_status": {
+                        "$ref": "#/components/schemas/AccessStatusEnum"
+                    },
+                    "return_only": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
+                    "access_status",
                     "display_name",
                     "email",
                     "email_verified",
@@ -45652,6 +45662,7 @@
                     "must_change_password",
                     "organizations",
                     "phone",
+                    "return_only",
                     "role",
                     "username"
                 ]
@@ -46412,6 +46423,11 @@
                         "nullable": true,
                         "readOnly": true
                     },
+                    "held_by_request_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "readOnly": true
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -46426,6 +46442,7 @@
                 "required": [
                     "code",
                     "created_at",
+                    "held_by_request_id",
                     "id",
                     "label",
                     "makerspace",
@@ -47340,6 +47357,11 @@
                         "type": "object",
                         "nullable": true,
                         "readOnly": true
+                    },
+                    "my_registration_status": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -47356,6 +47378,7 @@
                     "image_url",
                     "location",
                     "location_kind",
+                    "my_registration_status",
                     "organizers",
                     "registration_open",
                     "registration_requires_approval",
@@ -53709,6 +53732,11 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "can_manage_type_pools": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Whether this caller may add or change the type's type-wide consumable pools. False when the caller's machine scope reaches single machines of the type, not the whole type."
+                    },
                     "can_manage_public_queue": {
                         "type": "boolean",
                         "readOnly": true
@@ -53717,6 +53745,7 @@
                 "required": [
                     "can_create_machine",
                     "can_manage_public_queue",
+                    "can_manage_type_pools",
                     "capability_config",
                     "effective_config",
                     "icon",
@@ -59217,6 +59246,11 @@
                         "nullable": true,
                         "readOnly": true
                     },
+                    "held_by_request_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "readOnly": true
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -61260,9 +61294,15 @@
                         "type": "string",
                         "format": "date-time",
                         "readOnly": true
+                    },
+                    "can_change": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Whether this caller may adjust, restock or re-publish the pool. False for a type-wide pool when the caller's machine scope reaches one machine of the type, not the whole type."
                     }
                 },
                 "required": [
+                    "can_change",
                     "created_at",
                     "id",
                     "initial_grams",

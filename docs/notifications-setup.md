@@ -134,6 +134,13 @@ default; when enabled, its staff recipients are selected by `manage_machines` an
 Machine services initially uses that action-based recipient default, without the per-event recipient
 picker. Staff inbox data is not part of borrower status or account histories.
 
+Event registrants are emailed when **staff** cancel their registration or cancel an event (or a
+series date) they are registered, waitlisted or awaiting approval for; a member cancelling their own
+registration is not emailed. The email says a refund is owed when their charge was paid. It needs
+only the `email` module: it is a message to the person affected, so neither the Events row of
+**Notification channels** nor **Staff email notifications** turns it off. Reword it under **Email
+templates** (Events member messages *Registration cancelled* and *Cancelled*).
+
 **Staff email notifications** controls staff email recipients (and the existing staff push recipient
 selector); it does not turn Telegram or other room alerts off. Use **Notification channels** and
 **Rooms** for chat delivery controls. Delivery is best effort after a successful transaction commits;

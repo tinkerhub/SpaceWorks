@@ -17,7 +17,10 @@ community membership, not a staff role). A Space Manager sees only roles inside 
 so never **Space Manager** itself; a superadmin sees every staff role.
 
 Row actions: **Change role**, **Reset password**, **Revoke**, and (superadmin only) **Restrict** /
-**Restore**.
+**Restore**. A restricted **member** can still sign in, but only to return what they hold (their items
+out and the self-checkout Return flow); a restricted **staff** account cannot sign in at all, and a
+suspended account of either kind is refused everywhere. Restriction applies to a signed-in session at
+once, including at the member's next self-checkout.
 
 ## Making staff from /control/
 
@@ -145,6 +148,15 @@ includes **Manage machines**; they never grant the permission themselves. With n
 personal scope selected, a scoped manager manages nothing. The built-in Machine Manager starts
 linked to every built-in type. A Space Manager always covers every machine, including future types.
 
+Selecting an **individual machine** gives that role every setting of that machine: its details and
+status, public listing, usage and error logs, linked consumables, operators, documents, maintenance,
+warranty, retiring it, manual usage, stock reserved for it, and the service requests queued for it.
+It does not reach other machines of the same type, and it does not reach what the whole type shares:
+adding machines of that type, the type's pricing and settings, and **type-wide** consumable stock. That
+shared stock is listed so the role's machines can draw from it, without Adjust stock or visibility
+controls; **Add consumable pool** adds stock for one of the role's own machines instead. Select the
+type when someone should manage all of it.
+
 For **one Inventory Manager who also handles printing**, create a custom role starting from the
 Inventory Manager preset and enable **Manage machines**. Save and reopen it, then select **3D Printer**
 in Machine scope if everyone holding this custom role should manage printers. Alternatively leave its
@@ -180,7 +192,7 @@ handout actions you want:
 | Action | Lets them |
 |---|---|
 | `view_inventory` | See the inventory |
-| `assign_box`, `issue_request` | Hand over accepted requests (issue photo always required; container optional, with its scan required if assigned; each individually tracked unit needs its own QR scan) |
+| `assign_box`, `issue_request` | Hand over accepted requests (issue photo always required; container optional, with its scan required if assigned; each individually tracked unit needs its own QR scan). A container holds one request at a time: one assigned to another open request is refused until that request is returned or cancelled |
 | `issue_direct_loan` | Make a direct handout without a request |
 | `return_request`, `upload_evidence` | Take returns with a photo and remark |
 | `collect_service_request` | Hand finished machine jobs to their owners |
@@ -200,19 +212,17 @@ person gets the full console instead.
   already holds it. The Space Manager role must always keep `manage_makerspace`.
 - `transfer_stock` and `manage_staff` are superadmin-only and cannot be given to any role.
 
-## Stocktake: two people
+## Stocktake approval
 
 Counting and completing a stocktake needs `edit_inventory`. **Approving or applying** it needs
-`manage_makerspace` **and a different person from the one who completed the count**, so a Space
-Manager cannot approve their own count. A superadmin may approve any count, including their own
-(except in a makerspace hidden from superadmins, where the two-person rule applies to them too). The
-refusal reads:
+`manage_makerspace` (a Space Manager, or a superadmin outside a makerspace hidden from them). The
+person who completed the count **may approve and apply it themselves**: a space with one Space
+Manager does not need a second person. The record still shows who counted and who approved, and the
+approval audit entry names both. Anyone else, an Inventory Manager included, is refused with:
 
-> Approving or applying this stocktake needs manage_makerspace, and a different person from the one
-> who completed it.
+> Approving or applying this stocktake needs manage_makerspace.
 
-A completed count notifies with **Stocktake awaiting approval**. Plan for a second Space Manager (or
-the superadmin) to approve.
+A completed count notifies with **Stocktake awaiting approval**.
 
 ## Passwords
 

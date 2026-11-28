@@ -15,8 +15,12 @@ motion tokens and the platform logo; the app adds only aliases. Provenance and l
 | Tailwind names (DS and legacy) | `frontend/tailwind.config.ts` |
 | Type scale | `frontend/src/styles/type.css` |
 | Buttons, chips, cards, tables / form controls | `frontend/src/styles/components.css` / `controls.css` |
-| Motion | `frontend/src/styles/motion.css` + submodule `motion/{collapse,skeleton,sidebar}` (+ the `useSlideIndicator` hook) |
+| Motion | submodule `motion/*` (CSS imported by `frontend/src/index.css`; hooks and components imported in place, see Motion below) + app additions in `frontend/src/styles/motion.css` |
+| Loaders | `frontend/src/components/brand/BoxLoader.tsx` (the DS box-open `LogoLoader`, `BoxSpinner`, `BoxArt`), used by `ui/Spinner.tsx` |
 | Platform logo | `frontend/src/components/SpaceWorksLogo.tsx` (submodule `logo/`) |
+| Link-preview image | `frontend/index.html` `og:image` / `twitter:image` → submodule `icons/og-1200x630.png` (build-time asset) |
+| `/control/` theme and logo | `backend/config/unfold.py` + `backend/apps/makerspaces/static/brand/` (copied lockups, Outfit, `control.css`) |
+| HTML email wrapper | `backend/templates/email/base.html` (inline DS light palette, text wordmark) |
 
 ## Colour
 
@@ -56,11 +60,36 @@ rules and the build never bundles the file.
 
 Tokens: fast 120 ms (press, hover, exit), base 180 ms (overlays, indicators), slow 240 ms (route settle);
 `ease-standard`, `ease-enter`, `ease-exit` (also Tailwind `duration-fast/base/slow`). Transform and opacity only,
-hover colour changes instantly, buttons sink to 0.98 when pressed. Scrims fade, dialogs pop (rise on phones),
-drawers slide from their edge, toasts rise, Radix menus/popovers/selects drop 4 px in and out, collapsible sections
-and sidebar groups unfold, one indicator box slides to the current sidebar row, the main region fades in on page
-enter (opacity only, so inline fixed dialogs are never offset), skeletons are still and progress fills scale. `prefers-reduced-motion: reduce` removes every
-animation and transition.
+hover colour changes instantly, buttons sink to 0.98 when pressed. `prefers-reduced-motion: reduce` is a floor: no
+animation, no transition, the same usable end state (loaders show the still, open logo).
+
+Every family comes from the submodule's `motion/` folder (DS `docs/motion.md`, `docs/motion-flow.md`, CR-MOTION-01):
+
+| Family | Where in the app |
+| --- | --- |
+| **box-open** (the animated Space Works logo) | Page and panel loading is the looping box (`LogoLoader`: the app and staff loading screens, module gates, `ui/Loader` and `PageLoader`); inline busy states are the small box (`ui/Spinner`, mono inside buttons). There is no generic spinner. Every Space Works mark (`SpaceWorksLogo`) folds shut and opens once (2200 ms) on mouse/pen hover or keyboard focus of its link: never on touch, never under reduced motion, never restarted mid-cycle, never resized. Makerspace logos never animate. |
+| **theme-reveal** | `ThemeToggle` and the staff account-menu item: the new theme grows as a circle from the control (720 ms View Transition); pressing again reverses it; without View Transitions or under reduced motion it switches instantly. |
+| **search** | `ui/SearchInput`: on focus the border eases to the focus colour and the magnifier turns accent and nudges 2 px. |
+| **route-transition** | Only the main region (`[data-sw-main]`) moves on a page change; chrome stays still. Staff sidebar links run a View Transition (out 180 ms, in 240 ms with a rise); other navigations replay the same timing as an opacity-only fade (adaptation: a transformed main region would offset the inline fixed dialogs and the request-cart bar). Focus moves to the main region on a path change; new pages open at the top; back/forward restore scroll. |
+| **toast**, **overlays** | Toasts, `Modal` and `DetailDrawer` stay mounted (inert) while they exit: toasts drop back, dialogs shrink (sink on phones), drawers slide back, scrims fade; exits take 75% of the entrance. Radix sheets and menus animate in and out by `data-state`. |
+| **kiosk-display** | `.sw-kiosk` on the kiosk, scanner and event check-in station screens zeroes every motion distance, so layers only fade. |
+| **collapse**, **skeleton**, **sidebar**, **hover-press** | Collapsible sections and sidebar groups unfold; skeletons are still; one indicator slides to the current sidebar row; press sink and colour-only hover. |
+| **delight** (page-enter stagger, feedback touches) | **Always on.** The public catalogue grid and the makerspace directory assemble on first load (`StaggerGroup`: first eight items rise 6 px, 30 ms apart, never replayed by refetch, pagination or filtering). Submitted results arrive with a small scale-in (request submitted on the borrow desk, print and machine-service trackers; event registration; event feedback, public and in the member area). The member's event check-in QR tears in when opened (pass); the member's activity log opens like a cover (logbook). Off under reduced motion and on kiosk, scanner, self-checkout and check-in station paths (`components/delight/useDelight`). |
+
+**Owner override of CR-MOTION-01:** the DS makes delight "default on with the space's opt-out". The owner decided
+against the switch ("no need for switch, always on"), so there is no per-space "interface effects" setting and
+nothing reads one. Reduced motion is not a preference and still turns every delight moment off.
+
+Delight moments not wired: **return confetti** (DS: only on a completed return, never in staff, kiosk, scanner or
+checkout flows; this app's returns happen only in staff handover and on the `/checkout` self-checkout screen, both
+excluded), the **card tilt and flip** (the member's printed card; this app has none, and catalogue cards keep the
+DS colour-only hover), **Patch moments** (the 404 pet and the trotting `PatchMoment` need walk sprite sheets the
+submodule does not ship; Patch already appears as the animated WebP on the 404, crash and archived-payments pages),
+the **logo flap spring and pop** (DS SW-57 records it as superseded by the box-open hover cycle, SW-362/367, which
+the app plays; the masters are drawn as `<img>`, so there are no flap paths to turn), and the **companion walk**
+and **glyph tilt** (no companion or DS glyph artwork here).
+**scroll-reveal** is the DS landing-page story, which this app's directory landing page does not have; the sign-in
+facets, card-verify stamp and space-display slide fade have no matching screen here.
 
 ## Components and chrome
 
@@ -74,15 +103,37 @@ the public header from 768px (the symbol below it), the footer and centred pages
 
 Phones (house breakpoints 375 / 768 / 1024 / 1280; Tailwind `sm` 640, `md` 960): every `Modal` becomes a bottom
 sheet below 640px (full width, top corners rounded, home-indicator inset kept clear, footer outside the scrolling
-body); `DataTable` renders one card per row below 640px, placing each column by its `phone` role (`lead`, `title`,
+body); `DataTable` renders one card per row below 768px (the DS `md` breakpoint), placing each column by its `phone` role (`lead`, `title`,
 `status`, `detail`, `actions`, `hidden`) with sorting and select-all kept; other lists follow the same
 `useMediaQuery` switch (`panels/QueuesList.tsx`) or scroll inside their own labelled `Table` region. Sticky headers
 are opaque and cover the notch inset; full-height screens use `dvh`; Button labels may wrap below 640px. A pre-paint script (`public/boot.js`) restores a saved Dark choice
 before first paint, and `theme-color` follows the app theme.
 
+## Layouts and navigation (DS UX spec, UX rules)
+
+- **Breakpoints:** the staff sidebar and the public header's section links fold into a drawer/sheet below
+  **1024px** (house breakpoint, UX-5.3), not at Tailwind `md`. Staff content is 1120px wide with 16 / 24 / 36px
+  gutters at 375 / 768 / 1280 (L1).
+- **Bottom tabs (UX-9.9):** `components/chrome/BottomTabBar` (64px, icon plus label, 44px targets, home-indicator
+  inset, past five destinations the rest under "More"). The handout-only staff console uses it below 1024px instead
+  of the drawer, with the account chip moved into the top bar (`StaffShell compactNav="bottom-tabs"`, ux-spec §2.5);
+  the member area uses it on phones (S16). Both are built from the same gated tab lists as the desktop navigation.
+  Member sections are `?tab=` URLs (UX-9.5).
+- **Page-header actions (P2, UX-4.1, UX-5.4):** `components/chrome/HeaderActions` keeps one filled primary and one
+  outline secondary (paired export formats share one "Export" menu) with the rest under "⋯"; on phones it collapses to
+  the primary plus "⋯".
+- **Focus after navigation (UX-9.11):** the DS route gate moves focus to `#main-content` on a path change; menu sheets
+  that close because a link was chosen leave it there instead of returning it to the menu button.
+- **Auth (L8):** brand panel beside the form from 1024px, a 120px brand band above it from 768px, form only on phones.
+- **Kiosk (L10):** `components/chrome/KioskHeader` (brand and station context, no site navigation) on the event
+  check-in station; `KIOSK_TARGETS` gives 56px targets on the station, the public desk and the scanner.
+- **Mascot:** Patch (`components/chrome/PatchMascot`, from the submodule) only on the 404 and crash pages.
+
 ## Favicon exception
 
-The favicon, apple-touch icon and social image stay `frontend/public/favicon.png` (the Tinker Space Inventory
-mark), including at runtime for a makerspace without its own logo (`lib/branding.ts`); a makerspace logo, when
-set, replaces it on that space's pages. Everywhere the app shows its own platform brand mark it uses the DS logo;
-makerspace logos are unchanged.
+The favicon and apple-touch icon are the only surfaces that keep the Tinker Space Inventory mark:
+`frontend/public/favicon.png` in the SPA (also at runtime for a makerspace without its own logo, `lib/branding.ts`;
+a makerspace logo, when set, replaces it on that space's pages) and its identical copy
+`backend/apps/makerspaces/static/brand/logo.png` as the `/control/` favicon. Everything else the platform brands
+uses the DS: the in-app logo, the link-preview card, the `/control/` header lockup and palette, and the HTML
+email wrapper. Makerspace logos are unchanged. Details: `docs/brand/README.md`.

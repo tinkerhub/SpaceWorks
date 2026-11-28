@@ -336,7 +336,9 @@ who may submit a borrow request, installing `events` also switches borrowing to 
   certificates, and cross-makerspace collaborative events.
 - **What it adds** — the events console, the public event list, member and staff-side registration,
   registration approval and waitlist promotion, cancellation (members before the event starts, staff
-  from the roster; a paid charge becomes *refund owed*), draft cancel/delete, QR check-in, printable attendee badges, post-event
+  from the roster; a paid charge becomes *refund owed*; with [email](#email) on, a registrant whose
+  place staff cancel — singly or by cancelling the event — is emailed, a member who cancels their own
+  is not), draft cancel/delete, QR check-in, printable attendee badges, post-event
   feedback surveys with the attendance certificates they issue, per-member calendar feeds,
   organization-hosted events, collaborators and host waivers, and attended events on the maker profile.
 - **Without it** — the space runs no events in-app: no public listing, no registrations, no check-in, no
@@ -442,8 +444,9 @@ stored credential**, so re-enabling needs no re-entry.
 ### email
 
 - **What it is** — outbound email **for this makerspace**.
-- **What it adds** — tenant email delivery using the space's own SMTP credentials.
-- **Without it** — the space sends no tenant email. **Account recovery and email verification still
+- **What it adds** — tenant email delivery using the space's own SMTP credentials, including the
+  emails a registrant gets when staff cancel their event place (or the event).
+- **Without it** — the space sends no tenant email (each suppressed send is logged as skipped). **Account recovery and email verification still
   send**: those are platform mail (`makerspace=None`) and are deliberately exempt, or switching a module
   off could lock people out of their own accounts.
 - **Data** — `purge_module_data` reports it stores no data of its own to purge separately.
