@@ -20,6 +20,7 @@ from apps.hardware_requests.self_checkout_helpers import (
     _reject_overlapping_checkout_targets,
     _reviewed_request_holds_box,
 )
+from apps.hardware_requests.self_checkout_standing import require_borrowing_standing
 from apps.hardware_requests.self_checkout_workflow import qr_has_active_loan
 from apps.hardware_requests.workflow_errors import (
     InvalidTransition,
@@ -29,7 +30,11 @@ from apps.inventory.models import InventoryAsset, InventoryProduct, TrackingMode
 from apps.makerspaces.guards import require_feature, require_feature_locked
 from apps.makerspaces.platform import module_enabled
 from apps.makerspaces.servability import is_servable
-from apps.presence.guard import require_active_account, require_active_member_presence
+from apps.presence.guard import (
+    MemberPresenceRequired,
+    require_active_account,
+    require_active_member_presence,
+)
 
 
 def require_eligible_borrower(borrower, makerspace):
@@ -75,6 +80,10 @@ def issue_direct_loan(
         raise RequestValidationError("Provide qr_payloads, items, or a container.")
     finalized = validate_evidence_upload(evidence, label="Issue")
     with transaction.atomic():
+        # The borrower's standing at the moment the loan is written decides, not at the
+        # pre-check above. Lock order: borrower user row FIRST (as self-checkout does),
+        # then evidence, makerspace, container, QRs, products.
+        require_borrowing_standing(borrower, refusal=MemberPresenceRequired)
         if not lock_evidence_for_attachment(evidence.pk):
             raise RequestValidationError("Evidence has expired under the retention policy.")
         if HardwareRequest.objects.filter(issue_evidence=evidence).exists():

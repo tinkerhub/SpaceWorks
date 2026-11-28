@@ -80,16 +80,27 @@ def require_active_member(user, makerspace, *, allow_restricted=False):
     return ActiveMemberPresence(membership, waiver, None)
 
 
-def _require_active_identity(user, makerspace, *, allow_restricted=False):
+def has_account_standing(user, *, allow_restricted=False):
+    """The account half of every member guard: authenticated, active, not suspended.
+
+    RESTRICTED passes only with `allow_restricted` (giving hardware back). The
+    self-checkout workflow re-asks this on a locked row at checkout time.
+    """
     allowed = {User.AccessStatus.ACTIVE}
     if allow_restricted:
         allowed.add(User.AccessStatus.RESTRICTED)
-    if not is_servable(makerspace) or not (
+    return bool(
         user
         and user.is_authenticated
         and user.pk
         and user.is_active
         and user.access_status in allowed
+    )
+
+
+def _require_active_identity(user, makerspace, *, allow_restricted=False):
+    if not is_servable(makerspace) or not has_account_standing(
+        user, allow_restricted=allow_restricted
     ):
         raise MemberPresenceRequired()
 

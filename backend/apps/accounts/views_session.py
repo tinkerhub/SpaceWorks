@@ -18,6 +18,7 @@ from apps.accounts.auth_cookies import (
 )
 from apps.accounts.login_methods import password_login_enabled
 from apps.accounts.models import User
+from apps.accounts.restricted_session import may_hold_session
 from apps.accounts.authentication import SpaceWorksJWTAuthentication
 from apps.accounts.claim_sessions import ClaimSessionInvalid
 from apps.accounts.claim_tokens import ClaimRefreshToken, rotate_claim_refresh
@@ -87,18 +88,12 @@ class LoginView(TokenObtainPairView):
 
 
 def _refresh_user_is_active(token_str):
-    """Return False if the refresh token's user is suspended/restricted/inactive."""
+    """False for a suspended/inactive user, or a restricted one not admitted return-only."""
     try:
         token = SpaceWorksRefreshToken(token_str)
     except TokenError:
         return True
-    user = User.objects.filter(pk=token.get("user_id")).first()
-    return bool(
-        user
-        and not user.is_tenant_dump_stub
-        and user.is_active
-        and user.access_status == User.AccessStatus.ACTIVE
-    )
+    return may_hold_session(User.objects.filter(pk=token.get("user_id")).first())
 
 
 def _refresh_surface(token_str):

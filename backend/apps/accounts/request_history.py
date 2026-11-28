@@ -22,7 +22,7 @@ class RequestHistoryModuleErrorSerializer(serializers.Serializer):
     module = serializers.ListField(child=serializers.CharField(), read_only=True)
 
 
-def require_history_account(request, view, makerspace):
+def require_history_account(request, view, makerspace, *, allow_restricted=False):
     """Require a real account after canonical tenant lookup, before querying history.
 
     Presence and community membership are submission policies, not credentials for
@@ -30,9 +30,13 @@ def require_history_account(request, view, makerspace):
     account history, even if one of those principals was accidentally activated.
     """
     user = request.user
+    standing = {User.AccessStatus.ACTIVE}
+    if allow_restricted:
+        # A restricted member's return-only session still needs to see what they hold.
+        standing.add(User.AccessStatus.RESTRICTED)
     if (
         not user.is_active
-        or user.access_status != User.AccessStatus.ACTIVE
+        or user.access_status not in standing
         or user.must_change_password
         or user.is_walk_in
         or user.is_tenant_dump_stub

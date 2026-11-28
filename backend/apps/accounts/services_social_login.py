@@ -19,11 +19,18 @@ from apps.makerspaces.origin_scope import (
 from apps.makerspaces.servability import servable_queryset
 
 
-def assert_social_user_active(user):
+def assert_social_user_active(user, *, return_only_ok=False):
+    # `return_only_ok`: a browser MEMBER session may be issued to a restricted non-staff
+    # account; `restricted_session` then confines it to returning what they hold.
+    from apps.accounts.restricted_session import return_only_sign_in_allowed
+
     if (
         user.is_tenant_dump_stub
         or not user.is_active
-        or user.access_status != User.AccessStatus.ACTIVE
+        or (
+            user.access_status != User.AccessStatus.ACTIVE
+            and not (return_only_ok and return_only_sign_in_allowed(user))
+        )
     ):
         from apps.accounts.services_social_identity import SocialResolutionError
 
@@ -70,7 +77,10 @@ def issue_social_session(
     user, *, surface, delivery, nonce_row, staff_scope=None,
     verified_attestation=None,
 ):
-    assert_social_user_active(user)
+    assert_social_user_active(
+        user,
+        return_only_ok=delivery == SocialDelivery.WEB and surface == SocialSurface.MEMBER,
+    )
     from apps.backup.recovery import assert_token_issuance_allowed
 
     try:

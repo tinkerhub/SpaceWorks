@@ -77,6 +77,10 @@ ROUTE_KWARGS = {
         "payment_id": 1,
     },
     "member-referrals": {"makerspace_id": "claim"},
+    "member-verifications": {"makerspace_id": "claim"},
+    "member-verification-verify": {"makerspace_id": "claim", "membership_id": 1},
+    "member-event-registration-cancel": {"makerspace_id": "claim", "pk": 1},
+    "member-booking-cancel": {"makerspace_id": "claim", "pk": 1},
     "member-collaborative-events": {"makerspace_id": "claim"},
     "member-collaborative-event-register": {
         "makerspace_id": "claim",

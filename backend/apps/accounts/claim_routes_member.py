@@ -160,4 +160,14 @@ MEMBER_CLAIM_ROUTES = {
         ownership=RowOwnership.MIXED_REFUSED,
     ),
     **_options("member-event-certificate-download"),
+    # Self-cancellation frees a seat or slot and can mark a settled charge refund-owed: a
+    # money-and-capacity decision about the member's own account that a staff-issued
+    # claim session must not make on their behalf.
+    ("member-event-registration-cancel", "POST"): Refused(
+        "claim sessions cannot cancel event registrations",
+        ownership=RowOwnership.MIXED_REFUSED,
+    ),
+    **_options("member-event-registration-cancel"),
+    ("member-booking-cancel", "POST"): Refused("claim sessions cannot cancel bookings"),
+    **_options("member-booking-cancel"),
 }

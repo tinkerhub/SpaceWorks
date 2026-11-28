@@ -20,6 +20,7 @@ from apps.accounts.models_devices import (
     DeviceRefreshFamily,
     NativeAppRegistration,
 )
+from apps.accounts.restricted_session import is_restricted, restricted_request_is_anonymous
 from apps.accounts.tokens import validate_auth_generation
 
 
@@ -59,6 +60,15 @@ class SpaceWorksJWTAuthentication(JWTAuthentication):
         surface = _effective_session_surface(token)
         if surface == "staff":
             _validate_staff_surface(request, token)
+        # A RESTRICTED browser session is return-only (`restricted_session`): read from
+        # the user row on every request, so restricting a signed-in member narrows their
+        # session at once. Device grants keep their own ACTIVE-only check below.
+        if (
+            token.get("device_grant_id") is None
+            and is_restricted(user)
+            and restricted_request_is_anonymous(request)
+        ):
+            return None
         if user.self_registered_at is not None and user.email_verified_at is None:
             # Enforce provenance at authentication too: an older device/phone issuer
             # cannot bypass verification merely because its token says member (or, for
@@ -86,7 +96,7 @@ class SpaceWorksJWTAuthentication(JWTAuthentication):
             return authenticated
         family_id = token.get("device_family_id")
         if not family_id:
-            raise AuthenticationFailed("Invalid device authorization.")
+            raise AuthenticationFailed("Invalid device authorisation.")
         grant = (
             DeviceGrant.objects.select_related("registration")
             .filter(pk=grant_id, user=user)
@@ -101,7 +111,7 @@ class SpaceWorksJWTAuthentication(JWTAuthentication):
             ).exists()
         )
         if not valid:
-            raise AuthenticationFailed("Device authorization is no longer active.")
+            raise AuthenticationFailed("Device authorisation is no longer active.")
         request.device_grant = grant
         request.native_app_registration = grant.registration
         from apps.makerspaces.origin_scope import validate_native_makerspace_scope

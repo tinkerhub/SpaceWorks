@@ -171,7 +171,7 @@ class PhoneLinkStartView(APIView):
             return Response(SMS_UNAVAILABLE, status=status.HTTP_404_NOT_FOUND)
         except ChallengeCooldown:
             return Response(
-                {"detail": "A code was just sent. Try again in a minute."},
+                {"detail": "A code was sent a moment ago. Try again in a minute."},
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
             )
         return Response({"detail": "Verification code sent."})

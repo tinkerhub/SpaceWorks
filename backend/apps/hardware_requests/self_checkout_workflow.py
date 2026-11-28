@@ -28,6 +28,7 @@ from apps.hardware_requests.self_checkout_helpers import (
     _return_request_items,
 )
 from apps.hardware_requests.self_checkout_return_guards import lock_loan_assets_for_return
+from apps.hardware_requests.self_checkout_standing import require_borrowing_standing
 from apps.hardware_requests.workflow_errors import (
     InvalidTransition,
     RequestValidationError,
@@ -73,6 +74,7 @@ def checkout_tool(
     )
     finalized = validate_evidence_upload(evidence, label="Issue")
     with transaction.atomic():
+        require_borrowing_standing(requester)  # current standing, not sign-in's
         _lock_unused_evidence(evidence, issue=True)
         makerspace = require_feature_locked(makerspace, "inventory.self_checkout", no_key=True)
         if not is_servable(makerspace):

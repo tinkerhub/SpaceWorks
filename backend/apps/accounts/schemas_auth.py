@@ -3,6 +3,8 @@
 from drf_spectacular.utils import inline_serializer
 from rest_framework import serializers
 
+from apps.accounts.models import User
+
 
 AuthMembershipSerializer = inline_serializer(
     name="AuthMembership",
@@ -71,6 +73,10 @@ UserPayloadSerializer = inline_serializer(
         "makerspaces": serializers.ListField(child=AuthMembershipSerializer),
         "organizations": serializers.ListField(child=AuthOrganizationSerializer),
         "staff_context": StaffContextSerializer(required=False),
+        "access_status": serializers.ChoiceField(choices=User.AccessStatus.choices),
+        # True for a RESTRICTED member's return-only session: it may read this payload and
+        # its own requests, keep presence, return its own self-checkout loan and sign out.
+        "return_only": serializers.BooleanField(),
     },
 )
 LoginRequestSerializer = inline_serializer(

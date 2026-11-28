@@ -9,6 +9,7 @@ from apps.accounts.org_payload import (
     organization_console_entries,
     organization_makerspace_entries,
 )
+from apps.accounts.restricted_session import assert_sign_in_allowed, with_access_standing
 from apps.accounts.services_refresh_tokens import rotate_refresh_token
 from apps.accounts.services_staff_context import with_staff_context
 from apps.accounts.tokens import SpaceWorksRefreshToken, validate_auth_generation
@@ -145,7 +146,7 @@ def user_payload(user, request=None, *, staff_surface=None):
         if makerspace_id not in membership_space_ids
     ]
 
-    return with_staff_context({
+    return with_access_standing(user, with_staff_context({
         "id": user.id,
         "username": user.username,
         "email": user.email,
@@ -158,7 +159,7 @@ def user_payload(user, request=None, *, staff_surface=None):
         "makerspaces": membership_entries + org_only_entries,
         # Cross-tenant org console navigation: never on a device, claim or origin-pinned session.
         "organizations": organization_console_entries(user) if include_organizations and org_space_ids is None else [],
-    }, user, request, staff_surface)
+    }, user, request, staff_surface))
 
 
 class LoginSerializer(TokenObtainPairSerializer):
@@ -188,8 +189,7 @@ class LoginSerializer(TokenObtainPairSerializer):
         from apps.backup.recovery import assert_token_issuance_allowed
 
         assert_token_issuance_allowed(self.user)
-        if self.user.access_status != User.AccessStatus.ACTIVE:
-            raise AuthenticationFailed("Account access is restricted.", code="access_denied")
+        assert_sign_in_allowed(self.user)  # ACTIVE, or RESTRICTED non-staff: return-only
         request = self.context.get("request")
         staff_scope = None
         surface = requested_surface
