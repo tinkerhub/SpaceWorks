@@ -112,14 +112,14 @@ class StocktakeCompleteView(APIView):
 REVIEW_ERROR_RESPONSES = {
     **STOCKTAKE_ERROR_RESPONSES,
     403: OpenApiResponse(
-        description="Needs manage_makerspace in the stocktake's makerspace and must not be "
-        "the person who completed it; stocktakes with no recorded completer are superadmin-only.",
+        description="Needs manage_makerspace in the stocktake's makerspace. The person who "
+        "completed the count may approve and apply it themselves.",
     ),
 }
 
 
-# Approve/apply authority (superadmin, or a manage_makerspace holder who did not complete
-# the count) is enforced inside the locked services so /control/ obeys it too.
+# Approve/apply authority (manage_makerspace, the completer included) is enforced inside
+# the locked services so /control/ obeys it too.
 class StocktakeApproveView(APIView):
     permission_classes = [IsActiveStaff]
     serializer_class = EmptySerializer

@@ -51,7 +51,7 @@ class StocktakeSessionAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
     list_display = ("id", "makerspace", "container", "status", "started_at", "approved_at")
     list_filter = ("status", "makerspace")
     inlines = (StocktakeLineInline,)
-    # Completing, approving (by a different person) and applying adjust stock; only the
+    # Completing, approving and applying adjust stock; only the
     # actions run that workflow, so the lifecycle fields are not hand-editable.
     def get_readonly_fields(self, request, obj=None):
         return (

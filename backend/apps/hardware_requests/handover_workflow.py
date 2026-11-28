@@ -10,6 +10,7 @@ from apps.evidence import storage
 from apps.evidence.finalization import charge_storage_once, lock_evidence_for_attachment
 from apps.evidence.models import EvidencePhoto
 from apps.hardware_requests import notifications
+from apps.hardware_requests.box_holding import holding_requests
 from apps.hardware_requests.handover_issue_helpers import (
     audit_broken_rejects,
     issue_individual_assets,
@@ -46,14 +47,8 @@ def assign_box(actor, request, box_code):
         if box is None:
             raise BoxValidationError("Unknown or inactive box.")
 
-        occupied = HardwareRequest.objects.filter(
-            assigned_box=box,
-            status__in=[
-                HardwareRequest.Status.ISSUED,
-                HardwareRequest.Status.PARTIALLY_RETURNED,
-            ],
-        ).exclude(pk=locked.pk)
-        if occupied.exists() or _active_public_container_loan_exists(box):
+        _refuse_box_held_elsewhere(locked, box)
+        if _active_public_container_loan_exists(box):
             raise BoxUnavailable("Box is already out on another loan.")
 
         locked.assigned_box = box
@@ -239,6 +234,28 @@ def set_return_due(actor, request, return_due_at):
             meta={"return_due_at": return_due_at.isoformat() if return_due_at else None},
         )
         return locked
+
+
+def _refuse_box_held_elsewhere(locked, box):
+    """One request per box: refuse a box another open request still holds.
+
+    Caller holds the box row lock, so two assignments of one box serialize here (every
+    assignment comes through assign_box). Re-scanning the box a request already holds is
+    not a new assignment, so a legacy shared pair from before this rule keeps working.
+    Not a DB constraint for the same reason: those legacy pairs would violate it.
+    """
+    holders = holding_requests(box).exclude(pk=locked.pk)
+    out_on_loan = holders.exclude(status=HardwareRequest.Status.ACCEPTED).values_list("pk", flat=True).first()
+    if out_on_loan is not None:
+        raise BoxUnavailable(f"Box is already out on another loan (request #{out_on_loan}).")
+    if locked.assigned_box_id == box.pk:
+        return
+    reserved_by = holders.values_list("pk", flat=True).first()
+    if reserved_by is not None:
+        raise BoxValidationError(
+            f"Box is already assigned to request #{reserved_by}. A box holds one request at "
+            "a time: choose another box, or return or cancel that request first."
+        )
 
 
 def _active_public_container_loan_exists(box):

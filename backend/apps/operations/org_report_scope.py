@@ -80,11 +80,11 @@ def _validate_inputs(
         raise TypeError("definition must be a ReportDefinition.")
     if definition.key in EXCLUDED_ORGANIZATION_REPORT_KEYS:
         raise UnsupportedOrganizationReport(
-            f"Report {definition.key!r} is unavailable to organization dashboards."
+            f"Report {definition.key!r} is unavailable to organisation dashboards."
         )
     if definition.required_action not in ORGANIZATION_REPORT_ACTIONS:
         raise UnsupportedOrganizationReportAction(
-            f"Action {definition.required_action!r} is not supported by organization reports."
+            f"Action {definition.required_action!r} is not supported by organisation reports."
         )
     if any(
         not isinstance(module, str) or not module

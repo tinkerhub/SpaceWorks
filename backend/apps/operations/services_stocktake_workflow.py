@@ -161,6 +161,9 @@ def approve_stocktake(actor, stocktake):
         locked.approved_by = actor
         locked.approved_at = timezone.now()
         locked.save(update_fields=["status", "approved_by", "approved_at"])
+        # Self-approval is allowed; the stocktake row keeps both `completed_by` and
+        # `approved_by`, so the entry needs no user id in its meta (which the portable
+        # export registries would otherwise have to classify).
         audit.record(actor, "stocktake.approved", makerspace=locked.makerspace, target=locked)
         return locked
 

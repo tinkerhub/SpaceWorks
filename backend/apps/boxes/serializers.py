@@ -6,6 +6,9 @@ from apps.boxes.targets import qr_target
 
 class BoxSerializer(serializers.ModelSerializer):
     qr_code_id = serializers.SerializerMethodField()
+    # One request per box: the open request (accepted/issued/partially returned) that
+    # holds this container, so the staff picker can mark it as in use. Staff-only view.
+    held_by_request_id = serializers.SerializerMethodField()
 
     class Meta:
         model = Box
@@ -19,6 +22,7 @@ class BoxSerializer(serializers.ModelSerializer):
             "description",
             "is_active",
             "qr_code_id",
+            "held_by_request_id",
             "created_at",
             "updated_at",
         ]
@@ -43,6 +47,14 @@ class BoxSerializer(serializers.ModelSerializer):
             .first()
         )
         return qr.id if qr else None
+
+    def get_held_by_request_id(self, obj) -> int | None:
+        if hasattr(obj, "_held_by_request_id"):
+            return obj._held_by_request_id
+        # Imported here: boxes is a lower layer than hardware_requests.
+        from apps.hardware_requests.box_holding import holding_requests
+
+        return holding_requests(obj).values_list("pk", flat=True).first()
 
 
 class QrCodeSerializer(serializers.ModelSerializer):

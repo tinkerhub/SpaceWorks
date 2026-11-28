@@ -1,4 +1,4 @@
-"""B-F01: individual stocktakes count real units, with four-eyes review."""
+"""B-F01: individual stocktakes count real units, with Space Manager review."""
 
 import pytest
 
@@ -23,7 +23,7 @@ def _review_and_apply(ctx, session):
     reviewer = authenticated_client(ctx.reviewer)
     base = f"/api/v1/admin/stocktakes/{session.pk}"
     assert counter.post(f"{base}/complete", {}, format="json").status_code == 200
-    # Inventory staff count; a distinct Space Manager signs off and applies.
+    # Inventory staff count but cannot approve (no manage_makerspace); a Space Manager signs off.
     assert counter.post(f"{base}/approve", {}, format="json").status_code == 403
     assert reviewer.post(f"{base}/approve", {}, format="json").status_code == 200
     applied = reviewer.post(f"{base}/apply-adjustments", {}, format="json")

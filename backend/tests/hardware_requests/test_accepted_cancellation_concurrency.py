@@ -8,6 +8,7 @@ from apps.audit.models import AuditLog
 from apps.backup.models_host_identity import DeploymentDatabaseIdentity
 from apps.boxes.models import BoxScan, QrScanEvent
 from apps.evidence.models import EvidencePhoto, EvidenceUploadFinalization
+from apps.hardware_requests.models import HardwareRequest
 from apps.integrations import notify
 from apps.integrations.models import EmailLog
 from tests.atomic_publication.store import png
@@ -114,18 +115,23 @@ def test_same_request_serializes_issue_and_cancel_with_one_winner(physical_lab, 
     assert any(name == "copy" for name, _ in lab.store.calls)
 
 
-def test_distinct_requests_share_box_and_product_without_lock_inversion(physical_lab):
+def test_legacy_shared_box_and_product_without_lock_inversion(physical_lab):
     lab = physical_lab
     issuing = lab.request
     cancelling = make_hardware_request(lab.space, lab.product, quantity=2)
     accept(lab.client, cancelling)
-    # Both accepted assignments are legitimate: a box is exclusive only once out.
     lab.request = cancelling
     box = issuing.assigned_box
-    # physical_lab's assignment refreshed the request, so its FK is concrete.
+    # Deliberately changed (owner decision, 2026-11, "one request per box"): this used to
+    # assign the box to both accepted requests through the API, because a box was then
+    # exclusive only once out. A second assignment is now refused...
     response = lab.client.post(f"/api/v1/admin/requests/{cancelling.pk}/assign-box",
                                {"box_code": box.code}, format="json")
-    assert response.status_code == 200, response.content
+    assert response.status_code == 400, response.content
+    assert f"request #{issuing.pk}" in response.data["detail"]
+    # ...but shared pairs made before the rule still exist in live data, and the lock-order
+    # property below must keep holding for them, so the legacy pair is seeded directly.
+    HardwareRequest.objects.filter(pk=cancelling.pk).update(assigned_box=box)
     before = immutable_rows()
     box_lock = row_lock("boxes_box", box.pk)
     with workers() as start:

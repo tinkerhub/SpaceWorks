@@ -3,36 +3,23 @@
 from rest_framework.exceptions import PermissionDenied
 
 from apps.accounts import rbac
-from apps.accounts.models import User
 
 
 def can_review_stocktake(actor, stocktake) -> bool:
     """Approve/apply authority for one stocktake (both steps use the same rule).
 
-    Superadmins may always review. A holder of manage_makerspace in the stocktake's
-    makerspace (a Space Manager) may review someone else's count, never one they
-    completed themselves -- the count and its sign-off need two people. A row with no
-    recorded completer predates that field, so the four-eyes rule cannot be checked and
-    it stays superadmin-only.
+    A holder of manage_makerspace in the stocktake's makerspace (a Space Manager, or a
+    superadmin where the makerspace is not hidden from them) may review it -- including
+    a count they completed themselves. The owner chose self-approval over a two-person
+    rule (2026-11): small spaces often have one Space Manager. Accountability stays in
+    the record: `completed_by` and `approved_by` are both kept, and the approval audit
+    entry names the completer beside the approving actor.
     """
-    if actor is None or not rbac.can(actor, rbac.Action.MANAGE_MAKERSPACE, stocktake.makerspace_id):
+    if actor is None:
         return False
-    if _global_superadmin_in(actor, stocktake.makerspace_id):
-        return True
-    return stocktake.completed_by_id is not None and stocktake.completed_by_id != actor.pk
+    return rbac.can(actor, rbac.Action.MANAGE_MAKERSPACE, stocktake.makerspace_id)
 
 
 def require_stocktake_reviewer(actor, stocktake):
     if not can_review_stocktake(actor, stocktake):
-        raise PermissionDenied(
-            "Approving or applying this stocktake needs manage_makerspace, and a "
-            "different person from the one who completed it."
-        )
-
-
-def _global_superadmin_in(actor, makerspace_id):
-    # In a hard-hidden makerspace a superadmin acts only through their membership, so
-    # the four-eyes rule applies to them there like any Space Manager.
-    return (actor.is_superuser or actor.role == User.Role.SUPERADMIN) and (
-        makerspace_id not in rbac.superadmin_hidden_makerspace_ids()
-    )
+        raise PermissionDenied("Approving or applying this stocktake needs manage_makerspace.")
