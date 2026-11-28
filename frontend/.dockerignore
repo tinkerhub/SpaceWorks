@@ -16,5 +16,10 @@ vendor/spaceworks-design-system/*
 vendor/spaceworks-design-system/fonts/Gilroy-*
 !vendor/spaceworks-design-system/logo
 !vendor/spaceworks-design-system/motion
+# Only the four Patch mascot files PatchMascot.tsx imports, not the whole mascot directory.
+!vendor/spaceworks-design-system/mascot/compressed/patch-animated.webp
+!vendor/spaceworks-design-system/mascot/compressed/frames/patch-01-idle.svg
+!vendor/spaceworks-design-system/mascot/dark/compressed/patch-animated.webp
+!vendor/spaceworks-design-system/mascot/dark/compressed/frames/patch-01-idle.webp
 !vendor/spaceworks-design-system/LICENSE
 !vendor/spaceworks-design-system/VERSION
