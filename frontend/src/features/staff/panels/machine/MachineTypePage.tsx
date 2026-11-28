@@ -57,6 +57,11 @@ export function MachineTypePage({
   // null until the operator toggles it: the add form starts open only while there is no stock.
   const [addPoolChoice, setAddPoolChoice] = useState<boolean | null>(null);
   const addPoolOpen = addPoolChoice ?? typePools.length === 0;
+  // Type-wide stock needs the whole type; a role linked to single machines of it adds
+  // machine-specific stock for those machines instead, and sees no form without one.
+  const canManageTypePools = machineType.can_manage_type_pools === true;
+  const ownMachines = canManageTypePools ? [] : allMachines.filter((machine) => machine.is_active && machine.can_edit);
+  const canAddPool = canManageTypePools || ownMachines.length > 0;
 
   return (
     <div className="grid gap-8">
@@ -140,11 +145,13 @@ export function MachineTypePage({
             <ConsumablePoolList makerspaceId={makerspaceId} pools={typePools} canManage={canManage} />
           </div>
           {/* The stock list leads: it is what staff check daily. Adding a pool is occasional. */}
-          <CollapsibleSection title="Add consumable pool" open={addPoolOpen} onToggle={() => setAddPoolChoice(!addPoolOpen)}>
-            <div className="p-4">
-              <ConsumablePoolCreateForm makerspaceId={makerspaceId} machineType={machineType} existingPools={existingPools} />
-            </div>
-          </CollapsibleSection>
+          {canAddPool ? (
+            <CollapsibleSection title="Add consumable pool" open={addPoolOpen} onToggle={() => setAddPoolChoice(!addPoolOpen)}>
+              <div className="p-4">
+                <ConsumablePoolCreateForm makerspaceId={makerspaceId} machineType={machineType} existingPools={existingPools} ownMachines={ownMachines} />
+              </div>
+            </CollapsibleSection>
+          ) : null}
         </section>
       ) : null}
     </div>

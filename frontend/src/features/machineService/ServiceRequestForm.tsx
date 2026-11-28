@@ -75,7 +75,7 @@ function ServiceRequestDraft({ slug, type, identity, identityReady, identityStep
       requireCurrent(snapshot);
       const { files, policy } = snapshot;
       if (snapshot.invalidPool) {
-        throw new Error("Your selected filament is no longer available. Please choose again.");
+        throw new Error("Your selected filament is no longer available. Choose another.");
       }
       for (const { file } of files) {
         if (file.size > policy.max_bytes) {
@@ -94,7 +94,7 @@ function ServiceRequestDraft({ slug, type, identity, identityReady, identityStep
         });
         requireCurrent(snapshot);
         if (!Number.isInteger(staged.queue_id) || staged.queue_id <= 0 || (queueId !== undefined && queueId !== staged.queue_id)) {
-          throw new Error("The upload queue changed. Please submit again.");
+          throw new Error("The upload queue changed. Send the request again.");
         }
         queueId = staged.queue_id;
         requireCurrent(snapshot);

@@ -69,6 +69,9 @@ export function ConsumablePoolList({ makerspaceId, pools, canManage }: { makersp
           const remaining = Number(pool.remaining_grams);
           const percent = initial > 0 ? Math.max(0, Math.min(100, (remaining / initial) * 100)) : 0;
           const state = poolStockState(pool);
+          // The server reports, per pool, whether this caller may change it: type-wide stock
+          // needs the whole type, so a role linked to one machine of it only reads it here.
+          const canChange = canManage && pool.can_change !== false;
           const isPublic = pool.is_public !== false;
           const isAdjusting = adjustingId === pool.id;
           const validAdjustment = quantityDelta.trim() !== "" && Number.isFinite(Number(quantityDelta)) && Number(quantityDelta) !== 0;
@@ -102,7 +105,12 @@ export function ConsumablePoolList({ makerspaceId, pools, canManage }: { makersp
                   <span>{Math.round(percent)}% remaining</span>
                 </div>
               </div>
-              {canManage ? <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+              {canManage && !canChange ? (
+                <p className="border-t border-line pt-3 text-caption text-ink-muted">
+                  Shared by every machine of this type. Your machines can use it; changing it needs the whole type.
+                </p>
+              ) : null}
+              {canChange ? <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
                 {/* The accessible name STARTS with the visible text, so voice control can act on
                     what the user reads (WCAG 2.5.3 Label in Name); the pool name keeps it unique. */}
                 <label htmlFor={switchId} className="cursor-pointer text-label text-ink">Visible to requesters</label>
@@ -114,7 +122,7 @@ export function ConsumablePoolList({ makerspaceId, pools, canManage }: { makersp
                   onCheckedChange={(checked) => visibility.mutate({ id: pool.id, isPublic: checked })}
                 />
               </div> : null}
-              {canManage ? (isAdjusting ? (
+              {canChange ? (isAdjusting ? (
                 <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (validAdjustment) adjustPool.mutate({ id: pool.id, quantity_delta: quantityDelta }); }}>
                   <Field label={`Adjustment (${unit}, + or −)`} className="w-full sm:w-auto sm:min-w-48 sm:flex-1">
                     {/* + or −: no inputMode="decimal", whose phone keypad has no minus key. */}

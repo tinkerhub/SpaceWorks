@@ -2,16 +2,28 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from apps.machines.consumable_scope import can_change_pool
 from apps.machines.models import MachineConsumablePool, MachineUsageEntry
 
 
 class PrinterPoolSerializer(serializers.ModelSerializer):
     machine_id = serializers.IntegerField(read_only=True, allow_null=True)
     machine_type_id = serializers.IntegerField(read_only=True, allow_null=True)
+    can_change = serializers.SerializerMethodField(
+        help_text="Whether this caller may adjust, restock or re-publish the pool. False for a "
+        "type-wide pool when the caller's machine scope reaches one machine of the type, not the whole type.",
+    )
+
+    def get_can_change(self, obj) -> bool:
+        actor = self.context.get("actor")
+        if actor is None:
+            return False
+        cache = self.context.setdefault("_type_pool_authority", {})
+        return can_change_pool(actor, obj, cache)
 
     class Meta:
         model = MachineConsumablePool
-        fields = ("id", "machine_id", "machine_type_id", "material", "color", "color_hex", "brand", "lot_code", "unit", "initial_grams", "remaining_grams", "low_threshold_grams", "is_active", "is_public", "opened_at", "created_at", "updated_at")
+        fields = ("id", "machine_id", "machine_type_id", "material", "color", "color_hex", "brand", "lot_code", "unit", "initial_grams", "remaining_grams", "low_threshold_grams", "is_active", "is_public", "opened_at", "created_at", "updated_at", "can_change")
         read_only_fields = ("id", "remaining_grams", "is_active", "created_at", "updated_at")
 
 

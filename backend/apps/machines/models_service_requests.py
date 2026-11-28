@@ -73,12 +73,27 @@ class ServiceBucket(models.Model):
         return f"{self.machine}: {self.name}"
 
 
+def machine_accepts_queued_requests(machine) -> bool:
+    """Whether a request aimed at this machine may wait in its queue.
+
+    Busy (running or reserved) machines queue work the way a pooled queue does while every
+    machine of its type is busy; starting it still needs the machine idle. Maintenance,
+    offline and retired machines are out of service, so they refuse new work.
+    """
+    from apps.machines.models import Machine
+
+    return bool(machine.is_active) and machine.status in {
+        Machine.Status.IDLE, Machine.Status.RUNNING, Machine.Status.RESERVED,
+    }
+
+
 def get_or_create_default_bucket(machine, *, makerspace=None):
     """Return the locked machine's active default service bucket.
 
-    A service queue is only meaningful on an active, currently-idle machine.  The
-    machine row lock serializes competing initializers; the IntegrityError branch
-    also covers deployments where a concurrent transaction won before our lock.
+    A service queue is only meaningful on an active, in-service machine (see
+    `machine_accepts_queued_requests`). The machine row lock serializes competing
+    initializers; the IntegrityError branch also covers deployments where a concurrent
+    transaction won before our lock.
     """
     from apps.machines.models import Machine
 
@@ -89,11 +104,10 @@ def get_or_create_default_bucket(machine, *, makerspace=None):
         expected_makerspace_id = getattr(makerspace, "pk", makerspace)
         if (
             not locked.makerspace_id
-            or not locked.is_active
-            or locked.status != Machine.Status.IDLE
+            or not machine_accepts_queued_requests(locked)
             or (expected_makerspace_id is not None and locked.makerspace_id != expected_makerspace_id)
         ):
-            raise ValidationError("Only an active idle machine can receive service requests.")
+            raise ValidationError("Only an active machine that is in service can receive service requests.")
         try:
             bucket, _ = ServiceBucket.objects.get_or_create(
                 machine=locked,

@@ -37,7 +37,7 @@ export function MaintenanceTab({
 
   const queryError = schedules.error ?? logs.error;
   if (queryError instanceof Error) {
-    return <EmptyState tone="error" title="Unable to load maintenance" description={queryError.message} />;
+    return <EmptyState tone="error" title="Couldn't load maintenance" description={queryError.message} />;
   }
 
   const scheduleRows = schedules.data?.results ?? [];

@@ -120,7 +120,7 @@ describe("unreachable queue resolution", () => {
     if (fail) {
       await waitFor(() => expect(view.client.getQueryState(source === "machines" ? machineKeys.list(1) : machineKeys.types(1))?.status).toBe("error"));
       expect(screen.queryByText("Loading machine type")).not.toBeInTheDocument();
-      expect(screen.getByText("Could not load machine type")).toBeVisible();
+      expect(screen.getByText("Couldn't load machine type")).toBeVisible();
       expect(screen.getByLabelText("Current path")).toHaveTextContent("999-stale/queue");
       retry = true;
       fireEvent.click(screen.getByRole("button", { name: "Retry machine data" }));

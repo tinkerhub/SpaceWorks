@@ -16,12 +16,12 @@ const staffRequest = realStaffRequest as unknown as Mock;
 
 export const laserType: MachineType = {
   id: 1, slug: "laser", name: "Laser cutters", icon: "✦", is_builtin: false,
-  managing_action: "manage_machines", makerspace: 1, can_create_machine: true,
+  managing_action: "manage_machines", makerspace: 1, can_create_machine: true, can_manage_type_pools: true,
   capability_config: { metering_unit: "length", requires_booking: false },
 };
 export const printerType: MachineType = {
   id: 2, slug: "3d_printer", name: "3D printers", icon: "", is_builtin: true,
-  managing_action: "manage_printing", makerspace: null, can_create_machine: false,
+  managing_action: "manage_printing", makerspace: null, can_create_machine: false, can_manage_type_pools: true,
   capability_config: { metering_unit: "weight", requires_booking: false },
 };
 
@@ -43,7 +43,7 @@ export function pool(
   machineTypeId: number | null = null,
 ): PrinterPool {
   return {
-    id, machine_id: machineId, machine_type_id: machineTypeId, material, color: "", brand: "", unit,
+    id, machine_id: machineId, machine_type_id: machineTypeId, material, color: "", brand: "", unit, can_change: true,
     initial_grams: "100", remaining_grams: "80", is_active: true, created_at: "", updated_at: "",
   };
 }

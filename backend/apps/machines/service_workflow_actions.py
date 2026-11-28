@@ -30,6 +30,7 @@ from apps.machines.service_workflow_helpers import (
     _require_edge,
     _require_module,
     _require_printer_start_inputs,
+    _require_queueable,
     _validate_capability_payload,
 )
 
@@ -50,7 +51,8 @@ def submit(bucket_or_machine, requester, *, requester_name, contact_email, conta
                 raise ServiceMachineUnavailable("Service queue is inactive.")
             bucket, queue, assigned = None, target, None
         else:
-            _require_available(target)
+            # Queued, not refused, while the machine is busy; `start` waits for it to idle.
+            _require_queueable(target)
             bucket = get_or_create_default_bucket(target, makerspace=makerspace)
             queue, assigned = None, target
         service_request = MachineServiceRequest.objects.create(

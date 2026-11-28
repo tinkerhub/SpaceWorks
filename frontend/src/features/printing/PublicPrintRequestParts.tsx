@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { Button, Callout, Chip, ErrorText, Field, Input, Skeleton, Textarea } from "../../components/ui";
 import { cn } from "../../lib/cn";
 import type { PrintStatus } from "./publicApi";
+import { formatDateTime } from "../../lib/format";
 
 export type TextInputProps = {
   label: string;
@@ -218,7 +219,7 @@ export function StatusResult({
     <div className="space-y-4">
       <div>
         <h3 className="break-words text-title text-ink">{status.title}</h3>
-        <p className="mt-0.5 text-caption text-ink-muted">Created {new Date(status.created_at).toLocaleString()}</p>
+        <p className="mt-0.5 text-caption text-ink-muted">Created {formatDateTime(status.created_at)}</p>
       </div>
       <StatusStepper status={status} />
     </div>

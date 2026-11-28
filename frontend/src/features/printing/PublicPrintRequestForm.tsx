@@ -100,7 +100,7 @@ export function PrintDetailsForm({
   return (
     <Card className="@container">
       {identityStep ? <div className="mb-5">{identityStep}</div> : null}
-      <SectionHeading title={serviceLabels ? "Service request" : "Print details"} description={serviceLabels ? "Describe your project. Staff will assign a machine. Files upload when you submit." : "Tell staff what to print. Files upload when you submit."} />
+      <SectionHeading title={serviceLabels ? "Service request" : "Print details"} description={serviceLabels ? "Describe your project. Staff will assign a machine. Files upload when you send the request." : "Tell staff what to print. Files upload when you send the request."} />
       <form className="mt-5 space-y-5" onSubmit={onSubmit}>
         {/* Honeypot: hidden from humans; bots that autofill it trigger the server decoy. */}
         <input
@@ -135,7 +135,7 @@ export function PrintDetailsForm({
                   {groupPoolsByMaterial(poolsQuery.data ?? []).flatMap(([material, pools]) =>
                     pools.map((pool) => (
                       <option key={pool.id} value={pool.id}>
-                        {`${material} · ${pool.color || "Default color"}`}
+                        {`${material} · ${pool.color || "Default colour"}`}
                       </option>
                     )),
                   )}
@@ -143,7 +143,7 @@ export function PrintDetailsForm({
               </Field>
               {noAvailablePools ? <EmptyState
                 title="No filament currently available"
-                description="There is no filament available to choose right now. You can still submit without a preference, and staff will confirm the options."
+                description="There is no filament available to choose right now. You can still send the request without a preference, and staff will confirm the options."
               /> : null}
             </div>
             <Field label="Quantity">
@@ -198,9 +198,9 @@ export function PrintDetailsForm({
           fullWidth
           disabled={!form.title.trim() || !identityReady || submitPending}
           loading={submitPending}
-          loadingLabel="Submitting…"
+          loadingLabel="Sending…"
         >
-          {serviceLabels ? "Submit service request" : "Submit print request"}
+          {serviceLabels ? "Send service request" : "Send print request"}
         </Button>
       </form>
     </Card>

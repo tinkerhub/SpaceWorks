@@ -171,7 +171,7 @@ describe("checked-in public print requests", () => {
         files: [new File(["solid"], "bracket.stl", { type: "model/stl" })],
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: /submit service request/i }));
+    fireEvent.click(screen.getByRole("button", { name: /send service request/i }));
 
     await waitFor(() => expect(presignServiceUpload).toHaveBeenCalledTimes(1));
     expect(presignServiceUpload.mock.calls[0][1]).toMatchObject({
@@ -202,7 +202,7 @@ describe("checked-in public print requests", () => {
     fireEvent.change(screen.getByLabelText(/^attachments/i), {
       target: { files: [new File(["%PDF-"], "drawing.pdf", { type: "application/pdf" })] },
     });
-    fireEvent.click(screen.getByRole("button", { name: /submit service request/i }));
+    fireEvent.click(screen.getByRole("button", { name: /send service request/i }));
     await waitFor(() => expect(submitServiceRequest).toHaveBeenCalledTimes(1));
     expect(presignServiceUpload).toHaveBeenCalledWith("forge", expect.objectContaining({
       machine_type_id: 11, kind: "attachment", checkin_mid: 443, name: "Ada Example",
@@ -225,9 +225,9 @@ describe("checked-in public print requests", () => {
     expect(await screen.findByRole("button", { name: /checking/i })).toBeDisabled();
     expect(screen.getByLabelText(/^title$/i)).toBeDisabled();
     lookup.reject(new Error("Roster unavailable"));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/could not check the check-in list/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't check the check-in list/i);
     expect(screen.getByLabelText(/^title$/i)).toBeDisabled();
-    expect(screen.getByRole("button", { name: /submit service request/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /send service request/i })).toBeDisabled();
     expect(presignServiceUpload).not.toHaveBeenCalled();
     expect(submitServiceRequest).not.toHaveBeenCalled();
   });
@@ -239,7 +239,7 @@ describe("checked-in public print requests", () => {
     expect(title).toBeEnabled();
 
     fireEvent.change(title, { target: { value: "Bracket" } });
-    fireEvent.click(screen.getByRole("button", { name: /submit service request/i }));
+    fireEvent.click(screen.getByRole("button", { name: /send service request/i }));
     await waitFor(() => expect(submitServiceRequest).toHaveBeenCalledTimes(1));
 
     const body = submitServiceRequest.mock.calls[0][1];
@@ -269,12 +269,12 @@ describe("checked-in public print requests", () => {
     fireEvent.change(screen.getByLabelText(/model, cad/i), {
       target: { files: [new File(["solid"], "bracket.stl", { type: "model/stl" })] },
     });
-    fireEvent.click(screen.getByRole("button", { name: /submit service request/i }));
+    fireEvent.click(screen.getByRole("button", { name: /send service request/i }));
 
     await waitFor(() => expect(submitServiceRequest).toHaveBeenCalledTimes(1));
     expect(submitServiceRequest.mock.calls[0][1]).toMatchObject({ title: "Bracket", quantity: 3 });
     await waitFor(() => expect(screen.getByLabelText(/^title$/i)).toHaveValue(""));
     expect(screen.queryByText("bracket.stl")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /submit service request/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /send service request/i })).toBeDisabled();
   });
 });

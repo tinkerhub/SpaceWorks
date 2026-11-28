@@ -14,6 +14,7 @@ function pool(id: number, material: string, remaining: string, threshold: string
     id,
     machine_id: null,
     machine_type_id: null,
+    can_change: true,
     material,
     color: "Signal red",
     brand: "Maker",

@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 
 import { StatusChip, useToast, type StatusTone } from "../../../../components/ui";
-import type { MachineStatus } from "../../machinesApi";
+import type { MachineStatus } from "../../machinesApi";
+import { formatDate, formatTime } from "../../../../lib/format";
 
 /* Shared presentation helpers for the machines console: status words + tones, one date
    formatter, and the toast pair every mutation reports through. */
@@ -48,8 +49,6 @@ export function ServiceStatusChip({ status }: { status: string }) {
   return <StatusChip tone={entry.tone} size="sm">{entry.label}</StatusChip>;
 }
 
-const dayFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 /** Relative for the last week ("2 min ago", "Yesterday"), otherwise "13 Oct 2026". */
 export function formatWhen(value: string | null | undefined) {
@@ -62,22 +61,22 @@ export function formatWhen(value: string | null | undefined) {
   const hours = Math.round(minutes / 60);
   if (minutes >= 0 && hours < 24) return `${hours} h ago`;
   const days = Math.round(hours / 24);
-  if (minutes >= 0 && days === 1) return `Yesterday, ${timeFormat.format(date)}`;
+  if (minutes >= 0 && days === 1) return `Yesterday, ${formatTime(date)}`;
   if (minutes >= 0 && days < 7) return `${days} days ago`;
-  return dayFormat.format(date);
+  return formatDate(date);
 }
 
 /** Absolute date + time, for a `title` beside a relative stamp. */
 export function formatFull(value: string | null | undefined) {
   if (!value) return "";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : `${dayFormat.format(date)}, ${timeFormat.format(date)}`;
+  return Number.isNaN(date.getTime()) ? value : `${formatDate(date)}, ${formatTime(date)}`;
 }
 
 /** A calendar date stored as YYYY-MM-DD, read in local time. */
 export function formatDay(value: string) {
   const date = new Date(`${value}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? value : dayFormat.format(date);
+  return Number.isNaN(date.getTime()) ? value : formatDate(date);
 }
 
 export function formatBytes(value: number) {

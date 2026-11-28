@@ -81,6 +81,9 @@ class MachineTypeListCreateView(APIView):
                 manage_granted
                 and role_scope.scope_covers_type(machine_scope, row)
             ) or row.managing_action in direct_actions
+            # Type-wide stock needs the same whole-type authority as registering a machine
+            # (`consumable_scope.can_manage_type_pools`), batched here like the flag above.
+            row.can_manage_type_pools = row.can_create_machine
         return Response(MachineTypeAccessSerializer(rows, many=True, context={**_type_context(makerspace_id, rows), "request": request}).data)
 
     @extend_schema(

@@ -61,7 +61,7 @@ export function MachineDrawer({
         </div>
       ) : null}
       {machine.error instanceof Error ? (
-        <EmptyState tone="error" title="Unable to load machine" description={machine.error.message} />
+        <EmptyState tone="error" title="Couldn't load machine" description={machine.error.message} />
       ) : null}
       {details ? (
         <div className="grid gap-4">

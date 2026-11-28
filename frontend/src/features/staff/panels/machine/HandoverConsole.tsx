@@ -120,7 +120,7 @@ export function HandoverConsole({ makerspaceId, enabled }: Props) {
       <PageHeader title="Awaiting collection" description={showPayment ? "Finished jobs waiting at the desk. Settle anything owed, then hand the job over." : "Finished jobs waiting at the desk, ready to hand over."} />
 
       {waiting.isError ? (
-        <EmptyState tone="error" title="Could not load finished jobs." description="Check your connection and reload the page." />
+        <EmptyState tone="error" title="Couldn't load finished jobs." description="Check your connection and reload the page." />
       ) : null}
       {!waiting.isLoading && !waiting.isError && rows.length === 0 ? (
         <EmptyState title="Nothing is waiting to be handed over." description="Jobs appear here as soon as they are marked complete." />
@@ -163,12 +163,12 @@ export function HandoverConsole({ makerspaceId, enabled }: Props) {
 
       {collect.isError ? (
         <p className="text-caption text-danger-fg" role="alert">
-          Could not mark that job collected. It may have been handed over already.
+          Couldn't mark that job collected. It may have been handed over already.
         </p>
       ) : null}
       {recordPayment.isError ? (
         <p className="text-caption text-danger-fg" role="alert">
-          Could not record that payment. {recordPayment.error?.message}
+          Couldn't record that payment. {recordPayment.error?.message}
         </p>
       ) : null}
     </section>

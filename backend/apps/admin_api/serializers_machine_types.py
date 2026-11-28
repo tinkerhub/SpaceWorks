@@ -10,6 +10,11 @@ from apps.machines.serializers_machine_types import EffectiveConfigMixin
 
 class MachineTypeAccessSerializer(EffectiveConfigMixin, serializers.ModelSerializer):
     can_create_machine = serializers.BooleanField(read_only=True)
+    can_manage_type_pools = serializers.BooleanField(
+        read_only=True,
+        help_text="Whether this caller may add or change the type's type-wide consumable pools. "
+        "False when the caller's machine scope reaches single machines of the type, not the whole type.",
+    )
     can_manage_public_queue = serializers.SerializerMethodField()
 
     def get_can_manage_public_queue(self, obj) -> bool:
@@ -31,6 +36,7 @@ class MachineTypeAccessSerializer(EffectiveConfigMixin, serializers.ModelSeriali
             "effective_config",
             "makerspace",
             "can_create_machine",
+            "can_manage_type_pools",
             "can_manage_public_queue",
         )
         read_only_fields = fields

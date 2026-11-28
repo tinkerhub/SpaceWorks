@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Dropdown, Field, Input, SwitchRow } from "../../../../components/ui";
 import type { PrinterPool } from "../../../../generated/api";
 import { staffRequest } from "../../../../lib/api";
-import { isBuiltinPrinterType, type MachineType } from "../../machinesApi";
+import { isBuiltinPrinterType, type Machine, type MachineType } from "../../machinesApi";
 import { PoolColourSelector } from "./PoolColourSelector";
 import { poolPath, poolQueryKey, type PoolUnit } from "./servicePools";
 import { useNotify } from "./machineUi";
@@ -16,6 +16,8 @@ type Props = {
   makerspaceId: number;
   machineType: MachineType;
   existingPools: PrinterPool[];
+  /** Without whole-type authority new stock belongs to ONE of these machines instead. */
+  ownMachines?: Machine[];
 };
 
 type PoolDraft = {
@@ -40,11 +42,15 @@ const blankPool = (): PoolDraft => ({
   isPublic: true,
 });
 
-export function ConsumablePoolCreateForm({ makerspaceId, machineType, existingPools }: Props) {
+export function ConsumablePoolCreateForm({ makerspaceId, machineType, existingPools, ownMachines = [] }: Props) {
   const queryClient = useQueryClient();
   const notify = useNotify();
   const brandListId = useId();
   const [pool, setPool] = useState(blankPool);
+  // Type-wide stock is shared by every machine of the type, so it needs the whole type
+  // (`can_manage_type_pools`). A role linked to single machines adds stock for one of them.
+  const typeWide = machineType.can_manage_type_pools === true;
+  const [machineId, setMachineId] = useState(() => (ownMachines.length === 1 ? String(ownMachines[0].id) : ""));
   const printerType = isBuiltinPrinterType(machineType);
   // New stock always belongs to this type and uses its metering unit.
   const derivedUnit = typePoolUnit(machineType);
@@ -62,7 +68,7 @@ export function ConsumablePoolCreateForm({ makerspaceId, machineType, existingPo
     mutationFn: () => staffRequest<PrinterPool>(poolPath(makerspaceId), {
       method: "POST",
       body: JSON.stringify({
-        machine_type_id: machineType.id,
+        ...(typeWide ? { machine_type_id: machineType.id } : { machine_id: Number(machineId) }),
         is_public: pool.isPublic,
         material: pool.material.trim(),
         color: pool.color.trim(),
@@ -81,7 +87,9 @@ export function ConsumablePoolCreateForm({ makerspaceId, machineType, existingPo
     onError: (error) => notify.failure(printerType ? "Couldn't add the filament." : "Couldn't add the pool.", error),
   });
 
-  const scopeCopy = `Type-wide: available to every ${machineType.name} machine.`;
+  const scopeCopy = typeWide
+    ? `Type-wide: available to every ${machineType.name} machine.`
+    : "Machine-specific: only the machine you choose draws from it.";
 
   return (
     <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); createPool.mutate(); }}>
@@ -90,6 +98,14 @@ export function ConsumablePoolCreateForm({ makerspaceId, machineType, existingPo
         <p className="mt-0.5 text-caption text-ink-muted">{scopeCopy}</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+        {typeWide ? null : (
+          <Field label="Machine">
+            <Dropdown value={machineId} onChange={(event) => setMachineId(event.target.value)} required>
+              <option value="" disabled>Select machine</option>
+              {ownMachines.map((machine) => <option key={machine.id} value={String(machine.id)}>{machine.name}</option>)}
+            </Dropdown>
+          </Field>
+        )}
         <Field label="Material">
           {materialPresets ? (
             <Dropdown value={pool.material} onChange={(event) => setPool({ ...pool, material: event.target.value })} required>
@@ -144,7 +160,7 @@ export function ConsumablePoolCreateForm({ makerspaceId, machineType, existingPo
         onCheckedChange={(checked) => setPool((current) => ({ ...current, isPublic: checked }))}
       />
       {createPool.error instanceof Error ? <p className="text-caption text-danger-fg">{createPool.error.message}</p> : null}
-      <Button className="justify-self-start" type="submit" loading={createPool.isPending} loadingLabel="Adding…" disabled={!pool.material.trim() || !pool.quantity}>
+      <Button className="justify-self-start" type="submit" loading={createPool.isPending} loadingLabel="Adding…" disabled={!pool.material.trim() || !pool.quantity || (!typeWide && !machineId)}>
         {printerType ? "Add filament" : "Add pool"}
       </Button>
     </form>

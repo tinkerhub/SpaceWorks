@@ -99,7 +99,7 @@ describe("captured service submission contracts", () => {
     expect(await screen.findByText("Upload failed (503)")).toBeVisible();
     expect(screen.getByLabelText("Title")).toHaveValue("Retry me");
     expect(screen.getByText("private.pdf")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Submit service request" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send service request" })).toBeEnabled();
     expect(net.create).not.toHaveBeenCalled();
     submit();
     await waitFor(() => expect(view.onSuccess).toHaveBeenCalledWith("current-token", { saved: true, records: [{ kind: "machine", token: "current-token", saved_at: expect.any(Number) }] }));
@@ -115,7 +115,7 @@ describe("captured service submission contracts", () => {
     expect(view.onPendingChange).not.toHaveBeenCalled();
     view.visit({ identityReady: true });
     title("   "); submit();
-    expect(screen.getByRole("button", { name: "Submit service request" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send service request" })).toBeDisabled();
     expect(view.onPendingChange).not.toHaveBeenCalled();
     expect(net.presign).not.toHaveBeenCalled();
     expect(net.create).not.toHaveBeenCalled();
@@ -141,7 +141,7 @@ describe("captured service submission contracts", () => {
   it("rejects a later queue change before sending that file's bytes or creating the request", async () => {
     net.presign.mockResolvedValueOnce(json(staged(17, 8))).mockResolvedValueOnce(json(staged(23, 9)));
     mountServiceForm(net); title(); attach([pdf("one.pdf"), pdf("two.pdf")]); submit();
-    expect(await screen.findByText("The upload queue changed. Please submit again.")).toBeVisible();
+    expect(await screen.findByText("The upload queue changed. Send the request again.")).toBeVisible();
     expect(body(net.presign.mock.calls[1]).queue_id).toBe(8);
     expect(net.storage).toHaveBeenCalledOnce();
     expect(net.create).not.toHaveBeenCalled();
@@ -154,7 +154,7 @@ describe("captured service submission contracts", () => {
     view.visit({ type: { ...printerType, consumable_pools: [] } });
     expect(screen.getByLabelText("Title")).toHaveValue("Private A project");
     expect(screen.getByText("part.stl")).toBeVisible(); submit();
-    expect(await screen.findByText("Your selected filament is no longer available. Please choose again.")).toBeVisible();
+    expect(await screen.findByText("Your selected filament is no longer available. Choose another.")).toBeVisible();
     expect(net.presign).not.toHaveBeenCalled();
     expect(net.create).not.toHaveBeenCalled();
     choose("Filament / material", "No preference"); submit();

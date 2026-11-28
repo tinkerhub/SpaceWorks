@@ -60,7 +60,7 @@ export function MachineTypeCards({
     return (
       <EmptyState
         title="No machine types available"
-        description="No reachable machine types are configured for you in this makerspace. Ask a space manager to add a type or give your role access to one."
+        description="No reachable machine types are configured for you in this makerspace. Ask a Space Manager to add a type or give your role access to one."
       />
     );
   }

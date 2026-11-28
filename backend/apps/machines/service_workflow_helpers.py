@@ -4,6 +4,7 @@ from django.db import transaction
 from apps.audit import services as audit
 from apps.makerspaces.platform import module_enabled
 from apps.machines.models import Machine, MachineServiceRequest, ServiceBucket, ServiceQueue
+from apps.machines.models_service_requests import machine_accepts_queued_requests
 from apps.machines.service_emails import notify_service_status
 from apps.machines.service_errors import ServiceConsumptionInvalid, ServiceInvalidTransition, ServiceMachineUnavailable
 from apps.machines.printer_capabilities import is_printer_type, validate_service_payload
@@ -87,6 +88,14 @@ def _release_queue_machine(service_request):
 
 def _require_available(machine):
     if not machine.is_active or machine.status != Machine.Status.IDLE:
+        raise ServiceMachineUnavailable("Machine is not available for service requests.")
+
+
+# A request aimed at one machine waits in that machine's queue while it is busy, the way a
+# pooled queue holds work while every machine of its type is. Starting the job still needs
+# the machine idle (`_require_available`).
+def _require_queueable(machine):
+    if not machine_accepts_queued_requests(machine):
         raise ServiceMachineUnavailable("Machine is not available for service requests.")
 
 
