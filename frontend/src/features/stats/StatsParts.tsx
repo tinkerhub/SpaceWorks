@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Card, SectionHeading } from "../../components/ui";
+import { formatDate as formatLocaleDate, formatNumber as formatLocaleNumber } from "../../lib/format";
 
 type ChartRow = { label: string; value: number };
 
@@ -88,13 +89,9 @@ export function BarChart({
 }
 
 export function formatNumber(value: number) {
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value);
+  return formatLocaleNumber(value, { maximumFractionDigits: 1 });
 }
 
 export function formatDate(value: string) {
-  return new Date(value).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  return formatLocaleDate(value);
 }

@@ -57,7 +57,7 @@ export function QrTools({ makerspace }: { makerspace: Makerspace }) {
       refreshBatch();
       showToast("Print batch created", { tone: "success" });
     },
-    onError: failed("Could not create the print batch"),
+    onError: failed("Couldn't create the print batch"),
   });
   const addItem = async (qrCodeId: number, labelText: string) => {
     await staffRequest(`/admin/qr-print-batches/${activeBatchId}/items`, {
@@ -81,7 +81,7 @@ export function QrTools({ makerspace }: { makerspace: Makerspace }) {
       refreshBatch();
       showToast("Item QR added to the batch", { tone: "success" });
     },
-    onError: failed("Could not add the item QR"),
+    onError: failed("Couldn't add the item QR"),
   });
   const reprintAsset = useMutation({
     mutationFn: async () => {
@@ -97,7 +97,7 @@ export function QrTools({ makerspace }: { makerspace: Makerspace }) {
       refreshBatch();
       showToast("Unit QR added to the batch", { tone: "success" });
     },
-    onError: failed("Could not reprint the unit QR"),
+    onError: failed("Couldn't reprint the unit QR"),
   });
   const generateAssets = useMutation({
     mutationFn: () => {
@@ -114,7 +114,7 @@ export function QrTools({ makerspace }: { makerspace: Makerspace }) {
       refreshBatch();
       showToast("Unit QRs generated", { tone: "success" });
     },
-    onError: failed("Could not generate unit QRs"),
+    onError: failed("Couldn't generate unit QRs"),
   });
   const hasBatch = Boolean(activeBatchId);
   // Both unit-QR endpoints (`assets/generate` and the per-asset reprint) are guarded by
@@ -182,7 +182,7 @@ export function QrTools({ makerspace }: { makerspace: Makerspace }) {
                     Generate missing/new unit QRs
                   </Button>
                 </div>
-                <p className="text-caption text-ink-muted">Units without a QR label, such as units just converted from quantity tracking, are labelled first; only the rest of the count creates new units. To add an exact number of new units, use Add units in the item's edit window in Inventory.</p>
+                <p className="text-caption text-ink-muted">Units without a QR label, such as units newly converted from quantity tracking, are labelled first; only the rest of the count creates new units. To add an exact number of new units, use Add units in the item's edit window in Inventory.</p>
                 <div className="grid items-end gap-3 border-t border-line pt-4 sm:grid-cols-[minmax(0,1fr)_auto]">
                   <Field label="Existing unit to reprint">
                     <Dropdown value={assetId} disabled={!hasBatch || assets.isLoading} onChange={(event) => setAssetId(event.target.value)}>

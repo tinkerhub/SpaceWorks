@@ -12,7 +12,7 @@ import { PublicRequestPanel } from "./PublicRequestPanel";
 let net: ReturnType<typeof requestHistoryNetwork>;
 beforeEach(() => { net = requestHistoryNetwork(); });
 afterEach(() => { net.dispose(); vi.restoreAllMocks(); });
-const submit = () => fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
+const submit = () => fireEvent.click(screen.getByRole("button", { name: "Send request" }));
 function Panel() {
   const { slug = "a" } = useParams();
   return <PublicRequestPanel makerspaceSlug={slug} requestAccess="anyone" items={selection}
@@ -67,10 +67,10 @@ describe("hardware saves only admitted server receipts", () => {
     mountPanel();
     if (!account) { await screen.findByLabelText("Your name"); fillContact(); }
     else fireEvent.change(screen.getByLabelText("Request purpose"), { target: { value: "Account request" } });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Submit request" })).toBeEnabled()); submit();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send request" })).toBeEnabled()); submit();
     expect(await screen.findByText("created")).toBeVisible();
     expect(screen.getByRole("link", { name: "Check its status" })).toHaveAttribute("href", "/m/a/request?token=created");
-    expect(screen.getByText(/could not verify the saved links/)).toBeVisible();
+    expect(screen.getByText(/couldn't verify the saved links/)).toBeVisible();
     expect(screen.queryByText(/Saved on this browser\. Open/)).not.toBeInTheDocument();
     expect(screen.queryByText("Your request was not submitted")).not.toBeInTheDocument();
     if (account) expect(screen.getByText(/It is filed under your account/)).toBeVisible();

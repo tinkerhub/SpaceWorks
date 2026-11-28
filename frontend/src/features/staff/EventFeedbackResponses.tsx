@@ -4,6 +4,7 @@ import { Button, Card, EmptyState, ErrorText, SectionHeading, Skeleton } from ".
 import { EventCertificateActions } from "./EventCertificateActions";
 import { useEventFeedbackResponses } from "./eventFeedbackApi";
 import { eventErrorText } from "./eventUi";
+import { formatDateTime } from "../../lib/format";
 
 export function EventFeedbackResponses({ eventId, makerspaceId, responseCount }: {
   eventId: number;
@@ -22,7 +23,7 @@ export function EventFeedbackResponses({ eventId, makerspaceId, responseCount }:
       {results.map((response) => (
         <Card as="article" key={response.id} padding="sm">
           <p className="text-label text-ink">{response.identity?.name ?? "Anonymous response"}</p>
-          <p className="text-caption text-ink-muted">{new Date(response.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>
+          <p className="text-caption text-ink-muted">{formatDateTime(response.created_at)}</p>
           <dl className="mt-3 grid gap-2">
             {response.answers.answers.map((answer) => (
               <div key={answer.id}>

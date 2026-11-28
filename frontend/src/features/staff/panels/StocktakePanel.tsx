@@ -14,17 +14,17 @@ import { CountSection, type ContainerOption, type SkippedLine, type StocktakeRow
 import { StocktakeApplyConfirm } from "./StocktakeApplyConfirm";
 import { invalidateInventoryViews } from "../queryInvalidation";
 
-// can_approve / can_apply are computed by the server for the signed-in user (manage_makerspace,
-// and not the person who completed the count), so the buttons match what the API accepts.
+// can_approve / can_apply are computed by the server for the signed-in user (manage_makerspace;
+// the person who completed the count may approve it too), so the buttons match what the API accepts.
 const COLUMNS = ["ID", "Status", "Notes", "Container", ""];
 
 // Shown where Approve/Apply is missing, so a counter knows why rather than hunting for a button.
-const REVIEW_HINT = "Approval needs a Space Manager who did not complete this count";
+const REVIEW_HINT = "Approval needs a Space Manager";
 
 const ACTION_TOAST: Record<string, [string, string]> = {
-  complete: ["Count completed", "Could not complete the count"],
-  approve: ["Stocktake approved", "Could not approve the stocktake"],
-  "apply-adjustments": ["Adjustments applied", "Could not apply the adjustments"],
+  complete: ["Count completed", "Couldn't complete the count"],
+  approve: ["Stocktake approved", "Couldn't approve the stocktake"],
+  "apply-adjustments": ["Adjustments applied", "Couldn't apply the adjustments"],
 };
 
 export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
@@ -58,7 +58,7 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
       setCreateOpen(false);
       showToast("Stocktake started", { tone: "success" });
     },
-    onError: (error) => showToast(errorText(error, "Could not start the stocktake"), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't start the stocktake"), { tone: "error" }),
   });
   const action = useMutation({
     mutationFn: (path: string) => staffRequest<StocktakeRow & { skipped_lines?: SkippedLine[] }>(path, { method: "POST", body: JSON.stringify({}) }),
@@ -80,7 +80,7 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
       }
       showToast(ACTION_TOAST[path.split("/").pop() ?? ""]?.[0] ?? "Stocktake updated", { tone: "success" });
     },
-    onError: (error, path) => showToast(errorText(error, ACTION_TOAST[path.split("/").pop() ?? ""]?.[1] ?? "Could not update the stocktake"), { tone: "error" }),
+    onError: (error, path) => showToast(errorText(error, ACTION_TOAST[path.split("/").pop() ?? ""]?.[1] ?? "Couldn't update the stocktake"), { tone: "error" }),
   });
   const actionError = action.error instanceof Error ? action.error.message : undefined;
   const rows = stocktakes.results;
@@ -97,7 +97,7 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
       {row.can_apply ? (
         <Button size="sm" variant="success" disabled={action.isPending} onClick={() => { action.reset(); setApplyTarget(row); }}>Apply</Button>
       ) : null}
-      {awaitsOtherReviewer(row) ? <span className="max-w-56 text-caption text-ink-muted">{REVIEW_HINT}</span> : null}
+      {awaitsReviewer(row) ? <span className="max-w-56 text-caption text-ink-muted">{REVIEW_HINT}</span> : null}
     </>
   );
 
@@ -213,7 +213,7 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
   );
 }
 
-function awaitsOtherReviewer(row: StocktakeRow) {
+function awaitsReviewer(row: StocktakeRow) {
   return (row.status === "completed" && !row.can_approve) || (row.status === "approved" && !row.can_apply);
 }
 

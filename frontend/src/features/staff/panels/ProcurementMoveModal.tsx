@@ -53,7 +53,7 @@ export function ProcurementMoveModal({ item, makerspace, onClose, onMoved }: {
       onMoved();
       onClose();
     },
-    onError: (error) => showToast(errorText(error, "Could not move item."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't move item."), { tone: "error" }),
   });
   const movePrinting = useMutation({
     mutationFn: () => {
@@ -67,7 +67,7 @@ export function ProcurementMoveModal({ item, makerspace, onClose, onMoved }: {
       onMoved();
       onClose();
     },
-    onError: (error) => showToast(errorText(error, "Could not move item."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't move item."), { tone: "error" }),
   });
 
   const resetHardware = moveHardware.reset;
@@ -102,7 +102,7 @@ export function ProcurementMoveModal({ item, makerspace, onClose, onMoved }: {
         ) : (
           <PrintingMoveForm form={printing} setForm={setPrinting} printers={printers.data?.results ?? []} />
         )}
-        {error ? <ErrorText message={errorText(error, "Could not move item.")} /> : null}
+        {error ? <ErrorText message={errorText(error, "Couldn't move item.")} /> : null}
       </div>
     </Dialog>
   );

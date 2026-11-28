@@ -62,7 +62,7 @@ export function ReturnDialog({ row, makerspace, onClose }: DialogProps) {
       showToast(`Return recorded for request #${row.id}.`, { tone: "success" });
       onClose();
     },
-    onError: (failure) => showToast(errorText(failure, "Could not record the return."), { tone: "error" }),
+    onError: (failure) => showToast(errorText(failure, "Couldn't record the return."), { tone: "error" }),
   });
   const canSubmit = Boolean(evidenceId) && Boolean(remark.trim()) && resolutions.length > 0 && !hasInvalidRow;
 
@@ -89,7 +89,7 @@ export function ReturnDialog({ row, makerspace, onClose }: DialogProps) {
         })}
       >
         <EvidenceUpload key={row.id} makerspaceId={makerspace.id} evidenceType="return" label="Evidence photo" disabled={mutation.isPending} onUploaded={setEvidenceId} />
-        <Field label="Box QR code">
+        <Field label="Container QR code">
           <Input className="font-mono" value={boxCode} onChange={(event) => setBoxCode(event.target.value)} />
         </Field>
         <fieldset className="grid gap-3">

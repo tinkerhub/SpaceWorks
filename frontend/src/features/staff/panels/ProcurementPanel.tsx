@@ -16,6 +16,7 @@ import {
   THead,
   useToast,
 } from "../../../components/ui";
+import { HeaderActions } from "../../../components/chrome/HeaderActions";
 import { downloadStaffFile, staffRequest } from "../../../lib/api";
 import { useMediaQuery } from "../../../lib/useMediaQuery";
 import { ProcurementCards } from "./ProcurementCards";
@@ -39,6 +40,7 @@ import { ProcurementEditDialog } from "./ProcurementEditDialog";
 import { ProcurementMoveModal } from "./ProcurementMoveModal";
 import { errorText, Panel, type Makerspace, useStaffGet } from "./shared";
 import { formatMoney, useMakerspaceCurrency, withCurrency } from "../paymentsApi";
+import { formatNumber } from "../../../lib/format";
 
 type StatusFilter = "all" | ToBuyStatus;
 type UpdateVariables = { id: number; payload: { status: ToBuyStatus; vendor_name: string; actual_unit_cost: number | null } };
@@ -102,7 +104,7 @@ export function ProcurementPanel({
       setCreateOpen(false);
       invalidate();
     },
-    onError: (error) => showToast(errorText(error, "Could not add item."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't add item."), { tone: "error" }),
   });
 
   const update = useMutation({
@@ -116,7 +118,7 @@ export function ProcurementPanel({
       showToast("Item updated.", { tone: "success" });
       invalidate();
     },
-    onError: (error) => showToast(errorText(error, "Could not update item."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't update item."), { tone: "error" }),
   });
 
   const remove = useMutation({
@@ -126,7 +128,7 @@ export function ProcurementPanel({
       showToast("Item deleted.", { tone: "success" });
       invalidate();
     },
-    onError: (error) => showToast(errorText(error, "Could not delete item."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't delete item."), { tone: "error" }),
   });
 
   const exportToBuy = useMutation({
@@ -136,7 +138,7 @@ export function ProcurementPanel({
       return downloadStaffFile(`${base}/export?${params.toString()}`, `to-buy-${makerspace.slug}.${format}`);
     },
     onSuccess: (_result, format) => showToast(`To Buy list exported as ${format.toUpperCase()}.`, { tone: "success" }),
-    onError: (error) => showToast(errorText(error, "Could not export list."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't export list."), { tone: "error" }),
   });
 
   const rows = items.data ?? [];
@@ -158,11 +160,14 @@ export function ProcurementPanel({
       title="To Buy"
       description={`Shopping list for ${makerspace.name}: requested, approved, ordered and received purchases, with receipts.`}
       actions={(
-        <>
-          <Button size="sm" startIcon={<Download />} disabled={exportToBuy.isPending} onClick={() => exportToBuy.mutate("csv")}>Export CSV</Button>
-          <Button size="sm" startIcon={<Download />} disabled={exportToBuy.isPending} onClick={() => exportToBuy.mutate("xlsx")}>Export XLSX</Button>
-          <Button variant="primary" startIcon={<Plus />} onClick={openCreate}>Add item</Button>
-        </>
+        // DS P2: one primary plus one outline; both export formats share the one "Export" menu.
+        <HeaderActions
+          secondary={{ label: "Export", icon: <Download />, disabled: exportToBuy.isPending, menu: [
+            { label: "Export CSV", onSelect: () => exportToBuy.mutate("csv") },
+            { label: "Export XLSX", onSelect: () => exportToBuy.mutate("xlsx") },
+          ] }}
+          primary={<Button variant="primary" startIcon={<Plus />} onClick={openCreate}>Add item</Button>}
+        />
       )}
     >
       <div className="grid gap-5">
@@ -240,7 +245,7 @@ function ProcurementTable({ rows, items, filtered, makerspaceSlug, currency, onE
       </div>
     );
   }
-  if (items.error) return <ErrorText message={errorText(items.error, "Unable to load list.")} />;
+  if (items.error) return <ErrorText message={errorText(items.error, "Couldn't load list.")} />;
   if (!rows.length) {
     return (
       <EmptyState
@@ -277,5 +282,5 @@ function GroupRows({ label, rows, makerspaceSlug, onEdit, onMove }: { label: str
 
 function formatAmount(value: number, currency: string) {
   if (currency) return formatMoney(value.toFixed(2), currency);
-  return value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }

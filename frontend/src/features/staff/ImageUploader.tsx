@@ -141,7 +141,7 @@ function OwnedImageUploader({
     } catch (err) {
       if (!owner.isCurrent(action)) return;
       setStatus("error");
-      const message = err instanceof Error ? err.message : "Could not remove image.";
+      const message = err instanceof Error ? err.message : "Couldn't remove image.";
       setError(message);
       showToast(message, { tone: "error" });
     } finally {

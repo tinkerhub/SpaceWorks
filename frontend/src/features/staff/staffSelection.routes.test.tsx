@@ -51,7 +51,7 @@ describe("staff chooser exact route authorization", () => {
   it("fails closed on an allowed-list error and retries the exact explicit target", async () => {
     transport.routes.set("/admin/makerspaces", () => json({ detail: "Unavailable" }, 503));
     mountStaff("/m/calicut/admin/settings");
-    await screen.findByText(/Could not check makerspace access\. Retry/);
+    await screen.findByText(/Couldn't check makerspace access\. Retry/);
     noPanel();
     expect(leaves).toEqual([]);
     await routeIs("/m/calicut/admin/settings");
@@ -95,8 +95,9 @@ describe("staff chooser stable picker and browser history", () => {
     // The real mobile top bar and desktop context strip both expose the action.
     const switches = screen.getAllByRole("button", { name: "Switch makerspace" });
     expect(switches).toHaveLength(2);
-    expect(switches[0].closest(".md\\:hidden")).not.toBeNull();
-    expect(switches[1]).toHaveClass("md:inline-flex");
+    // The phone top bar and the desktop context strip switch at the 1024px house breakpoint.
+    expect(switches[0].closest(".min-\\[64rem\\]\\:hidden")).not.toBeNull();
+    expect(switches[1]).toHaveClass("min-[64rem]:inline-flex");
     leaves.length = 0;
     fireEvent.click(switches[index]);
     await routeIs("/admin");

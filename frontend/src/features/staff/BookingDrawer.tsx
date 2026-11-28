@@ -41,11 +41,12 @@ import { DeactivateSpaceDialog } from "./DeactivateSpaceDialog";
 import { ImageUploader } from "./ImageUploader";
 import { SpaceApprovalMode } from "./SpaceApprovalMode";
 import { useMakerspaceCurrency } from "./paymentsApi";
+import { formatDateTime } from "../../lib/format";
 
 type PendingAction = { booking: Booking; action: BookingAction };
 
 function errorText(error: unknown) {
-  return error instanceof Error ? error.message : "Something went wrong.";
+  return error instanceof Error ? error.message : "That action couldn't be completed. Try again.";
 }
 
 const BOOKING_TONES: Record<BookingStatus, StatusTone> = {
@@ -67,8 +68,7 @@ const BOOKING_LABELS: Record<BookingStatus, string> = {
 };
 
 function bookingTime(booking: Booking) {
-  const format = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-  return `${format.format(new Date(booking.starts_at))} – ${format.format(new Date(booking.ends_at))}`;
+  return `${formatDateTime(booking.starts_at)} – ${formatDateTime(booking.ends_at)}`;
 }
 
 function actionLabel(action: BookingAction) {
@@ -130,7 +130,7 @@ export function BookingDrawer({ makerspaceId, spaceId, onClose }: {
     <>
       <DetailDrawer open title={space?.name ?? "Space details"} onClose={onClose}>
         {spaceQuery.isLoading ? <Skeleton className="h-64 w-full" /> : null}
-        {spaceQuery.error ? <EmptyState tone="error" title="Unable to load space" description={errorText(spaceQuery.error)} /> : null}
+        {spaceQuery.error ? <EmptyState tone="error" title="Couldn't load space" description={errorText(spaceQuery.error)} /> : null}
         {space ? (
           <div className="grid gap-6">
             <div className="flex flex-wrap items-center gap-2">

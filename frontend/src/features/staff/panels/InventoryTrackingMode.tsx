@@ -75,7 +75,7 @@ export function TrackingModeSection({ product, canEdit, assetUnitsEnabled, onCon
         onConfirm={() => convert.mutate()}
       >
         <p className="text-caption text-ink-muted">{copy.rule}</p>
-        <ErrorText message={convert.error ? errorText(convert.error, "Could not convert the item.") : undefined} />
+        <ErrorText message={convert.error ? errorText(convert.error, "Couldn't convert the item.") : undefined} />
       </ConfirmDialog>
     </section>
   );

@@ -26,7 +26,7 @@ const columns = (onOpen: (id: number) => void): DataTableColumn<BookableSpace>[]
     render: (space) => (
       <button
         type="button"
-        className="grid rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="grid min-h-11 content-center rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         onClick={() => onOpen(space.id)}
       >
         <span className="text-label text-ink underline-offset-4 hover:underline">{space.name}</span>

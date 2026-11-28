@@ -35,7 +35,7 @@ export function OrganizationProfileCard({ detail }: { detail: OrganizationDetail
     <Card as="section">
       <CardHeader
         title="Profile"
-        description={canEdit ? "How this organization appears on its public page and on the events it organizes." : "Only organization admins with profile access can edit this."}
+        description={canEdit ? "How this organisation appears on its public page and on the events it organises." : "Only organisation admins with profile access can edit this."}
       />
       <form
         className="grid gap-4"
@@ -59,7 +59,7 @@ export function OrganizationProfileCard({ detail }: { detail: OrganizationDetail
         </Field>
         <SwitchRow
           label="Public profile"
-          description="Show this organization's page and the public events it organizes."
+          description="Show this organisation's page and the public events it organises."
           checked={draft.public_profile_enabled}
           disabled={!canEdit}
           onCheckedChange={(checked) => setDraft({ ...draft, public_profile_enabled: checked })}

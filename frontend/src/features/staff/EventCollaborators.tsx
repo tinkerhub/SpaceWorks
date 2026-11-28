@@ -63,7 +63,7 @@ export function EventCollaborators({
         onSuccess: () => { done(); showToast(`${row.makerspace_name} removed`, { tone: "success" }); },
         onError: (failure) => { done(); showToast(eventErrorText(failure), { tone: "error" }); },
       })}
-      error={error ? (error instanceof Error ? error.message : "Could not update partners.") : null}
+      error={error ? (error instanceof Error ? error.message : "Couldn't update partners.") : null}
     />
   );
 }

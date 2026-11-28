@@ -21,9 +21,9 @@ function apiFieldError(error: StructuredApiError | null, field: keyof StandardEr
 }
 
 function failureMessage(error: StructuredApiError | null) {
-  if (!error) return "The booking could not be submitted. Please try again.";
+  if (!error) return "The booking couldn't be submitted. Try again.";
   if (error.status === 409) return "That time now overlaps a confirmed booking. Choose another slot and try again.";
-  if (error.status === 429) return "Too many booking attempts were made. Please wait before trying again.";
+  if (error.status === 429) return "Too many booking attempts were made. Wait a moment, then try again.";
   if (error.status === 401) return "Sign in to submit a booking.";
   if (error.status === 403) {
     if (error.code === "membership_required") return "Join this makerspace before booking.";
@@ -31,7 +31,7 @@ function failureMessage(error: StructuredApiError | null) {
     if (error.code === "presence_required") return "Start a presence session before booking.";
   }
   if (error.status === 400) return error.detail ?? "Review the highlighted fields and try again.";
-  return error.detail ?? "The booking service is unavailable. Please try again.";
+  return error.detail ?? "The booking service is unavailable. Try again.";
 }
 
 export function PublicBookingForm({ makerspaceSlug, space }: {
@@ -107,8 +107,8 @@ export function PublicBookingForm({ makerspaceSlug, space }: {
           <input name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(event) => setWebsite(event.target.value)} />
         </label>
         {booking.error ? <ErrorText message={failureMessage(apiError)} /> : null}
-        <Button variant="primary" type="submit" className="justify-self-start" loading={booking.isPending} loadingLabel="Submitting…">
-          {space.approval_mode === "approve" ? "Submit booking request" : "Book this slot"}
+        <Button variant="primary" type="submit" className="justify-self-start" loading={booking.isPending} loadingLabel="Sending…">
+          {space.approval_mode === "approve" ? "Request booking" : "Book this slot"}
         </Button>
       </form>
     </div>

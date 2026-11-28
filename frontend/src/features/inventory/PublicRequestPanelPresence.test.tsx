@@ -39,7 +39,7 @@ describe("member borrow without presence", () => {
     </RegressionProviders>);
 
     fireEvent.change(screen.getByLabelText("Request purpose"), { target: { value: "Robot build" } });
-    fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
 
     expect(await screen.findByText("Start your presence to borrow")).toBeInTheDocument();
     expect(screen.queryByText("An active presence session is required.")).not.toBeInTheDocument();
@@ -49,6 +49,6 @@ describe("member borrow without presence", () => {
       method: "POST", body: JSON.stringify({ duration_minutes: 120 }),
     }));
     await waitFor(() => expect(screen.queryByText("Start your presence to borrow")).not.toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "Submit request" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send request" })).toBeEnabled();
   });
 });

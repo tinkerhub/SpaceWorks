@@ -35,7 +35,7 @@ export function TenantMigrationPanel({ makerspace }: { makerspace: Makerspace })
       <div className="grid gap-6">
         <Callout tone="danger" title="This is an irreversible workflow">
           Review disclosure, encrypt the export for the target, resolve every identity, verify the
-          materialized tenant, then complete the signed two-key cutover. Cutover archives the source
+          materialised tenant, then complete the signed two-key cutover. Cutover archives the source
           tenant; it does not delete it. Archives are outside the purge guarantee.
         </Callout>
         <Tabs defaultValue="source">

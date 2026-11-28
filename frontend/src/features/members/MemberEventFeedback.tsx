@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useDelightTouch } from "../../components/delight/useDelight";
 import { Button, Callout, ErrorText, Field, Input, Spinner, StatusChip, useToast } from "../../components/ui";
 import { memberRequest } from "../../lib/api";
 import { CustomFormFields } from "../forms/CustomFormFields";
@@ -55,6 +56,7 @@ export function MemberEventFeedback({ makerspaceId, makerspaceSlug, registration
 
   const certificateAction = certificate ? CERTIFICATE_ACTIONS[certificate.status] : undefined;
   const failure = form.error || submit.error || download.error;
+  const arrive = useDelightTouch("result");
   return <div className="flex flex-col gap-3">
     <div className="flex flex-wrap items-center gap-2">
       {feedbackPath ? <Button size="sm" aria-expanded={open} onClick={() => setOpen((value) => !value)}>{open ? "Close feedback" : "Leave feedback"}</Button> : null}
@@ -66,8 +68,8 @@ export function MemberEventFeedback({ makerspaceId, makerspaceSlug, registration
       <h3 className="text-label text-ink">{form.data.survey.title}</h3>
       <CustomFormFields schema={form.data.survey.questions} answers={answers} onChange={setAnswers} errors={errors} yesNoAsCheckbox />
       {form.data.requires_auth ? <Field label="Registration email"><Input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></Field> : null}
-      <Button variant="primary" type="submit" className="self-start" loading={submit.isPending} loadingLabel="Submitting…">Submit feedback</Button>
-      {submit.isSuccess ? <Callout tone="success" role="status">Feedback recorded.</Callout> : null}
+      <Button variant="primary" type="submit" className="self-start" loading={submit.isPending} loadingLabel="Sending…">Send feedback</Button>
+      {submit.isSuccess ? <Callout className={arrive} tone="success" role="status">Feedback recorded.</Callout> : null}
     </form> : null}
     <ErrorText message={failure?.message} />
   </div>;

@@ -100,12 +100,12 @@ export function EventSeriesDrawer({ seriesId, makerspaceId, onClose, onSelectOcc
         </form>
         {series.status === "draft" || series.status === "published" ? (
           <div className="flex flex-wrap gap-2.5">
-            {series.status === "draft" ? <Button variant="primary" onClick={() => setConfirm("publish")}>Publish series</Button> : null}
+            {series.status === "draft" ? <Button variant="primary" onClick={() => setConfirm("publish")}>Publish series…</Button> : null}
             {series.status === "published" ? <>
-              <Button onClick={() => setConfirm("extend")}>Extend now</Button>
+              <Button onClick={() => setConfirm("extend")}>Extend now…</Button>
               {/* Offered only when the server would accept it: every date finished and the
                   schedule exhausted. Otherwise the request could only ever 409. */}
-              {series.can_complete ? <Button onClick={() => setConfirm("complete")}>Complete series</Button> : null}
+              {series.can_complete ? <Button onClick={() => setConfirm("complete")}>Complete series…</Button> : null}
               <Button variant="danger" onClick={() => setConfirm("cancel")}>Cancel series…</Button>
             </> : null}
           </div>

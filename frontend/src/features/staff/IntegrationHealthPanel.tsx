@@ -9,6 +9,7 @@ import { moduleEnabled } from "../../lib/modules";
 import type { Makerspace } from "./panels/shared";
 import { staffTabPath } from "./staffTabs";
 import { ChatDestinationRows, type ChatDestinationsHealth } from "./IntegrationHealthDestinations";
+import { formatDate } from "../../lib/format";
 
 type HealthStatus = "ok" | "warn" | "error" | "unknown";
 
@@ -235,5 +236,5 @@ function relativeTime(value: string) {
   if (absMs < hour) return rtf.format(Math.round(diffMs / minute), "minute");
   if (absMs < day) return rtf.format(Math.round(diffMs / hour), "hour");
   if (absMs < 7 * day) return rtf.format(Math.round(diffMs / day), "day");
-  return new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return formatDate(value);
 }

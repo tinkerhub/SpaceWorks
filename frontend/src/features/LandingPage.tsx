@@ -2,6 +2,7 @@ import { useDeferredValue, useMemo, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 
+import { StaggerGroup } from "../components/delight/StaggerGroup";
 import { MakerspaceBrand } from "../components/MakerspaceBrand";
 import { MakerspaceMapLink } from "../components/MakerspaceMapLink";
 import { PlatformSiteHeader } from "../components/chrome/PublicHeaders";
@@ -56,7 +57,7 @@ export function LandingPage() {
         <PageHeader
           kicker="Inventory directory"
           title="Makerspaces"
-          description="Browse public catalogs across connected workshops, labs and community spaces."
+          description="Browse public catalogues across connected workshops, labs and community spaces."
           actions={<Chip tone="secondary">{makerspacesQuery.isLoading ? "–" : totalMakerspaces} public spaces</Chip>}
         />
 
@@ -86,7 +87,7 @@ export function LandingPage() {
             </div>
           ) : null}
           {makerspacesQuery.isError ? (
-            <EmptyState tone="error" title="Makerspaces are unavailable" description="The public makerspace directory could not be loaded." />
+            <EmptyState tone="error" title="Makerspaces are unavailable" description="The public makerspace directory couldn't be loaded." />
           ) : null}
           {makerspacesQuery.data && !makerspacesQuery.data.length ? (
             <EmptyState title="No public makerspaces yet" description="Public inventory appears here after a makerspace is enabled." />
@@ -96,7 +97,7 @@ export function LandingPage() {
           ) : null}
 
           {filteredMakerspaces.length ? (
-            <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <StaggerGroup as="ul" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {filteredMakerspaces.map((makerspace) => (
                 <li key={makerspace.slug} className="min-w-0">
                   <article className="group relative flex h-full flex-col overflow-hidden rounded-lg border border-line bg-canvas transition-colors duration-180 ease-standard hover:bg-subtle focus-within:border-line-strong">
@@ -114,9 +115,9 @@ export function LandingPage() {
                         <Link
                           className="inline-flex min-h-11 items-center gap-1.5 rounded-sm text-label text-accent-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus after:absolute after:inset-0 after:content-['']"
                           to={`/m/${makerspace.slug}`}
-                          aria-label={`Open ${makerspace.name} catalog`}
+                          aria-label={`Open ${makerspace.name} catalogue`}
                         >
-                          Open catalog
+                          Open catalogue
                           <ArrowRight aria-hidden="true" className="size-4" />
                         </Link>
                       </div>
@@ -124,7 +125,7 @@ export function LandingPage() {
                   </article>
                 </li>
               ))}
-            </ul>
+            </StaggerGroup>
           ) : null}
         </div>
       </PublicContainer>

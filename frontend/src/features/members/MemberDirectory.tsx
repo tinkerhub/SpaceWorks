@@ -7,6 +7,7 @@ import { staffRequest } from "../../lib/api";
 import { cn } from "../../lib/cn";
 import { AccountCard } from "../account/AccountCard";
 import type { MemberProfile } from "./MemberProfilePanel";
+import { formatDate } from "../../lib/format";
 
 type DirectoryEntry = {
   membership_id: number;
@@ -135,11 +136,7 @@ function ProfileDetail({ profile }: { profile: MemberProfile }) {
             {profile.activity.recent_attended_events.map((event) => (
               <li key={event.id}>
                 {event.title} ·{" "}
-                <span className="font-mono">{new Date(event.starts_at).toLocaleDateString(undefined, {
-                  year: "numeric",
-                  month: "short",
-                  day: "numeric",
-                })}</span>
+                <span className="font-mono">{formatDate(event.starts_at)}</span>
               </li>
             ))}
           </ul>

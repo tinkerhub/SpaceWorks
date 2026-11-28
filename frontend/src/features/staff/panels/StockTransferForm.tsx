@@ -96,7 +96,7 @@ export function NewTransferDialog({
       showToast("Transfer created", { tone: "success" });
       onClose();
     },
-    onError: (error) => showToast(errorText(error, "Could not create the transfer"), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't create the transfer"), { tone: "error" }),
   });
 
   const updateLine = (key: number, patch: Partial<LineDraft>) =>

@@ -25,7 +25,7 @@ function submitWith(handler: () => void) {
 }
 
 export function targetTitle(target: ResolveTarget) {
-  if (target.type === "box") return `Box: ${target.label}`;
+  if (target.type === "box") return `Container: ${target.label}`;
   if (target.type === "product") return `Product: ${target.name}`;
   return `Asset: ${target.asset_tag} · ${target.product}`;
 }
@@ -90,7 +90,7 @@ export function MoveAssetForm({ makerspaces, destMakerspaceId, onDestMakerspaceC
       </Field>
       <Field label="Destination product">
         <Dropdown value={destProductId} disabled={!destMakerspaceId || productsLoading} onChange={(event) => onDestProductChange(event.target.value)}>
-          <option value="">Auto - match by name or create</option>
+          <option value="">Auto — match by name or create</option>
           {products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
         </Dropdown>
       </Field>
@@ -108,7 +108,7 @@ export function MoveAssetForm({ makerspaces, destMakerspaceId, onDestMakerspaceC
 
 export function BoxContentsList({ contents }: { contents: BoxContents }) {
   if (!contents.products.length && !contents.assets.length) {
-    return <p className="rounded-lg border border-dashed border-line-strong px-4 py-3 text-body-ui text-ink-muted">This box is empty.</p>;
+    return <p className="rounded-lg border border-dashed border-line-strong px-4 py-3 text-body-ui text-ink-muted">This container is empty.</p>;
   }
   return (
     <section className="grid gap-2">

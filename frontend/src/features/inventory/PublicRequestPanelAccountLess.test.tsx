@@ -83,7 +83,7 @@ describe("account-less borrow requests", () => {
     fill(/your name/i, "Ada Lovelace");
     fill(/^email$/i, "ada@example.test");
     fill(/request purpose/i, "Bench diagnostics");
-    fireEvent.click(screen.getByRole("button", { name: /submit request/i }));
+    fireEvent.click(screen.getByRole("button", { name: /send request/i }));
 
     await waitFor(() => expect(submitPublicRequest).toHaveBeenCalledTimes(1));
     const [slug, payload, idempotencyKey] = submitPublicRequest.mock.calls[0];
@@ -103,13 +103,13 @@ describe("account-less borrow requests", () => {
     await awaitAccountLessForm();
 
     fill(/request purpose/i, "Bench diagnostics");
-    expect(screen.getByRole("button", { name: /submit request/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /send request/i })).toBeDisabled();
 
     fill(/your name/i, "Ada Lovelace");
-    expect(screen.getByRole("button", { name: /submit request/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /send request/i })).toBeDisabled();
 
     fill(/^email$/i, "ada@example.test");
-    expect(screen.getByRole("button", { name: /submit request/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /send request/i })).toBeEnabled();
   });
 
   it("shows the request token afterwards, the only handle an account-less visitor has", async () => {
@@ -119,7 +119,7 @@ describe("account-less borrow requests", () => {
     fill(/your name/i, "Ada Lovelace");
     fill(/^email$/i, "ada@example.test");
     fill(/request purpose/i, "Bench diagnostics");
-    fireEvent.click(screen.getByRole("button", { name: /submit request/i }));
+    fireEvent.click(screen.getByRole("button", { name: /send request/i }));
 
     // Unverified contacts get no lifecycle email and there is no signed-in area to return
     // to, so discarding the token would strand the requester.
@@ -140,7 +140,7 @@ describe("account-less borrow requests", () => {
     fireEvent.change(honeypot as HTMLInputElement, {
       target: { value: "http://spam.example" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /submit request/i }));
+    fireEvent.click(screen.getByRole("button", { name: /send request/i }));
 
     await waitFor(() => expect(submitPublicRequest).toHaveBeenCalledTimes(1));
     expect(submitPublicRequest.mock.calls[0][1].website).toBe("http://spam.example");
@@ -196,8 +196,8 @@ describe("account-less borrow requests", () => {
 
     expect(screen.queryByLabelText(/your name/i)).toBeNull();
     fill(/request purpose/i, "Bench diagnostics");
-    await waitFor(() => expect(screen.getByRole("button", { name: /submit request/i })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: /submit request/i }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /send request/i })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: /send request/i }));
 
     await waitFor(() => expect(submitPublicRequest).toHaveBeenCalledTimes(1));
     const [, payload, idempotencyKey] = submitPublicRequest.mock.calls[0];
@@ -242,7 +242,7 @@ describe("account-less races", () => {
     fill(/request purpose/i, "Bench diagnostics");
     // Contact fields do not exist yet, so nothing else can be filled in.
     expect(screen.queryByLabelText(/your name/i)).toBeNull();
-    expect(screen.getByRole("button", { name: /submit request/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /send request/i })).toBeDisabled();
 
     release(false);
     await waitFor(() => expect(screen.getByLabelText(/your name/i)).toBeTruthy());
@@ -256,7 +256,7 @@ describe("account-less races", () => {
     fill(/your name/i, "Ada Lovelace");
     fill(/^email$/i, "ada@example.test");
     fill(/request purpose/i, "Bench diagnostics");
-    fireEvent.click(screen.getByRole("button", { name: /submit request/i }));
+    fireEvent.click(screen.getByRole("button", { name: /send request/i }));
     await waitFor(() => expect(screen.getByText("tok-abc-123")).toBeTruthy());
 
     // A second attempt that FAILS must not leave the old reference on screen beside the
@@ -265,7 +265,7 @@ describe("account-less races", () => {
     fill(/your name/i, "Ada Lovelace");
     fill(/^email$/i, "ada@example.test");
     fill(/request purpose/i, "Bench diagnostics");
-    fireEvent.click(screen.getByRole("button", { name: /submit request/i }));
+    fireEvent.click(screen.getByRole("button", { name: /send request/i }));
 
     await waitFor(() => expect(screen.queryByText("tok-abc-123")).toBeNull());
   });
@@ -299,7 +299,7 @@ describe("account-required policies with nobody signed in", () => {
     const signIn = await screen.findByRole("link", { name: "Sign in" });
     expect(signIn).toHaveAttribute("href", "/m/makerspace/member");
     expect(screen.getByText(/so sign in first/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /submit request/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /send request/i })).toBeDisabled();
   });
 
   it("keeps the member rules and adds sign-in on a members space", async () => {
@@ -316,7 +316,7 @@ describe("account-required policies with nobody signed in", () => {
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
     expect(screen.queryByText(/signed-in account/i)).toBeNull();
     fill(/request purpose/i, "Bench diagnostics");
-    expect(screen.getByRole("button", { name: /submit request/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /send request/i })).toBeDisabled();
   });
 
   it("restores a reloaded session from the refresh cookie and files the request under it", async () => {
@@ -328,10 +328,10 @@ describe("account-required policies with nobody signed in", () => {
     renderSignedOut({ memberAccountsOn: false });
 
     fill(/request purpose/i, "Bench diagnostics");
-    await waitFor(() => expect(screen.getByRole("button", { name: /submit request/i })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: /send request/i })).toBeEnabled());
     expect(screen.getByRole("heading", { name: "Borrow with your account" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /submit request/i }));
+    fireEvent.click(screen.getByRole("button", { name: /send request/i }));
     await waitFor(() => expect(submitPublicRequest).toHaveBeenCalledTimes(1));
     expect(refreshAccessToken).toHaveBeenCalled();
   });

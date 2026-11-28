@@ -20,6 +20,7 @@ import {
 } from "../../components/ui";
 import { staffRequest } from "../../lib/api";
 import { errorText } from "./panels/shared";
+import { formatDateTime } from "../../lib/format";
 
 export type ClaimableMember = {
   membership_id: number;
@@ -136,7 +137,7 @@ export function MemberClaimCodes({
               <p className="text-label text-ink">Hand this to {issued.member_display_name}</p>
               <p className="mt-2 break-all font-mono text-lg font-semibold text-ink">{issued.code}</p>
               <p className="mt-2 text-caption text-ink-muted">
-                Expires {new Date(issued.expires_at).toLocaleString()}. This code will not be shown again after you leave this view.
+                Expires {formatDateTime(issued.expires_at)}. This code will not be shown again after you leave this view.
               </p>
             </div>
             <img
@@ -158,7 +159,7 @@ export function MemberClaimCodes({
               {claims.map((claim) => (
                 <TR key={claim.id}>
                   <TD className="font-semibold">{claim.member_display_name}</TD>
-                  <TD className="text-ink-secondary">{new Date(claim.expires_at).toLocaleString()}</TD>
+                  <TD className="text-ink-secondary">{formatDateTime(claim.expires_at)}</TD>
                   <TD>
                     <div className="flex justify-end">
                       <Button size="sm" variant="danger-quiet" disabled={revoke.isPending} onClick={() => revoke.mutate(claim.id)}>

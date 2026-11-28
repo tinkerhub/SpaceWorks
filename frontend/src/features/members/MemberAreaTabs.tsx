@@ -1,11 +1,13 @@
-import { useLocation } from "react-router-dom";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
+import type { ComponentProps, ReactNode } from "react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui";
+import { useMediaQuery } from "../../lib/useMediaQuery";
 import { MyRequestsPanel } from "../requests/MyRequestsPanel";
 import { AccountCard } from "../account/AccountCard";
 import { MemberAccountSection } from "./MemberAccountSection";
 import { MemberActivityPanel, type MemberActivity } from "./MemberActivity";
+import { MemberBottomTabs } from "./MemberBottomTabs";
 import { MembershipCards, type Membership, type Presence, type Waiver } from "./MemberAreaSections";
 import { MemberDirectory } from "./MemberDirectory";
 import { MemberPaymentRows, type MemberPayment } from "./MemberPayments";
@@ -43,6 +45,8 @@ type MemberAreaTabsProps = {
 /**
  * Existing panels retain their mounted drafts. Private request history is mounted only
  * while selected, so leaving the tab resets consent to reveal browser capabilities.
+ * The selected section is the `?tab=` URL (DS UX-9.5), and on phones the sections are
+ * bottom tabs instead of the tab row (DS S16, UX-9.9).
  */
 export function MemberAreaTabs(props: MemberAreaTabsProps) {
   const { membership, membershipOn, eventsOn, makerspaceId, makerspaceSlug, activity, payments, username } = props;
@@ -59,13 +63,21 @@ export function MemberAreaTabs(props: MemberAreaTabsProps) {
     { value: "payments", label: "Payments", show: showPayments },
     { value: "account", label: "Account", show: Boolean(username) },
   ].filter((tab) => tab.show);
-  const [selected, setSelected] = useState("overview");
+  const [params, setParams] = useSearchParams();
+  const selected = params.get("tab") ?? "overview";
   const value = tabs.some((tab) => tab.value === selected) ? selected : "overview";
+  const setSelected = (next: string) => setParams((current) => {
+    const updated = new URLSearchParams(current);
+    if (next === "overview") updated.delete("tab"); else updated.set("tab", next);
+    return updated;
+  });
+  const phone = useMediaQuery("(max-width: 47.99rem)");
   const panel = "flex flex-col gap-5 data-[state=inactive]:hidden";
 
   return (
     <Tabs value={value} onValueChange={setSelected}>
-      <TabsList aria-label="Member area sections">
+      {/* On phones the bottom tabs replace this row; it stays mounted (hidden) to name the panels. */}
+      <TabsList aria-label="Member area sections" className={phone ? "hidden" : undefined}>
         {tabs.map((tab) => <TabsTrigger key={tab.value} value={tab.value}>{tab.label}</TabsTrigger>)}
       </TabsList>
       <TabsContent value="overview" forceMount className={panel}>
@@ -115,6 +127,7 @@ export function MemberAreaTabs(props: MemberAreaTabsProps) {
           <MemberAccountSection username={username} onSignedOut={props.onSignedOut} />
         </TabsContent>
       ) : null}
+      {phone ? <MemberBottomTabs tabs={tabs} value={value} /> : null}
     </Tabs>
   );
 }

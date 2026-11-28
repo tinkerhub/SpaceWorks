@@ -100,7 +100,7 @@ export function BookableSpaceForm({ initialValues = EMPTY_SPACE_FORM, onSubmit, 
           <Textarea rows={3} value={values.description} onChange={(event) => set("description", event.target.value)} />
         </Field>
         {approvalControl ?? (
-          <Field label="Approval mode" helperText="New spaces confirm bookings instantly. A space manager can require staff approval afterwards in Booking rules.">
+          <Field label="Approval mode" helperText="New spaces confirm bookings instantly. A Space Manager can require staff approval afterwards in Booking rules.">
             <Input readOnly value={APPROVAL_LABELS.instant} />
           </Field>
         )}

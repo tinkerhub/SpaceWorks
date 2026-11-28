@@ -15,8 +15,8 @@ vi.mock("../../../lib/api", async () => {
 const makerspace = { id: 7, name: "Lab", public_code: "lab", slug: "lab" } as Makerspace;
 
 const rows = [
-  { id: 1, status: "completed", notes: "Mine", container: null, can_approve: false, can_apply: false },
-  { id: 2, status: "completed", notes: "Theirs", container: null, can_approve: true, can_apply: false },
+  { id: 1, status: "completed", notes: "No authority", container: null, can_approve: false, can_apply: false },
+  { id: 2, status: "completed", notes: "Reviewable", container: null, can_approve: true, can_apply: false },
   { id: 3, status: "approved", notes: "Ready", container: null, can_approve: false, can_apply: true },
   { id: 4, status: "approved", notes: "Legacy", container: null, can_approve: false, can_apply: false },
 ];
@@ -112,7 +112,8 @@ describe("StocktakePanel review hints and skipped lines", () => {
 
     expect(await screen.findByText("#1")).toBeVisible();
     // Row 1 (completed, cannot approve) and row 4 (approved, cannot apply) carry the hint.
-    expect(screen.getAllByText("Approval needs a Space Manager who did not complete this count")).toHaveLength(2);
+    // Self-approval is allowed, so the hint names only the role, never "someone else".
+    expect(screen.getAllByText("Approval needs a Space Manager")).toHaveLength(2);
   });
 
   it("lists the lines apply skipped because they changed since the count", async () => {

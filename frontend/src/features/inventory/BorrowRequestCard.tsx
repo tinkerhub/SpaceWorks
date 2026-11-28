@@ -1,16 +1,17 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
+import { useDelightTouch } from "../../components/delight/useDelight";
 import { Button, Callout, Card, Chip, ErrorText, Field, Input, Textarea } from "../../components/ui";
 import type { RequestCartItem } from "../../types/inventory";
 import type { DeskIdentity } from "./PublicRequestHeader";
 
 const EMPTY_HINT: Record<DeskIdentity, string> = {
-  contact: "Add public items from the inventory list, then leave your name and email to submit the request.",
-  checkin: "Add public items from the inventory list, confirm your check-in name, then submit the request.",
-  account: "Add public items from the inventory list, then submit the request from your signed-in account.",
-  member: "Add public items from the inventory list, then submit the request with your signed-in member account.",
-  signin: "Add public items from the inventory list, then sign in to submit the request.",
+  contact: "Add public items from the inventory list, then leave your name and email to send the request.",
+  checkin: "Add public items from the inventory list, confirm your check-in name, then send the request.",
+  account: "Add public items from the inventory list, then send the request from your signed-in account.",
+  member: "Add public items from the inventory list, then send the request with your signed-in member account.",
+  signin: "Add public items from the inventory list, then sign in to send the request.",
   desk: "Staff at the desk can lend you anything listed here.",
 };
 
@@ -74,6 +75,7 @@ export function BorrowRequestCard({
 }: BorrowRequestCardProps) {
   const accountLess = identity === "contact";
   const tokenOnly = accountLess || identity === "checkin";
+  const arrive = useDelightTouch("result");
   return (
     <Card>
       <div className="flex items-start justify-between gap-4">
@@ -161,13 +163,13 @@ export function BorrowRequestCard({
             onChange={(event) => onRequestedForChange(event.target.value)}
           />
         </Field>
-        <Button variant="primary" fullWidth disabled={!canSubmit} loading={submitPending} loadingLabel="Submitting…" onClick={onSubmit}>
-          Submit request
+        <Button variant="primary" fullWidth disabled={!canSubmit} loading={submitPending} loadingLabel="Sending…" onClick={onSubmit}>
+          Send request
         </Button>
         <ErrorText message={submitError} />
         {submitErrorAction}
         {submitted ? (
-          <Callout tone="success" role="status" title="Request submitted">
+          <Callout className={arrive} tone="success" role="status" title="Request submitted">
             {tokenOnly ? (
               <>
                 <p>Save this reference: a request made without an account has no sign-in to come back to, and staff will ask for it.</p>

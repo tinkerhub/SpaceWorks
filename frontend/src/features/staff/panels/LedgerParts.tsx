@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 
 import { Skeleton, SkeletonRows, Table, TBody, TH, THead } from "../../../components/ui";
+import { formatDate as formatLocaleDate } from "../../../lib/format";
 
 export type LedgerSource = "request" | "self_checkout" | "direct_handout";
 export type LedgerSourceFilter = "" | "reviewed" | "self_checkout" | "direct";
@@ -137,5 +138,5 @@ export function formatDate(value: string | null) {
   if (!value) return "\u2014";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "\u2014";
-  return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return formatLocaleDate(date);
 }

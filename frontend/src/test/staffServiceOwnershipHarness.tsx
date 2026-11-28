@@ -46,7 +46,7 @@ export function serviceJob(id = 4, kind: ConsoleKind = "generic"): MachineServic
   };
 }
 export function servicePool(_type: MachineType): PrinterPool {
-  return { id: 31, machine_id: 11, machine_type_id: null, material: "PLA", color: "", brand: "", unit: "grams",
+  return { id: 31, machine_id: 11, machine_type_id: null, material: "PLA", color: "", brand: "", unit: "grams", can_change: true,
     initial_grams: "1000", remaining_grams: "800", is_active: true, created_at: "", updated_at: "" };
 }
 

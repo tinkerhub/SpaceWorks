@@ -2,7 +2,7 @@ import type { StatusTone } from "../../components/ui";
 import { StructuredApiError } from "../../lib/api";
 
 export function eventErrorText(error: unknown) {
-  if (!(error instanceof Error)) return "Something went wrong.";
+  if (!(error instanceof Error)) return "That action couldn't be completed. Try again.";
   if (error instanceof StructuredApiError && error.code) {
     return `${error.message} (${error.code})`;
   }

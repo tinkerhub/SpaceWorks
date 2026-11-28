@@ -16,7 +16,7 @@ export function MakerspaceChoices({ makerspaces, loading, error, onRetry, onSele
   if (loading) return <div className="flex justify-center py-10"><Loader label="Loading makerspaces" /></div>;
   if (error) return (
     <Callout tone="warning">
-      <p>Could not check makerspace access. Retry to load the spaces available to this account from this site.</p>
+      <p>Couldn't check makerspace access. Retry to load the spaces available to this account from this site.</p>
       <Button variant="secondary" className="mt-3" onClick={onRetry}>Retry makerspaces</Button>
     </Callout>
   );

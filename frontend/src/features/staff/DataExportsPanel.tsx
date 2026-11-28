@@ -25,6 +25,7 @@ import {
   type DataExportJob,
 } from "./dataExportsApi";
 import { errorText, Panel } from "./panels/shared";
+import { formatDateTime } from "../../lib/format";
 
 export function DataExportsPanel({ makerspaceId }: { makerspaceId: number }) {
   const queryClient = useQueryClient();
@@ -139,7 +140,7 @@ function ExportJobRow({ job, downloading, onDownload }: {
         ) : null}
       </TD>
       <TD className="whitespace-nowrap text-ink-secondary">
-        {new Date(job.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+        {formatDateTime(job.created_at)}
       </TD>
       <TD className="text-ink-secondary">{typeof total === "number" ? total : "—"}</TD>
       <TD><StatusChip tone={statusTone(job)} size="sm">{statusLabel(job)}</StatusChip></TD>

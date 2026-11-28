@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import type { ArchivedPaymentSummary } from "../../generated/api";
 import { StructuredApiError, staffRequest } from "../../lib/api";
+import { PatchMascot } from "../../components/chrome/PatchMascot";
 import { PlatformSiteHeader } from "../../components/chrome/PublicHeaders";
 import { PublicContainer, PublicShell } from "../../components/chrome/PublicShell";
 import { Chip, EmptyState, ErrorText, Loader, PageHeader, Spinner, buttonClasses, useToast } from "../../components/ui";
@@ -11,7 +12,7 @@ import { MemberAuthPanel } from "./MemberAuthPanel";
 import { MemberPaymentRows, type MemberPayment } from "./MemberPayments";
 
 function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Unable to load archived payments.";
+  return error instanceof Error ? error.message : "Couldn't load archived payments.";
 }
 
 function ArchivedMakerspacePayments({ summary }: { summary: ArchivedPaymentSummary }) {
@@ -35,7 +36,7 @@ function ArchivedMakerspacePayments({ summary }: { summary: ArchivedPaymentSumma
       });
       window.location.assign(checkout_url);
     },
-    onError: () => showToast("Could not create a payment link", { tone: "error" }),
+    onError: () => showToast("Couldn't create a payment link", { tone: "error" }),
   });
 
   return (
@@ -85,6 +86,8 @@ export function ArchivedPayments() {
       <PublicShell header={<PlatformSiteHeader page="Page not found" />}>
         <PublicContainer width="sm" className="flex flex-1 flex-col justify-center">
           <div className="flex flex-col items-center gap-3 text-center">
+            {/* The not-found pattern: Patch beside the real copy (DS mascot README). */}
+            <PatchMascot />
             <h1 className="text-h1 text-ink">Page not found</h1>
             <p className="text-body-ui text-ink-secondary">There is nothing at this address on this deployment.</p>
             <div className="mt-2">{backHome}</div>

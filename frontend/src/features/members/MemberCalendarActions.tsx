@@ -78,7 +78,7 @@ export function MemberCalendarActions({ makerspaceId, makerspaceSlug }: {
         Download calendar
       </Button>
       <Button size="sm" disabled={issue.isPending || feed.isLoading} onClick={() => setConfirming("issue")}>
-        {replacing ? "Rotate subscription link" : "Create subscription link"}
+        {replacing ? "Rotate subscription link…" : "Create subscription link…"}
       </Button>
       {replacing ? <Button size="sm" variant="danger" disabled={revoke.isPending} onClick={() => setConfirming("revoke")}>Revoke link…</Button> : null}
     </div>

@@ -7,7 +7,7 @@ import { json, mountStaff, type HttpCall } from "../../../test/staffUploadHarnes
 import { MachinesPanel } from "./MachinesPanel";
 
 export function queueType(kind: ConsoleKind = "generic", id?: number) {
-  return { ...serviceType(kind, id), can_create_machine: true,
+  return { ...serviceType(kind, id), can_create_machine: true, can_manage_type_pools: true,
     capability_config: { metering_unit: kind === "printer" ? "weight" as const : "count" as const,
       requires_booking: false, uses_consumables: true } };
 }

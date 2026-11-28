@@ -89,7 +89,7 @@ export function CountSection({ makerspace, stocktakeId }: { makerspace: Makerspa
       queryClient.invalidateQueries({ queryKey: ["stocktakes", makerspace.id] });
       showToast("Count recorded", { tone: "success" });
     },
-    onError: (error) => showToast(errorText(error, "Could not record the count"), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't record the count"), { tone: "error" }),
   });
   const handleScan = async (payload: string) => {
     try {
@@ -114,7 +114,7 @@ export function CountSection({ makerspace, stocktakeId }: { makerspace: Makerspa
       }
       setScanNote({ text: message, ok: true });
     } catch (error) {
-      setScanNote({ text: errorText(error, "Unable to resolve scanned QR"), ok: false });
+      setScanNote({ text: errorText(error, "Couldn't resolve scanned QR"), ok: false });
     }
     setScanning(false);
   };

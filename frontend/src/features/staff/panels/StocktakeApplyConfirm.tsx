@@ -48,7 +48,7 @@ export function StocktakeApplyConfirm({ target, pending, error, onCancel, onConf
     >
       {detail.isLoading ? <Skeleton className="h-5 w-full" /> : null}
       {detail.data ? <p role="status" className="text-body-ui tabular-nums text-ink-secondary">{applySummaryText(applySummary(detail.data))}</p> : null}
-      {detail.error ? <p className="text-caption text-ink-muted">The counted changes could not be loaded; applying still uses the recorded counts.</p> : null}
+      {detail.error ? <p className="text-caption text-ink-muted">The counted changes couldn't be loaded; applying still uses the recorded counts.</p> : null}
       <p className="text-caption text-ink-muted">Lines whose item changed since the count are skipped and listed after applying.</p>
       <ErrorText message={error} />
     </ConfirmDialog>

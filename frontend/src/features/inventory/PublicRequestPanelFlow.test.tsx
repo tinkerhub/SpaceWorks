@@ -41,7 +41,7 @@ describe("borrow desk document flow", () => {
     </RegressionProviders>);
     expect(screen.getAllByRole("listitem")).toHaveLength(35);
     expect(screen.getByText(items[34].name)).toBeInTheDocument();
-    const submit = screen.getByRole("button", { name: "Submit request" });
+    const submit = screen.getByRole("button", { name: "Send request" });
     expect(submit).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ada Contact" } });
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ada@example.com" } });
@@ -81,12 +81,12 @@ describe("borrow desk document flow", () => {
     expect(screen.getByRole("link", { name: "Check its status" })).toHaveAttribute("href", "/m/a/request-status?token=borrow-reference");
     expect(screen.getByText("borrow-reference")).toBeInTheDocument();
     for (const element of [screen.getByRole("list"), screen.getByLabelText("Your name"), screen.getByLabelText("Email"),
-      screen.getByLabelText(/^Phone/), screen.getByLabelText("Request purpose"), screen.getByRole("alert"), screen.getByRole("button", { name: "Submit request" })]) {
+      screen.getByLabelText(/^Phone/), screen.getByLabelText("Request purpose"), screen.getByRole("alert"), screen.getByRole("button", { name: "Send request" })]) {
       expectDocumentFlow(element, view.container);
     }
     fireEvent.change(screen.getByLabelText("Request purpose"), { target: { value: "Changed purpose" } });
     expect(onRequestedForChange).toHaveBeenCalledWith("Changed purpose");
-    fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(onSubmit).toHaveBeenCalledOnce();
     expect(onClear).toHaveBeenCalledOnce();

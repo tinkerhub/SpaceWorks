@@ -32,6 +32,7 @@ import {
   type PaymentRow,
 } from "./paymentsApi";
 import { Panel, errorText } from "./panels/shared";
+import { formatDateTime } from "../../lib/format";
 
 type Action = "mark-offline" | "waive";
 type Run = { action: Action; ids: number[]; bulk: boolean };
@@ -99,7 +100,7 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
       ),
     },
     { key: "amount", header: "Amount", render: (row) => formatMoney(row.amount, row.currency), className: "font-semibold tabular-nums" },
-    { key: "created_at", header: "Created", render: (row) => new Date(row.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) },
+    { key: "created_at", header: "Created", render: (row) => formatDateTime(row.created_at) },
     {
       key: "actions",
       header: <span className="sr-only">Actions</span>,

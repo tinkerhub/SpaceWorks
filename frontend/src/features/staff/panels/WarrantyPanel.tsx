@@ -23,6 +23,7 @@ import { warrantyStatusLabel, WarrantyStatusBadge } from "../WarrantyStatusBadge
 import { WarrantySection } from "../WarrantySection";
 import type { WarrantyHostKind, WarrantyReportRow, WarrantyStatus } from "../warrantyApi";
 import { errorText, Panel, type Makerspace, useStaffGet } from "./shared";
+import { formatDate as formatLocaleDate } from "../../../lib/format";
 
 type WarrantyResponse = {
   count: number;
@@ -112,7 +113,7 @@ export function WarrantyPanel({
           </Field>
         </div>
 
-        {warranties.error ? <ErrorText message={errorText(warranties.error, "Could not load warranties.")} /> : null}
+        {warranties.error ? <ErrorText message={errorText(warranties.error, "Couldn't load warranties.")} /> : null}
         {!warranties.isLoading && !warranties.error && !visibleRows.length ? (
           <EmptyState
             title="No warranties"
@@ -207,5 +208,5 @@ function formatDate(value: string | null) {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return formatLocaleDate(date);
 }

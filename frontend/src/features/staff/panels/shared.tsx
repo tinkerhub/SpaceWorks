@@ -110,8 +110,8 @@ export function errorText(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-// StatusChip has no accent tone; on-loan statuses read as info, as the request queues already show them.
-const toneFromBadge = { success: "success", warn: "warning", danger: "danger", accent: "info", neutral: "neutral" } as const;
+// StatusBadge tone -> StatusChip tone (the DS status-pill tones; only "warn" is spelled differently).
+const toneFromBadge = { success: "success", warn: "warning", danger: "danger", accent: "accent", info: "info", emphasis: "emphasis", neutral: "neutral" } as const;
 
 /** Status tone for a workflow/asset status word (accepted, issued, damaged, ...). */
 export function statusTone(status: string): StatusTone {

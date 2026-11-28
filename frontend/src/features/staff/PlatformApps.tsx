@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
+import { KIOSK_TARGETS } from "../../components/chrome/KioskHeader";
 import { SkipLink } from "../../components/SkipLink";
 import { SpaceWorksHomeLink, SpaceWorksLogo } from "../../components/SpaceWorksLogo";
 import { ThemeToggle } from "../../components/ThemeToggle";
@@ -20,7 +21,9 @@ export function KioskPage() {
   const { slug } = useParams();
   return (
     // PublicInventoryPage brings its own main landmark and skip link; this only adds the kiosk bar.
-    <div className="min-h-dvh bg-subtle text-ink">
+    // `sw-kiosk` (DS motion/kiosk-display) zeroes the motion distances: a shared screen only fades.
+    // DS L10: 56px targets throughout the shared desk screen (UX-2.1).
+    <div className={`sw-kiosk min-h-dvh bg-subtle text-ink ${KIOSK_TARGETS}`}>
       <header className="border-b border-line bg-canvas">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-4">
@@ -28,13 +31,14 @@ export function KioskPage() {
             <SpaceWorksHomeLink><SpaceWorksLogo withWordmark compactBelowTablet /></SpaceWorksHomeLink>
             <div className="min-w-0 border-l border-line pl-4">
               <p className="text-caption text-ink-muted">Kiosk</p>
-              <h1 className="text-h4 text-ink">Public desk</h1>
+              {/* Context, not a heading: the catalogue below owns the page's one h1 (DS UX-1.5). */}
+              <p className="text-h4 text-ink">Public desk</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <Link className={buttonClasses({ variant: "secondary", size: "sm" })} to={`/m/${slug ?? ""}`}>
-              Catalog
+              Catalogue
             </Link>
           </div>
         </div>
@@ -54,14 +58,15 @@ export function ScannerPage() {
       }),
   });
   return (
-    <div className="flex min-h-dvh flex-col bg-subtle text-ink">
+    // A shared scanning station: DS kiosk motion (distances zeroed, fades only).
+    <div className="sw-kiosk flex min-h-dvh flex-col bg-subtle text-ink">
       <SkipLink />
       <header className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
         {/* DS F.3 top bar: the 48px symbol below 768px, the horizontal lockup from there. */}
         <SpaceWorksHomeLink><SpaceWorksLogo withWordmark compactBelowTablet /></SpaceWorksHomeLink>
         <ThemeToggle />
       </header>
-      <main id="main-content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pb-12 pt-6 sm:px-6">
+      <main id="main-content" data-sw-main="" tabIndex={-1} className={`mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pb-12 pt-6 sm:px-6 ${KIOSK_TARGETS}`}>
         <PageHeader kicker="Scanner" title="QR resolution" description="Scan or paste a QR payload to see what it points to and what you can do with it." />
         <Card>
           <form
@@ -83,7 +88,7 @@ export function ScannerPage() {
               Resolve
             </Button>
           </form>
-          {resolve.isError ? <div className="mt-4"><ErrorText message={qrResolveErrorText(resolve.error, "Could not resolve that QR code.")} /></div> : null}
+          {resolve.isError ? <div className="mt-4"><ErrorText message={qrResolveErrorText(resolve.error, "Couldn't resolve that QR code.")} /></div> : null}
           {resolve.data ? (
             <div className="mt-6 grid gap-4 border-t border-line pt-5">
               <SectionHeading as="h2" title="Target" />

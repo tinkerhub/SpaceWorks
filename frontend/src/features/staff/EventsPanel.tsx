@@ -83,13 +83,15 @@ export function EventsPanel({ makerspaceId }: { makerspaceId: number }) {
                 {events.isLoading ? <SkeletonRows rows={3} cols={4} /> : null}
                 {events.data?.results.map((item) => (
                   <TR key={item.id}>
-                    <TD>
+                    {/* A floor on the title column: on a phone the table scrolls inside its region instead of
+                        squeezing the title to one letter per line ([overflow-wrap:anywhere] would allow that). */}
+                    <TD className="min-w-48">
                       <button className={ROW_LINK} type="button" onClick={() => setSelectedId(item.id)}>{item.title}</button>
                       <span className="mt-0.5 block text-caption text-ink-muted">{dateRange(item)}{item.location ? ` · ${item.location}` : ""}</span>
                     </TD>
                     <TD><EventStatusChip status={item.status} /></TD>
                     <TD className="tabular-nums">{item.capacity === 0 ? "Unlimited" : item.capacity}</TD>
-                    <TD className="tabular-nums">
+                    <TD className="whitespace-nowrap tabular-nums">
                       {item.registration_counts.registered + item.registration_counts.attended} confirmed · {item.registration_counts.pending_approval} pending
                     </TD>
                   </TR>
@@ -118,7 +120,7 @@ export function EventsPanel({ makerspaceId }: { makerspaceId: number }) {
                 {series.isLoading ? <SkeletonRows rows={2} cols={4} /> : null}
                 {series.data?.results.map((row) => (
                   <TR key={row.id}>
-                    <TD><button className={ROW_LINK} type="button" onClick={() => setSelectedSeriesId(row.id)}>{row.title}</button></TD>
+                    <TD className="min-w-48"><button className={ROW_LINK} type="button" onClick={() => setSelectedSeriesId(row.id)}>{row.title}</button></TD>
                     <TD><EventStatusChip status={row.status} /></TD>
                     <TD className="text-ink-secondary">{row.next_occurrence_at ? eventDateTime(row.next_occurrence_at) : "No future date"}</TD>
                     <TD className="tabular-nums">{row.future_occurrence_count}</TD>

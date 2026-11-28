@@ -8,7 +8,7 @@ export const APPROVAL_LABELS: Record<ApprovalMode, string> = {
   approve: "Staff approval required",
 };
 
-const MANAGER_HINT = "Changed by a space manager in Booking rules.";
+const MANAGER_HINT = "Changed by a Space Manager in Booking rules.";
 
 /**
  * Approval mode inside the space form. It is a booking rule, not a space field: the

@@ -5,6 +5,7 @@ import { CheckCircle2, MailCheck, MailWarning } from "lucide-react";
 import { Avatar, Button, Callout, Chip, StatusChip, buttonClasses } from "../../components/ui";
 import { AccountCard } from "../account/AccountCard";
 import { statusLabel, statusTone } from "./memberUi";
+import { formatTime } from "../../lib/format";
 
 export type Membership = {
   makerspace: { slug: string; name: string };
@@ -106,7 +107,7 @@ export function MembershipCards({ membership, waiver, presence, accepting, prese
       <AccountCard
         title="Presence"
         description={active
-          ? <>Active until <span className="font-mono">{new Date(presence?.session?.expires_at ?? "").toLocaleTimeString()}</span></>
+          ? <>Active until <span className="font-mono">{formatTime(presence?.session?.expires_at ?? "")}</span></>
           : "No active session."}
         action={(
           <Button disabled={presenceBusy || (!active && !canStartPresence)} loading={presenceBusy} onClick={onTogglePresence}>

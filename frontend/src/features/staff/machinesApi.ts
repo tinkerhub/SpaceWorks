@@ -19,6 +19,9 @@ export type MachineType = {
   // there is no actor context and the field is genuinely absent -- so it is optional,
   // and an absent value correctly reads as "no creation authority proven".
   can_create_machine?: boolean;
+  /** Adding or changing TYPE-WIDE stock: false for a role linked to single machines of the
+   *  type, which may still read that stock and draw from it. Absent reads as no authority. */
+  can_manage_type_pools?: boolean;
   capability_config?: MachineTypeCapabilityConfig;
   /** Settings as they apply in this makerspace, built-in overrides resolved. */
   effective_config?: EffectiveTypeConfig;

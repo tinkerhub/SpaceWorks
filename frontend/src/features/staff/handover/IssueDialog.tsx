@@ -38,7 +38,7 @@ export function IssueDialog({ row, makerspace, onClose }: DialogProps) {
       showToast(`Request #${row.id} issued.`, { tone: "success" });
       onClose();
     },
-    onError: (failure) => showToast(errorText(failure, "Could not issue the request."), { tone: "error" }),
+    onError: (failure) => showToast(errorText(failure, "Couldn't issue the request."), { tone: "error" }),
   });
   const canSubmit = Boolean(evidenceId) && assetQrPayloads.length === requiredAssetCount;
   const close = () => {
@@ -54,11 +54,11 @@ export function IssueDialog({ row, makerspace, onClose }: DialogProps) {
         })}
       >
         {row.assigned_box_code ? (
-          <Callout tone="info" title="Assigned box">
+          <Callout tone="info" title="Assigned container">
             <span className="font-mono">{row.assigned_box_code}</span>
           </Callout>
         ) : (
-          <Callout tone="warning" title="No box is assigned to this request.">
+          <Callout tone="warning" title="No container is assigned to this request.">
             A container is optional. If one is assigned, scan it before issuing.
           </Callout>
         )}

@@ -43,12 +43,12 @@ function showWith(canComplete: boolean | undefined) {
 describe("EventSeriesDrawer complete action", () => {
   it.each([false, undefined])("hides Complete series while dates are open or unknown (%s)", async (value) => {
     showWith(value);
-    expect(await screen.findByRole("button", { name: "Extend now" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Complete series" })).toBeNull();
+    expect(await screen.findByRole("button", { name: "Extend now…" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Complete series…" })).toBeNull();
   });
 
   it("offers Complete series once the server says every date is finished", async () => {
     showWith(true);
-    expect(await screen.findByRole("button", { name: "Complete series" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Complete series…" })).toBeVisible();
   });
 });

@@ -38,7 +38,7 @@ beforeEach(() => {
 describe("MemberCalendarActions", () => {
   it("asks in a dialog before creating the bearer link, and cancel sends nothing", async () => {
     renderActions(false);
-    const create = await screen.findByRole("button", { name: "Create subscription link" });
+    const create = await screen.findByRole("button", { name: "Create subscription link…" });
     await waitFor(() => expect(create).toBeEnabled());
 
     fireEvent.click(create);

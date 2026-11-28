@@ -2,6 +2,7 @@ import { Button, EmptyState, ErrorText, SkeletonRows, Table, TBody, TD, TH, THea
 import { useMediaQuery } from "../../../lib/useMediaQuery";
 import { StatusWord } from "./shared";
 import type { Transfer } from "./StockTransferPanel";
+import { formatDateTime } from "../../../lib/format";
 
 const COLUMNS = ["ID", "Status", "Source", "Destination", "Reason", "Created", "Lines"];
 
@@ -91,6 +92,5 @@ function endpointLabel(spaceId: number, containerId: number | null, spaceNames: 
 }
 
 function formatDate(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(value);
 }

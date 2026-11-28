@@ -120,7 +120,7 @@ export function ProcurementCreateDialog({
         <Field label={withCurrency("Actual unit cost", currency)} optional>
           <Input type="number" min={0} step="0.01" inputMode="decimal" value={form.actual_unit_cost} onChange={(event) => setForm({ ...form, actual_unit_cost: event.target.value })} />
         </Field>
-        {error ? <div className="sm:col-span-2"><ErrorText message={errorText(error, "Could not add item.")} /></div> : null}
+        {error ? <div className="sm:col-span-2"><ErrorText message={errorText(error, "Couldn't add item.")} /></div> : null}
       </form>
     </Dialog>
   );

@@ -64,7 +64,7 @@ export function PasswordRecoveryFlow() {
       if (isRecoveryUnavailable(requestError)) {
         updateView({ step: "unavailable" }, action);
       } else {
-        updateView({ error: "Unable to request password recovery. Please try again." }, action);
+        updateView({ error: "Couldn't request password recovery. Try again." }, action);
       }
     } finally {
       updateView({ pending: false }, action);

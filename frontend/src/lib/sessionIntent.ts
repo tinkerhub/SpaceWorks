@@ -16,8 +16,8 @@ export class SessionInstallError extends Error {
 
   constructor(readonly reason: "invalid_token" | "storage_unavailable") {
     super(reason === "invalid_token"
-      ? "The sign-in response did not contain a supported browser session. Please sign in again."
-      : "This browser could not safely save the new sign-in. Please enable session storage and try again.");
+      ? "The sign-in response did not contain a supported browser session. Sign in again."
+      : "This browser couldn't safely save the new sign-in. Turn on session storage and try again.");
     this.name = "SessionInstallError";
   }
 }

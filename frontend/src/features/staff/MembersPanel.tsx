@@ -28,7 +28,7 @@ import { MembersRoster, type MemberRole, type MemberRowAccess } from "./MembersR
 import { MembersInvitations, MembersPresence, MembersWaiver, type Presence } from "./MembersSections";
 
 export const membershipErrorText = (error: unknown) =>
-  error instanceof StructuredApiError ? error.detail ?? error.message : "Unable to update membership.";
+  error instanceof StructuredApiError ? error.detail ?? error.message : "Couldn't update membership.";
 
 // The community console: it renders only with the `membership` module on (staffTabs gates
 // the tab). Staff accounts, roles and the staff invitations that survive the module being

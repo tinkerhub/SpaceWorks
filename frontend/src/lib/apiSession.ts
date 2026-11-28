@@ -168,7 +168,7 @@ export class LogoutIncompleteError extends Error {
     super(reason === "server_unconfirmed"
       ? "You are signed out in this tab, but the server did not confirm it. This tab will not sign back in on its own."
       : reason === "storage_unavailable"
-        ? "You are signed out in this tab, but this browser could not save the sign-out. Sign-out after reloading cannot be guaranteed."
+        ? "You are signed out in this tab, but this browser couldn't save the sign-out. Sign-out after reloading cannot be guaranteed."
         : "You are signed out in this tab, but neither the server nor this browser's storage confirmed the sign-out. Sign-out after reloading cannot be guaranteed.");
     this.name = "LogoutIncompleteError";
   }

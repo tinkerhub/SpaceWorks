@@ -112,13 +112,13 @@ function QueueVisit({ makerspace, guestOnly, canViewAudit = false, canReturnRequ
     setDefaultLoanDays(String(makerspace.default_loan_days ?? 7));
   }, [makerspace.default_loan_days, makerspace.id]);
   const submitReturnDue = (values: ReturnDueValues) => {
-    if (dueRow) void runAction(`/admin/requests/${dueRow.id}/return-due`, { return_due_at: values.returnDueAt ? new Date(values.returnDueAt).toISOString() : null }, values.returnDueAt ? "Due date saved." : "Due date cleared.", "Could not save the due date.");
+    if (dueRow) void runAction(`/admin/requests/${dueRow.id}/return-due`, { return_due_at: values.returnDueAt ? new Date(values.returnDueAt).toISOString() : null }, values.returnDueAt ? "Due date saved." : "Due date cleared.", "Couldn't save the due date.");
   };
   const submitAccept = (acceptedQuantities: { item_id: number; quantity: number }[]) => {
-    if (acceptRow) void runAction(`/admin/requests/${acceptRow.id}/accept`, { accepted_quantities: acceptedQuantities }, `Request #${acceptRow.id} accepted.`, "Could not accept the request.");
+    if (acceptRow) void runAction(`/admin/requests/${acceptRow.id}/accept`, { accepted_quantities: acceptedQuantities }, `Request #${acceptRow.id} accepted.`, "Couldn't accept the request.");
   };
   const submitReject = (values: RejectRequestValues) => {
-    if (rejectRow) void runAction(`/admin/requests/${rejectRow.id}/reject`, { reason: values.reason }, `Request #${rejectRow.id} rejected.`, "Could not reject the request.");
+    if (rejectRow) void runAction(`/admin/requests/${rejectRow.id}/reject`, { reason: values.reason }, `Request #${rejectRow.id} rejected.`, "Couldn't reject the request.");
   };
   const openCancel = (row: HardwareRequest) => {
     if (canCancel(row)) openModal(setCancelRow, row);
@@ -126,11 +126,11 @@ function QueueVisit({ makerspace, guestOnly, canViewAudit = false, canReturnRequ
   const submitCancel = ({ reason }: { reason: string }) => {
     const clean = reason.trim();
     if (cancelRow && canCancel(cancelRow) && clean && clean.length <= 500) {
-      void runAction(`/admin/requests/${cancelRow.id}/cancel`, { reason: clean }, `Request #${cancelRow.id} cancelled.`, "Could not cancel the request.");
+      void runAction(`/admin/requests/${cancelRow.id}/cancel`, { reason: clean }, `Request #${cancelRow.id} cancelled.`, "Couldn't cancel the request.");
     }
   };
   const submitReturn = (values: ReturnRequestValues) => {
-    if (returnRow) void runAction(`/admin/requests/${returnRow.id}/return`, { evidence_id: values.evidenceId, box_code: values.boxCode, remark: values.remark, resolutions: values.resolutions }, `Return recorded for request #${returnRow.id}.`, "Could not record the return.");
+    if (returnRow) void runAction(`/admin/requests/${returnRow.id}/return`, { evidence_id: values.evidenceId, box_code: values.boxCode, remark: values.remark, resolutions: values.resolutions }, `Return recorded for request #${returnRow.id}.`, "Couldn't record the return.");
   };
   const searching = debouncedSearch.trim().length > 0;
   const emptyText = (idle: string) => (searching ? `No requests match "${debouncedSearch.trim()}".` : idle);
@@ -148,7 +148,7 @@ function QueueVisit({ makerspace, guestOnly, canViewAudit = false, canReturnRequ
           <SearchInput placeholder="Name, email, phone or purpose" value={search} onChange={(event) => setSearch(event.target.value)} onClear={() => setSearch("")} />
         </Field>
         {!showPending && !showReady && !showActiveLoans ? (
-          <EmptyState title="No request queues for this role" description="Ask a space manager for review, issue or return access." />
+          <EmptyState title="No request queues for this role" description="Ask a Space Manager for review, issue or return access." />
         ) : null}
         {showPending ? (
           <QueueSection title="Pending review" query={pending} canViewAudit={canViewAudit} canViewEvidence={canViewEvidence} emptyDescription={emptyText("New requests from the public page land here.")}

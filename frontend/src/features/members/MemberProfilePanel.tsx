@@ -222,7 +222,7 @@ export function MemberProfilePanel({ makerspaceId }: { makerspaceId: number }) {
           </Button>
         </div>
 
-        <ErrorText message={save.error ? (save.error instanceof Error ? save.error.message : "Could not save.") : null} />
+        <ErrorText message={save.error ? (save.error instanceof Error ? save.error.message : "Couldn't save.") : null} />
         <Button variant="primary" className="self-start" loading={save.isPending} loadingLabel="Saving…" onClick={() => save.mutate()}>
           Save profile
         </Button>

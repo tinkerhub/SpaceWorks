@@ -118,14 +118,14 @@ export function OrganizationInvitationRedeemPage() {
     <main className="desk-shell grid min-h-dvh place-items-center px-4 py-10 sm:px-5">
       <section className="desk-panel w-full max-w-lg p-5 sm:p-6" aria-labelledby="invitation-heading">
         <SpaceWorksBadge className="mb-5" />
-        <p className="eyebrow text-secondary-ink">Organization invitation</p>
-        <h1 className="title-page mt-2" id="invitation-heading">Join an organization</h1>
+        <p className="eyebrow text-secondary-ink">Organisation invitation</p>
+        <h1 className="title-page mt-2" id="invitation-heading">Join an organisation</h1>
         {restoring ? <Skeleton className="mt-5 h-32 w-full" /> : null}
-        {user && redeemStatus === "pending" ? <p className="mt-5 text-sm text-muted">Redeeming invitation...</p> : null}
+        {user && redeemStatus === "pending" ? <p className="mt-5 text-sm text-muted">Redeeming invitation…</p> : null}
         {staffReauthentication ? (
           <div className="mt-5 rounded-xl border border-success bg-success-soft p-4 text-success-ink" role="status">
             <h2 className="title-section">Invitation redeemed</h2>
-            <p className="mt-2 text-sm">Your organization access is active. Makerspace actions remain scoped to the organization's linked makerspaces.</p>
+            <p className="mt-2 text-sm">Your organisation access is active. Makerspace actions remain scoped to the organisation's linked makerspaces.</p>
           </div>
         ) : null}
         {!restoring && (!user || staffReauthentication) ? (
@@ -133,12 +133,12 @@ export function OrganizationInvitationRedeemPage() {
             {staffReauthentication ? (
               <>
                 <h2 className="title-section">Staff sign-in</h2>
-                <p className="text-sm text-muted">Reenter your password to open the staff console for your authorized makerspaces.</p>
+                <p className="text-sm text-muted">Re-enter your password to open the staff console for your authorised makerspaces.</p>
               </>
             ) : <p className="text-sm text-muted">Sign in to bind this single-use invitation to your account.</p>}
             <label className="grid gap-1 text-sm font-semibold">Username or email<input className="desk-input" disabled={loginPending} autoComplete="username" required value={credentials.username} onChange={(event) => editCredentials({ username: event.target.value })} /></label>
             <label className="grid gap-1 text-sm font-semibold">Password<input className="desk-input" disabled={loginPending} type="password" autoComplete="current-password" required value={credentials.password} onChange={(event) => editCredentials({ password: event.target.value })} /></label>
-            <button className="desk-button-primary" type="submit" disabled={loginPending}>{loginPending ? "Signing in..." : staffReauthentication ? "Sign in to staff console" : "Sign in and continue"}</button>
+            <button className="desk-button-primary" type="submit" disabled={loginPending}>{loginPending ? "Signing in…" : staffReauthentication ? "Sign in to staff console" : "Sign in and continue"}</button>
             {loginError ? <p className="text-sm text-danger" role="alert">{loginError}</p> : null}
           </form>
         ) : null}

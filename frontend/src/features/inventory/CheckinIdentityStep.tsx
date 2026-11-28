@@ -235,7 +235,7 @@ export function CheckinIdentityStep({
 
       {lookup.error === "not_configured" ? (
         <p role="alert" className="text-caption text-danger-fg">
-          Check-in is not set up for this makerspace yet. Please ask the staff at the desk.
+          Check-in is not set up for this makerspace yet. Ask the staff at the desk.
         </p>
       ) : lookup.error === "rate_limited" ? (
         <p role="alert" className="text-caption text-danger-fg">
@@ -245,7 +245,7 @@ export function CheckinIdentityStep({
         </p>
       ) : lookup.error ? (
         <p role="alert" className="text-caption text-danger-fg">
-          We could not check the check-in list just now. Please try again.
+          We couldn't check the check-in list. Try again.
         </p>
       ) : null}
 

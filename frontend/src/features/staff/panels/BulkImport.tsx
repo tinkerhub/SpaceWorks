@@ -59,7 +59,7 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
       if (apply) refreshInventory();
       showToast(apply ? "Import applied" : "Preview ready", { tone: "success" });
     },
-    onError: (failure, { apply }) => showToast(errorText(failure, apply ? "Could not apply the import" : "Could not preview the import"), { tone: "error" }),
+    onError: (failure, { apply }) => showToast(errorText(failure, apply ? "Couldn't apply the import" : "Couldn't preview the import"), { tone: "error" }),
   });
   const jobMutation = useMutation({
     mutationFn: ({ file, mode }: { file: File; mode: "preview" | "apply"; rev: number }) => {
@@ -70,7 +70,7 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
       return staffRequest<BulkImportJob>(`/admin/makerspace/${makerspace.id}/inventory/import/jobs`, { method: "POST", body });
     },
     onSuccess: (job, { rev }) => { jobRevisions.current.set(job.id, rev); setJobId(job.id); },
-    onError: (failure) => showToast(errorText(failure, "Could not start the import"), { tone: "error" }),
+    onError: (failure) => showToast(errorText(failure, "Couldn't start the import"), { tone: "error" }),
   });
   const jobQuery = useQuery({
     queryKey: ["bulk-import-job", makerspace.id, jobId],
@@ -121,7 +121,7 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
       }
       submitRows(apply, parsed as RawRow[], "json");
     } catch {
-      setError("Advanced JSON could not be parsed. Check commas, quotes, and brackets.");
+      setError("Advanced JSON couldn't be parsed. Check commas, quotes, and brackets.");
     }
   };
   const loadRows = (rows: RawRow[]) => {

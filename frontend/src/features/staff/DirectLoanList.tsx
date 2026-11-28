@@ -5,6 +5,7 @@ import { staffRequest } from "../../lib/api";
 import { useMediaQuery } from "../../lib/useMediaQuery";
 import { evidenceErrorText } from "./evidenceUi";
 import { StatusWord } from "./panels/shared";
+import { formatDateTime } from "../../lib/format";
 
 export type DirectLoan = {
   id: number;
@@ -31,8 +32,6 @@ export type DirectLoanReturnItem = {
   tracking_mode: string;
   assets: { asset_id: number; asset_tag: string }[];
 };
-
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export function DirectLoanList({
   loans,
@@ -96,7 +95,7 @@ export function DirectLoanList({
   const status = (loan: DirectLoan) => (
     <StatusWord status={loan.status} label={directLoanStatusLabel(loan.status)} tone={loan.status === "checked_out" ? "info" : loan.status === "returned" ? "success" : undefined} />
   );
-  const dueText = (loan: DirectLoan) => (loan.due_at ? dateTime.format(new Date(loan.due_at)) : "No due date");
+  const dueText = (loan: DirectLoan) => (loan.due_at ? formatDateTime(loan.due_at) : "No due date");
 
   return (
     <section className="grid gap-3">

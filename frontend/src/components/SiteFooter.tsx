@@ -5,7 +5,7 @@ import { SpaceWorksLogo } from "./SpaceWorksLogo";
 const linkClasses =
   "rounded-sm text-body-ui text-ink-secondary pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center underline-offset-4 transition-colors duration-180 ease-standard hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
-// Shared public footer: the Space Works lockup, the About and License links, copyright.
+// Shared public footer: the Space Works lockup, the About and Licence links, copyright.
 export function SiteFooter() {
   const year = new Date().getFullYear();
   return (
@@ -43,7 +43,7 @@ export function SiteFooter() {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  License
+                  Licence
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
               </li>

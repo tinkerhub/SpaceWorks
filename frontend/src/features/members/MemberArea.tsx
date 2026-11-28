@@ -17,6 +17,8 @@ import { presenceStartLocation } from "./geolocation";
 import type { MemberActivity } from "./MemberActivity";
 import { ArchivedPaymentsNotice, MemberHeaderCard, type Membership, type Presence, type Waiver } from "./MemberAreaSections";
 import { MemberAreaTabs } from "./MemberAreaTabs";
+import { isAccountRestricted, RestrictedMemberArea } from "./RestrictedMemberArea";
+import { featureEnabled } from "../../lib/features";
 import type { ClaimableInvitation } from "./MemberReferrals";
 import type { MemberPayment } from "./MemberPayments";
 
@@ -27,7 +29,7 @@ type ReferralOutcome = { state: "invited" };
 type ClaimOutcome = { id: number; outcome: "active" | "pending_approval" };
 function message(error: unknown) {
   if (signInNeeded(error)) return "Sign in to manage your membership.";
-  return error instanceof Error ? error.message : "Unable to complete that action.";
+  return error instanceof Error ? error.message : "Couldn't complete that action.";
 }
 
 function signInNeeded(error: unknown) {
@@ -110,19 +112,19 @@ function MemberAreaContent() {
   // Every mutation confirms in a toast; failures also stay visible inline below.
   const done = (text: string) => () => { showToast(text, { tone: "success" }); return refresh(); };
   const failed = (text: string) => () => showToast(text, { tone: "error" });
-  const request = useMutation({ mutationFn: () => memberRequest<MembershipOutcome>(`/public/${resolvedSlug}/membership-requests`, { method: "POST", body: JSON.stringify({}) }), onSuccess: done("Membership request sent"), onError: failed("Could not send the request") });
-  const accept = useMutation({ mutationFn: () => memberRequest(`/member/makerspaces/${makerspaceId}/waiver/accept`, { method: "POST" }), onSuccess: done("Waiver accepted"), onError: failed("Could not accept the waiver") });
+  const request = useMutation({ mutationFn: () => memberRequest<MembershipOutcome>(`/public/${resolvedSlug}/membership-requests`, { method: "POST", body: JSON.stringify({}) }), onSuccess: done("Membership request sent"), onError: failed("Couldn't send the request") });
+  const accept = useMutation({ mutationFn: () => memberRequest(`/member/makerspaces/${makerspaceId}/waiver/accept`, { method: "POST" }), onSuccess: done("Waiver accepted"), onError: failed("Couldn't accept the waiver") });
   const start = useMutation({ mutationFn: async () => {
     const location = await presenceStartLocation(Boolean(bootstrap.data?.makerspace.geofence_enabled));
     return memberRequest(`/public/${resolvedSlug}/presence-sessions`, {
       method: "POST",
       body: JSON.stringify({ duration_minutes: 120, ...(location ?? {}) }),
     });
-  }, onSuccess: done("Presence started"), onError: failed("Could not start presence") });
-  const end = useMutation({ mutationFn: () => memberRequest(`/public/${resolvedSlug}/presence-sessions/current/end`, { method: "POST" }), onSuccess: done("Presence ended"), onError: failed("Could not end presence") });
+  }, onSuccess: done("Presence started"), onError: failed("Couldn't start presence") });
+  const end = useMutation({ mutationFn: () => memberRequest(`/public/${resolvedSlug}/presence-sessions/current/end`, { method: "POST" }), onSuccess: done("Presence ended"), onError: failed("Couldn't end presence") });
   const refer = useMutation({ mutationFn: (inviteEmail: string) => memberRequest<ReferralOutcome>(`/member/makerspaces/${makerspaceId}/referrals`, { method: "POST", body: JSON.stringify({ invite_email: inviteEmail }) }), onSuccess: done("Referral sent"), onError: failed("Referral not sent") });
-  const claim = useMutation({ mutationFn: (id: number) => memberRequest<ClaimOutcome>(`/memberships/invitations/${id}/claim`, { method: "POST" }), onSuccess: done("Invitation claimed"), onError: failed("Could not claim the invitation") });
-  const generatePaymentLink = useMutation({ mutationFn: (id: number) => memberRequest<{ checkout_url: string }>(`/member/makerspaces/${makerspaceId}/payments/${id}/checkout`, { method: "POST" }), onSuccess: (data) => { refresh(); window.location.assign(data.checkout_url); }, onError: failed("Could not create a payment link") });
+  const claim = useMutation({ mutationFn: (id: number) => memberRequest<ClaimOutcome>(`/memberships/invitations/${id}/claim`, { method: "POST" }), onSuccess: done("Invitation claimed"), onError: failed("Couldn't claim the invitation") });
+  const generatePaymentLink = useMutation({ mutationFn: (id: number) => memberRequest<{ checkout_url: string }>(`/member/makerspaces/${makerspaceId}/payments/${id}/checkout`, { method: "POST" }), onSuccess: (data) => { refresh(); window.location.assign(data.checkout_url); }, onError: failed("Couldn't create a payment link") });
   const spaceInvitations = invitations.data?.invitations?.filter((item) => item.makerspace.slug === resolvedSlug) ?? [];
   const error = bootstrap.error ?? (!unauthenticated ? memberships.error : null) ?? request.error ?? accept.error ?? start.error ?? end.error ?? activity.error ?? generatePaymentLink.error;
   const policy: MembershipPolicyEnum | undefined = bootstrap.data?.makerspace.membership_policy;
@@ -147,6 +149,11 @@ function MemberAreaContent() {
   // reset, not invalidate: a refetch that 401s keeps the old data, which would still look signed in.
   const signedOut = () => { void client.resetQueries({ queryKey: ["member"] }); };
   const signInButton = <Button variant="secondary" onClick={() => setShowSignIn(true)}>Sign in</Button>;
+  // A RESTRICTED member signs in to a return-only session; every other member read 403s.
+  if (isAccountRestricted(memberships.error)) return <PublicShell header={siteHeader}><PublicContainer width="md">
+    <RestrictedMemberArea slug={resolvedSlug} selfCheckoutOn={featureEnabled(space?.features ?? [], "inventory.self_checkout")}
+      geofence={Boolean(space?.makerspace.geofence_enabled)} onSignedOut={signedOut} />
+  </PublicContainer></PublicShell>;
 
   const standing = <>
     {bootstrap.isLoading ? <AccountCard title="Joining options" description={<span className="inline-flex items-center gap-2"><Spinner decorative className="size-4" />Loading makerspace joining options…</span>} /> : null}

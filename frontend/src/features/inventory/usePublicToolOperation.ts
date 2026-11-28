@@ -35,6 +35,8 @@ export function usePublicToolOperation(
       if (!owner.isCurrent(input.action)) return;
       setView({ action: input.action, pending: true, result });
       invalidatePublicInventory(queryClient, input.slug);
+      // The borrower's own request list (My requests, the restricted return page) changed too.
+      void queryClient.invalidateQueries({ queryKey: ["my-requests", input.slug] });
       onSuccess(input);
       showToast(input.operation === "checkout" ? "Tool checked out" : "Tool returned", { tone: "success" });
     },

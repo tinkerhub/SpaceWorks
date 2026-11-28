@@ -1,10 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
 
-import { MakerspaceSiteHeader } from "../../components/chrome/PublicHeaders";
+import { KIOSK_TARGETS, KioskHeader } from "../../components/chrome/KioskHeader";
 import { PublicContainer, PublicShell } from "../../components/chrome/PublicShell";
 import { Button, Card, ConfirmDialog, ErrorText, Field, Input, PageHeader, useToast } from "../../components/ui";
-import { useModules } from "../../lib/modules";
 import { useMakerspacePublic } from "../inventory/useMakerspacePublic";
 import {
   downloadStationRoster,
@@ -18,7 +17,6 @@ import { OfflineCheckInOperator } from "../staff/OfflineCheckInOperator";
 export function EventCheckInStationPage() {
   const { stationToken = "" } = useParams();
   const space = useMakerspacePublic();
-  const { moduleEnabled } = useModules();
   const { showToast } = useToast();
   const scope = `station:${stationToken}`;
   const [pin, setPin] = useState("");
@@ -51,18 +49,21 @@ export function EventCheckInStationPage() {
   }
 
   return (
-    <PublicShell header={<MakerspaceSiteHeader {...space.header} moduleEnabled={moduleEnabled} page="Event check-in" />}>
-      <PublicContainer width={active ? "lg" : "sm"}>
+    // A door station screen: DS kiosk motion (motion/kiosk-display) zeroes the distances so every layer only fades.
+    <div className="sw-kiosk contents">
+    {/* DS L10: a kiosk header with no site navigation, and 56px targets in the station's work area. */}
+    <PublicShell header={<KioskHeader name={space.header.name} logoUrl={space.header.logoUrl} context="Door station" page="Event check-in" />}>
+      <PublicContainer width={active ? "lg" : "sm"} className={KIOSK_TARGETS}>
         <PageHeader
           kicker="Door station"
           title="Event check-in station"
-          description={active ? "Scan or search guests to check them in. Changes sync when the station is online." : "Enter the eight-digit PIN provided by the event organizer."}
+          description={active ? "Scan or search guests to check them in. Changes sync when the station is online." : "Enter the eight-digit PIN provided by the event organiser."}
           actions={active ? <Button variant="danger" onClick={() => setConfirmExit(true)}>Wipe data and lock station…</Button> : undefined}
         />
         {!active ? (
           <Card className="mt-8">
             <form className="grid gap-4" onSubmit={submit}>
-              <Field label="Station PIN" helperText="Eight digits, from the organizer's check-in desk.">
+              <Field label="Station PIN" helperText="Eight digits, from the organiser's check-in desk.">
                 <Input
                   id="event-station-pin"
                   className="font-mono text-xl tracking-[0.3em]"
@@ -98,5 +99,6 @@ export function EventCheckInStationPage() {
         />
       </PublicContainer>
     </PublicShell>
+    </div>
   );
 }

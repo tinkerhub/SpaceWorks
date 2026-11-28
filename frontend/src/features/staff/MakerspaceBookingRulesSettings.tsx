@@ -112,7 +112,7 @@ function SpaceRuleRow({ makerspaceId, space }: { makerspaceId: number; space: Sp
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["booking-rule-spaces", makerspaceId] });
       // The same approval mode shows in the Bookings list, the space drawer and the
-      // public booking page ("Book this slot" vs "Submit booking request").
+      // public booking page ("Book this slot" vs "Request booking").
       queryClient.invalidateQueries({ queryKey: bookingKeys.all(makerspaceId) });
       queryClient.invalidateQueries({ queryKey: bookingKeys.detail(space.id) });
       queryClient.invalidateQueries({ queryKey: ["public-spaces"] });
@@ -183,7 +183,7 @@ function parseRuleErrors(error: unknown): { fieldErrors: FieldErrors; rowError: 
   if (!(error instanceof StructuredApiError) || error.status !== 400) {
     return {
       fieldErrors: {},
-      rowError: error instanceof Error ? error.message : "Unable to save booking rules.",
+      rowError: error instanceof Error ? error.message : "Couldn't save booking rules.",
     };
   }
 

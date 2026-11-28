@@ -18,13 +18,13 @@ export function AboutPage() {
         <PageHeader kicker="About" title="Open source makerspace manager" />
         <div className="mt-6 max-w-[640px] space-y-4 text-body-l text-ink-secondary">
           <p>
-            Space Works is a platform for running community makerspaces: public equipment catalogs,
+            Space Works is a platform for running community makerspaces: public equipment catalogues,
             hardware lending with traceable handovers, 3D-print request queues, and multi-makerspace
             operations in one place.
           </p>
           <p>
             Each makerspace controls its own inventory, branding, staff and notifications. Visitors
-            browse catalogs and request equipment; staff handle approvals, issue and return with
+            browse catalogues and request equipment; staff handle approvals, issue and return with
             evidence, and reporting.
           </p>
           <p className="text-body-ui text-ink-muted">
@@ -72,7 +72,7 @@ export function AboutPage() {
           <Link className={`${cardClasses} bg-accent-soft`} to="/">
             <span>
               <span className="block text-h4 text-ink">Browse makerspaces</span>
-              <span className="mt-1 block text-body-ui text-ink-secondary">View public equipment catalogs.</span>
+              <span className="mt-1 block text-body-ui text-ink-secondary">View public equipment catalogues.</span>
             </span>
             <ArrowRight aria-hidden="true" className="mt-1 size-5 shrink-0 text-ink" />
           </Link>

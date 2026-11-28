@@ -19,12 +19,12 @@ export function OrganizationMembersCard({ organizationId }: { organizationId: nu
 
   return (
     <Card as="section">
-      <CardHeader title="Members" description="People who hold a role in this organization." />
-      <ErrorText message={members.error ? errorText(members.error, "Could not load members.") : undefined} />
+      <CardHeader title="Members" description="People who hold a role in this organisation." />
+      <ErrorText message={members.error ? errorText(members.error, "Couldn't load members.") : undefined} />
       {!members.isLoading && !members.isError && rows.length === 0 ? (
         <EmptyState title="No members yet" description="Invite people from the Invitations section." />
       ) : (
-        <Table label="Organization members">
+        <Table label="Organisation members">
           <THead>
             <tr><TH>Person</TH><TH>Can do</TH><TH>Status</TH></tr>
           </THead>

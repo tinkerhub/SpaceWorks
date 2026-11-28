@@ -109,7 +109,7 @@ describe("checked-in borrow requests", () => {
     fireEvent.change(screen.getByLabelText(/what.*for|purpose|needed for/i), {
       target: { value: "Bench testing" },
     });
-    const submit = screen.getByRole("button", { name: /submit|send request/i });
+    const submit = screen.getByRole("button", { name: /send request/i });
     await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
 
@@ -133,7 +133,7 @@ describe("checked-in borrow requests", () => {
     fireEvent.change(screen.getByLabelText(/what.*for|purpose|needed for/i), {
       target: { value: "Bench testing" },
     });
-    const submit = screen.getByRole("button", { name: /submit|send request/i });
+    const submit = screen.getByRole("button", { name: /send request/i });
     await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
 
@@ -156,7 +156,7 @@ describe("checked-in borrow requests", () => {
     fireEvent.change(screen.getByLabelText(/what.*for|purpose|needed for/i), {
       target: { value: "Bench testing" },
     });
-    const submit = screen.getByRole("button", { name: /submit|send request/i });
+    const submit = screen.getByRole("button", { name: /send request/i });
     await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
 
@@ -170,7 +170,7 @@ describe("checked-in borrow requests", () => {
   it("never asks an anonymous visitor for a member account", async () => {
     renderPanel({ items: [] });
 
-    expect(await screen.findByText(/confirm your check-in name, then submit/i))
+    expect(await screen.findByText(/confirm your check-in name, then send/i))
       .toBeInTheDocument();
     expect(screen.queryByText(/member account|membership|waiver|presence/i))
       .not.toBeInTheDocument();
@@ -184,7 +184,7 @@ describe("checked-in borrow requests", () => {
     fireEvent.change(screen.getByLabelText(/request purpose/i), {
       target: { value: "Bench testing" },
     });
-    const submit = screen.getByRole("button", { name: /submit request/i });
+    const submit = screen.getByRole("button", { name: /send request/i });
     await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
 
@@ -202,7 +202,7 @@ describe("checked-in borrow requests", () => {
     fireEvent.change(screen.getByLabelText(/request purpose/i), {
       target: { value: "Bench testing" },
     });
-    const submit = screen.getByRole("button", { name: /submit request/i });
+    const submit = screen.getByRole("button", { name: /send request/i });
     await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
 

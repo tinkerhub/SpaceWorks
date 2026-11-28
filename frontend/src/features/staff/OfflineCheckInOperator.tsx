@@ -19,6 +19,7 @@ import {
   wipeOfflineState,
   type OfflineCheckInState,
 } from "./eventCheckInOfflineStore";
+import { formatDateTime } from "../../lib/format";
 
 export function OfflineCheckInOperator({
   scope,
@@ -58,7 +59,7 @@ export function OfflineCheckInOperator({
       if (cause instanceof StructuredApiError && [400, 403, 410].includes(cause.status)) {
         await wipeOfflineState(scope); setState(null);
       }
-      const message = cause instanceof Error ? cause.message : "Could not download roster.";
+      const message = cause instanceof Error ? cause.message : "Couldn't download roster.";
       showToast(message, { tone: "error" });
       setError(message);
     }
@@ -113,7 +114,7 @@ export function OfflineCheckInOperator({
       showToast(`${resolved.name} checked in — queued to sync`, { tone: "success" });
       setResolved(null);
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Could not queue attendance.";
+      const message = cause instanceof Error ? cause.message : "Couldn't queue attendance.";
       showToast(message, { tone: "error" });
       setError(message);
     }
@@ -125,13 +126,13 @@ export function OfflineCheckInOperator({
     try {
       const response = await synchronize(state.roster, state.operations);
       setState(await applySyncResults(scope, response.results, response.recorded_at));
-      showToast("Check-ins synchronized", { tone: "success" });
+      showToast("Check-ins synced", { tone: "success" });
       await onSynchronized?.();
     } catch (cause) {
       if (cause instanceof StructuredApiError && [400, 403, 410].includes(cause.status)) {
         await wipeOfflineState(scope); setState(null);
       }
-      const message = cause instanceof Error ? cause.message : "Could not synchronize check-ins.";
+      const message = cause instanceof Error ? cause.message : "Couldn't sync check-ins.";
       showToast(message, { tone: "error" });
       setError(message);
     } finally { setBusy(false); }
@@ -161,18 +162,18 @@ export function OfflineCheckInOperator({
         <div className="grid gap-3">
           <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2 text-body-ui">
             <div className="rounded-md bg-subtle px-3 py-2"><dt className="text-caption text-ink-muted">Queued</dt><dd className="font-semibold text-ink">{state.operations.length}</dd></div>
-            <div className="rounded-md bg-subtle px-3 py-2"><dt className="text-caption text-ink-muted">Roster expires</dt><dd className="text-ink">{new Date(state.roster.expires_at).toLocaleString()}</dd></div>
-            <div className="rounded-md bg-subtle px-3 py-2"><dt className="text-caption text-ink-muted">Last sync</dt><dd className="text-ink">{state.lastSyncedAt ? new Date(state.lastSyncedAt).toLocaleString() : "Never"}</dd></div>
+            <div className="rounded-md bg-subtle px-3 py-2"><dt className="text-caption text-ink-muted">Roster expires</dt><dd className="text-ink">{formatDateTime(state.roster.expires_at)}</dd></div>
+            <div className="rounded-md bg-subtle px-3 py-2"><dt className="text-caption text-ink-muted">Last sync</dt><dd className="text-ink">{state.lastSyncedAt ? formatDateTime(state.lastSyncedAt) : "Never"}</dd></div>
           </dl>
           <p className="text-caption text-ink-muted">Keep this page open while disconnected. Closing or reloading cannot reopen it offline in this release.</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" startIcon={<ScanLine />} onClick={() => setScanning(true)}>Scan offline</Button>
-            <Button startIcon={<RefreshCw />} disabled={!online || busy || !state.operations.length} onClick={syncNow}>Synchronize</Button>
+            <Button startIcon={<RefreshCw />} disabled={!online || busy || !state.operations.length} onClick={syncNow}>Sync now</Button>
             <Button variant="danger" onClick={() => setConfirmWipe(true)}>Wipe attendee data…</Button>
           </div>
           <p aria-live="polite" className="sr-only">{state.operations.length} queued check-ins. {state.conflicts.length} conflicts.</p>
           {state.conflicts.length ? (
-            <Callout tone="warning" role="alert" title={`${state.conflicts.length} synchronization conflicts`}>
+            <Callout tone="warning" role="alert" title={`${state.conflicts.length} sync conflicts`}>
               <ul className="mt-1 list-disc pl-5">{state.conflicts.map((item) => <li key={item.operation_id}>{item.outcome.replace(/_/g, " ")}</li>)}</ul>
             </Callout>
           ) : null}
@@ -195,7 +196,7 @@ export function OfflineCheckInOperator({
       <ConfirmDialog
         open={confirmWipe}
         title="Wipe attendee data?"
-        message="The roster and any check-ins not yet synchronized are deleted from this device. Synchronize first if you can."
+        message="The roster and any check-ins not yet synced are removed from this device. Sync first if you can. This can't be undone."
         confirmLabel="Wipe data"
         tone="danger"
         onCancel={() => setConfirmWipe(false)}

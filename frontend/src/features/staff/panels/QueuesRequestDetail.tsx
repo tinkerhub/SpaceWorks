@@ -11,6 +11,7 @@ import { remainingCount } from "./QueuesReturnRequestModal";
 import { RequestTimelineBlock } from "./LoanTimeline";
 import { StatusWord } from "./shared";
 import { formatActor } from "./actorLabel";
+import { formatDateTime } from "../../../lib/format";
 
 type RequestActor = { username: string; role: string };
 type RequestAttributionFields = {
@@ -38,7 +39,7 @@ export function RequestStatus({ status }: { status: string }) {
 
 /** Date + time without seconds, in the viewer's locale. */
 export function formatWhen(value: string) {
-  return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(value);
 }
 
 /**

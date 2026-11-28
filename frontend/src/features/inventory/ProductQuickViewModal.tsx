@@ -12,9 +12,9 @@ type ProductQuickViewModalProps = {
 };
 
 function trackingLabel(product: Product): string {
-  if (product.tracking_mode === "individual") return "Serialized";
+  if (product.tracking_mode === "individual") return "Serialised";
   if (product.tracking_mode === "quantity") return "Quantity-tracked";
-  return "Catalog item";
+  return "Catalogue item";
 }
 
 /** Item detail: large image beside the name, code, availability, chips and full description. */

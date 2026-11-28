@@ -54,7 +54,7 @@ export function AssetEditForm({
       showToast(`${assetTag.trim()} saved`, { tone: "success" });
       onSaved();
     },
-    onError: (error) => showToast(errorText(error, "Could not save the asset."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't save the asset."), { tone: "error" }),
   });
 
   if (locked) {

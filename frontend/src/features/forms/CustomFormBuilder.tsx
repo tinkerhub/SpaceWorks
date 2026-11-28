@@ -54,7 +54,7 @@ export function CustomFormBuilder({
     <fieldset className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3" disabled={disabled}>
       <div>
         <legend className="text-title text-ink">{legend}</legend>
-        <p className="mt-1 text-caption text-ink-muted">Answers are visible only to authorized staff.</p>
+        <p className="mt-1 text-caption text-ink-muted">Answers are visible only to authorised staff.</p>
       </div>
       {questions.map((question, index) => (
         <QuestionEditor

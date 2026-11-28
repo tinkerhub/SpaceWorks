@@ -91,7 +91,7 @@ export function EventRegisterMember({
           // A record missing both fields is refused on one of them at a time, so these
           // accumulate rather than replace each other — clearing the phone prompt when
           // the next attempt fails on email would hide the answer just given.
-          showToast(error instanceof Error ? error.message : "Could not register.", { tone: "error" });
+          showToast(error instanceof Error ? error.message : "Couldn't register.", { tone: "error" });
           if (!(error instanceof StructuredApiError)) return;
           if (error.body.phone) setNeedsPhone(true);
           if (error.body.email) setNeedsEmail(true);
@@ -159,7 +159,7 @@ export function EventRegisterMember({
         </Field>
       ) : null}
       {register.error ? (
-        <ErrorText message={register.error instanceof Error ? register.error.message : "Could not register."} />
+        <ErrorText message={register.error instanceof Error ? register.error.message : "Couldn't register."} />
       ) : null}
       {members.data && !members.data.length ? (
         <p className="text-body-ui text-ink-muted">Every member is already registered.</p>

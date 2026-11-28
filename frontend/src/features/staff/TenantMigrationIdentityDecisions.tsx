@@ -52,7 +52,7 @@ export function TenantMigrationIdentityDecisions({ job }: { job: ImportJob }) {
   return (
     <section className="mt-4 grid gap-3 border-t border-line pt-4" aria-labelledby={`identity-title-${job.id}`}>
       <h4 className="text-title text-ink" id={`identity-title-${job.id}`}>Per-person identity decisions</h4>
-      <p className="text-body-ui text-ink-muted">Review every mapping before starting materialization. Linking preserves an existing target account; walk-in creates a non-login identity for attribution.</p>
+      <p className="text-body-ui text-ink-muted">Review every mapping before starting materialisation. Linking preserves an existing target account; walk-in creates a non-login identity for attribution.</p>
       {identities.isLoading ? <Skeleton className="h-16 w-full" /> : null}
       <ErrorText error={identities.error} />
       <div className="grid gap-3">
@@ -108,14 +108,14 @@ export function TenantMigrationIdentityDecisions({ job }: { job: ImportJob }) {
           <Button
             variant="primary"
             loading={submit.isPending}
-            loadingLabel="Submitting decisions…"
+            loadingLabel="Saving decisions…"
             disabled={!identities.data || identities.data.some((identity) => {
               const decision = decisionFor(identity.id);
               return decision.identity_resolution === "link_existing" && !decision.target_user_id;
             })}
             onClick={() => submit.mutate()}
           >
-            Submit all identity decisions
+            Save all identity decisions
           </Button>
         </div>
       ) : submit.data ? <p className="text-body-ui font-semibold text-success-fg" role="status">Identity decisions accepted. Review the choices above before running the import.</p> : (

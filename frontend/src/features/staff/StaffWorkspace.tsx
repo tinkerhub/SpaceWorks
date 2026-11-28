@@ -2,7 +2,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 
 import { StaffTabContent } from "./StaffTabContent";
 import { StaffShell } from "./shell/StaffShell";
-import { Button, Chip, EmptyState } from "../../components/ui";
+import { Button, Chip, PageHeader } from "../../components/ui";
 import { documentTitle, useDocumentTitle } from "../../lib/useDocumentTitle";
 import { getStaffAccess, STAFF_TAB_KEYS, TAB_LABELS } from "./staffAccess";
 import {
@@ -124,7 +124,7 @@ export function StaffWorkspace({
   // access-denied page. Genuinely denied tabs still render the denial.
   const normalizedDeniedTabs = new Set(["requests", "notifications"]);
   const normalizeDenied = routeTabDenied && !!routeTab && normalizedDeniedTabs.has(routeTab);
-  const workspaceName = activeMakerspace?.name ?? "Inventory Control";
+  const workspaceName = activeMakerspace?.name ?? "Staff console";
   useDocumentTitle(documentTitle(routeTabDenied ? "Access denied" : TAB_LABELS[activeTab], activeMakerspace?.name));
   if (activeTab && (!routeTabDenied || normalizeDenied) && location.pathname !== activeTabPath) {
     // The query string only means something on the tab it was written for (Settings
@@ -138,6 +138,7 @@ export function StaffWorkspace({
 
   return (
     <StaffShell
+      compactNav={handoutOnly || guestOnly ? "bottom-tabs" : "drawer"}
       nav={{
         activeMakerspaceSlug: guestOnly ? undefined : activeMakerspace?.slug,
         activeTab: routeTabDenied ? "" : activeTab,
@@ -177,22 +178,23 @@ export function StaffWorkspace({
         {/* Only for actors whose auth payload lists an organization role; ordinary staff see nothing new. */}
         {!guestOnly && organizationConsoleAvailable(user, singleTenantLocked) ? (
           <Button asChild variant="secondary" size="sm" className={canPickMakerspace ? undefined : "ml-auto"}>
-            <Link to={ORGANIZATION_CONSOLE_PATH}>Organization</Link>
+            <Link to={ORGANIZATION_CONSOLE_PATH}>Organisation</Link>
           </Button>
         ) : null}
         {canPickMakerspace ? (
-          <Button variant="secondary" size="sm" className="ml-auto hidden md:inline-flex" onClick={() => setSelected(null)}>
+          <Button variant="secondary" size="sm" className="ml-auto hidden min-[64rem]:inline-flex" onClick={() => setSelected(null)}>
             Switch makerspace
           </Button>
         ) : null}
       </div>
       {!activeTab ? (
-        <EmptyState title="No operational access" description="This account has no available staff pages for this makerspace. Choose another makerspace or sign out from your account menu." />
+        // DS UX-1.5 / UX-9.5: a denial is still a page, so its title is the page's one h1.
+        <PageHeader title="No operational access" description="This account has no available staff pages for this makerspace. Choose another makerspace or sign out from your account menu." />
       ) : routeTabDenied ? (
-        <EmptyState
+        <PageHeader
           title="Access denied"
           description="You don't have permission to view this page, or it isn't enabled for this makerspace."
-          action={
+          actions={
             <Button asChild variant="primary">
               <Link to={activeTabPath}>Go to {TAB_LABELS[activeTab] ?? "your workspace"}</Link>
             </Button>

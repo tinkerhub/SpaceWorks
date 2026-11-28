@@ -108,7 +108,7 @@ function UnitNotes({ item }: { item: ReturnItem }) {
       ) : null}
       {unmatched > 0 ? (
         <p className="text-warning-fg" role="alert">
-          {unmatched} unit{unmatched === 1 ? " is" : "s are"} still owed on this loan but no longer recorded as issued, so this return can't resolve {unmatched === 1 ? "it" : "them"}. Ask an inventory manager to check this item's unit records.
+          {unmatched} unit{unmatched === 1 ? " is" : "s are"} still owed on this loan but no longer recorded as issued, so this return can't resolve {unmatched === 1 ? "it" : "them"}. Ask an Inventory Manager to check this item's unit records.
         </p>
       ) : null}
     </div>

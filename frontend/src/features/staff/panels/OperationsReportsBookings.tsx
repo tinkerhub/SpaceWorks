@@ -8,7 +8,7 @@ export function OperationsReportsBookings(props: FablabPanelProps) {
   const rows = query.data?.typed_rows ?? [];
   const groups = groupReportByMakerspace(query.data);
   return (
-    <ReportCard title="Bookable space utilization" description="Utilization needs both a start and an end date. It measures calendar reservations, not who was physically there.">
+    <ReportCard title="Bookable space utilisation" description="Utilisation needs both a start and an end date. It measures calendar reservations, not who was physically there.">
       <DataState loading={query.isLoading} error={query.error} empty={!rows.length}>
         {props.aggregate ? <div className="grid gap-6">{groups.map((group) => (
           <ScopeGroup key={group.makerspaceId} name={props.makerspaceName(group.makerspaceId)}>

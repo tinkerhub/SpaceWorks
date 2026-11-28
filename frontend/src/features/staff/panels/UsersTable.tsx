@@ -60,7 +60,7 @@ export function UsersTable({ rows, makerspaceNames, loading, assignableRoles, ro
     setAssignPending(true);
     onChangeRole(changeTarget, roleId)
       .then(() => setChangeTarget(null))
-      .catch((error) => setAssignError(error instanceof Error ? error.message : "Unable to change role"))
+      .catch((error) => setAssignError(error instanceof Error ? error.message : "Couldn't change role"))
       .finally(() => setAssignPending(false));
   };
   if (!loading && !rows.length) {

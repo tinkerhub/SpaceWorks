@@ -21,14 +21,14 @@ export function StartPresenceAction({ slug, onStarted }: { slug: string; onStart
       });
     },
     onSuccess: () => {
-      showToast("Presence started. Submit your request again.", { tone: "success" });
+      showToast("Presence started. Send your request again.", { tone: "success" });
       onStarted();
     },
   });
 
   return (
     <Callout tone="info" role="alert" title="Start your presence to borrow">
-      <p>Borrowing needs an active presence session at the space. Start one here, then submit your request again.</p>
+      <p>Borrowing needs an active presence session at the space. Start one here, then send your request again.</p>
       <Button className="mt-3" size="sm" loading={start.isPending} loadingLabel="Starting…" onClick={() => start.mutate()}>
         Start 2-hour presence
       </Button>

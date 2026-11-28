@@ -35,7 +35,7 @@ export function apiError(status: number, value: unknown) {
 
 export function messageForStatus(status: number): string {
   if (status === 401) {
-    return "Inventory client is not authorized";
+    return "Inventory client is not authorised";
   }
 
   if (status === 404) {
@@ -46,5 +46,5 @@ export function messageForStatus(status: number): string {
     return "Inventory service is unavailable";
   }
 
-  return "Unable to load inventory";
+  return "Couldn't load inventory";
 }

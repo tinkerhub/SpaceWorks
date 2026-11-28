@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download, Plus, QrCode } from "lucide-react";
 
 import { BulkActionToolbar, Button, ConfirmDialog, DataTable, EmptyState, ErrorText, FilterBar, FilterChip, Modal, SegmentedControl, useToast } from "../../../components/ui";
+import { HeaderActions } from "../../../components/chrome/HeaderActions";
 import { downloadStaffFile, staffRequest } from "../../../lib/api";
 import { useDebouncedValue } from "../../../lib/useDebouncedValue";
 import { moduleEnabled } from "../../../lib/modules";
@@ -85,17 +86,17 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
     // The image uploader needs an existing product id, so it can't live on the add
     // form - this hands off straight into editing instead of forcing a manual re-open.
     onSuccess: (created) => { showToast(`${created.name} added. You can add a photo now.`, { tone: "success" }); setAddOpen(false); invalidate(); openEdit(created); },
-    onError: fail("Could not add the item."),
+    onError: fail("Couldn't add the item."),
   });
   const update = useMutation({
     mutationFn: () => editing ? staffRequest(`/admin/inventory/${editing.id}`, { method: "PATCH", body: JSON.stringify(payloadFromForm(form, false)) }) : Promise.resolve(),
     onSuccess: () => { showToast("Changes saved", { tone: "success" }); setEditing(null); invalidate(); },
-    onError: fail("Could not save the item."),
+    onError: fail("Couldn't save the item."),
   });
   const unarchive = useMutation({
     mutationFn: (product: AdminProduct) => staffRequest(`/admin/inventory/${product.id}`, { method: "PATCH", body: JSON.stringify({ is_archived: false }) }),
     onSuccess: (_data, product) => { showToast(`${product.name} is back in inventory`, { tone: "success" }); invalidate(); },
-    onError: fail("Could not restore the item."),
+    onError: fail("Couldn't restore the item."),
   });
   const archive = useMutation({
     mutationFn: (product: AdminProduct) => staffRequest(`/admin/inventory/${product.id}`, { method: "PATCH", body: JSON.stringify({ is_archived: true }) }),
@@ -104,7 +105,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
       invalidate();
       showToast(`${product.name} archived`, { tone: "success", action: { label: "Undo", onClick: () => unarchive.mutate(product) } });
     },
-    onError: fail("Could not archive the item."),
+    onError: fail("Couldn't archive the item."),
   });
   const moveToFix = useMutation({
     mutationFn: () => {
@@ -120,7 +121,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
       setFixQty("1");
       invalidate();
     },
-    onError: fail("Could not move units to the fix shelf."),
+    onError: fail("Couldn't move units to the fix shelf."),
   });
   const bulkQr = useMutation({
     mutationFn: async (enabled: boolean) => {
@@ -146,7 +147,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
       showToast(message, { tone: result.failed ? "warning" : "success" });
       invalidate();
     },
-    onError: fail("Could not update public QR."),
+    onError: fail("Couldn't update public QR."),
   });
   // Export the current view: selected rows when any are checked, else every row
   // matching the active filters (archived/search/low-stock).
@@ -159,7 +160,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
       return downloadStaffFile(query, `inventory-${makerspace.slug}.${format}`);
     },
     onSuccess: (_data, format) => showToast(`Inventory exported as ${format.toUpperCase()}`, { tone: "success" }),
-    onError: fail("Could not export inventory."),
+    onError: fail("Couldn't export inventory."),
   });
   const toBuy = useMutation({
     mutationFn: () => {
@@ -175,7 +176,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
       setToBuyQty("1");
       queryClient.invalidateQueries({ queryKey: ["procurement", makerspace.id] });
     },
-    onError: fail("Could not add to To Buy."),
+    onError: fail("Couldn't add to To Buy."),
   });
   const openFix = (product: AdminProduct) => {
     if (product.tracking_mode === "individual") {
@@ -211,11 +212,14 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
       title="Inventory"
       description="Everything you lend, with live counts. Open an item to edit it, adjust stock or see its history."
       actions={canEditInventory ? (
-        <>
-          <Button startIcon={<Download />} disabled={exportInventory.isPending} onClick={() => exportInventory.mutate("csv")}>{exportLabel("CSV")}</Button>
-          <Button startIcon={<Download />} disabled={exportInventory.isPending} onClick={() => exportInventory.mutate("xlsx")}>{exportLabel("XLSX")}</Button>
-          <Button variant="primary" startIcon={<Plus />} onClick={() => { create.reset(); setForm(emptyForm); setAddOpen(true); }}>Add item</Button>
-        </>
+        // DS P2: one primary plus one outline; both export formats share the one "Export" menu.
+        <HeaderActions
+          secondary={{ label: "Export", icon: <Download />, disabled: exportInventory.isPending, menu: [
+            { label: exportLabel("CSV"), onSelect: () => exportInventory.mutate("csv") },
+            { label: exportLabel("XLSX"), onSelect: () => exportInventory.mutate("xlsx") },
+          ] }}
+          primary={<Button variant="primary" startIcon={<Plus />} onClick={() => { create.reset(); setForm(emptyForm); setAddOpen(true); }}>Add item</Button>}
+        />
       ) : null}
     >
       <div className="grid gap-4">
@@ -242,7 +246,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
           />
         ) : null}
         {products.isError ? (
-          <EmptyState tone="error" title="Could not load inventory" description={errorText(products.error, "Refresh the page to try again.")} />
+          <EmptyState tone="error" title="Couldn't load inventory" description={errorText(products.error, "Refresh the page to try again.")} />
         ) : (
           <DataTable<AdminProduct>
             columns={columns}
@@ -258,7 +262,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
           />
         )}
         {bulkQrMessage ? <p role="status" className="text-body-ui text-ink-secondary">{bulkQrMessage}</p> : null}
-        {exportInventory.error ? <ErrorText message={errorText(exportInventory.error, "Could not export inventory.")} /> : null}
+        {exportInventory.error ? <ErrorText message={errorText(exportInventory.error, "Couldn't export inventory.")} /> : null}
       </div>
       <ItemModal title="Add item" open={addOpen} onClose={() => setAddOpen(false)} form={form} setForm={setForm} categories={categoryRows} includeQuantities pending={create.isPending} error={create.error?.message} onSubmit={() => create.mutate()} />
       {liveEditing ? <InventoryEditModal key={liveEditing.id} makerspace={makerspace} product={liveEditing} onClose={() => setEditing(null)} form={form} setForm={setForm} categories={categoryRows} canEditInventory={canEditInventory} canManageQr={canManageQr} canViewAudit={canViewAudit} pending={update.isPending} error={update.error?.message} onSubmit={() => update.mutate()} refresh={invalidate} /> : null}

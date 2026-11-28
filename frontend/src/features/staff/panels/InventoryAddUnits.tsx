@@ -54,7 +54,7 @@ export function AddUnits({ productId, makerspaceId, printBatches, onAdded }: {
         {unlabelled ? ` ${unlabelled} existing unit${unlabelled === 1 ? " has" : "s have"} no QR label yet and will be labelled too.` : ""}
         {" "}Print labels in QR Tools.
       </p>
-      <ErrorText message={add.error ? errorText(add.error, "Could not add units.") : undefined} />
+      <ErrorText message={add.error ? errorText(add.error, "Couldn't add units.") : undefined} />
     </div>
   );
 }

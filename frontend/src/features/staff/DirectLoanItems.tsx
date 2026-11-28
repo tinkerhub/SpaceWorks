@@ -103,7 +103,7 @@ export function DirectLoanItems(props: DirectLoanItemsProps) {
       setContainerScanError("");
     } catch (error) {
       if (!qr.current(scan)) return;
-      setContainerScanError(qrResolveErrorText(error, "Could not read that QR code. Try again or pick the container from the list."));
+      setContainerScanError(qrResolveErrorText(error, "Couldn't read that QR code. Try again or pick the container from the list."));
     } finally {
       if (qr.current(scan)) { qr.closeCamera(); setScanner(null); }
     }

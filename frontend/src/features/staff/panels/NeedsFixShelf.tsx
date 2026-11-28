@@ -61,7 +61,7 @@ export function NeedsFixShelf({ makerspace }: { makerspace: Makerspace }) {
       });
       refreshShelf();
     },
-    onError: (error) => showToast(errorText(error, "Could not update the shelf."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't update the shelf."), { tone: "error" }),
   });
 
   const rows = shelf.data?.results ?? [];
@@ -108,7 +108,7 @@ export function NeedsFixShelf({ makerspace }: { makerspace: Makerspace }) {
   return (
     <Panel title="Fix shelf" description="Units rejected as broken at handover. Repair them back into stock, or scrap them out of inventory.">
       <div className="grid gap-4">
-        {shelf.error ? <ErrorText message={errorText(shelf.error, "Could not load the shelf.")} /> : null}
+        {shelf.error ? <ErrorText message={errorText(shelf.error, "Couldn't load the shelf.")} /> : null}
         {!shelf.isLoading && !shelf.error && !rows.length ? (
           <EmptyState title="Nothing on the shelf" description="No items are waiting for repair. Units rejected as broken at handover land here." />
         ) : null}
@@ -158,7 +158,7 @@ export function NeedsFixShelf({ makerspace }: { makerspace: Makerspace }) {
             </TBody>
           </Table>
         ) : null}
-        {act.error ? <ErrorText message={errorText(act.error, "Could not update the shelf.")} /> : null}
+        {act.error ? <ErrorText message={errorText(act.error, "Couldn't update the shelf.")} /> : null}
       </div>
       <Modal
         open={Boolean(assetTarget) && assetUnitsEnabled}

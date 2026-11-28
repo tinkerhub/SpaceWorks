@@ -19,31 +19,31 @@ export function AssignBoxDialog({ row, onClose }: DialogProps) {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries();
-      showToast("Box assigned.", { tone: "success" });
+      showToast("Container assigned.", { tone: "success" });
       onClose();
     },
-    onError: (failure) => showToast(errorText(failure, "Could not assign the box."), { tone: "error" }),
+    onError: (failure) => showToast(errorText(failure, "Couldn't assign the container."), { tone: "error" }),
   });
   const close = () => {
     if (!mutation.isPending) onClose();
   };
 
   return (
-    <DetailDrawer open title={`Assign box #${row.id}`} onClose={close}>
+    <DetailDrawer open title={`Assign a container to request #${row.id}`} onClose={close}>
       <form
         className="grid gap-5"
         onSubmit={(event) => submit(event, () => {
           if (boxCode.trim()) mutation.mutate();
         })}
       >
-        <Field label="Box QR code" helperText="Scan or type the code on the box the items go out in.">
+        <Field label="Container QR code" helperText="Scan or type the code on the container the items go out in.">
           <Input className="font-mono" value={boxCode} onChange={(event) => setBoxCode(event.target.value)} autoFocus />
         </Field>
         <DialogError error={mutation.error} />
         <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
           <Button disabled={mutation.isPending} onClick={close}>Cancel</Button>
           <Button variant="primary" type="submit" disabled={!boxCode.trim()} loading={mutation.isPending} loadingLabel="Assigning…">
-            Assign box
+            Assign container
           </Button>
         </div>
       </form>

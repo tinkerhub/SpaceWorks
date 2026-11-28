@@ -5,6 +5,7 @@ import { StatusResult } from "../printing/PublicPrintRequestParts";
 import type { RequestKind } from "./requestCapabilities";
 import type { RequestStatus } from "./requestsApi";
 import { HardwareRequestItems } from "./HardwareRequestItems";
+import { formatDateTime } from "../../lib/format";
 
 export function RequestSummary({ data, kind, token, basePath, showLink = true }: {
   data: RequestStatus; kind: RequestKind; token: string; basePath: string; showLink?: boolean;
@@ -13,7 +14,7 @@ export function RequestSummary({ data, kind, token, basePath, showLink = true }:
     {kind === "hardware" && "items" in data ? <>
       <div className="flex flex-wrap items-center gap-3">
         <StatusBadge status={data.status} />
-        <p className="text-caption text-ink-muted">Submitted {new Date(data.created_at).toLocaleString()}</p>
+        <p className="text-caption text-ink-muted">Submitted {formatDateTime(data.created_at)}</p>
       </div>
       <HardwareRequestItems items={data.items} />
     </> : null}
@@ -31,7 +32,7 @@ export function requestError(error: unknown) {
     if (error.status === 403) return "This account cannot access this request history.";
     if (error.status === 404) return "These requests are unavailable here.";
   }
-  return "Requests could not be loaded. Please try again.";
+  return "Requests couldn't be loaded. Try again.";
 }
 
 export function RequestsPagination({ page, count, size, busy = false, hasNext, onPage }: {

@@ -112,13 +112,13 @@ export function EventDrawer({ eventId, makerspaceId, onClose }: {
         {event.status === "draft" || event.status === "published" ? (
           <div className="flex flex-wrap gap-2.5">
             {event.status === "draft" ? <>
-              <Button variant="primary" onClick={() => setConfirm("publish")}>Publish</Button>
+              <Button variant="primary" onClick={() => setConfirm("publish")}>Publish…</Button>
               <Button variant="danger-quiet" onClick={() => setConfirm("cancel")}>Cancel draft…</Button>
               {/* Series dates belong to the series schedule; the API refuses them (409). */}
               {event.series_summary ? null : <Button variant="danger-quiet" onClick={() => setConfirm("delete")}>Delete draft…</Button>}
             </> : null}
             {event.status === "published" ? <>
-              <Button onClick={() => setConfirm("complete")}>Complete</Button>
+              <Button onClick={() => setConfirm("complete")}>Complete…</Button>
               <Button variant="danger" onClick={() => setConfirm("cancel")}>Cancel event…</Button>
             </> : null}
           </div>

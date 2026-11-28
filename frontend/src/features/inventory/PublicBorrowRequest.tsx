@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
+import { useDelightTouch } from "../../components/delight/useDelight";
 import { Button, Callout } from "../../components/ui";
+import { cn } from "../../lib/cn";
 import type { RequestCartItem, RequestSubmitResponse } from "../../types/inventory";
 import { useAuthActionOwner } from "../auth/useAuthActionOwner";
 import type { CapabilityOutcome } from "../requests/requestCapabilities";
@@ -70,8 +72,9 @@ export type BorrowCompletion = { response: RequestSubmitResponse; tokenOnly: boo
 export function PublicBorrowCompletion({ completion, statusHref, onStart }: {
   completion: BorrowCompletion; statusHref?: string; onStart: () => void;
 }) {
+  const arrive = useDelightTouch("result");
   return (
-    <Callout className="mt-4" tone="success" role="status" title="Request submitted">
+    <Callout className={cn("mt-4", arrive)} tone="success" role="status" title="Request submitted">
       <p>{completion.tokenOnly
         ? "Keep this private reference. Requests made without an account need their private link to check status."
         : "It is filed under your account. Staff review it before anything is handed over. Keep this private link to check its status."}</p>

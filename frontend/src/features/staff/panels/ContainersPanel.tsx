@@ -105,7 +105,7 @@ function ContainerFormDialog({ makerspaceId, container, onClose }: { makerspaceI
       showToast(isNew ? "Container created" : "Container saved", { tone: "success" });
       onClose();
     },
-    onError: (error) => showToast(errorText(error, isNew ? "Could not create the container" : "Could not save the container"), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, isNew ? "Couldn't create the container" : "Couldn't save the container"), { tone: "error" }),
   });
 
   return (

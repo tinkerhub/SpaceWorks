@@ -29,7 +29,7 @@ export function TenantMigrationImports({ pairings }: { pairings: Pairing[] }) {
     <Card as="section" aria-labelledby="migration-import-title">
       <CardHeader
         title={<span id="migration-import-title">Import and verify target</span>}
-        description="Target deployment. Materialization creates an importing tenant; it isn't live until you activate it."
+        description="Target deployment. Materialisation creates an importing tenant; it isn't live until you activate it."
       />
       <p className="text-body-ui text-ink-secondary">
         Upload the age-encrypted archive and bind it to the digest shown on the source export.

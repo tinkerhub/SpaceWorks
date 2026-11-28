@@ -21,6 +21,7 @@ import {
 } from "../../components/ui";
 import type { MembershipRequest } from "../../generated/api";
 import type { MemberRole } from "./MembersRoster";
+import { formatTime } from "../../lib/format";
 
 export type Presence = { display_name: string; role_label: string; started_at: string; expires_at: string };
 
@@ -115,7 +116,7 @@ export function MembersPresence({ rows, loading }: { rows: Presence[]; loading: 
           <TR key={`${row.display_name}-${row.started_at}`}>
             <TD className="font-semibold">{row.display_name}</TD>
             <TD className="text-ink-secondary">{row.role_label}</TD>
-            <TD className="text-ink-secondary">{new Date(row.expires_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</TD>
+            <TD className="text-ink-secondary">{formatTime(row.expires_at)}</TD>
           </TR>
         ))}
       </TBody>

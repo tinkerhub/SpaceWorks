@@ -35,7 +35,7 @@ describe("approval mode in the space editor", () => {
     render(<BookableSpaceForm initialValues={EMPTY_SPACE_FORM} onSubmit={submit} pending={false} submitLabel="Create" />);
 
     expect(screen.getByRole("textbox", { name: "Approval mode" })).toHaveValue("Instant confirmation");
-    expect(screen.getByText(/A space manager can require staff approval afterwards in Booking rules/)).toBeVisible();
+    expect(screen.getByText(/A Space Manager can require staff approval afterwards in Booking rules/)).toBeVisible();
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Studio" } });
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
 
@@ -67,7 +67,7 @@ describe("approval mode in the space editor", () => {
     ));
     render(<SpaceApprovalMode makerspaceId={7} space={space} />, { wrapper });
 
-    expect(await screen.findByText("Changed by a space manager in Booking rules.")).toBeVisible();
+    expect(await screen.findByText("Changed by a Space Manager in Booking rules.")).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Approval mode" })).toHaveValue("Instant confirmation");
     expect(screen.queryByRole("button", { name: "Save approval mode" })).toBeNull();
   });

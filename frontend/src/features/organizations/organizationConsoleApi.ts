@@ -25,7 +25,7 @@ export const organizationConsoleKeys = {
 };
 
 export const GOVERNANCE_LABELS: Record<string, string> = {
-  manage_organization_profile: "Edit the organization profile",
+  manage_organization_profile: "Edit the organisation profile",
   manage_organization_members: "Manage members and invitations",
 };
 

@@ -25,7 +25,7 @@ function BorrowRoute({ checkedIn = false }: { checkedIn?: boolean }) {
 }
 const requests = () => tenantPublicRequest.mock.calls.filter(([, path]) => String(path).endsWith("/requests"));
 const requestKey = (index: number) => new Headers(requests()[index][2].headers).get("Idempotency-Key");
-const submit = () => fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
+const submit = () => fireEvent.click(screen.getByRole("button", { name: "Send request" }));
 
 beforeEach(() => { resetLendingSession(); tenantPublicRequest.mockReset(); });
 
@@ -46,14 +46,14 @@ describe("borrow draft admission and completion ownership", () => {
     expect(await screen.findByText("Retry this body")).toBeInTheDocument();
     submit();
     await waitFor(() => expect(requests()).toHaveLength(2));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Submit request" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send request" })).toBeEnabled());
     expect(requests()[1][2].body).toBe(firstBody);
     expect(requestKey(0)).toBeTruthy();
     expect(requestKey(1)).toBe(requestKey(0));
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "changed@example.com" } });
     submit();
     await waitFor(() => expect(requests()).toHaveLength(3));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Submit request" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send request" })).toBeEnabled());
     expect(requestKey(2)).not.toBe(requestKey(1));
     expect(JSON.parse(requests()[2][2].body).contact_email).toBe("changed@example.com");
   });
@@ -78,7 +78,7 @@ describe("borrow draft admission and completion ownership", () => {
     expect(screen.getByLabelText("Request purpose")).toHaveValue("B purpose");
     expect(screen.getByText("Current drill")).toBeInTheDocument();
     expect(screen.getByLabelText("Your name")).toHaveValue("Ada Contact");
-    expect(screen.getByRole("button", { name: "Submitting…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sending…" })).toBeDisabled();
     expect(screen.queryByText("a-private-reference")).not.toBeInTheDocument();
     expect(screen.queryByText("A obsolete rejection")).not.toBeInTheDocument();
     expect(screen.queryByText("Your request was not submitted")).not.toBeInTheDocument();
@@ -121,7 +121,7 @@ describe("borrow draft admission and completion ownership", () => {
     fireEvent.click(screen.getByRole("button", { name: "Not you?" }));
     expect(screen.getByLabelText("Request purpose")).toHaveValue("");
     await confirmPerson("bea typed");
-    expect(screen.getByRole("button", { name: "Submit request" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send request" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Request purpose"), { target: { value: "Bea purpose" } }); submit();
     expect(await screen.findByText("bea-reference")).toBeInTheDocument();
     expect(JSON.parse(requests()[0][2].body)).toMatchObject({ name: nextPerson.name, checkin_mid: nextPerson.mid, requested_for: "Bea purpose" });
@@ -141,7 +141,7 @@ describe("borrow draft admission and completion ownership", () => {
     expect(screen.queryByText("saved-kiosk-reference")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Change selection" }));
     fireEvent.change(screen.getByLabelText("Request purpose"), { target: { value: "Next project" } });
-    expect(screen.getByRole("button", { name: "Submit request" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send request" })).toBeDisabled();
     expect(requests()).toHaveLength(1);
   });
 

@@ -1,13 +1,16 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { QrCode } from "lucide-react";
 
+import { useDelightTouch } from "../../components/delight/useDelight";
 import { Button, Callout, EmptyState, ErrorText, StatusChip } from "../../components/ui";
 import { AccountCard } from "../account/AccountCard";
 import { staffRequestBlob } from "../../lib/api";
+import { cn } from "../../lib/cn";
 import { MemberEventFeedback } from "./MemberEventFeedback";
 import { MemberCalendarActions } from "./MemberCalendarActions";
 import { MemberBookingCancel, MemberEventCancel } from "./MemberCancelActions";
 import { statusLabel, statusTone } from "./memberUi";
+import { formatDateTime } from "../../lib/format";
 
 type Loan = { label: string; checked_out_at: string; due_at: string | null; overdue: boolean };
 type MachineServiceRequest = { machine_type?: string; title: string; status: string; queue_position: number | null };
@@ -48,6 +51,7 @@ function CheckInQr({ makerspaceId, registrationId }: { makerspaceId: number; reg
   const [open, setOpen] = useState(false);
   const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const tear = useDelightTouch("pass");
 
   useEffect(() => {
     if (!open) return;
@@ -62,7 +66,7 @@ function CheckInQr({ makerspaceId, registrationId }: { makerspaceId: number; reg
         setSrc(url);
       })
       .catch((cause) => {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not load your code.");
+        if (!cancelled) setError(cause instanceof Error ? cause.message : "Couldn't load your code.");
       });
     return () => {
       cancelled = true;
@@ -82,7 +86,7 @@ function CheckInQr({ makerspaceId, registrationId }: { makerspaceId: number; reg
     </Button>
     {/* Unmounted rather than hidden, so the blob is released and keyboard users cannot tab
         into an image that is not on screen. */}
-    {open && src ? <img src={src} alt="Your check-in QR code" className="max-w-[220px] rounded-md border border-line bg-white p-2" /> : null}
+    {open && src ? <img src={src} alt="Your check-in QR code" className={cn("max-w-[220px] rounded-md border border-line bg-white p-2", tear)} /> : null}
     {open && error ? <ErrorText message={error} /> : null}
   </div>;
 }
@@ -100,7 +104,7 @@ function Row({ children }: { children: ReactNode }) {
   return <li className="flex flex-col gap-2 px-4 py-3">{children}</li>;
 }
 function When({ value }: { value: string }) {
-  return <span className="font-mono text-caption text-ink-muted">{new Date(value).toLocaleString()}</span>;
+  return <span className="font-mono text-caption text-ink-muted">{formatDateTime(value)}</span>;
 }
 const REGISTRATION_LABELS: Record<string, string> = {
   pending_approval: "Awaiting approval",
@@ -137,7 +141,8 @@ function BookingRows({ rows, makerspaceId, makerspaceSlug }: { rows: Booking[]; 
 export function MemberActivityPanel({ activity, makerspaceId, makerspaceSlug }: { activity: MemberActivity; makerspaceId: number; makerspaceSlug: string }) {
   const printerRequests = (activity.machine_service_requests ?? []).filter((request) => request.machine_type === "3d_printer");
   const otherServiceRequests = (activity.machine_service_requests ?? []).filter((request) => request.machine_type !== "3d_printer");
-  return <div className="flex flex-col gap-5">
+  const logbook = useDelightTouch("logbook");
+  return <div className={cn("flex flex-col gap-5", logbook)}>
     <Section title="My activity" description={activity.currently_checked_in ? "You are currently checked in." : "You are not currently checked in."}>
       {activity.accountability.waiver_acceptance_required ? <Callout tone="warning">Accept the current waiver before making facility requests.</Callout> : null}
     </Section>
@@ -146,7 +151,7 @@ export function MemberActivityPanel({ activity, makerspaceId, makerspaceSlug }: 
         <span className="font-semibold text-ink">{loan.label}</span>
         {loan.overdue ? <StatusChip size="sm" tone="danger">Overdue</StatusChip> : null}
       </div>
-      <span className="font-mono text-caption text-ink-muted">{loan.due_at ? `Due ${new Date(loan.due_at).toLocaleString()}` : "No due date"}</span>
+      <span className="font-mono text-caption text-ink-muted">{loan.due_at ? `Due ${formatDateTime(loan.due_at)}` : "No due date"}</span>
     </Row>)}</Rows> : <Empty />}</Section>
     {activity.machine_service_requests ? <>
       <Section title="3D print requests"><RequestRows rows={printerRequests} /></Section>
@@ -176,7 +181,7 @@ export function MemberActivityPanel({ activity, makerspaceId, makerspaceSlug }: 
     </Section> : null}
     <Section title="Recent presence">{activity.recent_presence_sessions.length ? <Rows>{activity.recent_presence_sessions.map((item) => <Row key={item.started_at}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-caption text-ink-secondary">{new Date(item.started_at).toLocaleString()} to {new Date(item.expires_at).toLocaleString()}</span>
+        <span className="font-mono text-caption text-ink-secondary">{formatDateTime(item.started_at)} to {formatDateTime(item.expires_at)}</span>
         {item.active ? <StatusChip size="sm" tone="success">Active</StatusChip> : null}
       </div>
     </Row>)}</Rows> : <Empty />}</Section>

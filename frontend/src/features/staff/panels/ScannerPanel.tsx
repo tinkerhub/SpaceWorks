@@ -105,12 +105,12 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
       setShowMove(false);
       showToast("QR revoked", { tone: "success" });
     },
-    onError: (error) => showToast(errorText(error, "Could not revoke the QR"), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't revoke the QR"), { tone: "error" }),
   });
   const loadContents = useMutation({
     mutationFn: (boxId: number) => staffRequest<BoxContents>(`/admin/containers/${boxId}/contents`),
     onSuccess: setContents,
-    onError: (error) => showToast(errorText(error, "Could not load the box contents"), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't load the container contents"), { tone: "error" }),
   });
   const rebind = useMutation({
     mutationFn: () =>
@@ -126,7 +126,7 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
       showToast("QR rebound", { tone: "success" });
       reResolve(data.qr.payload, "Rebound.");
     },
-    onError: (error) => showToast(errorText(error, "Could not rebind the QR"), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't rebind the QR"), { tone: "error" }),
   });
   const moveAsset = useMutation({
     mutationFn: () => {
@@ -153,7 +153,7 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
       showToast("Asset moved", { tone: "success" });
       reResolve(data.qr.payload, "Moved.");
     },
-    onError: (error) => showToast(errorText(error, "Could not move the asset"), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't move the asset"), { tone: "error" }),
   });
 
   useEffect(() => {
@@ -195,7 +195,7 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
   return (
     <Panel
       title="Scanner"
-      description="Scan or paste a QR payload to find a box, product or asset and act on it."
+      description="Scan or paste a QR payload to find a container, product or asset and act on it."
       actions={<Button variant="primary" startIcon={<Camera />} onClick={() => { setScanNote(""); setShowScanner(true); }}>Scan camera</Button>}
     >
       <div className="grid gap-4">

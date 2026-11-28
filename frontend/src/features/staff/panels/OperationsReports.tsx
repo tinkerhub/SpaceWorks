@@ -98,7 +98,7 @@ export function OperationsReports({
     ? catalogEntries.filter((report) => report.exportable && report.available !== false)
     : [];
   const saveCurrentView = () => {
-    const name = presetName.trim() || `${reportTitle(selectedReport, catalogEntries)} - ${scopeLabel}`;
+    const name = presetName.trim() || `${reportTitle(selectedReport, catalogEntries)} · ${scopeLabel}`;
     const view: SavedReportView = {
       id: newSavedViewId(),
       name,
@@ -170,7 +170,7 @@ export function OperationsReports({
           onAllMakerspaces={setAllMakerspaces}
           presetName={presetName}
           onPresetName={setPresetName}
-          presetPlaceholder={`${reportTitle(selectedReport)} - ${scopeLabel}`}
+          presetPlaceholder={`${reportTitle(selectedReport)} · ${scopeLabel}`}
           onSaveView={saveCurrentView}
           savedViews={savedViews}
           isActiveView={(view) => view.startDate === startDate && view.endDate === endDate && view.selectedReport === selectedReport && view.scope === currentScope}

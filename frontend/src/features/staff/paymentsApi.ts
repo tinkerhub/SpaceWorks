@@ -16,7 +16,7 @@ export const PAYMENT_STATUSES = [
   ["paid_online", "Paid online"],
   ["paid_offline", "Paid offline"],
   ["waived", "Waived"],
-  ["canceled", "Canceled"],
+  ["canceled", "Cancelled"],
 ] as const;
 
 export type PaymentRow = {
@@ -105,13 +105,8 @@ export function paymentStatusLabel(status: string) {
   return PAYMENT_STATUSES.find(([key]) => key === status)?.[1] ?? status.replace(/_/g, " ");
 }
 
-export function formatMoney(amount: string, currency: string) {
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency: currency.toUpperCase() }).format(Number(amount));
-  } catch {
-    return `${currency.toUpperCase()} ${amount}`;
-  }
-}
+/** Re-exported so existing staff imports keep resolving; the formatter lives in lib/money. */
+export { formatMoney } from "../../lib/money";
 
 /** The cached `/auth/me` payload; the staff session seeds it on sign-in. */
 export const staffMeKey = ["staff", "me"] as const;

@@ -63,7 +63,7 @@ describe("Inventory honours canEditInventory", () => {
     expect(within(row).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     // No secondary action is allowed, so there is no menu to open at all.
     expect(within(row).queryByRole("button", { name: /more actions/i })).not.toBeInTheDocument();
-    for (const name of ["Add item", "Enable QR", "Disable QR", "Export CSV", "Export XLSX"]) {
+    for (const name of ["Add item", "Enable QR", "Disable QR", "Export", "Export CSV", "Export XLSX"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
 
@@ -79,7 +79,8 @@ describe("Inventory honours canEditInventory", () => {
     const row = (await screen.findByText("Soldering iron")).closest("tr") as HTMLElement;
     expect(within(row).getByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add item" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Export CSV" })).toBeInTheDocument();
+    // DS P2: both export formats sit behind the one outline "Export" menu.
+    expect(screen.getByRole("button", { name: "Export" })).toHaveAttribute("aria-haspopup", "menu");
     // Last: an open menu hides the rest of the page from the accessibility tree.
     const menu = openRowMenu(row);
     for (const name of ["Move to fix shelf", "Archive…"]) {

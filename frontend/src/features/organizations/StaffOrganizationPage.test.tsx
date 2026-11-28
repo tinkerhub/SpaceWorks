@@ -71,6 +71,16 @@ describe("organization console availability", () => {
 });
 
 describe("StaffOrganizationPage", () => {
+  it("shows a valid (table-free) placeholder while the organisation loads", () => {
+    staffRequest.mockImplementation(() => new Promise(() => {}));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    renderPage();
+    expect(document.querySelector("[data-skeleton]")).not.toBeNull();
+    expect([...document.querySelectorAll("tr")].filter((row) => !row.closest("table"))).toHaveLength(0);
+    expect(errors.mock.calls.flat().join(" ")).not.toMatch(/cannot be a child of|cannot contain a nested/);
+    errors.mockRestore();
+  });
+
   it("shows the profile, members, invitations and organized events for an org admin", async () => {
     renderPage();
     expect(await screen.findByDisplayValue("We build robots.")).toBeInTheDocument();

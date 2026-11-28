@@ -51,7 +51,7 @@ export function MachineTypesPanel({ makerspaceId, canConfigureMachineTypes, canE
           A built-in type's unit, booking and consumables can be changed for this makerspace only. Prices are set per makerspace, in the currency shown beside each amount.
         </p>
         {canConfigureMachineTypes ? null : <p className="text-body-ui text-ink-muted">{canEditPricing
-          ? "You can set pricing for the machine types you manage. Creating and configuring types is for a space manager."
+          ? "You can set pricing for the machine types you manage. Creating and configuring types is for a Space Manager."
           : "You have read-only access to machine types and pricing."}</p>}
         {machineTypes.isLoading ? <Skeleton className="h-20 w-full" /> : null}
         {machineTypes.error instanceof Error ? <p className="text-caption text-danger-fg" role="alert">{machineTypes.error.message}</p> : null}

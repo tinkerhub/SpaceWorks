@@ -104,7 +104,7 @@ export function AssignIssueModal({ row, open, pending, error, onClose, onSubmit,
         ) : containerSelected ? (
           <>
             {row?.assigned_box_label ? <p className="text-caption text-ink-muted">Assigned container: <span className="font-semibold text-ink">{row.assigned_box_label}</span></p> : null}
-            <BoxCodeField value={boxCode} canEdit={qr.canEdit} onChange={(code) => { if (!qr.canEdit()) return; setBoxCode(code); setValidationError(""); }} makerspaceId={makerspaceId} pending={pending} />
+            <BoxCodeField value={boxCode} canEdit={qr.canEdit} onChange={(code) => { if (!qr.canEdit()) return; setBoxCode(code); setValidationError(""); }} makerspaceId={makerspaceId} pending={pending} forRequestId={row?.id} />
           </>
         ) : null}
         <EvidenceUpload resourceContext={row?.id} makerspaceId={makerspaceId} evidenceType="issue" label="Issue photo" disabled={pending} onUploaded={(id) => { if (qr.canEdit()) setEvidenceId(id); }} />
@@ -208,7 +208,7 @@ function IssueItems({ row, pending, rejects, setBroken, setDisposition }: { row:
               {item.requires_asset_qr ? <Chip size="sm">Scan each unit</Chip> : null}
             </div>
             {item.requires_asset_qr ? (
-              <p className="text-caption text-ink-muted">Individually tracked - issued by the asset QR scans below, where a broken unit can be marked.</p>
+              <p className="text-caption text-ink-muted">Individually tracked — issued by the asset QR scans below, where a broken unit can be marked.</p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-start">
                 <Field label="Reject as broken">

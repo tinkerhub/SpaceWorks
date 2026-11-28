@@ -21,7 +21,7 @@ export function BatchLabels({ batchId, batch, loading, error }: { batchId: numbe
   const downloadZip = useMutation({
     mutationFn: () => downloadStaffFile(`/admin/qr-print-batches/${batchId}/download`, `qr-batch-${batchId}.zip`),
     onSuccess: () => showToast("Download started", { tone: "success" }),
-    onError: (failure) => showToast(errorText(failure, "Could not download the batch"), { tone: "error" }),
+    onError: (failure) => showToast(errorText(failure, "Couldn't download the batch"), { tone: "error" }),
   });
   return (
     <Card as="section">
@@ -58,7 +58,7 @@ export function BatchLabels({ batchId, batch, loading, error }: { batchId: numbe
           ))}
         </div>
       )}
-      {downloadZip.isError ? <ErrorText message={errorText(downloadZip.error, "Could not download the batch")} /> : null}
+      {downloadZip.isError ? <ErrorText message={errorText(downloadZip.error, "Couldn't download the batch")} /> : null}
     </Card>
   );
 }

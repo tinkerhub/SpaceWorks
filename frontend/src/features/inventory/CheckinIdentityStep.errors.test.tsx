@@ -20,7 +20,7 @@ describe("CheckinIdentityStep lookup errors", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Too many lookups from this network. Wait a minute and try again.",
     );
-    expect(screen.queryByText(/could not check the check-in list/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/couldn't check the check-in list/i)).not.toBeInTheDocument();
   });
 
   it("rounds a longer throttle window up to whole minutes", async () => {
@@ -37,7 +37,7 @@ describe("CheckinIdentityStep lookup errors", () => {
     renderCheckin();
     startLookup();
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We could not check the check-in list just now. Please try again.",
+      "We couldn't check the check-in list. Try again.",
     );
   });
 });

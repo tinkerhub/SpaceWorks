@@ -68,7 +68,7 @@ export function HardwareMoveForm({ form, setForm, products, categories, containe
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Category">
               <Dropdown value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                <option value="">Uncategorized</option>
+                <option value="">Uncategorised</option>
                 {categories.map((category) => <option key={category.id} value={String(category.id)}>{category.name}</option>)}
               </Dropdown>
             </Field>
@@ -119,7 +119,7 @@ export function PrintingMoveForm({ form, setForm, printers }: { form: PrintingFo
             <Field label="Material"><Input value={form.material} onChange={(e) => setForm({ ...form, material: e.target.value })} /></Field>
             <Field label="Brand" optional><Input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} /></Field>
           </div>
-          <Field label="Color" optional><Input value={form.color} onChange={(event) => setForm({ ...form, color: event.target.value })} /></Field>
+          <Field label="Colour" optional><Input value={form.color} onChange={(event) => setForm({ ...form, color: event.target.value })} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Initial weight (g)"><Input type="number" inputMode="decimal" min="0" step="0.01" value={form.initialWeight} onChange={(e) => setForm({ ...form, initialWeight: e.target.value, remainingWeight: form.remainingWeight || e.target.value })} /></Field>
             <Field label="Remaining weight (g)"><Input type="number" inputMode="decimal" min="0" step="0.01" value={form.remainingWeight} onChange={(e) => setForm({ ...form, remainingWeight: e.target.value })} /></Field>

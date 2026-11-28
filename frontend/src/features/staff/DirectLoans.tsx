@@ -93,8 +93,8 @@ function DirectLoanVisit({ makerspace, access }: { makerspace: Makerspace; acces
   const unitTrackedLines = lineRows.filter((line) => productById.get(Number(line.productId))?.tracking_mode === "individual");
   const hasIssueContent = validManualLines.length > 0 || scanned.length > 0 || pastedQrPayloads.length > 0 || Boolean(containerId);
 
-  const issue = useDirectLoanMutation(`issue:${makerspace.id}:${formKey}`, makerspace, "Handout issued.", "Could not issue the handout.", resetIssueForm);
-  const returnLoan = useDirectLoanMutation(`return:${makerspace.id}:${returningLoan?.id}:${returnVisit}`, makerspace, "Return recorded.", "Could not record the return.", resetReturnState);
+  const issue = useDirectLoanMutation(`issue:${makerspace.id}:${formKey}`, makerspace, "Handout issued.", "Couldn't issue the handout.", resetIssueForm);
+  const returnLoan = useDirectLoanMutation(`return:${makerspace.id}:${returningLoan?.id}:${returnVisit}`, makerspace, "Return recorded.", "Couldn't record the return.", resetReturnState);
   const submitIssue = () => {
     if (!canIssue || !issue.editable()) return;
     issue.submit(`/admin/makerspace/${makerspace.id}/direct-loans`, {

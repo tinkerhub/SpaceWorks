@@ -34,7 +34,7 @@ export function InventoryEditModal({ makerspace, product, onClose, form, setForm
   const adjust = useMutation({
     mutationFn: () => staffRequest(`/admin/inventory/${product.id}/adjust-quantity`, { method: "POST", body: JSON.stringify(adjustPayload(adjustForm, product)) }),
     onSuccess: () => { showToast("Quantities adjusted", { tone: "success" }); setAdjustForm(emptyAdjust); refresh(); },
-    onError: (failure: Error) => showToast(errorText(failure, "Could not adjust quantities."), { tone: "error" }),
+    onError: (failure: Error) => showToast(errorText(failure, "Couldn't adjust quantities."), { tone: "error" }),
   });
   return (
     <ItemModal

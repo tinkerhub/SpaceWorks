@@ -62,7 +62,7 @@ export function Categories({ makerspace }: { makerspace: Makerspace }) {
       setForm(emptyCategoryForm);
       invalidateCategories();
     },
-    onError: (error) => showToast(errorText(error, "Could not add the category."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't add the category."), { tone: "error" }),
   });
   const update = useMutation({
     mutationFn: (category: Category) =>
@@ -75,7 +75,7 @@ export function Categories({ makerspace }: { makerspace: Makerspace }) {
       setEditingId(null);
       invalidateCategories();
     },
-    onError: (error) => showToast(errorText(error, "Could not save the category."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't save the category."), { tone: "error" }),
   });
   const remove = useMutation({
     mutationFn: (category: Category) =>
@@ -90,7 +90,7 @@ export function Categories({ makerspace }: { makerspace: Makerspace }) {
       setDeleteTarget(null);
       invalidateCategories();
     },
-    onError: (error) => showToast(errorText(error, "Could not delete the category."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't delete the category."), { tone: "error" }),
   });
   const rows = categoryResults(categories.data);
   const startEdit = (category: Category) => {
@@ -210,7 +210,7 @@ export function Categories({ makerspace }: { makerspace: Makerspace }) {
         {update.error ? <ErrorText message={update.error.message} /> : null}
         {remove.error ? <ErrorText message={remove.error.message} /> : null}
         {categories.isError ? (
-          <EmptyState tone="error" title="Could not load categories" description={errorText(categories.error, "Refresh the page to try again.")} />
+          <EmptyState tone="error" title="Couldn't load categories" description={errorText(categories.error, "Refresh the page to try again.")} />
         ) : (
           <DataTable<Category>
             columns={columns}
@@ -228,7 +228,7 @@ export function Categories({ makerspace }: { makerspace: Makerspace }) {
         title={deleteTarget ? `Delete ${deleteTarget.name}?` : "Delete category?"}
         message={
           deleteTarget
-            ? `${deleteTarget.product_count} products will become uncategorized. The products themselves stay.`
+            ? `${deleteTarget.product_count} products will become uncategorised. The products themselves stay.`
             : ""
         }
         confirmLabel="Delete category"

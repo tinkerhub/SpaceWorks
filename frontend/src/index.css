@@ -13,6 +13,24 @@
 /* The sliding sidebar indicator. Unlayered on purpose: once the indicator is placed, its rule must beat the
    current row's own bg/border utilities so only the one sliding box shows the selection. */
 @import "../vendor/spaceworks-design-system/motion/sidebar/sidebar.css";
+/* The rest of the DS motion kit, consumed unchanged (see docs/design-provenance.md for where each is used).
+   box-open: the hover overlay's placement rules (the box artwork CSS itself is generated and injected once by the
+   submodule's boxOpen/shared.ts). theme-reveal: the View Transition circle from the theme toggle. search: the
+   field's focus easing (opens its own `components` layer, so it must load from here, after tailwindcss).
+   route-transition: the named main-region View Transition and its CSS fallback. toast: the `sw-fx-*` presence
+   states shared by the toast, Modal and DetailDrawer. kiosk-display: `.sw-kiosk` zeroes motion distances. */
+@import "../vendor/spaceworks-design-system/motion/box-open/react/brand/animatedLogo.css" layer(components);
+@import "../vendor/spaceworks-design-system/motion/theme-reveal/theme-reveal.css";
+@import "../vendor/spaceworks-design-system/motion/search/react/SearchField.css";
+@import "../vendor/spaceworks-design-system/motion/route-transition/route-transition.css";
+@import "../vendor/spaceworks-design-system/motion/toast/toast.css" layer(components);
+@import "../vendor/spaceworks-design-system/motion/kiosk-display/kiosk-display.css" layer(components);
+/* Delight, always on (owner decision: no per-space switch; reduced motion still turns it off). page-enter: the
+   first-load list stagger (`.sw-stagger`, components/delight/StaggerGroup). feedback's react/delight.css: the
+   result, pass and logbook touches (`.sw-delight-*`, components/delight/useDelight). The family-level
+   feedback.css is not used: it carries a stray unconditional `animation: none` for those classes. */
+@import "../vendor/spaceworks-design-system/motion/page-enter/page-enter.css" layer(components);
+@import "../vendor/spaceworks-design-system/motion/feedback/react/delight.css" layer(components);
 @import "./styles/roles.css";
 @import "./styles/type.css";
 @import "./styles/components.css";

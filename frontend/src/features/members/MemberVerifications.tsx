@@ -52,7 +52,7 @@ export function MemberVerifications({ makerspaceId }: { makerspaceId: number }) 
       {pending.isLoading ? (
         <span className="inline-flex items-center gap-2 text-body-ui text-ink-muted"><Spinner decorative className="size-4" />Loading members to verify…</span>
       ) : pending.isError ? (
-        <ErrorText message={pending.error instanceof Error ? pending.error.message : "Could not load members to verify."} />
+        <ErrorText message={pending.error instanceof Error ? pending.error.message : "Couldn't load members to verify."} />
       ) : rows.length === 0 ? (
         <EmptyState title="Everyone is verified" description="No member here is waiting for verification." />
       ) : (

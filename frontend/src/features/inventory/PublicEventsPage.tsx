@@ -54,7 +54,7 @@ export function PublicEventsPage() {
       link.click();
       URL.revokeObjectURL(url);
     } catch (cause) {
-      setCalendarError({ token: item.public_token, message: cause instanceof Error ? cause.message : "Could not download this calendar." });
+      setCalendarError({ token: item.public_token, message: cause instanceof Error ? cause.message : "Couldn't download this calendar." });
       showToast("Calendar file didn't download", { tone: "error" });
     } finally {
       setCalendarToken(null);

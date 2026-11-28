@@ -8,6 +8,7 @@ import { errorText } from "./shared";
 import { useAuthActionOwner } from "../../auth/useAuthActionOwner";
 import { getSessionGeneration } from "../../../lib/apiSession";
 import { admitUpload, uploadBytes, type UploadGuard } from "../../../lib/uploadProtocol";
+import { formatDateTime } from "../../../lib/format";
 
 export type ToBuyReceipt = {
   id: number;
@@ -85,7 +86,7 @@ function OwnedProcurementReceipts({ itemId, receipts, onChanged }: Props) {
       showToast("Receipt deleted.", { tone: "success" });
     } catch (err) {
       if (!removeOwner.isCurrent(action)) return;
-      const message = errorText(err, "Could not delete receipt.");
+      const message = errorText(err, "Couldn't delete receipt.");
       setError(message);
       showToast(message, { tone: "error" });
     } finally {
@@ -103,7 +104,7 @@ function OwnedProcurementReceipts({ itemId, receipts, onChanged }: Props) {
       if (viewOwner.isCurrent(action)) window.open(url, "_blank", "noopener");
     } catch (err) {
       if (!viewOwner.isCurrent(action)) return;
-      const message = errorText(err, "Could not open receipt.");
+      const message = errorText(err, "Couldn't open receipt.");
       setError(message);
       showToast(message, { tone: "error" });
     } finally {
@@ -184,8 +185,4 @@ async function uploadReceipt(itemId: number, file: File, guard: UploadGuard = ad
   });
   guard.assertCurrent();
   return receipt;
-}
-
-function formatDateTime(value: string) {
-  return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }

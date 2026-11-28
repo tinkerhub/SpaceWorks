@@ -39,7 +39,7 @@ export function AcceptRequestModal({
       open={open}
       onClose={onClose}
       title={row ? `Accept request #${row.id}` : "Accept request"}
-      description="Lower a line to approve part of it, or set 0 to decline that item."
+      description="Lower a line to accept part of it, or set 0 to decline that item."
       footer={
         <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
           <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>

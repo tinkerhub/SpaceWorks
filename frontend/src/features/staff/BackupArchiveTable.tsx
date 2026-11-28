@@ -15,6 +15,7 @@ import {
   type StatusTone,
 } from "../../components/ui";
 import { backupFormat, type BackupArchive } from "./backupApi";
+import { formatDateTime } from "../../lib/format";
 
 type RestoreKind = "rollback_in_place" | "disaster";
 
@@ -115,7 +116,7 @@ export function BackupArchiveTable({ label, rows, loading, downloadPending, onDo
 }
 
 export function formatDate(value?: string | null) {
-  return value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Never";
+  return value ? formatDateTime(value) : "Never";
 }
 
 function formatBytes(value: number) {

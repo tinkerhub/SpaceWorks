@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button, ErrorBlock, SectionHeading, Skeleton } from "../../../components/ui";
 import { StatusWord, useStaffGet } from "./shared";
 import { formatActor } from "./actorLabel";
+import { formatDateTime } from "../../../lib/format";
 
 type Actor = { username: string; role: string };
 type TimelineEvent = {
@@ -139,6 +140,5 @@ function humanize(value: string) {
 }
 
 function formatDate(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(value);
 }

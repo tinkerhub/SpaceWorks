@@ -71,10 +71,10 @@ describe("checked-in borrow requests when the roster says no or cannot answer", 
     renderPanel();
     await lookUp();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/could not check the check-in list/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't check the check-in list/i);
     expect(screen.queryByText(/no one is checked in under that name/i)).not.toBeInTheDocument();
     fillPurpose();
-    expect(screen.getByRole("button", { name: /submit|send request/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /send request/i })).toBeDisabled();
     expect(submitPublicRequest).not.toHaveBeenCalled();
   });
 
@@ -87,7 +87,7 @@ describe("checked-in borrow requests when the roster says no or cannot answer", 
     await lookUp();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/ask the staff at the desk/i);
-    expect(screen.queryByText(/please try again/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/try again/i)).not.toBeInTheDocument();
   });
 
   it("lets the person search again after an outage", async () => {
@@ -100,7 +100,7 @@ describe("checked-in borrow requests when the roster says no or cannot answer", 
     fireEvent.click(screen.getByRole("button", { name: /find me/i }));
 
     expect(await screen.findByText("Metrocard")).toBeInTheDocument();
-    expect(screen.queryByText(/could not check the check-in list/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/couldn't check the check-in list/i)).not.toBeInTheDocument();
   });
 
   it.each([
@@ -114,14 +114,14 @@ describe("checked-in borrow requests when the roster says no or cannot answer", 
     renderPanel();
     await lookUp();
     fillPurpose();
-    const submit = screen.getByRole("button", { name: /submit|send request/i });
+    const submit = screen.getByRole("button", { name: /send request/i });
     await waitFor(() => expect(submit).toBeEnabled());
 
     fireEvent.click(submit);
     expect(await screen.findByText(detail)).toBeInTheDocument();
 
-    await waitFor(() => expect(screen.getByRole("button", { name: /submit|send request/i })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: /submit|send request/i }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /send request/i })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: /send request/i }));
     await waitFor(() => expect(submitPublicRequest).toHaveBeenCalledTimes(2));
     const [first, second] = submitPublicRequest.mock.calls;
     // An unchanged retry reuses its Idempotency-Key, so a submit that DID land

@@ -1,5 +1,6 @@
 import { Button, Chip, StatusChip, TD, TR, type StatusTone } from "../../../components/ui";
 import type { ToBuyReceipt } from "./ProcurementReceipts";
+import { formatDateTime as formatLocaleDateTime } from "../../../lib/format";
 
 export type Kind = "hardware" | "printing";
 export type ToBuyStatus = "requested" | "approved" | "ordered" | "received" | "cancelled";
@@ -155,5 +156,5 @@ export function labelStatus(status: ToBuyStatus) {
 
 export function formatDateTime(value: string | null) {
   if (!value) return "—";
-  return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return formatLocaleDateTime(value);
 }

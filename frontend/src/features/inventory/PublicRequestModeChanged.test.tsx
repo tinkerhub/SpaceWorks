@@ -48,7 +48,7 @@ async function fillAndSubmit() {
   fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: "Ada Lovelace" } });
   fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: "ada@example.test" } });
   fireEvent.change(screen.getByLabelText(/request purpose/i), { target: { value: "Bench diagnostics" } });
-  fireEvent.click(screen.getByRole("button", { name: /submit request/i }));
+  fireEvent.click(screen.getByRole("button", { name: /send request/i }));
   await waitFor(() => expect(submitPublicRequest).toHaveBeenCalledTimes(1));
 }
 

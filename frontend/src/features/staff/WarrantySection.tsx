@@ -81,7 +81,7 @@ function OwnedWarrantySection({ hostKind, hostId, disabled = false }: WarrantySe
       showToast("Warranty saved.", { tone: "success" });
     },
     onError: (err, { action }) => {
-      if (owner.isCurrent(action)) showToast(errorText(err, "Could not save warranty."), { tone: "error" });
+      if (owner.isCurrent(action)) showToast(errorText(err, "Couldn't save warranty."), { tone: "error" });
     },
     onSettled: (_result, _error, { action }) => { owner.finish(action); },
   });
@@ -112,7 +112,7 @@ function OwnedWarrantySection({ hostKind, hostId, disabled = false }: WarrantySe
       </div>
 
       {warranty.isLoading ? <Skeleton className="h-24 w-full" /> : null}
-      {warranty.error ? <ErrorText message={errorText(warranty.error, "Could not load the warranty.")} /> : null}
+      {warranty.error ? <ErrorText message={errorText(warranty.error, "Couldn't load the warranty.")} /> : null}
       {warranty.error && warranty.data === undefined ? (
         <div>
           <Button size="sm" variant="quiet" disabled={warranty.isFetching} onClick={() => {
@@ -135,7 +135,7 @@ function OwnedWarrantySection({ hostKind, hostId, disabled = false }: WarrantySe
               {current ? "Save warranty" : "Create warranty"}
             </Button>
           </div>
-          {saveError ? <ErrorText message={errorText(saveError, "Could not save warranty.")} /> : null}
+          {saveError ? <ErrorText message={errorText(saveError, "Couldn't save warranty.")} /> : null}
         </div>
       ) : null}
 

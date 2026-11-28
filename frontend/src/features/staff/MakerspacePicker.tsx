@@ -54,7 +54,7 @@ export function MakerspacePicker({
           </Button>
         </div>
       </header>
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-3xl flex-1 px-4 pb-12 pt-6 sm:px-6">
+      <main id="main-content" data-sw-main="" tabIndex={-1} className="mx-auto w-full max-w-3xl flex-1 px-4 pb-12 pt-6 sm:px-6">
         <PageHeader
           kicker={globalAdmin ? "Super Admin" : "Staff console"}
           title={unavailable ? "Makerspace unavailable" : "Choose a makerspace to operate"}
@@ -71,7 +71,7 @@ export function MakerspacePicker({
           <Callout tone="info" className="mt-6">This site's staff session is pinned to its makerspace. To manage the platform or other makerspaces, sign in through the operator-configured shared portal.</Callout>
         ) : null}
         {organizationAvailable ? (
-          <Button asChild variant="secondary" className="mt-6"><Link to="/admin/organization">Organization</Link></Button>
+          <Button asChild variant="secondary" className="mt-6"><Link to="/admin/organization">Organisation</Link></Button>
         ) : null}
         <div className="mt-8">
           <MakerspaceChoices makerspaces={makerspaces} loading={loading} error={error} onRetry={onRetry} onSelect={onSelect} />

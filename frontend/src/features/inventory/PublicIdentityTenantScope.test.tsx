@@ -80,21 +80,21 @@ describe("actual public parent identity scope", () => {
     mountParent("request");
     await confirm("ada typed");
     fireEvent.change(screen.getByLabelText("Request purpose"), { target: { value: "A bench testing" } });
-    expect(screen.getByRole("button", { name: "Submit request" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send request" })).toBeEnabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Visit B" }));
-    expect(screen.getByRole("button", { name: "Submit request" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send request" })).toBeDisabled();
     expect(screen.queryByText(rosterMatch.name)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/your name, as it appears/i)).toHaveValue("");
-    fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
     expect(tenantPublicRequest.mock.calls.filter(([, path]) => String(path).endsWith("/requests"))).toEqual([]);
 
     await confirm("bea typed");
     expect(screen.getByLabelText("Request purpose")).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Submit request" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send request" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Request purpose"), { target: { value: "B bench testing" } });
-    expect(screen.getByRole("button", { name: "Submit request" })).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
+    expect(screen.getByRole("button", { name: "Send request" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
     await screen.findByText("b-reference");
     const requests = tenantPublicRequest.mock.calls.filter(([, path]) => String(path).endsWith("/requests"));
     expect(requests).toHaveLength(1);

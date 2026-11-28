@@ -7,6 +7,7 @@ import { staffRequest } from "../../../lib/api";
 import { WarrantySection } from "../WarrantySection";
 import { errorText, StatusWord, useStaffGet } from "./shared";
 import { QrImage } from "./QrImage";
+import { formatDateTime } from "../../../lib/format";
 
 export type Container = { id: number; code?: string; label: string; location?: string; description?: string; is_active?: boolean; qr_code_id?: number | null };
 type ContentsAsset = { id: number; asset_tag: string; product: string; status: string };
@@ -109,7 +110,7 @@ function ContainerHistory({ containerId }: { containerId: number }) {
         <li key={scan.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-body-ui">
           <span className="text-ink">{scan.context || "Scan"}</span>
           <span className="text-ink-muted">
-            {scan.source === "box_scan" ? "Reviewed handover" : "QR scan"} · {new Date(scan.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+            {scan.source === "box_scan" ? "Reviewed handover" : "QR scan"} · {formatDateTime(scan.created_at)}
           </span>
         </li>
       ))}
@@ -126,7 +127,7 @@ function AssetQrRow({ asset, canEditInventory }: { asset: ContentsAsset; canEdit
   const show = useMutation({
     mutationFn: () => staffRequest<{ id: number }>(`/admin/assets/${asset.id}/qr`, { method: "POST", body: JSON.stringify({}) }),
     onSuccess: (qr) => setQrId(qr.id),
-    onError: (error) => showToast(errorText(error, "Could not load the unit QR"), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't load the unit QR"), { tone: "error" }),
   });
   return (
     <Card padding="sm" className="grid gap-3">

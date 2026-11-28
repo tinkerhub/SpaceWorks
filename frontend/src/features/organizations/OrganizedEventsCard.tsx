@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Card, CardHeader, EmptyState, ErrorText, Pagination, SkeletonRows, StatusChip, Table, TBody, TD, TH, THead, TR } from "../../components/ui";
 import { errorText } from "../staff/panels/shared";
 import { useOrganizedEvents } from "../staff/organizedEventsApi";
+import { formatDateTime } from "../../lib/format";
 
 const PAGE_SIZE = 50;
 
@@ -26,12 +27,12 @@ export function OrganizedEventsCard() {
 
   return (
     <Card as="section">
-      <CardHeader title="Organized events" description="Events your organizations organize, at every host makerspace." />
-      <ErrorText message={events.error ? errorText(events.error, "Could not load organized events.") : undefined} />
+      <CardHeader title="Organised events" description="Events your organisations organise, at every host makerspace." />
+      <ErrorText message={events.error ? errorText(events.error, "Couldn't load organised events.") : undefined} />
       {!events.isLoading && !events.isError && rows.length === 0 ? (
-        <EmptyState title="No organized events" description="Events a host makerspace attributes to your organization appear here." />
+        <EmptyState title="No organised events" description="Events a host makerspace attributes to your organisation appear here." />
       ) : (
-        <Table label="Organized events">
+        <Table label="Organised events">
           <THead>
             <tr><TH>Event</TH><TH>Starts</TH><TH>Status</TH><TH>Registered</TH></tr>
           </THead>
@@ -42,7 +43,7 @@ export function OrganizedEventsCard() {
                   <span className="block font-semibold">{row.title}</span>
                   {row.location ? <span className="block text-caption text-ink-muted">{row.location}</span> : null}
                 </TD>
-                <TD>{new Date(row.starts_at).toLocaleString()}</TD>
+                <TD>{formatDateTime(row.starts_at)}</TD>
                 <TD><StatusChip size="sm" tone={row.status === "published" ? "success" : "neutral"}>{humanize(row.status)}</StatusChip></TD>
                 <TD>{row.registration_counts?.registered ?? 0}{row.capacity ? ` / ${row.capacity}` : ""}</TD>
               </TR>

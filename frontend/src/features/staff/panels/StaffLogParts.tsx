@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Button } from "../../../components/ui";
+import { formatDateTime } from "../../../lib/format";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -10,13 +11,7 @@ export function formatLogTime(value: string, now = Date.now()) {
   if (!Number.isFinite(timestamp)) return "";
   const diffMs = timestamp - now;
   if (Math.abs(diffMs) >= 7 * DAY_MS) {
-    return new Date(timestamp).toLocaleString(undefined, {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
+    return formatDateTime(timestamp);
   }
   const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
   const seconds = Math.round(diffMs / 1000);
@@ -30,8 +25,7 @@ export function formatLogTime(value: string, now = Date.now()) {
 
 /** Absolute timestamp for a `title` tooltip next to a relative time. */
 export function absoluteTime(value: string) {
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toLocaleString() : value;
+  return formatDateTime(value);
 }
 
 /** Previous / next pager for DRF `next`/`previous` lists of unknown page size. */

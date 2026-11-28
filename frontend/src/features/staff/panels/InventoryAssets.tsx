@@ -8,6 +8,7 @@ import { AssetEditForm } from "./AssetEditForm";
 import { errorText, StatusWord, useStaffGet } from "./shared";
 import type { Actor, InventoryAssetRow, LendingHistoryResponse, QrHistoryResponse } from "./inventoryForm";
 import { formatActor } from "./actorLabel";
+import { formatDateTime } from "../../../lib/format";
 
 export function QrHistory({ title, queryKey, path }: { title: string; queryKey: unknown[]; path: string }) {
   const [open, setOpen] = useState(false);
@@ -81,7 +82,7 @@ export function IndividualAssets({ productId, makerspaceId, refreshInventory, ca
       queryClient.invalidateQueries({ queryKey: ["needs-fix-shelf", makerspaceId] });
       refreshInventory();
     },
-    onError: (error) => showToast(errorText(error, "Could not change the asset's status."), { tone: "error" }),
+    onError: (error) => showToast(errorText(error, "Couldn't change the asset's status."), { tone: "error" }),
   });
   const [retireTarget, setRetireTarget] = useState<InventoryAssetRow | null>(null);
   const retire = useMutation({
@@ -150,7 +151,7 @@ export function IndividualAssets({ productId, makerspaceId, refreshInventory, ca
         onCancel={() => setRetireTarget(null)}
         onConfirm={() => { if (retireTarget) retire.mutate(retireTarget); }}
       >
-        <ErrorText message={retire.error ? errorText(retire.error, "Could not retire the unit.") : undefined} />
+        <ErrorText message={retire.error ? errorText(retire.error, "Couldn't retire the unit.") : undefined} />
       </ConfirmDialog>
     </section>
   );
@@ -199,6 +200,5 @@ function humanize(value: string) {
 }
 
 function formatDate(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(value);
 }

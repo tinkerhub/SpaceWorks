@@ -13,7 +13,7 @@ export function joinCtaState(policy: MembershipPolicyEnum, signedIn: boolean): J
   if (policy === "invite_only") {
     return {
       title: "Invite-only makerspace",
-      description: "This makerspace does not accept self-join requests. Ask a space manager for an invitation.",
+      description: "This makerspace does not accept self-join requests. Ask a Space Manager for an invitation.",
       action: "none",
     };
   }

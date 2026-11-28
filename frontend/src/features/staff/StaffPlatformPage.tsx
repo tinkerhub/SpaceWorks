@@ -26,7 +26,7 @@ export function StaffPlatformPage({ user, onSignOut, ...choices }: MakerspaceCho
           <Button variant="secondary" size="sm" onClick={onSignOut}>Sign out</Button>
         </div>
       </header>
-      <main id="main-content" tabIndex={-1} className="mx-auto grid w-full max-w-5xl gap-8 px-4 pb-12 pt-6 sm:px-6">
+      <main id="main-content" data-sw-main="" tabIndex={-1} className="mx-auto grid w-full max-w-5xl gap-8 px-4 pb-12 pt-6 sm:px-6">
         <PageHeader kicker="Super Admin" title="Platform settings" description={`Signed in as ${user.username}. Manage shared settings without selecting a makerspace.`} />
         <section aria-labelledby="platform-makerspaces" className="grid gap-4">
           <SectionHeading title={<span id="platform-makerspaces">Makerspaces</span>} description="Choose a makerspace to open its staff console." />

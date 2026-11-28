@@ -116,7 +116,7 @@ export function useQueueActions(makerspace: Makerspace) {
       clearModals();
     } catch (error) {
       if (!owner.isCurrent(token)) return;
-      const message = errorText(error, "Could not issue the request.");
+      const message = errorText(error, "Couldn't issue the request.");
       setModalError(boxAssigned ? `Container assigned, but issue failed: ${message} Retry to issue with the assigned container.` : message);
       showToast(boxAssigned ? "Container assigned, but the issue step failed." : message, { tone: "error" });
     } finally {

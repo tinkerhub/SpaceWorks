@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 
 import { MakerspaceSiteHeader } from "../../components/chrome/PublicHeaders";
 import { PublicContainer, PublicShell } from "../../components/chrome/PublicShell";
+import { StaggerGroup } from "../../components/delight/StaggerGroup";
 import { MakerspaceBrand } from "../../components/MakerspaceBrand";
 import { MakerspaceMapLink } from "../../components/MakerspaceMapLink";
 import { Button, Chip, Field, PageHeader, Pagination, SearchInput } from "../../components/ui";
@@ -123,7 +124,7 @@ function PublicInventoryContent({ space }: { space: ReturnType<typeof useMakersp
 
             {products.length > 0 ? (
               <>
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy={inventoryQuery.isFetching || undefined}>
+                <StaggerGroup className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy={inventoryQuery.isFetching || undefined}>
                   {products.map((product) => (
                     <ProductCard
                       key={product.id}
@@ -134,7 +135,7 @@ function PublicInventoryContent({ space }: { space: ReturnType<typeof useMakersp
                       onOpenDetails={() => setSelectedProduct(product)}
                     />
                   ))}
-                </div>
+                </StaggerGroup>
                 <Pagination page={page} totalPages={pageCount} onChange={setPage} count={count} pageSize={PAGE_SIZE} />
               </>
             ) : null}

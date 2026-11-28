@@ -86,7 +86,7 @@ describe("private browser history requires explicit visit consent", () => {
     expect(localStorage.getItem("tinkerspace.printStatus.a")).toBe("old printer / &");
     reveal();
     await screen.findByText("Tool good");
-    expect(await screen.findByText("Requests could not be loaded. Please try again.")).toBeVisible();
+    expect(await screen.findByText("Requests couldn't be loaded. Try again.")).toBeVisible();
     expect(net.status).toHaveBeenCalledTimes(2);
     expect(screen.getAllByRole("link", { name: "Open private status link" }).map((link) => link.getAttribute("href")))
       .toContain("/m/a/machine-service?token=old%20printer%20%2F%20%26");
@@ -142,7 +142,7 @@ describe("private browser history requires explicit visit consent", () => {
     });
     const section = within(screen.getByRole("region", { name: "Saved on this browser" }));
     fireEvent.click(section.getByRole("button", { name: "Forget this link" }));
-    expect(await section.findByText(/could not verify that the link was forgotten/)).toBeVisible();
+    expect(await section.findByText(/couldn't verify that the link was forgotten/)).toBeVisible();
     expect(section.getByRole("link", { name: "Open private status link" })).toBeVisible();
     expect(section.queryByText("No saved links for the available request types")).not.toBeInTheDocument();
     expect(revealRequestCapabilities("a").records.map((row) => row.token)).toEqual(["saved-0"]);

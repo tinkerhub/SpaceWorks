@@ -48,7 +48,7 @@ const TILES: Tile[] = [
   { key: "pending_prints", label: "Pending prints", actionNeeded: false, hint: "In the print queue", module: "printing", tab: "machines" },
   { key: "active_prints", label: "Active prints", actionNeeded: false, hint: "Printing now", module: "printing", tab: "machines" },
   { key: "prints_awaiting_collection", label: "Ready to collect", actionNeeded: false, hint: "Finished prints", module: "printing", tab: "machines" },
-  { key: "failed_emails", label: "Failed emails", actionNeeded: true, danger: true, hint: "Could not be delivered", tab: "email-logs" },
+  { key: "failed_emails", label: "Failed emails", actionNeeded: true, danger: true, hint: "Couldn't be delivered", tab: "email-logs" },
   { key: "stocktakes_awaiting_approval", label: "Stocktakes awaiting approval", actionNeeded: true, hint: "Counted, need sign-off", module: "stocktake", tab: "stocktake" },
   { key: "warranty_expiring", label: "Warranties expiring", actionNeeded: true, hint: "Within the warning window", tab: "warranty" },
   { key: "maintenance_overdue", label: "Maintenance overdue", actionNeeded: true, danger: true, hint: "Past the service date", module: "maintenance", tab: "machines" },
@@ -93,7 +93,7 @@ export function DashboardPanel({ makerspace, canManageMakerspace, allowedTabs = 
   return (
     <Panel title="Dashboard" description={`What needs attention at ${makerspace.name} right now.`}>
       {dashboard.error ? (
-        <Callout tone="danger" role="alert" title="Could not load the dashboard" className="mb-4">
+        <Callout tone="danger" role="alert" title="Couldn't load the dashboard" className="mb-4">
           {errorText(dashboard.error, "Try again in a moment.")}
         </Callout>
       ) : null}

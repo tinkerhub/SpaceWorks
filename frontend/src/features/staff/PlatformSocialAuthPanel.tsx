@@ -106,7 +106,7 @@ export function PlatformSocialAuthPanel() {
           </div>
         </SettingsRow>
         <SettingsRow
-          title="Apple Sign in"
+          title="Sign in with Apple"
           description={<StatusChip tone={appleOn ? "success" : "neutral"} size="sm">{appleOn ? "On" : "Off"}</StatusChip>}
         >
           <div className="grid gap-4">

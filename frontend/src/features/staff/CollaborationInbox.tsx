@@ -36,7 +36,7 @@ export function CollaborationInbox({ makerspaceId }: { makerspaceId: number }) {
         onSuccess: () => showToast(accept ? "Invitation accepted" : "Invitation declined", { tone: "success" }),
         onError: (error) => showToast(eventErrorText(error), { tone: "error" }),
       })}
-      error={respond.error ? (respond.error instanceof Error ? respond.error.message : "Could not respond.") : null}
+      error={respond.error ? (respond.error instanceof Error ? respond.error.message : "Couldn't respond.") : null}
     />
   );
 }

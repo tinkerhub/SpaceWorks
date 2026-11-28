@@ -103,8 +103,8 @@ export function ApiClientCreateCard({
         </Field>
         {originsField}
         <div>
-          <Button type="submit" variant="primary" disabled={blocked} loading={isPending} loadingLabel="Submitting…">
-            Submit API access request
+          <Button type="submit" variant="primary" disabled={blocked} loading={isPending} loadingLabel="Sending…">
+            Request API access
           </Button>
         </div>
         {submitted ? (

@@ -10,6 +10,7 @@ import {
   GOVERNANCE_LABELS, invitationLink, useCreateOrganizationInvitation, useOrganizationInvitations,
   useRevokeOrganizationInvitation,
 } from "./organizationConsoleApi";
+import { formatDate } from "../../lib/format";
 
 const PAGE_SIZE = 24;
 const STATE_TONES: Record<string, StatusTone> = { active: "warning", redeemed: "success", revoked: "neutral", expired: "neutral" };
@@ -48,7 +49,7 @@ export function OrganizationInvitationsCard({ detail }: { detail: OrganizationDe
 
   return (
     <Card as="section">
-      <CardHeader title="Invitations" description="Create a single-use link for someone to join this organization." />
+      <CardHeader title="Invitations" description="Create a single-use link for someone to join this organisation." />
       <form
         className="grid gap-4"
         onSubmit={(event) => {
@@ -64,7 +65,7 @@ export function OrganizationInvitationsCard({ detail }: { detail: OrganizationDe
         }}
       >
         <fieldset className="grid gap-2">
-          <legend className="mb-1 text-body-ui font-semibold text-ink">Organization access</legend>
+          <legend className="mb-1 text-body-ui font-semibold text-ink">Organisation access</legend>
           {detail.governance_actions.map((action) => (
             <CheckboxField key={action} label={GOVERNANCE_LABELS[action] ?? humanize(action)} checked={governance.includes(action)}
               onCheckedChange={(checked) => setGovernance(toggle(governance, action, checked === true))} />
@@ -98,19 +99,19 @@ export function OrganizationInvitationsCard({ detail }: { detail: OrganizationDe
         </Callout>
       ) : null}
       <h3 className="mt-6 text-body-ui font-semibold text-ink">Sent invitations</h3>
-      <ErrorText message={invitations.error ? errorText(invitations.error, "Could not load invitations.") : undefined} />
+      <ErrorText message={invitations.error ? errorText(invitations.error, "Couldn't load invitations.") : undefined} />
       {!invitations.isLoading && !invitations.isError && rows.length === 0 ? (
         <EmptyState title="No invitations yet" description="Invitation links you create appear here." />
       ) : (
-        <Table label="Organization invitations">
+        <Table label="Organisation invitations">
           <THead>
             <tr><TH>Created</TH><TH>Expires</TH><TH>State</TH><TH><span className="sr-only">Actions</span></TH></tr>
           </THead>
           <TBody>
             {invitations.isLoading ? <SkeletonRows rows={2} cols={4} /> : rows.map((row) => (
               <TR key={row.id}>
-                <TD>{new Date(row.created_at).toLocaleDateString()}</TD>
-                <TD>{new Date(row.expires_at).toLocaleDateString()}</TD>
+                <TD>{formatDate(row.created_at)}</TD>
+                <TD>{formatDate(row.expires_at)}</TD>
                 <TD><StatusChip size="sm" tone={STATE_TONES[row.state] ?? "neutral"}>{humanize(row.state)}</StatusChip></TD>
                 <TD>
                   {row.state === "active" ? (

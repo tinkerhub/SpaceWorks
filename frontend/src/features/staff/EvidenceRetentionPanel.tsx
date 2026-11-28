@@ -7,18 +7,18 @@ import {
   useEvidenceRetentionPreview,
   useUpdateEvidenceRetention,
 } from "./evidenceRetentionApi";
+import { formatDateTime, formatNumber } from "../../lib/format";
 
-
-const bytes = (value: number) => new Intl.NumberFormat(undefined, {
+const bytes = (value: number) => formatNumber(value / 1_048_576, {
   style: "unit",
   unit: "megabyte",
   maximumFractionDigits: 1,
-}).format(value / 1_048_576);
+});
 
 const errorText = (error: unknown) =>
   error instanceof StructuredApiError
     ? error.detail ?? error.message
-    : "Unable to load evidence retention settings.";
+    : "Couldn't load evidence retention settings.";
 
 /** Embedded settings card: how long evidence photo bytes are kept before they expire. */
 export function EvidenceRetentionPanel({ makerspaceId }: { makerspaceId: number }) {
@@ -47,7 +47,7 @@ export function EvidenceRetentionPanel({ makerspaceId }: { makerspaceId: number 
     <EmptyState
       tone="error"
       className="mb-5"
-      title="Unable to load evidence retention"
+      title="Couldn't load evidence retention"
       description={errorText(policy.error)}
       action={<Button variant="secondary" onClick={() => policy.refetch()}>Retry</Button>}
     />
@@ -82,7 +82,7 @@ export function EvidenceRetentionPanel({ makerspaceId }: { makerspaceId: number 
         <p className="text-caption text-ink-muted">
           {policy.data.override_days === null
             ? `Inherited platform default: ${policy.data.platform_default_days} days.`
-            : `Tenant override: ${policy.data.override_days} days (platform default ${policy.data.platform_default_days}).`}
+            : `Makerspace override: ${policy.data.override_days} days (platform default ${policy.data.platform_default_days}).`}
           {` Automatic expiry is ${policy.data.object_expiry_enabled ? "enabled" : "disabled"}.`}
         </p>
         {update.error ? <p className="text-caption text-danger-fg" role="alert">{errorText(update.error)}</p> : null}
@@ -91,7 +91,7 @@ export function EvidenceRetentionPanel({ makerspaceId }: { makerspaceId: number 
           {preview.error ? <span className="text-danger-fg">{errorText(preview.error)}</span> : null}
           {preview.data ? (
             <p>
-              <span className="font-semibold">Preview:</span>{` ${preview.data.object_candidates} photo objects (${bytes(preview.data.candidate_bytes)}) are eligible as of ${new Date(preview.data.as_of).toLocaleString()}.`}
+              <span className="font-semibold">Preview:</span>{` ${preview.data.object_candidates} photo objects (${bytes(preview.data.candidate_bytes)}) are eligible as of ${formatDateTime(preview.data.as_of)}.`}
               {preview.data.has_more ? " The first sweep will continue in bounded batches." : ""}
             </p>
           ) : null}
