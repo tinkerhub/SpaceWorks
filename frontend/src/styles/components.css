@@ -20,18 +20,21 @@
     overflow-wrap: anywhere;
   }
 
-  /* ---------- Buttons: 10px control radius (CR-RADIUS-01), Outfit 600, sentence case ---------- */
+  /* ---------- Buttons: 10px control radius (CR-RADIUS-01), Outfit 600 14/20, sentence case ----------
+     DS tokens component.button: 44px minimum height AND width, 12px inline / 8px block padding; 16px icons beside
+     the 14px label, 20px beside the large 16/24 label (brand spec G). */
   .desk-button, .desk-button-primary, .desk-button-secondary,
   .desk-button-success, .desk-button-warn, .desk-button-danger, .desk-button-ghost {
-    @apply relative inline-flex min-h-11 min-w-0 max-w-full select-none items-center justify-center gap-2 rounded-control border border-transparent px-4 py-2 text-sm font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed;
+    @apply relative inline-flex min-h-11 min-w-11 max-w-full select-none items-center justify-center gap-2 rounded-control border border-transparent px-3 py-2 text-sm leading-5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed aria-disabled:pointer-events-none aria-disabled:cursor-not-allowed;
     overflow-wrap: anywhere;
   }
   :is(.desk-button, .desk-button-primary, .desk-button-secondary,
     .desk-button-success, .desk-button-warn, .desk-button-danger, .desk-button-ghost) svg {
-    @apply size-[18px] shrink-0;
+    @apply size-4 shrink-0;
   }
   .desk-button-sm { @apply min-h-11 px-3 py-2 text-sm; }
-  .desk-button-lg { @apply min-h-[52px] px-6 py-3 text-base; }
+  .desk-button-lg { @apply min-h-[52px] px-6 py-3 text-base leading-6; }
+  .desk-button-lg svg { @apply size-5; }
 
   /* Neutral second action: panel fill, essential boundary, hover/pressed neutral layers. */
   .desk-button { @apply border-line-strong bg-panel text-ink; }
@@ -53,7 +56,7 @@
   .desk-button-warn { @apply bg-warn text-on-warn; }
   .desk-button-warn:not(:disabled):hover { @apply bg-warn-hover; }
   .desk-button-warn:not(:disabled):active { @apply bg-warn-active; }
-  /* Destructive: the DS danger outline, never a solid fill here. */
+  /* Destructive opener: the DS danger outline. The filled danger (final confirmation only) is Button `danger-solid`. */
   .desk-button-danger { @apply border-danger bg-panel text-danger; }
   .desk-button-danger:not(:disabled):hover { @apply border-danger-hover text-danger-hover; }
   .desk-button-danger:not(:disabled):active { @apply border-danger-hover bg-hover text-danger-hover; }
@@ -61,12 +64,12 @@
   .desk-button-ghost { @apply px-3 text-accent-ink underline-offset-4; }
   .desk-button-ghost:not(:disabled):hover { @apply bg-accent-soft underline; }
   .desk-button-ghost:not(:disabled):active { @apply bg-accent-soft text-ink; }
-  /* Disabled is explicit and opaque (CR-DISABLED-01). */
+  /* Disabled is explicit and opaque (CR-DISABLED-01), for native disabled and a guarded aria-disabled alike. */
   :is(.desk-button, .desk-button-primary, .desk-button-secondary,
-    .desk-button-success, .desk-button-warn, .desk-button-danger):disabled {
+    .desk-button-success, .desk-button-warn, .desk-button-danger):is(:disabled, [aria-disabled="true"]) {
     @apply border-line bg-surface text-muted;
   }
-  .desk-button-ghost:disabled { @apply text-muted no-underline; }
+  .desk-button-ghost:is(:disabled, [aria-disabled="true"]) { @apply text-muted no-underline; }
 
   /* ---------- Navigation ---------- */
   .desk-nav-item {
@@ -75,11 +78,12 @@
   .desk-nav-item-active {
     @apply bg-sidebar-active font-semibold text-on-accent hover:bg-sidebar-active hover:text-on-accent;
   }
-  /* Underline tabs: muted at rest, ink with a 2px state-indicator underline when current. */
+  /* Underline tabs (DS tabs, brand B): muted normal weight at rest, ink semibold with a 2px state-indicator
+     underline when current. The focus ring is inset so the bar's own scroll clipping never hides it. */
   .desk-tab {
-    @apply relative inline-flex min-h-11 flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-1.5 text-[15px] font-semibold text-muted hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-muted;
+    @apply relative inline-flex min-h-11 flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-1.5 text-[15px] font-normal text-muted hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-muted;
   }
-  .desk-tab-active { @apply border-state-indicator text-ink hover:text-ink; }
+  .desk-tab-active { @apply border-state-indicator font-semibold text-ink hover:text-ink; }
 
   /* ---------- Action rows ---------- */
   .desk-actions button:not([class*="desk-button"]) { @apply min-h-11 px-3.5 py-1.5; }

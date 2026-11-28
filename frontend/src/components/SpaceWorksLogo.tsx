@@ -1,7 +1,12 @@
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
+import { cn } from "../lib/cn";
 import { useTheme } from "./ThemeToggle";
+// DS motion/box-open: the hover/focus cycle laid over the mark's symbol (fold shut, then open, 2200 ms). Consumed
+// from the submodule; it starts on mouse/pen enter or keyboard focus-visible of the host link, never on touch or
+// under reduced motion, finishes once started and never changes the mark's size.
+import { LogoBoxOverlay } from "../../vendor/spaceworks-design-system/motion/box-open/react/brand/LogoBoxOverlay";
 // Space Works Design System logo masters (vendor/spaceworks-design-system/logo, docs/ui-brand-spec.md F). Full
 // colour on light grounds, the reversed (Cream) artwork on dark; never recoloured with CSS. The favicon is NOT
 // one of these: it stays the Tinker Space Inventory tile (public/favicon.png).
@@ -38,6 +43,16 @@ const MIN_HEIGHT = {
   stacked: Math.ceil(180 / RATIO.stacked),
   symbol: 48,
 } as const;
+// Share of each master's width taken by the symbol (LogoBoxOverlay's SYMBOL_BOX): while the cycle plays, that
+// part of the static artwork is clipped away so only the moving box shows there (the wordmark stays).
+const SYMBOL_SHARE = { horizontal: (136 * 0.45714) / 360, stacked: (136 * 1.0084) / 360, symbol: 1 } as const;
+const TABLET = "(min-width: 768px)";
+function subscribeTablet(onChange: () => void) {
+  const query = typeof window.matchMedia === "function" ? window.matchMedia(TABLET) : null;
+  query?.addEventListener?.("change", onChange);
+  return () => query?.removeEventListener?.("change", onChange);
+}
+const isTablet = () => (typeof window.matchMedia === "function" ? window.matchMedia(TABLET).matches : false);
 const ART = {
   horizontal: { light: lockupLight, dark: lockupDark },
   stacked: { light: stackedLight, dark: stackedDark },
@@ -60,22 +75,26 @@ export function SpaceWorksLogo({
   };
   const lockup = artFor(chosen);
   const compact = compactBelowTablet && chosen !== "symbol";
+  const tablet = useSyncExternalStore(subscribeTablet, isTablet, () => false);
   const art = compact ? artFor("symbol") : lockup;
-  const image = (
-    <img
-      alt="Space Works"
-      className={["h-auto max-w-full shrink-0", className].filter(Boolean).join(" ")}
-      height={art.height}
-      src={art.src}
-      width={art.width}
-    />
-  );
-  if (!compact) return image;
+  // The artwork actually painted (the <picture> swaps to the lockup from 768px), so the overlay covers its symbol.
+  const shown: SpaceWorksLogoVariant = compact && !tablet ? "symbol" : chosen;
+  const painted = shown === chosen ? lockup : art;
+  const image = <img alt="Space Works" className="block h-auto max-w-full" height={art.height} src={art.src} width={art.width} />;
   return (
-    <picture className="contents">
-      <source media="(min-width: 768px)" srcSet={lockup.src} height={lockup.height} width={lockup.width} />
-      {image}
-    </picture>
+    <span
+      data-logo=""
+      className={cn("sw-logo relative inline-flex max-w-full shrink-0", className)}
+      style={{ "--sw-logo-sym": `${SYMBOL_SHARE[shown] * 100}%` } as CSSProperties}
+    >
+      {compact ? (
+        <picture className="contents">
+          <source media={TABLET} srcSet={lockup.src} height={lockup.height} width={lockup.width} />
+          {image}
+        </picture>
+      ) : image}
+      <LogoBoxOverlay key={shown} shape={shown} width={painted.width} height={painted.height} offset={0} surface={ground} oneColour={false} />
+    </span>
   );
 }
 

@@ -1,13 +1,14 @@
 /* Motion, from the Space Works Design System motion kit (vendor/spaceworks-design-system/motion, docs/motion.md,
-   CR-MOTION-01). Tokens (--sw-dur-fast/base/slow 120/180/240 ms, --sw-ease-standard/enter/exit, --sw-enter-y,
-   --sw-pop-scale, --sw-pop-offset, --sw-slide-x) come from the DS tokens.css; `prefers-reduced-motion` zeroes them
-   there, and the DS reduced-motion floor (imported with the collapse/skeleton/route templates) removes every
+   docs/motion-flow.md, CR-MOTION-01). Tokens (--sw-dur-fast/base/slow 120/180/240 ms, --sw-ease-standard/enter/exit,
+   --sw-enter-y, --sw-pop-scale, --sw-pop-offset, --sw-slide-x) come from the DS tokens.css; `prefers-reduced-motion`
+   zeroes them there, and the DS reduced-motion floor (carried by every imported motion template) removes every
    animation and transition. Transform and opacity only; hover is colour only; enter decelerates, exit accelerates.
 
-   The overlay rules below are transcribed from motion/overlays/overlays.css (that file also ships demo skins and a
-   data-state + presence mechanism these primitives do not have), keyed to the class names the app already uses.
-   They are enter-only: the app's dialogs, drawers and toasts unmount immediately on close. Radix menus, popovers
-   and selects get both directions, because Radix keeps the content mounted until its exit animation ends. */
+   Most families are imported straight from the submodule by index.css (box-open, theme-reveal, search,
+   route-transition, toast/overlay `sw-fx-*` presence states, kiosk-display, collapse, skeleton, sidebar). This file
+   holds only what the app adds on top: the press sink, the Radix-backed sheets' enter/exit (Radix keeps the content
+   mounted until its `data-state="closed"` animation ends), menus, and two documented adaptations (route fallback,
+   logo symbol clip). */
 
 /* Hover and press (motion/hover-press, decision 399): colour changes instantly; pressing sinks a button to 0.98
    over the fast token. */
@@ -25,32 +26,29 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Scrim fades in; dialogs pop from just in front (phones: rise from the bottom edge). */
+  /* Radix dialog sheets (site header menu, staff mobile navigation), motion/overlays: the scrim fades and the drawer
+     slides from its own edge, in on open and back out on close (exit = base x .75 / base, exit easing). */
   .sw-overlay-in { animation: sw-fade-in var(--sw-dur-base) var(--sw-ease-standard) both; }
-  .sw-dialog-in { animation: sw-pop-in var(--sw-dur-base) var(--sw-ease-enter) both; }
-  /* Drawers slide in from their own edge. The staff mobile menu docks left (`left-0`). */
+  .sw-overlay-in[data-state="closed"] { animation: sw-fade-out var(--sw-overlay-exit) var(--sw-ease-exit) both; }
   .sw-drawer-in { animation: sw-drawer-in var(--sw-dur-slow) var(--sw-ease-enter) both; }
   .sw-drawer-in.left-0 { animation-name: sw-drawer-in-left; }
-  .sw-toast-in { animation: sw-toast-in var(--sw-dur-base) var(--sw-ease-enter) both; }
+  .sw-drawer-in[data-state="closed"] { animation: sw-drawer-out var(--sw-dur-base) var(--sw-ease-exit) both; }
+  .sw-drawer-in.left-0[data-state="closed"] { animation-name: sw-drawer-out-left; }
 
   /* Menus and popovers drop 4px from the trigger (rise when placed above it), in and out. */
   .sw-menu { --sw-from-y: calc(var(--sw-pop-offset) * -1); }
   .sw-menu[data-side="top"] { --sw-from-y: var(--sw-pop-offset); }
   .sw-menu[data-state="open"] { animation: sw-menu-in var(--sw-dur-fast) var(--sw-ease-enter) both; }
-  .sw-menu[data-state="closed"] { animation: sw-menu-out var(--sw-dur-fast) var(--sw-ease-exit) both; pointer-events: none; }
+  .sw-menu[data-state="closed"] { animation: sw-menu-out var(--sw-menu-exit) var(--sw-ease-exit) both; pointer-events: none; }
   .sw-fade[data-state$="open"] { animation: sw-fade-in var(--sw-dur-fast) var(--sw-ease-standard) both; }
   .sw-fade[data-state="closed"] { animation: sw-fade-out var(--sw-dur-fast) var(--sw-ease-exit) both; }
 
-  @media (max-width: 639px) {
-    .sw-dialog-in { animation-name: sw-sheet-in; }
-  }
-
-  /* Page enter: the route-transition template's fade-only variant (motion/route-transition, data-sw-enter="fade",
-     the kiosk/TV form) on the main region as a page mounts, with its slow token, enter curve and fast/4 delay.
-     Opacity only, never a transform: a transformed ancestor would become the containing block of any
-     position:fixed descendant (an inline dialog) and shift it while the page settles. The sidebar and headers sit
-     outside the region and stay still. */
-  #main-content > * { animation: sw-fade-in var(--sw-dur-slow) var(--sw-ease-enter) calc(var(--sw-dur-fast) / 4) backwards; }
+  /* Route fallback (motion/route-transition `.sw-route-enter`, replayed by RouteTransitionGate when no View
+     Transition covered the change): same token timing, but opacity only. The DS keyframe also translates the
+     region, and a transformed [data-sw-main] becomes the containing block of every position:fixed descendant (the
+     inline Modal and DetailDrawer, the public request-cart bar), which would jump while the page settles. The View
+     Transition path animates a snapshot, never the live region, so it keeps the DS rise. */
+  [data-sw-main].sw-route-enter { animation-name: sw-fade-in; }
 }
 
 /* Collapse (motion/collapse): a section that opens fades and unfolds from the top edge. The DS rules animate
@@ -60,19 +58,17 @@
   .sw-collapse-inner[data-state="open"] { opacity: 0; transform: scaleY(0.98); }
 }
 
-/* Loader dots hop in turn (a loader is the one place a loop is allowed). */
-.sw-dot-jump { animation: sw-dot-jump 1.2s cubic-bezier(0.45, 0, 0.3, 1) infinite; }
+/* Logo hover (motion/box-open, LogoBoxOverlay + animatedLogo.css): while the box cycle plays over the symbol, the
+   static master's symbol part is clipped away so only the moving box shows there; a lockup keeps its wordmark.
+   SpaceWorksLogo sets --sw-logo-sym to the symbol's share of the artwork width (100% for the bare symbol). The
+   DS masks inline symbol paths (.sw-logo-sym); the app draws the masters as <img>, so it clips instead. */
+[data-logo][data-logo-playing] img { clip-path: inset(0 0 0 var(--sw-logo-sym, 100%)); }
 
 @keyframes sw-fade-in { from { opacity: 0; } }
 @keyframes sw-fade-out { to { opacity: 0; } }
-@keyframes sw-pop-in { from { opacity: 0; transform: scale(var(--sw-pop-scale)); } }
-@keyframes sw-sheet-in { from { opacity: 0; transform: translateY(calc(var(--sw-enter-y) * 2)); } }
 @keyframes sw-drawer-in { from { transform: translateX(var(--sw-slide-x)); } }
+@keyframes sw-drawer-out { to { transform: translateX(var(--sw-slide-x)); } }
 @keyframes sw-drawer-in-left { from { transform: translateX(calc(var(--sw-slide-x) * -1)); } }
+@keyframes sw-drawer-out-left { to { transform: translateX(calc(var(--sw-slide-x) * -1)); } }
 @keyframes sw-menu-in { from { opacity: 0; transform: translateY(var(--sw-from-y)); } }
 @keyframes sw-menu-out { to { opacity: 0; transform: translateY(var(--sw-from-y)); } }
-@keyframes sw-toast-in { from { opacity: 0; transform: translateY(calc(var(--sw-enter-y) * 1.5)); } }
-@keyframes sw-dot-jump {
-  0%, 45%, 100% { transform: translateY(0); }
-  20% { transform: translateY(-80%); }
-}

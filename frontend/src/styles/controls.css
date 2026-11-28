@@ -1,10 +1,11 @@
-/* Form controls (Space Works Design System brand B "Input"): label above, panel fill, 1px essential boundary
+/* Form controls (Space Works Design System brand B "Input"): label above, panel fill (surface in dark, tokens
+   component.input.fill), 1px essential boundary
    (boundary-strong: light muted, dark outline), 10px control radius, 16px text (no iOS zoom), ink border on hover,
    accent border plus the focus ring on focus. `focus:outline-none` is banned here: it would also swallow
    :focus-visible. */
 @layer components {
   .desk-input {
-    @apply min-h-11 min-w-0 max-w-full rounded-md border border-line-strong bg-panel px-3.5 py-2.5 text-base leading-snug text-ink placeholder:text-muted hover:border-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-surface disabled:text-muted;
+    @apply min-h-11 min-w-0 max-w-full rounded-md border border-line-strong bg-panel px-3.5 py-2.5 dark:bg-surface text-base leading-snug text-ink placeholder:text-muted hover:border-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-surface disabled:text-muted;
   }
   .desk-input[aria-invalid="true"] { @apply border-danger; }
   .desk-input:read-only:not(select):not([type="file"]) { @apply border-line bg-surface; }
