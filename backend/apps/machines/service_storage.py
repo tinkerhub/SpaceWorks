@@ -12,6 +12,7 @@ from rest_framework.exceptions import ValidationError
 from apps.audit import services as audit
 from apps.evidence.storage import StorageUnavailable
 from apps.maker_file_formats import (
+    ALLOWED_EXTENSIONS_BY_MIME,
     STRICT_MIME_BY_EXTENSION,
     allowed_pair,
     extension_from_name,
@@ -255,10 +256,20 @@ def delete_staged_file(file, *, actor, guard=None, authorize=None):
     return implementation(file, actor=actor, guard=guard, authorize=authorize)
 
 
-def presigned_get_url(object_key):
+def presigned_get_url(file):
+    params = {"Bucket": settings.AWS_STORAGE_BUCKET_NAME, "Key": file.object_key}
+    extensions = ALLOWED_EXTENSIONS_BY_MIME.get(file.content_type.lower().strip(), set())
+    extension = extension_from_name(file.original_filename) or extension_from_name(file.object_key)
+    if extension not in extensions and len(extensions) == 1:
+        extension = next(iter(extensions))
+    if file.kind == "stl":
+        extension = "stl"
+    if extension == "stl" or (extension in extensions and extension not in STRICT_MIME_BY_EXTENSION):
+        filename = f"job-{file.service_request_id}-file-{file.pk}.{extension}"
+        params["ResponseContentDisposition"] = f'attachment; filename="{filename}"'
     try:
         return _public_client().generate_presigned_url(
-            "get_object", Params={"Bucket": settings.AWS_STORAGE_BUCKET_NAME, "Key": object_key},
+            "get_object", Params=params,
             ExpiresIn=settings.EVIDENCE_URL_TTL_SECONDS,
         )
     except (BotoCoreError, ClientError) as exc:

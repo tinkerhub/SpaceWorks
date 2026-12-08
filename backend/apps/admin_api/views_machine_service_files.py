@@ -145,7 +145,7 @@ class MachineServiceFileUrlView(APIView):
         if file.service_request_id is None or file.attached_at is None:
             return Response({"detail": "Attachment is not available."}, status=status.HTTP_409_CONFLICT)
         try:
-            url = service_storage.presigned_get_url(file.object_key)
+            url = service_storage.presigned_get_url(file)
         except StorageUnavailable:
             return storage_unavailable_response()
         return Response({"url": url})
