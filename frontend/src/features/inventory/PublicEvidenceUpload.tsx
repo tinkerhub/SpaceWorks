@@ -8,6 +8,8 @@ import {
   uploadPublicEvidenceFile,
 } from "./selfCheckoutApi";
 import type { CheckinMatch } from "./api";
+import { StructuredApiError } from "../../lib/apiErrors";
+import { StartPresenceAction } from "./StartPresenceAction";
 import { getSessionGeneration } from "../../lib/apiSession";
 import { useAuthActionOwner, type AuthAction } from "../auth/useAuthActionOwner";
 
@@ -32,6 +34,7 @@ function OwnedEvidenceUpload({ slug, evidenceType, checkinIdentity, disabled = f
   latest.current = { disabled, onUploaded };
   const [status, setStatus] = useState<"idle" | "uploading" | "done" | "error">("idle");
   const [error, setError] = useState("");
+  const [presenceNeeded, setPresenceNeeded] = useState(false);
   const [fileName, setFileName] = useState("");
   const activeCamera = useRef<AuthAction | null>(null);
   const [cameraAction, setCameraAction] = useState<AuthAction | null>(null);
@@ -64,6 +67,7 @@ function OwnedEvidenceUpload({ slug, evidenceType, checkinIdentity, disabled = f
     setCameraAction(null);
     setStatus("uploading");
     setError("");
+    setPresenceNeeded(false);
     setFileName(file.name);
     latest.current.onUploaded(null);
     try {
@@ -79,6 +83,7 @@ function OwnedEvidenceUpload({ slug, evidenceType, checkinIdentity, disabled = f
       if (!owner.isCurrent(action)) return;
       setStatus("error");
       setError(err instanceof Error ? err.message : "Upload failed.");
+      setPresenceNeeded(err instanceof StructuredApiError && err.code === "presence_required");
       latest.current.onUploaded(null);
     } finally {
       owner.finish(action);
@@ -96,7 +101,8 @@ function OwnedEvidenceUpload({ slug, evidenceType, checkinIdentity, disabled = f
             accept="image/jpeg,image/png,image/webp"
             disabled={disabled || status === "uploading"}
             onChange={(event) => {
-              const file = event.target.files?.[0];
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
               if (file) handleFile(file);
             }}
             className="block min-h-11 w-full rounded-md border border-line-strong bg-canvas p-1 text-sm text-ink-muted file:mr-3 file:min-h-9 file:rounded-full file:border-0 file:bg-fill file:px-3.5 file:py-1.5 file:text-sm file:font-semibold file:text-ink hover:file:bg-emphasis focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60"
@@ -136,6 +142,11 @@ function OwnedEvidenceUpload({ slug, evidenceType, checkinIdentity, disabled = f
               ? error
               : ""}
       </p>
+      {presenceNeeded && !disabled ? <StartPresenceAction slug={slug} purpose="photo" onStarted={() => {
+        if (!owner.isContextCurrent()) return;
+        setPresenceNeeded(false);
+        setStatus("idle");
+      }} /> : null}
     </div>
   );
 }

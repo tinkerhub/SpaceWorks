@@ -32,7 +32,7 @@ export function OperationsReportsFilters(props: {
   presetPlaceholder: string;
   onSaveView: () => void;
   savedViews: SavedReportView[];
-  isActiveView: (view: SavedReportView) => boolean;
+  isActiveView: (view: SavedReportView & { grain?: string }) => boolean;
   describeView: (view: SavedReportView) => string;
   onApplyView: (view: SavedReportView) => void;
   onRemoveView: (id: string) => void;

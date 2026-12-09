@@ -1,5 +1,26 @@
 from rest_framework import serializers
 
+from apps.hardware_requests.models import HardwareRequestItem, PublicProblemReport
+
+
+class ProblemReportItemSerializer(serializers.ModelSerializer):
+    product_name = serializers.CharField(source="product.name")
+    tracking_mode = serializers.CharField(source="product.tracking_mode")
+
+    class Meta:
+        model = HardwareRequestItem
+        fields = ["id", "product_name", "issued_quantity", "tracking_mode"]
+
+
+class OpenProblemReportSerializer(serializers.ModelSerializer):
+    requester_username = serializers.CharField(source="requester.username")
+    label = serializers.CharField(source="loan.target_label")
+    items = ProblemReportItemSerializer(source="request.items", many=True)
+
+    class Meta:
+        model = PublicProblemReport
+        fields = ["id", "requester_username", "label", "note", "created_at", "items"]
+
 
 class ProblemReportTriageResolutionSerializer(serializers.Serializer):
     item_id = serializers.IntegerField()

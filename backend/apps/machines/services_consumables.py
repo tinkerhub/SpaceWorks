@@ -171,21 +171,32 @@ def log_consumption(machine, actor, consumable, quantity):
     if row.measurement == MachineConsumable.Measurement.COUNT:
         if quantity != quantity.to_integral_value():
             raise ValidationError({"quantity": "Count consumption must be a whole number."})
+        product = InventoryProduct.objects.select_for_update().filter(
+            pk=row.product_id, makerspace_id=machine.makerspace_id,
+        ).first()
+        if product is None:
+            raise ValidationError({"product_id": "The linked inventory product is unavailable."})
+        row.product = product
         if problem := count_product_problem(row.product):
             raise ValidationError({"product_id": problem})
+        before = row.product.available_quantity
         row.product = availability.consume_available(
             row.product,
             int(quantity),
             reason=f"Consumed by machine {machine.pk}: {machine.name}",
             actor=actor,
         )
+        after = row.product.available_quantity
     else:
+        before = row.remaining
         if row.remaining < quantity:
             raise ValidationError({"quantity": f"Only {row.remaining} grams remain."})
         row.remaining -= quantity
         row.save(update_fields=["remaining"])
+        after = row.remaining
 
-    meta = {"measurement": row.measurement, "quantity": str(quantity)}
+    meta = {"measurement": row.measurement, "quantity": str(quantity), "consumable_id": row.pk,
+            "remaining_before": str(before), "remaining_after": str(after)}
     if row.product_id:
         meta["product_id"] = row.product_id
     else:

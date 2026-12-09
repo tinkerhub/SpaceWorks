@@ -8,11 +8,19 @@ from apps.makerspaces.purge_object_references import COORDINATION_FIELDS
 
 
 def key_in_use(kind, key):
+    try:
+        return has_key_reference(kind, key)
+    except (LookupError, FieldError, DatabaseError):
+        return True
+
+
+def has_key_reference(kind, key, *, exclude=None):
+    """Check durable owners, optionally excluding one (label, field, pk) site."""
     # Import reservations are global, including jobs whose target_makerspace is
     # still NULL or was cleared. This preflight cannot close the earlier window
     # before the journal insert; version-specific deletion supplies that safety.
     import_target = "tenant_migration.TenantImportObject"
-    if _reference_exists(import_target, {"target_key": key, "bucket_kind": kind}):
+    if _reference_exists(import_target, "target_key", {"target_key": key, "bucket_kind": kind}, exclude):
         return True
     for rule in FIELD_OBJECT_RULES:
         filters = {rule.field_name: key}
@@ -20,7 +28,7 @@ def key_in_use(kind, key):
             filters["bucket_kind"] = kind
         elif rule.bucket != kind:
             continue
-        if _reference_exists(rule.model_label, filters):
+        if _reference_exists(rule.model_label, rule.field_name, filters, exclude):
             return True
     for label, field, bucket, _owner, _delete_owned in COORDINATION_FIELDS:
         if (label, field) == (import_target, "target_key"):
@@ -30,19 +38,23 @@ def key_in_use(kind, key):
             filters["bucket_kind"] = kind
         elif bucket != kind:
             continue
-        if _reference_exists(label, filters):
+        if _reference_exists(label, field, filters, exclude):
             return True
     return False
 
 
-def _reference_exists(label, filters):
-    try:
-        model = apps.get_model(label)
-        # Tombstoned models still retain rows: never skip their queries based on
-        # runtime activation. Removed models/tables cannot establish absence.
-        return model is None or model._base_manager.filter(**filters).exists()
-    except (LookupError, FieldError, DatabaseError):
-        return True
+def _reference_exists(label, field, filters, exclude):
+    # Tombstoned models still retain rows. Missing models or tables cannot
+    # establish absence, so let lookup failures propagate to the caller.
+    model = apps.get_model(label)
+    if model is None:
+        raise LookupError(label)
+    rows = model._base_manager.filter(**filters)
+    if exclude is not None:
+        excluded_label, excluded_field, excluded_pk = exclude
+        if (label.lower(), field) == (excluded_label, excluded_field):
+            rows = rows.exclude(pk=excluded_pk)
+    return rows.exists()
 
 
 def private_key_in_use(key):

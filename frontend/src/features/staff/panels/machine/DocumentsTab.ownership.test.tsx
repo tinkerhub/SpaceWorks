@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DocumentsTab } from "./DocumentsTab";
@@ -61,6 +62,7 @@ it.each(["resource", "unmount"])("held private URL never opens after %s", async 
   else view.rerender(<DocumentsTab machineId={2} canEdit />);
   await release(url, json({ url: "https://private.test/obsolete" }));
   expect(window.open).not.toHaveBeenCalled();
+  expect(screen.queryByRole("link", { name: "Open file" })).not.toBeInTheDocument();
 });
 
 it("current upload retries, snapshots type, refreshes documents, views and deletes actual document ID", async () => {
@@ -77,8 +79,12 @@ it("current upload retries, snapshots type, refreshes documents, views and delet
   await waitFor(() => expect(invalidation).toHaveBeenCalledWith({ queryKey: machineKeys.documents(17) }));
   const final = net.calls.find((call) => call.path === "/admin/machines/17/documents" && call.method === "POST");
   expect(final?.body).toEqual({ object_key: "staging/file", original_filename: pdf.name, doc_type: "sop" });
-  fireEvent.click(screen.getByRole("button", { name: "View" }));
-  await waitFor(() => expect(window.open).toHaveBeenCalledWith("https://private.test/current", "_blank", "noopener,noreferrer"));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "View" }));
+  const link = await screen.findByRole("link", { name: "Open file" });
+  expect(link).toHaveAttribute("href", "https://private.test/current");
+  expect(link).toHaveAttribute("target", "_blank");
+  expect(window.open).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
   fireEvent.click(await screen.findByRole("button", { name: "Delete document" }));
   await waitFor(() => expect(net.calls.some((call) => call.path === "/admin/machines/documents/81" && call.method === "DELETE")).toBe(true));

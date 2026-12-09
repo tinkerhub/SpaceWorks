@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 
+from apps.operations.maintenance_cost_reporting import maintenance_cost_summary
 from apps.operations.org_report_aggregate import aggregate_rows
 from apps.operations.org_report_identity import (
     distinct_member_activity,
@@ -62,6 +63,17 @@ def organization_report_data(
     else:
         total = aggregate_rows(definition.key, rows_by_space, limit=limit)
     total = [_project(row, strategy.total_fields) for row in total]
+    if total and definition.key in {"maintenance-activity", "fablab-health"}:
+        contributing_ids = [
+            pk for pk, rows in rows_by_space
+            if rows and (
+                definition.key == "maintenance-activity" or rows[0].get("maintenance_available")
+            )
+        ]
+        costs, unknown = maintenance_cost_summary(contributing_ids, date_range)
+        # The legacy totals include historical charges across all currencies.
+        total[0]["costs_by_currency"] = costs
+        total[0]["unknown_currency_log_count"] = unknown
     return _payload(
         definition.key,
         strategy.kind.value,

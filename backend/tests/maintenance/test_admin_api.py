@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 from django.urls import reverse
 from django.utils import timezone
@@ -59,6 +61,31 @@ def test_machine_manager_can_create_and_list_schedules_and_logs():
     ).status_code == 405
 
 
+@pytest.mark.parametrize("scheduled", [False, True])
+def test_legacy_maintenance_posts_create_separate_logs(scheduled):
+    makerspace, manager, machine, _ = make_machine_setup("legacy-maintenance")
+    client = authenticated_client(manager)
+    url = log_url(makerspace, machine)
+    payload = {"summary": "Routine service", "cost": "2.50"}
+    if scheduled:
+        due = timezone.localdate()
+        schedule = MaintenanceSchedule.objects.create(
+            machine=machine, description="Routine", interval_days=7, next_due=due, created_by=manager,
+        )
+        payload["schedule_id"] = schedule.pk
+
+    first = client.post(url, payload, format="json")
+    second = client.post(url, payload, format="json")
+    assert first.status_code == second.status_code == 201, (first.data, second.data)
+    assert first.data["id"] != second.data["id"]
+    assert second.data["summary"] == payload["summary"]
+    assert second.data["cost"] == payload["cost"]
+    assert second.data["documents"] == []
+    if scheduled:
+        schedule.refresh_from_db()
+        assert schedule.next_due == due + timedelta(days=14)
+
+
 def test_operate_can_log_but_schedule_mutation_is_403():
     makerspace, _, machine, operator = make_machine_setup(
         "maintenance-api-operate",
@@ -103,7 +130,7 @@ def test_cross_tenant_and_mismatched_schedule_are_404_before_403():
     cross_tenant = client.get(log_url(other, other_machine))
     mismatched = client.post(
         log_url(makerspace, machine),
-        {"summary": "No", "schedule_id": schedule.id},
+        {"summary": "No", "schedule_id": schedule.id, "expected_due": schedule.next_due.isoformat()},
         format="json",
     )
     assert cross_tenant.status_code == 404

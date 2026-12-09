@@ -1,11 +1,14 @@
 from django.db import transaction
 from django.utils import timezone
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, PermissionDenied
 
 from apps.events.checkin_policy import download_is_open
 from apps.events.checkin_roster import minimum_roster
 from apps.events.checkin_tokens import build_lease
 from apps.events.models import Event, EventCheckInStationCredential
+from apps.events.organizer_authority import can_manage_event
+from apps.events.station_revocation import session_revoked
+from apps.tenant_migration.gate_runtime import assert_write_allowed
 from apps.makerspaces.guards import require_feature_locked
 
 
@@ -26,7 +29,10 @@ def issue_roster(
 ):
     from apps.events import services
 
+    assert_write_allowed(event.makerspace_id)
     locked = services._locked_event(event.pk)
+    if kind == "staff" and not can_manage_event(actor, locked):
+        raise PermissionDenied("Event authority changed.")
     locked.makerspace = require_feature_locked(
         locked.makerspace_id, "events.offline_checkin"
     )
@@ -40,7 +46,7 @@ def issue_roster(
             is_enabled=True,
             version=station_version,
         ).first()
-        if credential is None:
+        if credential is None or session_revoked(locked, session_id, station_version):
             raise RosterWindowClosed()
 
     lease, lease_token = build_lease(

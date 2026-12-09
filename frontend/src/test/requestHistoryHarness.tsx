@@ -29,6 +29,9 @@ export const machine = (token = "machine-1", status = "completed") => ({
 export const page = (results: unknown[], count = results.length, next: string | null = null) => ({
   count, next, previous: null, results,
 });
+export const recent = (groups: { status: string; results: ReturnType<typeof hardware>[]; count?: number }[]) => ({
+  groups: groups.map(({ status, results, count = results.length }) => ({ status, count, results })),
+});
 
 /** Only fetch/storage leaves are controlled; routing, tenant, session and owners stay real. */
 export function requestHistoryNetwork({ accounts = false, modules = ["request_workflow", "machine_service"] } = {}) {
@@ -43,9 +46,13 @@ export function requestHistoryNetwork({ accounts = false, modules = ["request_wo
     return [slug, dto] as const;
   }));
   const bootstrap = vi.fn(async (url: URL) => json(bootstraps.get(url.searchParams.get("slug") || "a")));
-  const mine = vi.fn(async (url: URL, _init?: RequestInit): Promise<Response> => json(page([
-    url.pathname.includes("machine-service") ? machine() : hardware(),
-  ])));
+  const mine = vi.fn(async (url: URL, _init?: RequestInit): Promise<Response> => {
+    if (url.searchParams.get("view") === "recent") {
+      const request = hardware();
+      return json(recent([{ status: request.status, results: [request] }]));
+    }
+    return json(page([url.pathname.includes("machine-service") ? machine() : hardware()]));
+  });
   const status = vi.fn(async (url: URL, _init?: RequestInit): Promise<Response> => {
     const segments = url.pathname.split("/");
     const token = decodeURIComponent(segments[segments.length - 2]);

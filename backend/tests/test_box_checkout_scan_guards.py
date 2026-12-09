@@ -13,6 +13,7 @@ from tests.box_checkout_guard_helpers import (
     checkout, checkout_lab, contained_unit, root_kit, snapshot, uploaded_photo,
 )
 from tests.inventory_lending_helpers import submit_request
+from tests.inventory_lending_evidence_helpers import assert_only_photo_finalized
 
 pytestmark = pytest.mark.django_db
 
@@ -162,12 +163,13 @@ def test_explicit_asset_qrs_issue_and_return_exact_units(
     before = snapshot()
     refused = client.post(url, bad, format="json")
     assert refused.status_code == expected_error, refused.data
-    assert snapshot() == before
     if surface == "direct":
+        assert_only_photo_finalized(before, snapshot(), returned_photo)
+        before = snapshot()
         # A selected container is no substitute for unit QR proof on return.
         missing_scan = client.post(url, {**body, "qr_payload": ""}, format="json")
         assert missing_scan.status_code == 400, missing_scan.data
-        assert snapshot() == before
+    assert snapshot() == before
     returned = client.post(url, body, format="json")
     assert returned.status_code == 200, returned.data
     loan.refresh_from_db()

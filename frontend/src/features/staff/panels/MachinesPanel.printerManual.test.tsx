@@ -35,7 +35,7 @@ it("keeps printer manual history and stock/price logging on equipment when print
   expect(await screen.findByText("13g")).toBeVisible();
   expect(screen.queryByRole("heading", { name: "3D-printer queue" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Printer reports" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Requests" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Requests" })).toBeVisible();
 
   fireEvent.click(screen.getByRole("combobox", { name: "Manual usage printer" }));
   fireEvent.click(screen.getByRole("option", { name: "Machine 12" }));

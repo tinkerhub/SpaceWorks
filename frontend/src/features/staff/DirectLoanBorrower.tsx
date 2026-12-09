@@ -74,6 +74,7 @@ export function DirectLoanBorrower({
         </Dropdown>
       </Field>
       <ErrorText message={error?.message} />
+      {!loading && !error && !members.length ? <p role="status" className="text-caption text-ink-muted">No eligible people found.</p> : null}
       {membershipOn && selectedMember ? (
         <div className="flex flex-wrap items-center gap-3">
           <Button size="sm" disabled={disabled} loading={pending} onClick={witness}>Record witnessed waiver acceptance</Button>

@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 
+from apps.makerspaces.management.cli_actor import module_operator
 from apps.makerspaces.management.commands.list_modules import resolve_makerspace
 from apps.makerspaces.module_install import ModuleInstallError, install_module
 
@@ -9,12 +10,16 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("module")
+        parser.add_argument("--actor", help="Active superuser username for the audit trail.")
         parser.add_argument("--makerspace", default=None, help="Makerspace slug (default: the only one).")
 
     def handle(self, *args, **options):
         makerspace = resolve_makerspace(options["makerspace"])
         try:
-            added = install_module(makerspace, options["module"])
+            added = install_module(
+                makerspace, options["module"], actor=module_operator(options["actor"]),
+                source="install_module_cli",
+            )
         except ModuleInstallError as exc:
             raise CommandError(str(exc)) from exc
         if not added:

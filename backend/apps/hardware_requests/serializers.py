@@ -19,10 +19,7 @@ from apps.hardware_requests.serializers_admin import (
     IssueRequestSerializer,
     IssuedAssetSerializer,
     RejectRequestSerializer,
-    ReturnAssetResolutionSerializer,
     ReturnDueSerializer,
-    ReturnItemResolutionSerializer,
-    ReturnRequestSerializer,
 )
 from apps.hardware_requests.serializers_public import (
     PublicRequestItemStatusSerializer,
@@ -30,6 +27,12 @@ from apps.hardware_requests.serializers_public import (
     RequestItemInputSerializer,
     RequestSubmitResponseSerializer,
     RequestSubmitSerializer,
+)
+
+from apps.hardware_requests.serializers_return import (
+    ReturnAssetResolutionSerializer,
+    ReturnItemResolutionSerializer,
+    ReturnRequestSerializer,
 )
 
 __all__ = [

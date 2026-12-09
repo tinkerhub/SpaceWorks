@@ -164,7 +164,7 @@ export function PoolColourSelector({ makerspaceId, machineType, existingPools, v
         <PoolColourSwatchControl value={valueHex} onChange={(hex) => onSelect(value, hex)} />
       ) : null}
 
-      {canConfigure && machineType ? (
+      {canConfigure && machineType && !machineType.is_builtin ? (
         addingCustom ? (
           <fieldset className="grid min-w-0 gap-3 rounded-lg border border-line bg-subtle p-4">
             <legend className="px-1 text-label text-ink">Add custom colour</legend>

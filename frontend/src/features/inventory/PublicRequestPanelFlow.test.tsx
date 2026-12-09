@@ -32,20 +32,21 @@ beforeEach(() => { resetLendingSession(); tenantPublicRequest.mockReset(); });
 describe("borrow desk document flow", () => {
   it("ordinary PublicRequestPanel keeps a long selection, contact fields, purpose, error and submit in document flow", async () => {
     tenantPublicRequest.mockRejectedValue(new Error("Please retry this request"));
+    const requestItems = items.slice(0, 20);
     const client = regressionClient();
     // A settled anonymous session is a data fixture; the real session hook still determines eligibility.
     client.setQueryData(["public-request-session", "a", getSessionGeneration()], false);
     const onClear = vi.fn();
     const view = render(<RegressionProviders client={client}>
-      <PublicRequestPanel items={items} makerspaceSlug="a" requestAccess="anyone" onClear={onClear} />
+      <PublicRequestPanel items={requestItems} makerspaceSlug="a" requestAccess="anyone" onClear={onClear} />
     </RegressionProviders>);
-    expect(screen.getAllByRole("listitem")).toHaveLength(35);
-    expect(screen.getByText(items[34].name)).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(20);
+    expect(screen.getByText(requestItems[19].name)).toBeInTheDocument();
     const submit = screen.getByRole("button", { name: "Send request" });
     expect(submit).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ada Contact" } });
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ada@example.com" } });
-    expect(submit).toBeDisabled();
+    expect(submit).toBeEnabled();
     fireEvent.change(screen.getByLabelText(/^Phone/), { target: { value: "+4412345" } });
     fireEvent.change(screen.getByLabelText("Request purpose"), { target: { value: "Community project" } });
     expect(submit).toBeEnabled();
@@ -56,7 +57,7 @@ describe("borrow desk document flow", () => {
     expect(tenantPublicRequest).toHaveBeenCalledTimes(1);
     expect(JSON.parse(tenantPublicRequest.mock.calls[0][2].body)).toMatchObject({
       contact_name: "Ada Contact", contact_email: "ada@example.com", contact_phone: "+4412345",
-      requested_for: "Community project", items: items.map((item) => ({ product_id: item.productId, quantity: 1 })),
+      requested_for: "Community project", items: requestItems.map((item) => ({ product_id: item.productId, quantity: 1 })),
     });
     for (const element of [screen.getByRole("list"), screen.getByLabelText("Your name"), screen.getByLabelText("Email"),
       screen.getByLabelText(/^Phone/), screen.getByLabelText("Request purpose"), error, submit]) {

@@ -25,6 +25,7 @@ from apps.events.services_station import (
     resolve_session,
     start_session,
 )
+from apps.events.station_revocation import revoke_session
 from apps.events.station_auth import EventStationCookieAuthentication
 from apps.tenant_migration.gate_runtime import assert_write_allowed
 from apps.events.throttles import (
@@ -114,19 +115,25 @@ class EventStationSessionView(APIView):
 
     @extend_schema(
         tags=["Event check-in stations"],
-        summary="Clear the local station session cookie",
-        auth=[{"EventStationCookie": []}],
+        summary="Lock the event station and clear its cookie",
+        description="Invalidates all sessions for the current station credential version. An invalid or expired session can already be cleared from a trusted origin.",
+        auth=[{"EventStationCookie": []}, {}],
         request=None,
         responses={204: None, 403: GENERIC_ERROR, 429: GENERIC_ERROR},
     )
     def delete(self, request, public_token, *args, **kwargs):
+        observed = _observed_event(public_token)
+        if observed is None:
+            raise PermissionDenied(STATION_REFUSAL)
+        _assert_station_csrf(request, observed)
         try:
-            event, _credential, _session_id = resolve_session(
-                public_token,
-                request.COOKIES.get(STATION_COOKIE_NAME, ""),
-            )
-            _assert_station_csrf(request, event)
-            assert_write_allowed(event.makerspace_id)
+            try:
+                station = resolve_session(public_token, request.COOKIES.get(STATION_COOKIE_NAME, ""))
+            except PermissionDenied:
+                station = None
+            if station is not None:
+                event, credential, session_id = station
+                revoke_session(event, session_id, credential.version)
         except (APIException, DjangoValidationError):
             raise PermissionDenied(STATION_REFUSAL) from None
         response = Response(status=status.HTTP_204_NO_CONTENT)

@@ -44,6 +44,7 @@ from .tenant_dump_publication import revalidate_before_encryption
 from .tenant_dump_recipients import recipient_sets
 from .tenant_dump_source_projection import project_makerspace_source
 from .tenant_dump_staging import require_owned_root
+from .tenant_dump_upgrade import drain_message
 
 
 def derive_tenant_dump(capture_id, *, database=None):
@@ -167,10 +168,6 @@ def derive_tenant_dump(capture_id, *, database=None):
 
 
 def _verify_capture_bytes(capture, source_image):
-    if capture.catalog_digest != CATALOG_SCHEMA_SHA256:
-        raise TenantDumpVerificationError(
-            "The Lane D source catalog changed after the capture request."
-        )
     try:
         database_digest = sha256_file(source_image)
     except OSError as exc:
@@ -190,6 +187,10 @@ def _claim_derivation(capture_id):
     capture = TenantDumpCapture.objects.select_for_update().get(pk=capture_id)
     if capture.status != TenantDumpCapture.Status.CAPTURED:
         raise TenantDumpBuildError("The Lane D capture is not ready for derivation.")
+    if capture.catalog_digest != CATALOG_SCHEMA_SHA256:
+        raise TenantDumpVerificationError(
+            f"The Lane D source catalog changed after this capture. {drain_message()}"
+        )
     capture.status = TenantDumpCapture.Status.DERIVING
     capture.save(update_fields=("status", "updated_at"))
     return capture

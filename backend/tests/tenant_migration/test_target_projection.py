@@ -50,6 +50,7 @@ EXPECTED_TARGET_VALUES = {
     ("makerspaces.Makerspace", "checkin_api_url"): "",
     ("makerspaces.Makerspace", "checkin_required_purpose"): "",
     ("makerspaces.Makerspace", "checkin_provider_name"): "",
+    ("hardware_requests.HardwareRequest", "checkin_roster_binding"): "",
     ("makerspaces.Makerspace", "membership_policy"): Makerspace.MembershipPolicy.REQUEST,
     ("makerspaces.Makerspace", "referrals_enabled"): False,
     ("makerspaces.Makerspace", "telegram_group_chat_id"): "",
@@ -123,6 +124,16 @@ def test_authority_rows_follow_the_explicit_drop_or_decision_22_policy():
 def test_only_open_membership_request_states_are_authority_rows():
     policy = ROW_POLICIES["makerspaces.MembershipRequest"]
     assert policy.condition == ("state", frozenset({"requested", "invited"}))
+
+
+def test_portable_admission_and_import_omit_pending_document_deletion():
+    from types import SimpleNamespace
+    from apps.tenant_migration.admission import export_row_policy
+
+    label = "maintenance.MaintenanceLogDocument"
+    assert export_row_policy(label, SimpleNamespace(delete_requested=True)) == (False, False)
+    assert export_row_policy(label, SimpleNamespace(delete_requested=False)) == (True, True)
+    assert row_disposition(label, {"delete_requested": True}, None) == "drop"
 
 
 def test_every_notification_recipient_kind_is_declared_dropped():

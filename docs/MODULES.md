@@ -287,8 +287,9 @@ Required by `printing`.
   Before starting an accepted job, choose a specific machine when its queue uses staff assignment.
   Queues configured to pick the first idle machine keep that automatic option for both printers and
   other machine types while an active idle candidate exists. The picker lists only active idle
-  machines; an unavailable saved selection must be changed before starting. The saved estimate
-  pre-fills the start form; completion records actual minutes.
+  machines; an unavailable saved selection must be changed before starting. The saved time estimate
+  and any positive planned filament weight pre-fill the start form, where staff can adjust them.
+  Completion records actual minutes.
 - **Without it** — machines are a registry you look at, not a queue you work. Jobs are arranged in person
   or by message; nothing records who ran what, on which machine, using how much material. `printing`
   cannot be installed while this is off.
@@ -301,7 +302,9 @@ Required by `printing`.
 
 - **What it is** — 3D printing as a machine type on top of the service queue.
 - **What it adds** — the `printing_requests` workflow: print-specific intake, print files, and the
-  printer-facing view of the queue.
+  printer-facing view of the queue. The queue shows the requester's print settings before review.
+  Staff model downloads use the job and attachment IDs in the filename, for example
+  `job-42-file-7.stl`.
 - **Without it** — 3D printers can still be registered. With `machine_service` enabled, staff retain
   manual usage/history, filament consumption and logged prices under **Machines & stock**; the printer
   requests queue stays unavailable. Public printer intake is disabled, including the machine-type form or the

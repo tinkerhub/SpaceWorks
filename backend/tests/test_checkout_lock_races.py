@@ -3,10 +3,10 @@ import pytest
 
 from apps.audit.models import AuditLog
 from apps.boxes.models import BoxScan, QrScanEvent
-from apps.hardware_requests.models import HardwareRequest, PublicToolLoan
+from apps.hardware_requests.models import HardwareRequest, PublicToolLoan, ReturnEvent
 from tests.checkout_lock_fixture_helpers import (
-    accept_and_assign, container, direct_checkout, finalized, loan_trace,
-    public_checkout, quota, return_direct, return_public, return_reviewed,
+    accept_and_assign, client, container, direct_checkout, finalized, loan_trace,
+    public_checkout, quota, return_direct, return_public,
     reviewed_issue, setup_lab, stock,
 )
 from tests.checkout_lock_race_helpers import pause_audit, race
@@ -76,11 +76,10 @@ def test_selected_quantity_box_vs_public_box_serializes_on_maker(
 
 
 @pytest.mark.parametrize("transport", ["post", "put"])
-@pytest.mark.parametrize("winner", ["reviewed", "direct"])
 def test_assigned_reviewed_box_vs_selected_container_units_waits_maker(
-    monkeypatch, settings, transport, winner,
+    monkeypatch, settings, transport,
 ):
-    # Reservation one plus TWO actual AVAILABLE units makes BOTH operations viable.
+    # Reserve one of two units so the direct handout has enough stock to reach the box hold.
     # They scan different units; the common physical vessel is the intended conflict.
     lab = setup_lab(monkeypatch, settings, transport, individual=True, total=2)
     box, _box_qr = container(lab)
@@ -92,10 +91,13 @@ def test_assigned_reviewed_box_vs_selected_container_units_waits_maker(
         # Deliberately no BOX QR: the container and explicitly scanned unit are separate.
         "direct": lambda: direct_checkout(lab, box, lab.qrs[1], images["direct"]),
     }
-    loser = "direct" if winner == "reviewed" else "reviewed"
-    reached, release = pause_audit(
-        monkeypatch, "request.issued" if winner == "reviewed" else "admin_direct.checked_out",
-    )
+    held = operations["direct"]()
+    assert held.status_code in (400, 409), held.data
+    assert "assigned to an open request" in str(held.data), held.data
+    finalized(lab, images["direct"], charged=False)
+    quota(lab, 0)
+    # The accepted reservation must remain usable after the blocked handout.
+    reached, release = pause_audit(monkeypatch, "request.issued")
 
     def initial_state():
         stock(lab, 1, 1, 0)
@@ -103,39 +105,25 @@ def test_assigned_reviewed_box_vs_selected_container_units_waits_maker(
         assert not PublicToolLoan.objects.filter(makerspace=lab.space).exists()
 
     won, refused, _, query = race(
-        operations[winner], operations[loser], reached, release,
+        operations["reviewed"], operations["direct"], reached, release,
         table="makerspaces_makerspace", clause="FOR NO KEY UPDATE", before_second=initial_state,
     )
 
     assert 'FROM "makerspaces_makerspace"' in query
-    assert won.status_code == (200 if winner == "reviewed" else 201), won.data
+    assert won.status_code == 200, won.data
     assert refused.status_code in (400, 409), refused.data
-    assert ("already out on an issued request" if loser == "direct" else "Box is already out") in str(refused.data)
+    assert "assigned to an open request" in str(refused.data), refused.data
     reviewed.refresh_from_db()
     assert BoxScan.objects.filter(request=reviewed, box=box, context="issue").count() == 1
     assert QrScanEvent.objects.filter(makerspace=lab.space, context="issue").count() == 1
     assert AuditLog.objects.filter(action="box.assigned", target_id=str(reviewed.pk)).count() == 1
     assert AuditLog.objects.filter(action="request.accepted", target_id=str(reviewed.pk)).count() == 1
-    assert not HardwareRequest.objects.filter(issue_evidence=images[loser]).exists()
-    finalized(lab, images[loser], charged=False)
+    assert not HardwareRequest.objects.filter(issue_evidence=images["direct"]).exists()
+    finalized(lab, images["direct"], charged=False)
     quota(lab, 1)
-    if winner == "direct":
-        stock(lab, 0, 1, 1)
-        assert reviewed.status == "accepted" and reviewed.issue_evidence_id is None
-        assert not reviewed.items.get().asset_links.exists()
-        assert not AuditLog.objects.filter(action="request.issued", target_id=str(reviewed.pk)).exists()
-        loan = PublicToolLoan.objects.get(makerspace=lab.space)
-        loan_trace(lab, loan, lab.qrs[1], images["direct"], direct=True, box=box, asset=lab.assets[1])
-        return_direct(lab, loan, lab.qrs[1])
-        stock(lab, 1, 1, 0)
-        # The still-accepted reservation must remain usable after the vessel returns.
-        retried = operations["reviewed"]()
-        assert retried.status_code == 200, retried.data
-        quota(lab, 3)
-    else:
-        stock(lab, 1, 0, 1)
-        assert not PublicToolLoan.objects.filter(makerspace=lab.space).exists()
-        assert not AuditLog.objects.filter(makerspace=lab.space, action="admin_direct.checked_out").exists()
+    stock(lab, 1, 0, 1)
+    assert not PublicToolLoan.objects.filter(makerspace=lab.space).exists()
+    assert not AuditLog.objects.filter(makerspace=lab.space, action="admin_direct.checked_out").exists()
 
     reviewed.refresh_from_db()
     assert reviewed.status == "issued" and reviewed.issue_evidence_id == images["reviewed"].pk
@@ -152,6 +140,25 @@ def test_assigned_reviewed_box_vs_selected_container_units_waits_maker(
     assert HardwareRequest.objects.filter(assigned_box=box, status="issued").count() == 1
     assert not PublicToolLoan.objects.filter(container=box, status="checked_out").exists()
     finalized(lab, images["reviewed"], charged=True)
-    return_reviewed(lab, reviewed, box, lab.assets[0])
+    evidence = photo(lab, lab.store, "return")
+    response = client(lab).post(f"/api/v1/admin/requests/{reviewed.pk}/return", {
+        "evidence_id": evidence.pk, "remark": "Inspected at return",
+        "box_code": box.code, "capture_source": "manual",
+        "resolutions": [{"item_id": item.pk, "assets": [{
+            "asset_id": lab.assets[0].pk, "outcome": "returned",
+            "qr_payload": lab.qrs[0].payload, "capture_source": "camera",
+        }]}],
+    }, format="json")
+    assert response.status_code == 200, response.data
+    reviewed.refresh_from_db()
+    assert reviewed.status == "returned"
+    event = ReturnEvent.objects.get(request=reviewed)
+    assert (event.evidence_id, event.box_id) == (evidence.pk, box.pk)
+    link.refresh_from_db()
+    assert link.outcome == "returned" and link.return_event_id == event.pk
+    assert QrScanEvent.objects.filter(
+        request=reviewed, context="return", qr_code=lab.qrs[0], capture_source="camera",
+    ).count() == 1
+    finalized(lab, evidence, charged=True)
     stock(lab, 2, 0, 0)
-    quota(lab, 4 if winner == "direct" else 2)
+    quota(lab, 2)

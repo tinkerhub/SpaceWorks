@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { requireCurrentSession } from "../../lib/apiResponses";
+import { getSessionGeneration } from "../../lib/apiSession";
+import { StructuredApiError } from "../../lib/apiErrors";
 import { useToast } from "../../components/ui";
 import { ApiClientCreateCard } from "./ApiClientCreateCard";
 import { ApiClientListCard } from "./ApiClientListCard";
 import { ApiClientSecretDialog } from "./ApiClientSecretDialog";
 import {
+  apiClientRotationTag,
   apiClientsQueryKey,
   apiClientScopesQueryKey,
   apiKeyRequestsQueryKey,
@@ -37,6 +41,7 @@ export function ApiClientsPanel({
 }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const rotationTags = useRef(new Map<string, string>());
   const [label, setLabel] = useState("");
   const [reason, setReason] = useState("");
   const [origins, setOrigins] = useState("");
@@ -103,8 +108,27 @@ export function ApiClientsPanel({
     onError: failed("Couldn't delete the client"),
   });
   const rotateClient = useMutation({
-    mutationFn: rotateApiClient,
-    onSuccess: (rotated) => {
+    mutationFn: async ({ clientId, generation }: { clientId: number; generation: number }) => {
+      requireCurrentSession({ generation });
+      const key = `${generation}:${makerspace.id}:${clientId}`;
+      const tag = rotationTags.current.get(key) ?? await apiClientRotationTag(clientId);
+      requireCurrentSession({ generation });
+      // Keep the same precondition when a response is lost.
+      if (tag) rotationTags.current.set(key, tag);
+      try {
+        return await rotateApiClient(clientId, tag);
+      } catch (error) {
+        if (error instanceof StructuredApiError && error.status === 412) {
+          rotationTags.current.delete(key);
+          void refreshClients();
+          throw new Error("The client changed. Review it before confirming another rotation.");
+        }
+        throw error;
+      }
+    },
+    onSuccess: (rotated, { clientId, generation }) => {
+      rotationTags.current.delete(`${generation}:${makerspace.id}:${clientId}`);
+      if (generation !== getSessionGeneration()) return;
       setOneTimeSecret(rotated);
       refreshClients();
       showToast("Secret rotated", { tone: "success" });
@@ -179,7 +203,7 @@ export function ApiClientsPanel({
           scopeUpdatePending={updateScopes.isPending}
           scopeUpdateError={updateScopes.error}
           onDelete={(clientId) => deleteClient.mutateAsync(clientId).catch(() => undefined)}
-          onRotate={(clientId) => rotateClient.mutateAsync(clientId).catch(() => undefined)}
+          onRotate={(clientId) => rotateClient.mutateAsync({ clientId, generation: getSessionGeneration() }).catch(() => undefined)}
           onScopesUpdate={(clientId, nextScopes) => updateScopes.mutate({ clientId, nextScopes })}
         />
       </div>

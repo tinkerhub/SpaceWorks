@@ -43,10 +43,11 @@ class PublicToolLoan(models.Model):
     target_type = models.CharField(max_length=20)
     target_id = models.PositiveIntegerField()
     target_label = models.CharField(max_length=200)
+    # For an open loan these fields hold outstanding assets and labels. Direct
+    # handouts retain issue history in item links, scan events and audit entries.
     asset_ids = models.JSONField(default=list, blank=True)
-    # Every QR bundled into this loan. The qr_code FK holds only the first (the
-    # partial-unique constraint permits one active loan per qr_code); qr_ids tracks
-    # the rest so a secondary QR in a multi-QR direct handout can't be re-issued.
+    # The qr_code FK holds the first label (the partial-unique constraint permits
+    # one active loan per qr_code); qr_ids covers the additional labels.
     qr_ids = models.JSONField(default=list, blank=True)
     status = models.CharField(
         max_length=20,

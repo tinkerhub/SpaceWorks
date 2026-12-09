@@ -8,7 +8,7 @@ type ProductQuickViewModalProps = {
   open: boolean;
   onClose: () => void;
   /** The same cart the catalog cards edit; without it the view is read-only. */
-  cart?: { quantity: number; onDecrement: () => void; onIncrement: () => void };
+  cart?: { quantity: number; cartFull?: boolean; onDecrement: () => void; onIncrement: () => void };
 };
 
 function trackingLabel(product: Product): string {

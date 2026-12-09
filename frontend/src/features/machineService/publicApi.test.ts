@@ -29,7 +29,8 @@ describe("uniform public service API", () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}", { status: 200 }));
     await presignServiceUpload("forge", { machine_type_id: 22, kind: "stl", filename: "part.stl", queue_id: 8, checkin_mid: 443, name: "Ada" });
     await submitServiceRequest("forge", { machine_type_id: 22, title: "Part", queue_id: 8, file_ids: [17], checkin_mid: 443, name: "Ada" });
-    await fetchServiceStatus("private-token");
+    cacheTenantPublishableKey("other-space", "pk-other");
+    await fetchServiceStatus("forge", "private-token");
     expect(fetchMock.mock.calls.map(([url]) => new URL(String(url), "https://frontend.test").pathname)).toEqual([
       "/api/v1/public/forge/machine-service/uploads", "/api/v1/public/forge/machine-service-requests", "/api/v1/public/machine-service/requests/private-token/status",
     ]);
@@ -37,5 +38,6 @@ describe("uniform public service API", () => {
       { method: "POST", body: { machine_type_id: 22, kind: "stl", filename: "part.stl", queue_id: 8, checkin_mid: 443, name: "Ada" } },
       { method: "POST", body: { machine_type_id: 22, title: "Part", queue_id: 8, file_ids: [17], checkin_mid: 443, name: "Ada" } },
     ]);
+    expect(new Headers(fetchMock.mock.lastCall?.[1]?.headers).get("X-Publishable-Key")).toBe("pk-forge");
   });
 });

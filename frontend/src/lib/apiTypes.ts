@@ -36,6 +36,7 @@ export type TenantBootstrap = {
     base_url: string;
     publishable_key: string;
     inventory_path: string;
+    submission_eligibility_get?: boolean;
   };
 };
 

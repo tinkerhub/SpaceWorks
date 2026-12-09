@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { useSubmissionKey } from "../../../../lib/submissionKey";
 import { Button, CheckboxField, Field, Input, Textarea } from "../../../../components/ui";
 import { useLogMaintenance, type MaintenanceSchedule } from "./maintenanceApi";
 import { useMakerspaceCurrency, withCurrency } from "../../paymentsApi";
@@ -17,6 +18,8 @@ export function MaintenanceLogForm({ makerspaceId, machineId, schedule, onCancel
   onLogged?: () => void;
 }) {
   const notify = useNotify();
+  const submission = useSubmissionKey();
+  const [expectedDue] = useState(schedule?.next_due);
   const [summary, setSummary] = useState(schedule?.description ?? "");
   const [performedAt, setPerformedAt] = useState("");
   const [cost, setCost] = useState("");
@@ -40,7 +43,7 @@ export function MaintenanceLogForm({ makerspaceId, machineId, schedule, onCancel
         <h3 id={headingId} className="text-title text-ink">{schedule ? "Complete scheduled maintenance" : "Log maintenance"}</h3>
         {schedule ? (
           <p className="mt-0.5 text-caption text-ink-muted">
-            {schedule.description} · due {formatDay(schedule.next_due)}. Completing it moves the next due date on by {schedule.interval_days} days.
+            {schedule.description} · due {formatDay(expectedDue ?? schedule.next_due)}. Completing it moves the next due date on by {schedule.interval_days} days.
           </p>
         ) : null}
       </div>
@@ -48,20 +51,22 @@ export function MaintenanceLogForm({ makerspaceId, machineId, schedule, onCancel
         className="grid gap-3 sm:grid-cols-2"
         onSubmit={(event) => {
           event.preventDefault();
-          log.mutate({
+          if (log.isPending) return;
+          const payload = {
             summary: summary.trim(),
             performed_at: performedAt ? new Date(performedAt).toISOString() : undefined,
             cost: cost.trim() || null,
             parts_note: partsNote.trim(),
             set_idle: setIdle,
-            ...(schedule ? { schedule_id: schedule.id } : {}),
-          }, {
+            ...(schedule ? { schedule_id: schedule.id, expected_due: expectedDue } : {}),
+          };
+          log.mutate({ ...payload, idempotency_key: submission.forPayload([makerspaceId, machineId], payload) }, {
             onSuccess: () => {
+              submission.clear();
               notify.success(schedule ? "Scheduled maintenance completed" : "Maintenance logged");
               if (!schedule) reset();
               onLogged?.();
             },
-            onError: (error) => notify.failure(schedule ? "Couldn't complete the maintenance." : "Couldn't log maintenance.", error),
           });
         }}
       >

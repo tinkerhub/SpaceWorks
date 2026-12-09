@@ -62,7 +62,10 @@ class TenantDumpCatalogError(AssertionError):
 # validate_catalog passed every model/table/field disposition before pinning this digest.
 # Reviewed B1 expected-installation fields and deployment-only ModulePurgeReceipt;
 # all model/table/field classifications validated before pinning this whole graph.
-CATALOG_SCHEMA_SHA256 = "eec345394bb1846b90dbaab14451ec22393730802b5b51cccd763a86139fb6ec"
+# Hardware request and check-in identity roster bindings are reset on tenant import.
+# Reviewed scan snapshots, service review/replay, late refunds, document deletion
+# and procurement receipt balances against the merged model graph.
+CATALOG_SCHEMA_SHA256 = "2d5da68c69dcf8f0367eeb50d32df7a26b538a64957cf96fbf8a6ee5c5699a1d"
 
 
 def catalog_models(apps_registry=apps):

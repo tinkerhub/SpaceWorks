@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from django import forms
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
@@ -18,6 +20,7 @@ def visible_makerspaces():
 
 
 class StockTransferAdminForm(forms.Form):
+    idempotency_key = forms.UUIDField(required=False, initial=uuid4, widget=forms.HiddenInput)
     source_makerspace = forms.ModelChoiceField(queryset=Makerspace.objects.none())
     destination_makerspace = forms.ModelChoiceField(
         queryset=Makerspace.objects.none(),
@@ -86,6 +89,7 @@ class StockTransferAdminForm(forms.Form):
             ),
             "destination_makerspace_id": destination.id,
             "reason": data["reason"],
+            "idempotency_key": data["idempotency_key"],
             "lines": [{"product_id": data["product"].id, "quantity": data["quantity"]}],
         }
 

@@ -51,6 +51,10 @@ _ROUTE_DEFINITIONS = (
         "public-machine-service-request-submit", _WRITE, PUBLIC_WRITE_SCOPES,
         TARGET_TENANT_SLUG, False, True,
     ),
+    (
+        "public-machine-service-request-eligibility", _READ, PUBLIC_READ_SCOPES,
+        TARGET_TENANT_SLUG, False, False,
+    ),
     ("public-machine-service-types", _READ, PUBLIC_READ_SCOPES, TARGET_TENANT_SLUG, False, False),
     ("public-machine-service-upload", _WRITE, PUBLIC_WRITE_SCOPES, TARGET_TENANT_SLUG, False, False),
     ("public-machine-service-status", _READ, PUBLIC_READ_SCOPES, TARGET_TENANT_TOKEN, False, False),
@@ -72,6 +76,7 @@ _ROUTE_DEFINITIONS = (
     ("public-bookable-space-list", _READ, PUBLIC_READ_SCOPES, TARGET_TENANT_SLUG, False, True),
     ("public-space-availability", _READ, PUBLIC_READ_SCOPES, TARGET_TENANT_SLUG, False, True),
     ("public-booking-submit", _WRITE, PUBLIC_WRITE_SCOPES, TARGET_TENANT_SLUG, False, True),
+    ("public-booking-eligibility", _READ, PUBLIC_READ_SCOPES, TARGET_TENANT_SLUG, False, False),
     ("presence-start", _WRITE, PUBLIC_WRITE_SCOPES, TARGET_TENANT_SLUG, False, True),
     ("presence-current", _READ, PUBLIC_READ_SCOPES, TARGET_TENANT_SLUG, False, True),
     ("presence-end", _WRITE, PUBLIC_WRITE_SCOPES, TARGET_TENANT_SLUG, False, True),
@@ -86,6 +91,7 @@ _ROUTE_DEFINITIONS = (
         "checkin:lookup", _WRITE, PUBLIC_READ_SCOPES,
         TARGET_TENANT_SLUG, False, False,
     ),
+    ("checkin:history", _WRITE, PUBLIC_READ_SCOPES, TARGET_TENANT_SLUG, False, False),
     (
         "hardware_requests:public-tool-evidence-url", _WRITE, PUBLIC_WRITE_SCOPES,
         TARGET_TENANT_SLUG, False, True,
@@ -93,6 +99,10 @@ _ROUTE_DEFINITIONS = (
     (
         "hardware_requests:public-tool-checkout", _WRITE, PUBLIC_WRITE_SCOPES,
         TARGET_TENANT_SLUG, False, True,
+    ),
+    (
+        "hardware_requests:public-tool-return-access", _READ, PUBLIC_READ_SCOPES,
+        TARGET_TENANT_SLUG, False, False,
     ),
     (
         "hardware_requests:public-tool-return", _WRITE, PUBLIC_WRITE_SCOPES,

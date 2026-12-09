@@ -8,6 +8,7 @@ import type { AuthAction, useAuthActionOwner } from "../auth/useAuthActionOwner"
 import { saveRequestCapability, type CapabilityOutcome } from "../requests/requestCapabilities";
 import { invalidatePublicInventory } from "../staff/queryInvalidation";
 import { submitPublicRequest, type CheckinMatch } from "./api";
+import { borrowCartProblem, MAX_REQUEST_PURPOSE_LENGTH } from "./borrowRequestLimits";
 import { BorrowRequestCard } from "./BorrowRequestCard";
 import type { DeskIdentity } from "./PublicRequestHeader";
 import { StartPresenceAction } from "./StartPresenceAction";
@@ -29,7 +30,7 @@ type Props = {
 type Submission = {
   slug: string;
   body: Parameters<typeof submitPublicRequest>[1];
-  key?: string;
+  key: string;
   action: AuthAction;
   items: RequestCartItem[];
   tokenOnly: boolean;
@@ -61,6 +62,7 @@ export function PublicBorrowRequestForm({
       if (!owner.isCurrent(input.action)) return;
       const persistence = response.public_token ? saveRequestCapability(input.slug, "hardware", response.public_token) : undefined;
       invalidatePublicInventory(queryClient, input.slug);
+      if (!input.tokenOnly) void queryClient.invalidateQueries({ queryKey: ["my-requests", input.slug] });
       onClear(input.items);
       attempt.current = null;
       onComplete(response, input.tokenOnly, persistence);
@@ -84,9 +86,10 @@ export function PublicBorrowRequestForm({
   // The operator switched between "anyone" and "checked in" while this form was open: the
   // fields it shows belong to the old mode, so the only fix is a fresh page.
   const modeChanged = view?.code === "request_mode_changed" && !view.pending;
-  const canSubmit = ready && draft.requestedFor.trim().length > 0 && items.length > 0 &&
+  const cartProblem = borrowCartProblem(items);
+  const canSubmit = ready && draft.requestedFor.trim().length <= MAX_REQUEST_PURPOSE_LENGTH && items.length > 0 && !cartProblem &&
     (!accountLess || Boolean(draft.contactName.trim() && draft.contactEmail.trim())) &&
-    (!checkedIn || confirmed !== null) && !pending;
+    (!checkedIn || confirmed !== null) && !pending && !modeChanged && !presenceRequired;
 
   function edit(field: keyof typeof draft, value: string) {
     if (!owner.isContextCurrent() || owner.isPending()) return;
@@ -111,7 +114,7 @@ export function PublicBorrowRequestForm({
     const submittedAttempt = previous?.fingerprint === fingerprint ? previous : { fingerprint, key: newKey() };
     attempt.current = submittedAttempt;
     const input: Submission = {
-      slug, body, action, key: accountLess || checkedIn ? submittedAttempt.key : undefined,
+      slug, body, action, key: submittedAttempt.key,
       items: items.map((item) => ({ ...item })), tokenOnly: accountLess || checkedIn,
     };
     onNewDraft();
@@ -123,7 +126,7 @@ export function PublicBorrowRequestForm({
   return (
     <BorrowRequestCard
       canSubmit={canSubmit} items={items} requestedFor={draft.requestedFor}
-      submitError={presenceRequired ? undefined : view?.error} submitPending={pending} submitted={false}
+      submitError={cartProblem ?? (presenceRequired ? undefined : view?.error)} submitPending={pending} submitted={false}
       submitErrorAction={presenceRequired
         ? <StartPresenceAction slug={slug} onStarted={() => setView(null)} />
         : modeChanged ? <Button variant="secondary" size="sm" onClick={() => window.location.reload()}>Reload</Button> : undefined}

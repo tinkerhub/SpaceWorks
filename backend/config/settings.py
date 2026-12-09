@@ -697,6 +697,7 @@ CORS_ALLOWED_ORIGINS = env.list(
 )
 CORS_ALLOW_HEADERS = (
     *default_headers,
+    "if-match",
     "x-client-id",
     "x-nonce",
     "x-signature",
@@ -708,6 +709,7 @@ CORS_ALLOW_HEADERS = (
     # deployment (SPA on another origin) failed the preflight, so no visitor could submit.
     "idempotency-key",
 )
+CORS_EXPOSE_HEADERS = ["ETag", "Retry-After"]
 CORS_ALLOW_CREDENTIALS = True
 
 HMAC_CLIENT_ID = env("HMAC_CLIENT_ID", default="")
@@ -882,6 +884,10 @@ REST_FRAMEWORK = {
             "THROTTLE_CHECKIN_LOOKUP_IP_HOUR",
             default="60/hour",
         ),
+        "checkin_history_ip_burst": env("THROTTLE_CHECKIN_HISTORY_IP_BURST", default="10/min"),
+        "checkin_history_ip_hour": env("THROTTLE_CHECKIN_HISTORY_IP_HOUR", default="60/hour"),
+        "checkin_history_member": env("THROTTLE_CHECKIN_HISTORY_MEMBER", default="30/hour"),
+        "checkin_history_mid": env("THROTTLE_CHECKIN_HISTORY_MID", default="20/hour"),
         "checkin_mid": env("THROTTLE_CHECKIN_MID", default="20/hour"),
         "checkin_mid_upload": env("THROTTLE_CHECKIN_MID_UPLOAD", default="60/hour"),
         "print_request_submit": env("THROTTLE_PRINT_REQUEST_SUBMIT", default="10/min"),
@@ -1088,8 +1094,9 @@ SPECTACULAR_SETTINGS = {
     # `tests/test_version_consistency.py`. It cannot simply READ that file: the backend
     # image is built with `context: ./backend`, so the repo root is outside the build
     # context and the file does not exist inside the container.
-    "VERSION": "1.0.0",
+    "VERSION": "1.0.1",
     "ENUM_NAME_OVERRIDES": {
+        "MachineServiceRequestStatusEnum": "apps.machines.models.MachineServiceRequest.Status",
         "QrPrintBatchStatusEnum": [
             ("draft", "Draft"),
             ("printed", "Printed"),

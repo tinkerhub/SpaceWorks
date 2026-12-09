@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Button, Dialog, ErrorText, useToast } from "../../../components/ui";
+import { useSubmissionKey } from "../../../lib/submissionKey";
 import { staffRequest } from "../../../lib/api";
 import { invalidateInventoryViews, invalidatePrintingViews } from "../queryInvalidation";
-import type { Machine } from "../machinesApi";
+import { isBuiltinPrinterType, type Machine, type MachineType } from "../machinesApi";
 import {
   HardwareMoveForm,
   PrintingMoveForm,
@@ -12,11 +13,11 @@ import {
   type HardwareForm,
   type PrintingForm,
 } from "./ProcurementMoveForms";
-import type { ToBuyItem } from "./ProcurementPanelRows";
+import { outstandingInventoryQuantity, type ToBuyItem } from "./ProcurementPanelRows";
 import { categoryResults, errorText, type CategoryListResponse, type Makerspace, type Product, useStaffGet } from "./shared";
 
 type ListResponse<T> = { results: T[] };
-type PrinterOption = Pick<Machine, "id" | "name">;
+type PrinterOption = Pick<Machine, "id" | "name" | "machine_type">;
 
 export function ProcurementMoveModal({ item, makerspace, onClose, onMoved }: {
   item: ToBuyItem | null;
@@ -27,7 +28,10 @@ export function ProcurementMoveModal({ item, makerspace, onClose, onMoved }: {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const open = Boolean(item);
+  const receipt = useSubmissionKey();
+  const outstanding = item ? outstandingInventoryQuantity(item) : 0;
   const isHardware = item?.kind === "hardware";
+  const splitReceipts = isHardware && item.inventory_received_quantity !== undefined;
   const [hardware, setHardware] = useState<HardwareForm>(() => hardwareDefaults(null));
   const [printing, setPrinting] = useState<PrintingForm>(printingDefaults);
 
@@ -40,13 +44,28 @@ export function ProcurementMoveModal({ item, makerspace, onClose, onMoved }: {
   const categories = useStaffGet<CategoryListResponse>(["categories", makerspace.id], `/admin/makerspace/${makerspace.id}/categories`, open && isHardware);
   const containers = useStaffGet<ListResponse<ContainerOption>>(["containers-all", makerspace.id], `/admin/makerspace/${makerspace.id}/containers?page_size=1000`, open && isHardware);
   const printers = useStaffGet<ListResponse<PrinterOption>>(["printer-machines", makerspace.id], `/admin/makerspace/${makerspace.id}/machines?machine_type=3d_printer`, open && !isHardware);
+  const compatiblePrinters = (printers.data?.results ?? []).filter((printer) =>
+    !item?.machine_type || printer.machine_type?.id === item.machine_type);
+  const legacyTypes = useStaffGet<ListResponse<MachineType> | MachineType[]>(
+    ["procurement-legacy-machine-types", makerspace.id],
+    `/admin/makerspace/${makerspace.id}/machine-types`,
+    open && !isHardware && Boolean(item?.machine_type) && item?.can_create_printer === undefined,
+  );
+  const machineTypes = Array.isArray(legacyTypes.data) ? legacyTypes.data : legacyTypes.data?.results;
+  const canCreatePrinter = item?.can_create_printer ?? (!item?.machine_type
+    || isBuiltinPrinterType(machineTypes?.find(({ id }) => id === item.machine_type)));
 
   const moveHardware = useMutation({
     mutationFn: () => {
       if (!item) return Promise.reject(new Error("Select an item first."));
-      return staffRequest(`/procurement/to-buy/${item.id}/move-to-inventory`, { method: "POST", body: JSON.stringify(hardwarePayload(hardware)) });
+      const payload = hardwarePayload(hardware);
+      return staffRequest(`/procurement/to-buy/${item.id}/move-to-inventory`, {
+        method: "POST",
+        body: JSON.stringify(splitReceipts ? { ...payload, idempotency_key: receipt.forPayload([makerspace.id, item.id], payload) } : payload),
+      });
     },
     onSuccess: () => {
+      receipt.clear();
       invalidateInventoryViews(queryClient, makerspace.id, makerspace.slug);
       queryClient.invalidateQueries({ queryKey: ["procurement", makerspace.id] });
       showToast(`${item?.name ?? "Item"} moved to inventory.`, { tone: "success" });
@@ -80,14 +99,16 @@ export function ProcurementMoveModal({ item, makerspace, onClose, onMoved }: {
 
   const pending = moveHardware.isPending || movePrinting.isPending;
   const error = moveHardware.error ?? movePrinting.error;
-  const canSubmit = isHardware ? canSubmitHardware(hardware) : canSubmitPrinting(printing);
+  const canSubmit = isHardware ? canSubmitHardware(hardware, splitReceipts ? outstanding : undefined)
+    : canSubmitPrinting(printing) && (printing.target === "printer" ? canCreatePrinter
+      : !printing.printerId || compatiblePrinters.some(({ id }) => id === Number(printing.printerId)));
 
   return (
     <Dialog
       open={open}
       onClose={() => { if (!pending) onClose(); }}
       title={item?.kind === "printing" ? "Move to printing" : "Move to inventory"}
-      description={item ? `${item.name} · received quantity ${item.quantity}` : undefined}
+      description={item ? `${item.name} · ${splitReceipts ? `${outstanding} outstanding of ${item.quantity} ordered` : `${item.quantity} received`}` : undefined}
       size="lg"
       footer={(
         <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
@@ -98,9 +119,9 @@ export function ProcurementMoveModal({ item, makerspace, onClose, onMoved }: {
     >
       <div className="grid gap-4">
         {item?.kind === "hardware" ? (
-          <HardwareMoveForm form={hardware} setForm={setHardware} products={products.data?.results ?? []} categories={categoryResults(categories.data)} containers={containers.data?.results ?? []} />
+          <HardwareMoveForm remaining={splitReceipts ? outstanding : undefined} fixedProductId={item.inventory_received_quantity ? item.resulting_product : null} form={hardware} setForm={setHardware} products={products.data?.results ?? []} categories={categoryResults(categories.data)} containers={containers.data?.results ?? []} />
         ) : (
-          <PrintingMoveForm form={printing} setForm={setPrinting} printers={printers.data?.results ?? []} />
+          <PrintingMoveForm form={printing} setForm={setPrinting} printers={compatiblePrinters} canCreatePrinter={canCreatePrinter} />
         )}
         {error ? <ErrorText message={errorText(error, "Couldn't move item.")} /> : null}
       </div>
@@ -110,9 +131,9 @@ export function ProcurementMoveModal({ item, makerspace, onClose, onMoved }: {
 
 function hardwareDefaults(item: ToBuyItem | null): HardwareForm {
   return {
-    mode: "create",
-    quantity: String(item?.quantity ?? 1),
-    productId: "",
+    mode: item?.inventory_received_quantity ? "topup" : "create",
+    quantity: String(item ? outstandingInventoryQuantity(item) : 1),
+    productId: item?.inventory_received_quantity && item.resulting_product ? String(item.resulting_product) : "",
     name: item?.name ?? "",
     description: "",
     category: "",
@@ -141,10 +162,10 @@ function printingDefaults(): PrintingForm {
 }
 
 function hardwarePayload(form: HardwareForm) {
-  if (form.mode === "topup") return { mode: "topup", product_id: Number(form.productId), quantity: Number(form.quantity) || 1 };
+  if (form.mode === "topup") return { mode: "topup", product_id: Number(form.productId), quantity: Number(form.quantity) };
   return {
     mode: "create",
-    quantity: Number(form.quantity) || 1,
+    quantity: Number(form.quantity),
     name: form.name.trim(),
     description: form.description,
     category: form.category ? Number(form.category) : null,
@@ -173,13 +194,16 @@ function printingPayload(form: PrintingForm) {
   };
 }
 
-function canSubmitHardware(form: HardwareForm) {
-  if (Number(form.quantity) < 1) return false;
+function canSubmitHardware(form: HardwareForm, outstanding?: number) {
+  const quantity = Number(form.quantity);
+  if (!Number.isInteger(quantity) || quantity < 1 || (outstanding !== undefined && quantity > outstanding)) return false;
   if (form.mode === "topup") return Boolean(form.productId);
   return Boolean(form.name.trim());
 }
 
 function canSubmitPrinting(form: PrintingForm) {
-  if (form.target === "printer") return Boolean(form.printerName.trim());
-  return Boolean(form.material.trim()) && Number(form.initialWeight) >= 0 && Number(form.remainingWeight) >= 0;
+  if (form.target === "printer") return Boolean(form.printerName.trim() && form.printerModel.trim());
+  return Boolean(form.material.trim() && form.initialWeight.trim() && form.remainingWeight.trim())
+    && Number(form.initialWeight) >= 0 && Number(form.remainingWeight) >= 0
+    && Number(form.remainingWeight) <= Number(form.initialWeight);
 }

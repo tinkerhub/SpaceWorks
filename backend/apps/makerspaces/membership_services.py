@@ -1,10 +1,8 @@
 """Audited, locked lifecycle changes for makerspace memberships."""
 
 from django.db import IntegrityError, transaction
-from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from apps.accounts import rbac
 from apps.accounts.models import User
 from apps.audit import services as audit
 from apps.makerspaces import role_services
@@ -13,6 +11,7 @@ from apps.makerspaces.membership_activation import (
     is_community_request,
     require_membership_module,
 )
+from apps.makerspaces.membership_revocation import revoke_membership, revoke_request  # noqa: F401
 from apps.makerspaces.membership_rejoin import refuse_join_while_invited, require_invitation_claimed, staff_revoked
 from apps.makerspaces.membership_verification import (
     set_can_refer,
@@ -92,7 +91,7 @@ def request_membership(user, makerspace):
     if not _eligible_user(user):
         raise ValidationError({"detail": "An active account with a verified email is required."})
     with transaction.atomic():
-        makerspace = Makerspace.objects.select_for_update().get(pk=makerspace.pk)
+        makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace.pk)
         require_membership_module(makerspace)
         if makerspace.membership_policy == Makerspace.MembershipPolicy.INVITE_ONLY:
             raise ValidationError({"detail": "This makerspace is invite-only."})
@@ -128,7 +127,7 @@ def invite_membership(actor, makerspace, invite_email, assigned_role):
     if not email:
         raise ValidationError({"invite_email": "An email address is required."})
     with transaction.atomic():
-        makerspace = Makerspace.objects.select_for_update().get(pk=makerspace.pk)
+        makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace.pk)
         role = MakerspaceRole.objects.select_for_update().get(pk=assigned_role.pk)
         if role.makerspace_id != makerspace.pk:
             raise ValidationError({"role_id": "Role must belong to this makerspace."})
@@ -158,7 +157,7 @@ def refer_membership(actor, makerspace, invite_email):
     if not email:
         raise ValidationError({"invite_email": "An email address is required."})
     with transaction.atomic():
-        makerspace = Makerspace.objects.select_for_update().get(pk=makerspace.pk)
+        makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace.pk)
         actor_membership = MakerspaceMembership.objects.select_for_update().filter(
             makerspace=makerspace, user=actor, status="active"
         ).first()
@@ -201,12 +200,6 @@ def claim_invitation(user, request_id):
         raise ValidationError({"detail": "Invitation is not claimable."})
     if not user.email or request.invite_email != normalized_email(user.email):
         raise PermissionDenied()
-    # A peer referral must not undo a staff revocation: claimed, then waits for approval.
-    if request.auto_activate_on_claim and not staff_revoked(request.makerspace, user):
-        if not _eligible_user(user):
-            raise ValidationError({"detail": "An active account with a verified email is required."})
-        return _activate_membership(user, request.makerspace, user, _member_role(request.makerspace),
-                                    request=request, source="referral")
     return _activate_membership(user, request.makerspace, user, request.assigned_role,
                                 request=request, source="claim")
 
@@ -214,7 +207,7 @@ def claim_invitation(user, request_id):
 def approve_request(actor, request, assigned_role):
     request = MembershipRequest.objects.select_related("makerspace", "user").get(pk=request.pk)
     with transaction.atomic():
-        makerspace = Makerspace.objects.select_for_update().get(pk=request.makerspace_id)
+        makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=request.makerspace_id)
         request = MembershipRequest.objects.select_for_update(of=("self",)).select_related("user").get(pk=request.pk)
         if request.state not in (MembershipRequest.State.REQUESTED, MembershipRequest.State.INVITED):
             raise ValidationError({"detail": "This membership request is no longer open."})
@@ -222,7 +215,10 @@ def approve_request(actor, request, assigned_role):
         require_invitation_claimed(request)
         if not _approvable_user(request.user):
             raise ValidationError({"detail": "The invited member needs an active account."})
-        if assigned_role.makerspace_id != makerspace.pk:
+        assigned_role = MakerspaceRole.objects.select_for_update().filter(
+            pk=assigned_role.pk, makerspace=makerspace,
+        ).first()
+        if assigned_role is None:
             raise ValidationError({"role_id": "Role must belong to this makerspace."})
         existing = MakerspaceMembership.objects.select_for_update().filter(
             makerspace=makerspace, user=request.user
@@ -232,66 +228,6 @@ def approve_request(actor, request, assigned_role):
                                     request=request, source="approval")
 
 
-def revoke_membership(actor, membership, reason=""):
-    with transaction.atomic():
-        makerspace = Makerspace.objects.select_for_update().get(pk=membership.makerspace_id)
-        membership = MakerspaceMembership.objects.select_for_update().get(pk=membership.pk)
-        actor_is_superadmin = actor.is_superuser or actor.role == User.Role.SUPERADMIN
-        if not actor_is_superadmin and rbac.Action.MANAGE_MAKERSPACE in rbac.actions_for_membership(membership):
-            raise PermissionDenied("Only a superadmin can revoke a makerspace manager.")
-        changed = membership.status != "revoked"
-        if changed:
-            membership.status = "revoked"
-            membership.revoked_at = timezone.now()
-            membership.revoked_by = actor
-            membership.revocation_reason = reason or ""
-        membership.can_refer = False
-        membership.can_verify = False
-        membership.save()
-        if changed:
-            audit.record(actor, "membership.revoked", makerspace=makerspace, target=membership,
-                         meta={"reason": membership.revocation_reason})
-            from apps.makerspaces.membership_payments import cancel_for_membership
-
-            cancel_for_membership(membership, actor)
-        from apps.presence.services import end_sessions_for_membership
-        end_sessions_for_membership(actor, membership)
-        MembershipRequest.objects.filter(makerspace=makerspace, user=membership.user,
-                                         state__in=["requested", "invited"]).update(
-            state=MembershipRequest.State.REVOKED, decided_by=actor, decided_at=timezone.now()
-        )
-        return membership
-
-
-def revoke_request(actor, request, reason=""):
-    request = MembershipRequest.objects.select_related("makerspace").get(pk=request.pk)
-    with transaction.atomic():
-        makerspace = Makerspace.objects.select_for_update().get(pk=request.makerspace_id)
-        request = MembershipRequest.objects.select_for_update().get(pk=request.pk)
-        if is_community_request(request, request.assigned_role):
-            require_membership_module(makerspace)
-        if request.state == MembershipRequest.State.REVOKED:
-            # Already closed: a repeat (double-click, stale tab) changes nothing, so it
-            # must not append a second `membership.revoked` entry for the same row.
-            return request
-        if request.state == MembershipRequest.State.ACTIVE and request.user_id:
-            membership = MakerspaceMembership.objects.filter(makerspace=makerspace, user=request.user).first()
-            if membership:
-                return revoke_membership(actor, membership, reason)
-        request.state = MembershipRequest.State.REVOKED
-        request.decided_by = actor
-        request.decided_at = timezone.now()
-        request.decision_note = reason or request.decision_note
-        request.save()
-        audit.record(actor, "membership.revoked", makerspace=makerspace, target=request)
-        return request
-
-
 def change_role(actor, membership, assigned_role):
-    if membership.status != "active":
-        raise ValidationError({"detail": "Only active memberships can change role."})
-    changed = role_services.assign_role(makerspace=membership.makerspace, actor=actor,
-                                        membership=membership, role=assigned_role)
-    audit.record(actor, "membership.role_changed", makerspace=changed.makerspace, target=changed,
-                 meta={"role_id": assigned_role.id})
-    return changed
+    return role_services.assign_role(makerspace=membership.makerspace, actor=actor,
+                                     membership=membership, role=assigned_role)

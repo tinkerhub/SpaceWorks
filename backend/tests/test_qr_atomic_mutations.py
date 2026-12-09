@@ -111,5 +111,7 @@ def test_creation_http_guard_refusals_do_not_mint_rows(qr_lab, operation, denial
         qr_lab.home.save(update_fields=["superadmin_access_enabled"])
     before = snapshot()
     response = mutate(qr_lab, operation, obj)
-    assert response.status_code == (403 if denial in {"origin", "suspended"} else 404)
+    assert response.status_code == {"origin": 403, "suspended": 401}.get(denial, 404)
+    if denial == "suspended":
+        assert response.data == {"detail": "Account access is suspended."}
     assert snapshot() == before

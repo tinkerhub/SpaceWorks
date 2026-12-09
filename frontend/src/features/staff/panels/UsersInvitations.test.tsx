@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { StaffAuthUser } from "../../../lib/api";
@@ -82,7 +83,34 @@ describe("Users staff invitations", () => {
       "/admin/membership-requests/40/approve",
       { method: "POST", body: JSON.stringify({ role_id: 4 }) },
     ));
-    expect(staffRequest).toHaveBeenCalledWith("/admin/membership-requests?makerspace_id=1&state=invited");
+    expect(staffRequest).toHaveBeenCalledWith("/admin/membership-requests?makerspace_id=1&state=invited&page=1&page_size=24");
+  });
+
+  it.each([
+    ["Approve", "approve"],
+    ["Withdraw", "revoke"],
+  ])("can %s an invitation on the second page", async (action, endpoint) => {
+    const pointer = userEvent.setup();
+    const request = staffRequest.getMockImplementation()!;
+    staffRequest.mockImplementation((path: string) => {
+      if (path.includes("state=invited")) {
+        const page = new URL(path, "https://api.example").searchParams.get("page");
+        return Promise.resolve({
+          count: 25, next: page === "1" ? "page=2" : null,
+          previous: page === "2" ? "page=1" : null, results: page === "2" ? [invitations[0]] : [invitations[1]],
+        });
+      }
+      return request(path);
+    });
+    renderUsers(["staff_admin", "member_accounts"]);
+    await pointer.click(await screen.findByRole("tab", { name: "Invitations" }));
+    await screen.findByText("later@x.io");
+    await pointer.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("ready@x.io");
+    await pointer.click(screen.getByRole("button", { name: action }));
+    await waitFor(() => expect(staffRequest).toHaveBeenCalledWith(
+      `/admin/membership-requests/40/${endpoint}`, expect.objectContaining({ method: "POST" }),
+    ));
   });
 });
 

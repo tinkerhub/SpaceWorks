@@ -4,6 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.audit.models import AuditLog
@@ -14,6 +15,7 @@ from apps.events.models import Event, EventRegistration
 from apps.hardware_requests.models import HardwareRequest, PublicToolLoan
 from apps.inventory.models import InventoryProduct
 from apps.machines.models import Machine, MachineServiceRequest, MachineType
+from apps.makerspaces.models import Makerspace
 from apps.payments.models import MakerspacePaymentSettings, Payment
 from apps.presence.models import PresenceSession
 from tests.accounts.claim_helpers_p7 import redeemed_claim, start_claim_presence
@@ -164,6 +166,33 @@ def test_claim_creates_a_public_booking():
     assert response.status_code == 201, response.data
     assert Booking.objects.get().member == harness.member
     claim_audit(harness, "booking.created")
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+def test_claim_checks_booking_eligibility_only_in_its_own_makerspace(method):
+    harness = redeemed_claim("booking-eligibility")
+    start_claim_presence(harness)
+    room = BookableSpace.objects.create(makerspace=harness.space, name="Claim room", is_public=True)
+    foreign = Makerspace.objects.create(name="Foreign", slug="foreign-booking-eligibility")
+    foreign_room = BookableSpace.objects.create(makerspace=foreign, name="Foreign room", is_public=True)
+    audits = AuditLog.objects.count()
+
+    url = reverse("public-booking-eligibility", args=[harness.space.slug, room.public_token])
+    allowed = harness.claim_client.generic(method, url)
+    assert allowed.status_code == 200, allowed.data
+    assert allowed["Cache-Control"] == "private, no-store"
+    if method == "GET":
+        assert allowed.data == {"eligible": True}
+    else:
+        assert allowed.content == b""
+
+    for slug in (foreign.slug, harness.space.slug):
+        url = reverse("public-booking-eligibility", args=[slug, foreign_room.public_token])
+        forbidden = harness.claim_client.generic(method, url)
+        assert forbidden.status_code == 403, forbidden.data
+        assert forbidden.data == {"detail": "Claim session is not valid for this makerspace."}
+    assert not Booking.objects.exists()
+    assert AuditLog.objects.count() == audits
 
 
 def test_claim_reads_public_events_and_registers_as_the_member():

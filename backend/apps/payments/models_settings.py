@@ -75,6 +75,10 @@ class MakerspacePaymentSettings(models.Model):
         return cls.objects.filter(makerspace=makerspace).first() or cls(makerspace=makerspace)
 
     @property
+    def raw_stripe_credentials_configured(self):
+        return bool(self.stripe_secret_key and self.stripe_webhook_secret)
+
+    @property
     def raw_credentials_configured(self):
         """Whether the SELECTED provider holds every credential it needs.
 
@@ -88,7 +92,7 @@ class MakerspacePaymentSettings(models.Model):
                 and self.razorpay_key_secret
                 and self.razorpay_webhook_secret
             )
-        return bool(self.stripe_secret_key and self.stripe_webhook_secret)
+        return self.raw_stripe_credentials_configured
 
     @property
     def razorpay_key_secret_set(self):

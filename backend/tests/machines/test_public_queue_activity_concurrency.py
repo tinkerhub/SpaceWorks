@@ -6,7 +6,7 @@ import pytest
 from django.db import connection
 
 from apps.audit.models import AuditLog
-from apps.machines import role_scope, service_public_queue, service_workflow_actions
+from apps.machines import role_scope, service_public_queue, service_workflow_start
 from apps.machines.models import Machine, MachineServiceRequest, MachineType, ServiceQueue
 from apps.machines.printer_capabilities import PRINTER_CONFIG
 from apps.machines.service_consumable_pools import create_pool
@@ -35,6 +35,8 @@ def test_public_queue_activity_does_not_deadlock_printer_start(settings, monkeyp
     actor = make_member(f"queue-start-{competitor}-staff", space)
     requester = make_user(f"queue-start-{competitor}-requester")
     target = printer(space)
+    target.is_public = True
+    target.save(update_fields=["is_public"])
     public_queue = ServiceQueue.objects.create(
         makerspace=space, machine_type=machine_type, name="Public Requests",
         is_active=True, capacity=7, allocation_policy="first_idle",
@@ -60,19 +62,17 @@ def test_public_queue_activity_does_not_deadlock_printer_start(settings, monkeyp
     events = AuditLog.objects.filter(makerspace=space)
     before = events.count()
     reached, release = threading.Event(), threading.Event()
-    audit_transition = service_workflow_actions._audit_transition
+    audit_transition = service_workflow_start._audit_transition
 
     def paused_audit(actor, service_request, event, extra=None):
         if service_request.pk == job.pk and event == "assigned":
-            # start() holds the request, queue, printer and pool locks here.
-            # Keep real audit inserts and deferred FK checks inside its atomic
-            # transaction: setup/submit may hold Makerspace FOR UPDATE while
-            # waiting for this queue, blocking start's KEY SHARE at commit.
+            # Start still holds its makerspace, request, queue, printer and pool locks.
+            # Keep the real audit inserts and deferred FK checks inside that transaction.
             reached.set()
             assert release.wait(15), "Timed out waiting to release printer start"
         return audit_transition(actor, service_request, event, extra=extra)
 
-    monkeypatch.setattr(service_workflow_actions, "_audit_transition", paused_audit)
+    monkeypatch.setattr(service_workflow_start, "_audit_transition", paused_audit)
 
     def start_job():
         return start(
@@ -102,7 +102,10 @@ def test_public_queue_activity_does_not_deadlock_printer_start(settings, monkeyp
     assert job.reserved_grams == Decimal("20.00")
     assert pool.remaining_grams == Decimal("80.00")
 
-    state = {"enabled": True, "queue_id": public_queue.pk, "name": "Public Requests"}
+    state = {
+        "enabled": True, "queue_id": public_queue.pk, "name": "Public Requests",
+        "intake_ready": True, "intake_blocker": None,
+    }
     requests = MachineServiceRequest.objects.filter(makerspace=space)
     pending = requests.filter(status=MachineServiceRequest.Status.PENDING)
     if competitor == "setup":
@@ -136,5 +139,10 @@ def test_public_queue_activity_does_not_deadlock_printer_start(settings, monkeyp
     for action in ("accepted", "assigned", "started"):
         event = events.get(action=f"machine_service.{action}")
         assert event.target_id == str(job.pk) and event.actor_id == actor.pk
+    machine_event = events.get(action="machine.status_changed")
+    assert machine_event.target_id == str(target.pk) and machine_event.actor_id == actor.pk
+    assert (machine_event.meta["old"], machine_event.meta["new"], machine_event.meta["request_id"]) == (
+        Machine.Status.IDLE, Machine.Status.RUNNING, job.pk,
+    )
     assert events.filter(action="machine_consumable_pool.reserve").count() == 1
-    assert events.count() == before + 3 + int(competitor == "submit")
+    assert events.count() == before + 4 + int(competitor == "submit")

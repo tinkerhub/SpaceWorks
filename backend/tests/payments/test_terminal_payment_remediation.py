@@ -75,7 +75,7 @@ def paid_event(row, event_id):
     return {
         "id": event_id,
         "type": "payment_intent.succeeded",
-        "data": {"object": {"id": row.stripe_payment_intent_id}},
+        "data": {"object": {"id": row.stripe_payment_intent_id, "amount_received": 1250, "currency": "usd"}},
     }
 
 
@@ -105,10 +105,10 @@ def test_paid_webhook_after_offline_payment_requires_a_refund():
     refund = AuditLog.objects.get(
         action="payment.double_paid_refund_required", target_id=str(row.pk)
     )
-    assert refund.meta == {
-        "stripe_event_id": "evt_paid_after_offline",
-        "prior_status": Payment.Status.PAID_OFFLINE,
-    }
+    assert refund.meta["stripe_event_id"] == "evt_paid_after_offline"
+    assert refund.meta["prior_status"] == Payment.Status.PAID_OFFLINE
+    assert refund.meta["amount"] == "12.50"
+    assert result.late_refund_due_at is not None
 
 
 def test_replayed_terminal_payment_webhook_has_no_second_effect():

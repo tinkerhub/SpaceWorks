@@ -48,7 +48,9 @@ def test_partial_duplicate_lines_release_own_demand_and_preserve_physical_stock(
     for model, rows in retained.items():
         assert list(model.objects.order_by("pk").values()) == rows
     event = AuditLog.objects.get(action="request.cancelled")
-    assert event.meta == {"reason_recorded": True, "previous_box_id": box.pk}
+    assert event.meta["reason_recorded"] is True
+    assert event.meta["previous_box_id"] == box.pk
+    assert [row["released"] for row in event.meta["items"]] == [2, 1]
     assert type(event.meta["previous_box_id"]) is int
 
 

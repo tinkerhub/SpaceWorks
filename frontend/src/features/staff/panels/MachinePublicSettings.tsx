@@ -51,7 +51,11 @@ export function MachinePublicSettings({ machine, makerspaceId }: {
       queryClient.setQueryData<Machine>(machineKeys.detail(machine.id), (current) =>
         current ? { ...current, is_public: isPublic } : current,
       );
-      await queryClient.invalidateQueries({ queryKey: machineKeys.list(makerspaceId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: machineKeys.list(makerspaceId) }),
+        queryClient.invalidateQueries({ queryKey: ['public-machines'] }),
+        queryClient.invalidateQueries({ queryKey: ['public-service-types'] }),
+      ]);
     },
     onError: (error) => notify.failure("Couldn't change the public listing.", error),
   });

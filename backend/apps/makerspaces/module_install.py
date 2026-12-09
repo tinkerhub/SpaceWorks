@@ -16,6 +16,7 @@ from apps.tenant_migration.gate_runtime import boundary_tenant_write
 from apps.makerspaces.module_purge_state import enabling_modules
 
 from apps.audit import services as audit
+from apps.machines.service_request_policy import service_jobs_block_removal
 from apps.makerspaces.capabilities import prune_features, validate_capabilities
 from apps.makerspaces.models import Makerspace
 from apps.makerspaces.module_profiles import MINIMAL, profile_modules
@@ -32,6 +33,11 @@ from apps.makerspaces.module_registry import (
 
 class ModuleInstallError(Exception):
     """A module install/uninstall the caller asked for cannot be performed."""
+
+
+def assert_modules_can_be_removed(makerspace, removed_modules):
+    if service_jobs_block_removal(makerspace, removed_modules):
+        raise ModuleInstallError("Finish jobs in progress and release service reservations before removing this module.")
 
 
 def module_status(makerspace):
@@ -55,7 +61,7 @@ def module_status(makerspace):
     ]
 
 
-def install_module(makerspace, key, actor=None):
+def install_module(makerspace, key, actor=None, *, source=None):
     """Enable `key` and anything it requires. Returns the keys newly added."""
     if key not in BY_KEY:
         raise ModuleInstallError(f"Unknown module {key!r}.")
@@ -75,12 +81,12 @@ def install_module(makerspace, key, actor=None):
         added = sorted(with_dependencies({key}) - before)
         if not added:
             return []
-        _apply(locked, before | set(added), actor)
+        _apply(locked, before | set(added), actor, source=source)
     makerspace.refresh_from_db(fields=["enabled_modules"])
     return added
 
 
-def uninstall_module(makerspace, key, actor=None):
+def uninstall_module(makerspace, key, actor=None, *, source=None):
     """Disable `key`, keeping its data. Refuses core and depended-on modules."""
     if key not in BY_KEY:
         raise ModuleInstallError(f"Unknown module {key!r}.")
@@ -98,7 +104,7 @@ def uninstall_module(makerspace, key, actor=None):
             raise ModuleInstallError(
                 f"{key} is required by {', '.join(blockers)}. Uninstall those first."
             )
-        _apply(locked, before - {key}, actor)
+        _apply(locked, before - {key}, actor, source=source)
     makerspace.refresh_from_db(fields=["enabled_modules"])
     return [key]
 
@@ -125,7 +131,7 @@ def apply_profile(makerspace, profile, actor=None):
     return sorted(keys | unknown)
 
 
-def _apply(locked, modules, actor):
+def _apply(locked, modules, actor, *, source=None):
     before = sorted(set(locked.enabled_modules or []))
     before_features = sorted(set(locked.enabled_features or []))
     # Installing `membership` FORCES account-less requests off inside `Makerspace.save()`
@@ -141,7 +147,8 @@ def _apply(locked, modules, actor):
     canonical_modules, canonical_features = validate_capabilities(
         sorted(modules), kept_features
     )
-    enabling_modules(locked, canonical_modules)
+    assert_modules_can_be_removed(locked, set(before) - set(canonical_modules))
+    enabling_modules(locked, canonical_modules, actor=actor, source=source)
     locked.enabled_modules = canonical_modules
     locked.enabled_features = canonical_features
     locked.save(update_fields=["enabled_modules", "enabled_features"])
@@ -160,6 +167,10 @@ def _apply(locked, modules, actor):
             # when something stops charging.
             "features_dropped_with_modules": dropped_features,
         }
+        if source:
+            meta["source"] = source
+            if actor is None:
+                meta["system_actor"] = "deployment_cli"
         if request_access_changed:
             meta["request_access"] = {
                 "before": before_request_access,

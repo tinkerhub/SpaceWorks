@@ -4,22 +4,26 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
+from rest_framework.exceptions import NotFound
 
 from apps.audit import services as audit
 from apps.bookings import notifications
-from apps.bookings.exceptions import BookingConflict, BookingInvalidTransition
+from apps.bookings.exceptions import (
+    BookingConflict,
+    BookingInvalidTransition,
+    PendingBookingAnswersConflict,
+)
 from apps.bookings.models import BookableSpace, Booking
 from apps.forms_schema.validation import validate_answers
 from apps.makerspaces import limits
 from apps.makerspaces.guards import require_module_locked
+from apps.makerspaces.models import Makerspace
 
 
 def _locked_space(space_id):
-    return (
-        BookableSpace.objects.select_for_update()
-        .select_related('makerspace')
-        .get(pk=space_id)
-    )
+    space = BookableSpace.objects.select_for_update().get(pk=space_id)
+    space.makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=space.makerspace_id)
+    return space
 
 
 def _validate(booking):
@@ -44,6 +48,10 @@ def _audit(space, actor, action, target, meta=None):
     )
 
 
+def _answer_values(snapshot):
+    return {answer["id"]: answer["value"] for answer in (snapshot or {}).get("answers", [])}
+
+
 def _refresh(instance):
     instance.refresh_from_db()
     return instance
@@ -52,13 +60,15 @@ def _refresh(instance):
 @transaction.atomic
 def create_booking(
     space, *, starts_at, ends_at, member=None, name=None, email=None, phone=None,
-    custom_answers=None, note='', actor=None,
+    custom_answers=None, note='', actor=None, public_submission=False,
 ):
     from apps.bookings.services_rules import enforce_booking_rules
     from apps.encryption.write_fence import assert_mapped_write_allowed
 
     assert_mapped_write_allowed(space.makerspace_id)
     locked_space = _locked_space(space.pk)
+    if public_submission and not (locked_space.is_public and locked_space.is_active):
+        raise NotFound('Space not found.')
     if not locked_space.is_active:
         raise BookingInvalidTransition('Inactive spaces cannot accept bookings.')
 
@@ -92,7 +102,16 @@ def create_booking(
     booking.custom_answers = validate_answers(
         locked_space.custom_form, custom_answers
     )
-    require_module_locked(locked_space.makerspace, 'bookings')
+    require_module_locked(locked_space.makerspace, 'bookings', no_key=True)
+    if public_submission and member is not None and status == Booking.Status.PENDING:
+        existing = Booking.objects.filter(
+            space=locked_space, member=member, status=Booking.Status.PENDING,
+            starts_at=starts_at, ends_at=ends_at,
+        ).first()
+        if existing is not None:
+            if _answer_values(existing.custom_answers) != _answer_values(booking.custom_answers):
+                raise PendingBookingAnswersConflict()
+            return existing
     limits.check_quota(locked_space.makerspace, 'bookings', adding=1)
     if status == Booking.Status.CONFIRMED and _confirmed_overlap(
         locked_space, starts_at, ends_at
@@ -105,7 +124,13 @@ def create_booking(
         actor,
         'booking.created',
         booking,
-        {'booking_id': booking.pk, 'status': status},
+        {
+            'booking_id': booking.pk,
+            'space_id': locked_space.pk,
+            'before': None,
+            'after': {'status': status, 'starts_at': starts_at.isoformat(), 'ends_at': ends_at.isoformat()},
+            'status': status,
+        },
     )
     notifications.notify_booking_status(booking, 'created')
     if status == Booking.Status.CONFIRMED:

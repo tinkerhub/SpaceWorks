@@ -1,9 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ImageIcon } from "lucide-react";
 
 import { Button, Chip, DetailDrawer, ErrorBlock, SectionHeading, type StatusTone } from "../../../components/ui";
 import { StatusStepper } from "../../../components/ui/StatusStepper";
 import { staffRequest } from "../../../lib/api";
+import { useAuthActionOwner, type AuthAction } from "../../auth/useAuthActionOwner";
+import { httpUrl } from "./machine/machineUi";
 import { evidenceErrorText } from "../evidenceUi";
 import type { HardwareRequest, RequestItem } from "./Queues";
 import { ArchivedItemChip } from "./QueuesArchivedChip";
@@ -16,7 +18,6 @@ import { formatDateTime } from "../../../lib/format";
 type RequestActor = { username: string; role: string };
 type RequestAttributionFields = {
   accepted_by?: RequestActor | null;
-  issued_by?: RequestActor | null;
 };
 
 const REQUEST_STATUS: Record<string, { label: string; tone: StatusTone }> = {
@@ -87,30 +88,43 @@ export function RequestDetailDrawer({ row, canViewAudit, canViewEvidence = true,
   /** Opening a photo needs UPLOAD_EVIDENCE; without it the buttons would only fail. */
   canViewEvidence?: boolean;
 }) {
-  const [evidenceError, setEvidenceError] = useState("");
-  const [opening, setOpening] = useState<number | null>(null);
+  const returnIds = row?.return_evidence_ids ?? [];
+  const evidenceOwner = useAuthActionOwner(`${row?.id}:${canViewEvidence}:${row?.issue_evidence_id}:${returnIds.join(",")}`);
+  const [evidence, setEvidence] = useState<{ action: AuthAction; id: number; url?: string; error?: string }>();
+  const currentEvidence = evidence && evidenceOwner.isCurrent(evidence.action) ? evidence : undefined;
 
-  useEffect(() => {
-    setEvidenceError("");
-    setOpening(null);
-  }, [row?.id]);
-
-  // Evidence object keys are never exposed; fetch a short-lived signed URL on click and open it.
-  const openEvidence = async (evidenceId: number) => {
-    setEvidenceError("");
-    setOpening(evidenceId);
+  const fetchEvidenceLink = async (id: number) => {
+    if (!canViewEvidence || !row || !evidenceOwner.isIntentCurrent()) return;
+    const action = evidenceOwner.begin();
+    if (!action) return;
+    setEvidence({ action, id });
     try {
-      const res = await staffRequest<{ url: string }>(`/admin/evidence/${evidenceId}`);
-      window.open(res.url, "_blank", "noopener");
+      const result = await staffRequest<{ url: string }>(`/admin/evidence/${id}`);
+      const url = httpUrl(result.url);
+      if (!url) throw new Error("The photo link is unavailable. Try fetching it again.");
+      if (evidenceOwner.isCurrent(action)) setEvidence({ action, id, url });
     } catch (error) {
-      setEvidenceError(evidenceErrorText(error));
+      if (evidenceOwner.isCurrent(action)) setEvidence({ action, id, error: evidenceErrorText(error) });
     } finally {
-      setOpening(null);
+      evidenceOwner.finish(action);
     }
   };
 
+  const evidenceButton = (id: number, label: string) => (
+    <div key={id} className="flex flex-wrap gap-2">
+      <Button size="sm" startIcon={<ImageIcon />} loading={evidenceOwner.isPending() && currentEvidence?.id === id}
+        disabled={evidenceOwner.isPending()} onClick={() => void fetchEvidenceLink(id)}>View {label}</Button>
+      {currentEvidence?.id === id && currentEvidence.url ? (
+        <Button asChild size="sm" variant="secondary">
+          <a href={currentEvidence.url} target="_blank" rel="noopener noreferrer" onClick={(event) => {
+            if (!evidenceOwner.isCurrent(currentEvidence.action)) event.preventDefault();
+          }}>Open {label}</a>
+        </Button>
+      ) : null}
+    </div>
+  );
+
   const attributed = row as (HardwareRequest & RequestAttributionFields) | null;
-  const returnIds = row?.return_evidence_ids ?? [];
   const issues = row?.items.filter(hasItemIssues) ?? [];
 
   return (
@@ -158,6 +172,9 @@ export function RequestDetailDrawer({ row, canViewAudit, canViewEvidence = true,
               {row.items.map((item) => (
                 <li key={item.id} className="rounded-lg border border-line px-4 py-3 text-body-ui">
                   <p className="font-semibold text-ink">{item.product_name} <span className="font-normal text-ink-muted">{itemQuantityText(item, row.status)}</span> <ArchivedItemChip item={item} /></p>
+                  {(row.status === "issued" || row.status === "partially_returned" || row.status === "returned" || row.status === "closed_with_issue") && item.accepted_quantity > 0 ? (
+                    <p className="text-caption text-ink-muted">Issued {item.issued_quantity} of {item.accepted_quantity} accepted</p>
+                  ) : null}
                   {item.storage_location ? <p className="text-caption text-ink-muted">Shelf: {item.storage_location}</p> : null}
                 </li>
               ))}
@@ -179,16 +196,10 @@ export function RequestDetailDrawer({ row, canViewAudit, canViewEvidence = true,
             <section className="grid gap-3">
               <SectionHeading as="h3" title="Evidence" />
               <div className="flex flex-wrap gap-2">
-                {row.issue_evidence_id ? (
-                  <Button size="sm" startIcon={<ImageIcon />} loading={opening === row.issue_evidence_id} onClick={() => void openEvidence(row.issue_evidence_id as number)}>View issue photo</Button>
-                ) : null}
-                {returnIds.map((id, index) => (
-                  <Button key={id} size="sm" startIcon={<ImageIcon />} loading={opening === id} onClick={() => void openEvidence(id)}>
-                    View return photo{returnIds.length > 1 ? ` ${index + 1}` : ""}
-                  </Button>
-                ))}
+                {row.issue_evidence_id ? evidenceButton(row.issue_evidence_id, "issue photo") : null}
+                {returnIds.map((id, index) => evidenceButton(id, `return photo${returnIds.length > 1 ? ` ${index + 1}` : ""}`))}
               </div>
-              {evidenceError ? <ErrorBlock error={new Error(evidenceError)} /> : null}
+              {currentEvidence?.error ? <ErrorBlock error={new Error(currentEvidence.error)} /> : null}
             </section>
           ) : null}
           {canViewAudit ? <RequestTimelineBlock requestId={row.id} /> : null}

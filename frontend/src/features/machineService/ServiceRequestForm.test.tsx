@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -198,4 +199,17 @@ describe("uniform service form", () => {
     await waitFor(() => expect(view.onPendingChange).toHaveBeenLastCalledWith(false, admittedAction));
     expect(screen.getByLabelText(/^title$/i)).toBeEnabled();
   });
+});
+
+it("advertises permitted screenshot formats and rejects a bypassed unsupported file before upload", async () => {
+  renderForm(printerType);
+  const user = userEvent.setup({ applyAccept: false });
+  await user.type(screen.getByLabelText(/^title$/i), "Enclosure");
+  const picker = screen.getByLabelText(/estimated print-time screenshots/i);
+  expect(picker).toHaveAttribute("accept", ".png,.pdf");
+  await user.upload(picker, new File(["gif"], "estimate.gif", { type: "image/gif" }));
+  await user.click(screen.getByRole("button", { name: "Send service request" }));
+  expect(await screen.findByText(/not a supported screenshot/)).toBeVisible();
+  expect(presignServiceUpload).not.toHaveBeenCalled();
+  expect(submitServiceRequest).not.toHaveBeenCalled();
 });

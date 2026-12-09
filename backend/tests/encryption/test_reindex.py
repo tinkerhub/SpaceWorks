@@ -49,6 +49,18 @@ def test_verify_only_passes_when_indexes_present():
         call_command("reindex_scoped_pii", makerspace=space.pk, model="hardware_requests.HardwareRequest", verify_only=True)
 
 
+def test_reindex_audits_tenant_checkpoint_without_private_values():
+    space = Makerspace.objects.create(name="Reindex audit", slug="reindex-audit")
+    user = get_user_model().objects.create_user(username="reindex-audit-user")
+    with enabled_encryption():
+        row = _request(space, user, requester_name="Private reindex value")
+        call_command("reindex_scoped_pii", makerspace=space.pk, model="hardware_requests.HardwareRequest")
+    entry = AuditLog.objects.get(action="pii.reindex_batch", makerspace=space)
+    assert entry.meta["checkpoint"] == row.pk
+    assert entry.meta["rows"] == 1
+    assert "Private reindex value" not in str(entry.meta)
+
+
 def test_bind_requires_active_superuser():
     plain = get_user_model().objects.create_user(username="plain")
     with enabled_encryption():

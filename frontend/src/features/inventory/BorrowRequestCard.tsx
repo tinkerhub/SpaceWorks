@@ -1,3 +1,4 @@
+import { MAX_REQUEST_PURPOSE_LENGTH } from "./borrowRequestLimits";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
@@ -155,9 +156,10 @@ export function BorrowRequestCard({
             onChange={(event) => onWebsiteChange?.(event.target.value)}
           />
         </label>
-        <Field label="Request purpose">
+        <Field label="Request purpose" helperText="Optional">
           <Textarea
             disabled={submitPending}
+            maxLength={MAX_REQUEST_PURPOSE_LENGTH}
             placeholder="What do you need these items for?"
             value={requestedFor}
             onChange={(event) => onRequestedForChange(event.target.value)}

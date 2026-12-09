@@ -5,7 +5,8 @@ import { Plus } from "lucide-react";
 import { Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorText, Field, Input, useToast } from "../../../components/ui";
 import type { DataTableColumn } from "../../../components/ui";
 import { staffRequest } from "../../../lib/api";
-import { categoryResults, errorText, Panel, type Category, type CategoryListResponse, type Makerspace, useStaffGet } from "./shared";
+import { categoryResults, errorText, Panel, type Category, type CategoryListResponse, type Makerspace } from "./shared";
+import { useInventoryListPage } from "./InventoryListPage";
 import { invalidatePublicInventory } from "../queryInvalidation";
 import { CategoryGuide, CodeChip } from "./CategoryGuide";
 
@@ -42,7 +43,7 @@ export function Categories({ makerspace }: { makerspace: Makerspace }) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState<CategoryForm>(emptyCategoryForm);
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
-  const categories = useStaffGet<CategoryListResponse>(
+  const categories = useInventoryListPage<Category, CategoryListResponse>(
     ["categories", makerspace.id],
     `/admin/makerspace/${makerspace.id}/categories`,
   );
@@ -222,6 +223,7 @@ export function Categories({ makerspace }: { makerspace: Makerspace }) {
             emptyDescription="Add one above to group inventory on the public page."
           />
         )}
+        {categories.pagination}
       </div>
       <ConfirmDialog
         open={Boolean(deleteTarget)}

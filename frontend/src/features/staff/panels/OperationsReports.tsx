@@ -5,10 +5,12 @@ import { Download } from "lucide-react";
 import { Button, useToast } from "../../../components/ui";
 import { downloadStaffFile } from "../../../lib/api";
 import { moduleEnabled } from "../../../lib/modules";
-import { BarChart, DataState, EmptyReport, ReportCard, ReportTable, StatCards } from "./OperationsReportsParts";
+import { useStaffIdentity } from "../paymentsApi";
+import { DataState, EmptyReport, ReportCard, ScopeGroup } from "./OperationsReportsParts";
 import { OperationsReportsExports, type ExportFormat } from "./OperationsReportsExports";
 import { OperationsReportsFilters } from "./OperationsReportsFilters";
 import { OperationsReportsFablab } from "./OperationsReportsFablab";
+import { InventorySummary, type InventorySummaryData } from "./InventorySummary";
 import { OperationsReportsHardware } from "./OperationsReportsHardware";
 import { OperationsReportsMachineService } from "./OperationsReportsMachineService";
 import { OperationsReportsMembers } from "./OperationsReportsMembers";
@@ -25,12 +27,6 @@ import {
   type ReportKey,
   type SavedReportView,
 } from "./operationsReportsConfig";
-
-type Summary = {
-  products: number; assets: number; active_loans: number;
-  available_quantity: number; issued_quantity: number;
-  damaged_quantity: number; missing_quantity: number;
-};
 
 export function OperationsReports({
   makerspace,
@@ -59,11 +55,12 @@ export function OperationsReports({
   const [grain, setGrain] = useState("day");
   const [selectedReport, setSelectedReport] = useState<ReportKey>("most-lent");
   const [presetName, setPresetName] = useState("");
-  const [savedViews, setSavedViews] = useState<SavedReportView[]>(loadSavedReportViews);
+  const [savedViews, setSavedViews] = useState<Array<SavedReportView & { grain?: string }>>(loadSavedReportViews);
   useEffect(() => {
     window.localStorage.setItem(savedViewsStorageKey, JSON.stringify(savedViews));
   }, [savedViews]);
-  const canAggregate = isSuperadmin && !singleTenantLocked;
+  const identity = useStaffIdentity();
+  const canAggregate = isSuperadmin && !singleTenantLocked && identity?.staff_context?.scope_kind !== "makerspace";
   const aggregate = canAggregate && allMakerspaces;
   const scopeKey = aggregate ? "all" : makerspace.id;
   const analyticsBase = aggregate ? "/admin/analytics" : `/admin/makerspace/${makerspace.id}/analytics`;
@@ -89,7 +86,7 @@ export function OperationsReports({
     if (firstAvailable) setSelectedReport(firstAvailable.key);
   }, [catalog.data, catalogEntries, selectedReport]);
   const hardwareEnabled = canViewAudit && reportsEnabled;
-  const summary = useStaffGet<Summary>(["operations-report", "summary", scopeKey, startDate, endDate], `${analyticsBase}/summary?${dateQuery}`, hardwareEnabled);
+  const summary = useStaffGet<InventorySummaryData | { results: Array<InventorySummaryData & { makerspace_id: number }> }>(["operations-report", "summary", scopeKey, startDate, endDate], `${analyticsBase}/summary?${dateQuery}`, hardwareEnabled);
 
   const scopeLabel = aggregate ? "all makerspaces" : makerspace.name;
   const currentScope: SavedReportView["scope"] = aggregate ? "all" : `makerspace:${makerspace.id}`;
@@ -99,11 +96,12 @@ export function OperationsReports({
     : [];
   const saveCurrentView = () => {
     const name = presetName.trim() || `${reportTitle(selectedReport, catalogEntries)} · ${scopeLabel}`;
-    const view: SavedReportView = {
+    const view: SavedReportView & { grain: string } = {
       id: newSavedViewId(),
       name,
       startDate,
       endDate,
+      grain,
       scope: currentScope,
       scopeLabel,
       selectedReport,
@@ -113,10 +111,11 @@ export function OperationsReports({
     showToast("View saved", { tone: "success" });
   };
 
-  const applySavedView = (view: SavedReportView) => {
+  const applySavedView = (view: SavedReportView & { grain?: string }) => {
     setStartDate(view.startDate);
     setEndDate(view.endDate);
     setSelectedReport(view.selectedReport);
+    setGrain(view.grain === "month" ? "month" : "day");
     setAllMakerspaces(view.scope === "all" && canAggregate);
   };
 
@@ -172,8 +171,8 @@ export function OperationsReports({
           onPresetName={setPresetName}
           presetPlaceholder={`${reportTitle(selectedReport)} · ${scopeLabel}`}
           onSaveView={saveCurrentView}
-          savedViews={savedViews}
-          isActiveView={(view) => view.startDate === startDate && view.endDate === endDate && view.selectedReport === selectedReport && view.scope === currentScope}
+          savedViews={savedViews.filter((view) => view.scope === `makerspace:${makerspace.id}` || (canAggregate && view.scope === "all"))}
+          isActiveView={(view) => view.startDate === startDate && view.endDate === endDate && view.selectedReport === selectedReport && (view.grain ?? "day") === grain && view.scope === currentScope}
           describeView={(view) => `${reportTitle(view.selectedReport, catalogEntries)} / ${view.scopeLabel}`}
           onApplyView={applySavedView}
           onRemoveView={removeSavedView}
@@ -182,36 +181,17 @@ export function OperationsReports({
         {!printingOnly ? (
           <ReportCard title="Inventory summary" description="Stock and loans across the selected scope.">
             {reportsEnabled ? (
-              <DataState loading={summary.isLoading} error={summary.error} empty={!summary.data}>
-                <StatCards
-                  stats={[
-                    ["Products", summary.data?.products],
-                    ["Assets", summary.data?.assets],
-                    ["Active loans", summary.data?.active_loans],
-                    ["Available", summary.data?.available_quantity],
-                    ["Issued", summary.data?.issued_quantity],
-                    ["Damaged", summary.data?.damaged_quantity],
-                    ["Missing", summary.data?.missing_quantity],
-                  ]}
-                />
-                <div className="mt-5">
-                  <BarChart rows={[
-                    { label: "Available", value: summary.data?.available_quantity ?? 0 },
-                    { label: "Issued", value: summary.data?.issued_quantity ?? 0 },
-                    { label: "Damaged", value: summary.data?.damaged_quantity ?? 0 },
-                    { label: "Missing", value: summary.data?.missing_quantity ?? 0 },
-                  ]} valueLabel="units" />
-                </div>
-                <ReportTable data={{ rows: [
-                  ["metric", "value"],
-                  ["products", summary.data?.products ?? 0],
-                  ["assets", summary.data?.assets ?? 0],
-                  ["active_loans", summary.data?.active_loans ?? 0],
-                  ["available_quantity", summary.data?.available_quantity ?? 0],
-                  ["issued_quantity", summary.data?.issued_quantity ?? 0],
-                  ["damaged_quantity", summary.data?.damaged_quantity ?? 0],
-                  ["missing_quantity", summary.data?.missing_quantity ?? 0],
-                ] }} />
+              <DataState loading={summary.isLoading} error={summary.error}
+                empty={!summary.data || ("results" in summary.data && !summary.data.results.length)}>
+                {summary.data && "results" in summary.data ? (
+                  <div className="grid gap-6">
+                    {summary.data.results.map((row) => (
+                      <ScopeGroup key={row.makerspace_id} name={makerspaceName(row.makerspace_id)}>
+                        <InventorySummary summary={row} />
+                      </ScopeGroup>
+                    ))}
+                  </div>
+                ) : summary.data ? <InventorySummary summary={summary.data} /> : null}
               </DataState>
             ) : <EmptyReport reason="The reports module is switched off for this makerspace." />}
           </ReportCard>

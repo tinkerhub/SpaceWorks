@@ -26,6 +26,17 @@ describe("invalidateEventViews", () => {
       ["event-series", 7],
       ["payments", 7, "list"],
       ["dashboard", 7],
+      ["public-events", "host"],
+      ["public-event-feedback", "host", "token"],
+      ["public-organization", "organiser", "events", 2],
+      ["member", "partner", "activity"],
+      ["member", "partner", "partner-events"],
+      ["member", "partner", "event-feedback", 8],
+      ["member", "partner", "payments"],
+      ["member", "directory", 9, 4],
+      ["member", "profile-page", 9],
+      ["member", "archived-payments"],
+      ["member", "partner", "presence"],
     ], 5);
 
     expect(touched).toEqual([
@@ -39,6 +50,16 @@ describe("invalidateEventViews", () => {
       JSON.stringify(["event-series", 7]),
       JSON.stringify(["payments", 7, "list"]),
       JSON.stringify(["dashboard", 7]),
+      JSON.stringify(["public-events", "host"]),
+      JSON.stringify(["public-event-feedback", "host", "token"]),
+      JSON.stringify(["public-organization", "organiser", "events", 2]),
+      JSON.stringify(["member", "partner", "activity"]),
+      JSON.stringify(["member", "partner", "partner-events"]),
+      JSON.stringify(["member", "partner", "event-feedback", 8]),
+      JSON.stringify(["member", "partner", "payments"]),
+      JSON.stringify(["member", "directory", 9, 4]),
+      JSON.stringify(["member", "profile-page", 9]),
+      JSON.stringify(["member", "archived-payments"]),
     ]);
   });
 

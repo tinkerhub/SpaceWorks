@@ -4,7 +4,7 @@ from copy import deepcopy
 import pytest
 
 from apps.audit.models import AuditLog
-from apps.boxes.models import BoxScan, QrScanEvent
+from apps.boxes.models import BoxScan, CaptureSource, QrScanEvent
 from apps.evidence.models import EvidencePhoto
 from apps.hardware_requests.models import HardwareRequestItemAsset, ReturnEvent
 from apps.inventory.models import InventoryAsset, TrackingMode
@@ -28,7 +28,7 @@ def _post(lab, url, payload):
 def _return_payload(item, evidence, box, asset=None):
     resolution = {"item_id": item.pk, "returned": 1, "damaged": 0, "missing": 0}
     if asset:
-        resolution["assets"] = [{"asset_id": asset.pk, "outcome": "returned"}]
+        resolution["assets"] = [{"asset_id": asset.pk, "outcome": "returned", "capture_source": CaptureSource.LIST}]
     return {
         "evidence_id": evidence.pk, "remark": "Checked physically; good condition.",
         "box_code": box.code if box else "", "resolutions": [resolution],
@@ -142,6 +142,7 @@ def test_public_and_staff_counts_follow_reviewed_lifecycle(monkeypatch, settings
         first_link = item.asset_links.get(asset=lab.assets[0])
         assert first_link.outcome == "returned" and first_link.return_event_id == first_event.pk
         assert first_link.returned_at is not None
+        assert not QrScanEvent.objects.filter(request=loan, context="return").exists()
         assert item.asset_links.get(asset=lab.assets[1]).outcome == "issued"
         assert list(InventoryAsset.objects.filter(pk__in=[a.pk for a in lab.assets]).order_by("pk").values_list(
             "status", flat=True,
@@ -157,6 +158,10 @@ def test_public_and_staff_counts_follow_reviewed_lifecycle(monkeypatch, settings
 
     final_photo = photo(lab, store, "return")
     final_data = _return_payload(item, final_photo, box, second_asset)
+    if lab.assets:
+        final_data["resolutions"][0]["assets"][0].update(
+            capture_source=CaptureSource.CAMERA, qr_payload=lab.qrs[1].payload,
+        )
     durable = retained_rows(lab)
     _post(lab, return_url(loan), final_data)
     assert_surfaces(lab, 3, 0, 0, {loan.pk: "returned"})
@@ -176,8 +181,16 @@ def test_public_and_staff_counts_follow_reviewed_lifecycle(monkeypatch, settings
         assert last_link.return_event_id == final_event.pk and last_link.returned_at is not None
         assert set(item.asset_links.values_list("outcome", flat=True)) == {"returned"}
         assert set(QrScanEvent.objects.filter(request=loan, context="return").values_list(
-            "qr_code_id", "actor_id",
-        )) == {(qr.pk, lab.actor.pk) for qr in lab.qrs[:2]}
+            "qr_code_id", "actor_id", "capture_source",
+        )) == {(lab.qrs[1].pk, lab.actor.pk, CaptureSource.CAMERA)}
+        asset_audits = AuditLog.objects.filter(makerspace=lab.space, action="asset.returned", meta__request_id=loan.pk)
+        assert {
+            entry.target_id: (entry.actor_id, entry.meta["capture_source"], entry.meta["qr_id"])
+            for entry in asset_audits
+        } == {
+            str(lab.assets[0].pk): (lab.actor.pk, CaptureSource.LIST, None),
+            str(lab.assets[1].pk): (lab.actor.pk, CaptureSource.CAMERA, lab.qrs[1].pk),
+        }
     else:
         assert not HardwareRequestItemAsset.objects.filter(request_item=item).exists()
         assert not QrScanEvent.objects.filter(request=loan).exists()

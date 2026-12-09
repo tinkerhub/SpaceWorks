@@ -23,8 +23,8 @@ class FinalizationInProgress(Exception):
 
 
 def finalize_upload(evidence, max_bytes):
-    """Validate and promote one staged upload without locking across S3 calls."""
-    from apps.evidence import storage
+    """Validate staging first, then fence publication against expiry and claim takeover."""
+    from apps.evidence import create_only, storage
 
     claim_token, completed = _claim(evidence.pk)
     if completed is not None:
@@ -41,23 +41,81 @@ def finalize_upload(evidence, max_bytes):
             result = existing
         else:
             staged_key = storage.staging_key(evidence.object_key)
-            staged = _validated_or_none(storage, staged_key, max_bytes)
-            if staged is None:
-                _release_claim(evidence.pk, claim_token)
-                return None
-            storage.copy_object(staged_key, evidence.object_key)
-            try:
-                result = _validated_or_none(storage, evidence.object_key, max_bytes)
-            except storage.EvidenceObjectValidationError:
-                storage.delete_object(evidence.object_key)
-                raise
+            client = storage._client()
+            if create_only.supports_create_only(client):
+                staged = create_only.read_staged(client, staged_key, max_bytes)
+                if staged is None:
+                    _release_claim(evidence.pk, claim_token)
+                    return None
+                try:
+                    result = _publish_validated(evidence, claim_token, client, staged, max_bytes)
+                except create_only.ConditionalWriteUnsupported:
+                    pass  # This store needs the compatibility copy below.
+                else:
+                    storage.delete_object(staged_key)
+                    return result
+            result = _promote_compatibly(evidence, claim_token, staged_key, max_bytes)
             if result is None:
-                raise storage.StorageUnavailable("Final evidence object was not created.")
+                return None
+            storage.delete_object(staged_key)
+            return result
+        result = _complete(evidence.pk, claim_token, result)
         storage.delete_object(storage.staging_key(evidence.object_key))
-        return _complete(evidence.pk, result)
+        return result
     except Exception:
         _release_claim(evidence.pk, claim_token)
         raise
+
+
+def _promote_compatibly(evidence, claim_token, staged_key, max_bytes):
+    from apps.evidence import storage
+
+    if _validated_or_none(storage, staged_key, max_bytes) is None:
+        _release_claim(evidence.pk, claim_token)
+        return None
+    with transaction.atomic():
+        state = _lock_publish_claim(evidence, claim_token)
+        if state.status == EvidenceUploadFinalization.Status.FINALIZED:
+            return _result(state)
+        # Copy is unconditional. Keep the claim locked through validation and
+        # completion so a superseded worker cannot overwrite the final object.
+        storage.copy_object(staged_key, evidence.object_key)
+        try:
+            result = _validated_or_none(storage, evidence.object_key, max_bytes)
+        except storage.EvidenceObjectValidationError:
+            storage.delete_object(evidence.object_key)
+            raise
+        if result is None:
+            raise storage.StorageUnavailable("Final evidence object was not created.")
+        return _complete(evidence.pk, claim_token, result)
+
+
+def _publish_validated(evidence, token, client, staged, max_bytes):
+    from apps.evidence import create_only, storage
+
+    data, result = staged
+    with transaction.atomic():
+        state = _lock_publish_claim(evidence, token)
+        if state.status == EvidenceUploadFinalization.Status.FINALIZED:
+            return _result(state)
+        if not create_only.put_once(client, evidence.object_key, data, result.content_type):
+            result = _validated_or_none(storage, evidence.object_key, max_bytes)
+            if result is None:
+                raise storage.StorageUnavailable("Final evidence object was not found.")
+        return _complete(evidence.pk, token, result)
+
+
+def _lock_publish_claim(evidence, token):
+    from apps.evidence.storage import EvidenceObjectValidationError
+
+    if not lock_evidence_for_attachment(evidence.pk):
+        raise EvidenceObjectValidationError("expired", "Evidence is expiring or has expired.")
+    state = EvidenceUploadFinalization.objects.get(evidence=evidence)
+    if state.status != EvidenceUploadFinalization.Status.FINALIZED and (
+        state.status != EvidenceUploadFinalization.Status.PROMOTING or state.claim_token != token
+    ):
+        raise FinalizationInProgress("Evidence finalisation claim changed.")
+    return state
 
 
 def charge_storage_once(evidence, size, *, no_key=False):
@@ -149,8 +207,12 @@ def _recover_or_wait(evidence, max_bytes):
         if state.status == EvidenceUploadFinalization.Status.FINALIZED:
             return _result(state)
         final = _validated_or_none(storage, evidence.object_key, max_bytes)
-        if final is not None:
-            return _complete(evidence.pk, final)
+        if final is not None and state.claim_token is not None:
+            try:
+                return _complete(evidence.pk, state.claim_token, final)
+            except FinalizationInProgress:
+                # The claim changed after we read it; wait for the current owner.
+                pass
         if time.monotonic() >= deadline:
             raise FinalizationInProgress("Evidence finalisation is already in progress.")
         time.sleep(FINALIZATION_POLL_SECONDS)
@@ -170,14 +232,22 @@ def _validated_or_none(storage, object_key, max_bytes):
     return result
 
 
-def _complete(evidence_id, result):
+def _complete(evidence_id, claim_token, result):
     with transaction.atomic():
-        EvidencePhoto.objects.select_for_update().get(pk=evidence_id)
+        evidence = EvidencePhoto.objects.select_for_update().get(pk=evidence_id)
         state = EvidenceUploadFinalization.objects.select_for_update().get(
             evidence_id=evidence_id
         )
         if state.status == EvidenceUploadFinalization.Status.FINALIZED:
             return _result(state)
+        if state.status != EvidenceUploadFinalization.Status.PROMOTING or state.claim_token != claim_token:
+            raise FinalizationInProgress("Evidence finalisation claim changed.")
+        if not lock_evidence_for_attachment(evidence_id, photo_already_locked=True):
+            from apps.evidence.storage import EvidenceObjectValidationError
+
+            raise EvidenceObjectValidationError(
+                "expired", "Evidence is expiring or has expired under the retention policy.",
+            )
         state.status = EvidenceUploadFinalization.Status.FINALIZED
         state.claim_token = None
         state.size_bytes = result.size
@@ -190,6 +260,13 @@ def _complete(evidence_id, result):
                 "content_type",
                 "updated_at",
             ]
+        )
+        audit.record(
+            None, "evidence.upload_finalized", makerspace=evidence.makerspace, target=evidence,
+            meta={
+                "before": {"status": EvidenceUploadFinalization.Status.PROMOTING},
+                "after": {"status": state.status, "bytes": result.size, "content_type": result.content_type},
+            },
         )
         return result
 

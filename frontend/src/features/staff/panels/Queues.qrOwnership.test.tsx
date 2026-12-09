@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Queues } from "./Queues";
 import {
-  field, asset, dialog, endHardwareTest, hardwareHttp, held, json, maker, mountHardware,
+  field, asset, box, dialog, endHardwareTest, hardwareHttp, held, json, maker, mountHardware,
   queueAction, release, requestA, requestB, scanAsset, scanner,
   setValue, startHardwareTest, uploadPhoto,
 } from "../../../test/hardwareOwnershipHarness";
@@ -13,7 +13,7 @@ vi.mock("../../../components/ui/QrScanner", async () => {
 });
 beforeEach(startHardwareTest);
 afterEach(endHardwareTest);
-const panel = () => <Queues makerspace={maker} guestOnly={false} canIssueRequest canReturnRequest canReviewRequests />;
+const panel = () => <Queues makerspace={maker} guestOnly={false} canIssueRequest canAssignBox canReturnRequest canReviewRequests />;
 
 it.each(["B", "A-again"])("held A resolution cannot publish into %s with the same product and line ID", async (visit) => {
   const response = held<Response>();
@@ -63,6 +63,7 @@ it("ordinary same-row refetch preserves the current draft, uploaded photo and co
   await waitFor(() => expect(net.calls.some((call) => call.path === "/admin/requests/1/issue")).toBe(true));
   expect(net.calls.find((call) => call.path === "/admin/requests/1/issue")?.body).toEqual({
     evidence_id: 71, remark: "Keep my draft", rejects: [], asset_qr_payloads: ["UNIT-2", "UNIT-1"],
+    issue_quantities: { 21: 2 }, short_reason: "", expected_box_id: null, expected_assignment_revision: null,
   });
   expect(net.calls.some((call) => call.path.endsWith("/assign-box"))).toBe(false);
 });
@@ -104,4 +105,34 @@ it("exact unit count and photo remain required when no container is selected", a
   await screen.findByRole("button", { name: "Remove UNIT-2" });
   fireEvent.click(dialog().getByRole("button", { name: /^Issue \d+ units?$/ }));
   await waitFor(() => expect(net.calls.filter((call) => call.path.endsWith("/issue"))).toHaveLength(1));
+});
+
+it("resolves camera labels with assignment scope and records camera provenance", async () => {
+  const resolutionPath = "/admin/qr/containers?makerspace_id=7&payload=BOX-A";
+  const net = hardwareHttp((call) => call.path === resolutionPath ? json({ results: [{ id: 31, label: "Blue container" }] }) : undefined);
+  mountHardware(<Queues makerspace={maker} guestOnly canAssignBox canReviewRequests={false} canReturnRequest={false} />);
+  fireEvent.click((await screen.findAllByRole("button", { name: "Assign container" }))[0]);
+  fireEvent.click(dialog().getByRole("button", { name: "Scan" }));
+  await act(async () => { await scanner.current?.onScan("BOX-A"); });
+  expect(await dialog().findByText("Blue container", { selector: "span" })).toBeVisible();
+  fireEvent.click(dialog().getByRole("button", { name: "Assign container" }));
+  await waitFor(() => expect(net.calls.find((call) => call.path.endsWith("/assign-box"))?.body)
+    .toEqual({ box_code: "BOX-A", capture_source: "camera" }));
+  expect(net.calls.some((call) => call.path === "/admin/qr/resolve")).toBe(false);
+});
+
+it("uses the 1.0.0 QR resolver and sends the legacy code for a camera scan", async () => {
+  const net = hardwareHttp((call) => {
+    if (call.path.includes("/qr/containers?")) return json({ detail: "Method not allowed." }, 405);
+    if (call.path === "/admin/qr/resolve") return json(box());
+    return undefined;
+  });
+  mountHardware(<Queues makerspace={maker} guestOnly canAssignBox canReviewRequests={false} canReturnRequest={false} />);
+  fireEvent.click((await screen.findAllByRole("button", { name: "Assign container" }))[0]);
+  fireEvent.click(dialog().getByRole("button", { name: "Scan" }));
+  await act(async () => { await scanner.current?.onScan("BOX-A"); });
+  expect((await dialog().findAllByText("Blue container", { selector: "span" }))[0]).toBeVisible();
+  fireEvent.click(dialog().getByRole("button", { name: "Assign container" }));
+  await waitFor(() => expect(net.calls.find((call) => call.path.endsWith("/assign-box"))?.body).toEqual({ box_code: "BOX-A" }));
+  expect(net.calls.find((call) => call.path === "/admin/qr/resolve")?.body).toEqual({ payload: "BOX-A" });
 });

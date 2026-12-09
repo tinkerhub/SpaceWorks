@@ -100,6 +100,7 @@ def test_patch_updates_individual_asset_fields_and_audits():
     assert asset.public_self_checkout_enabled is True
     assert response.data["public_self_checkout_enabled"] is True
     audit = AuditLog.objects.get(action="inventory.asset_updated")
+    assert audit.actor_id == admin.pk
     assert audit.makerspace_id == makerspace.id
     assert audit.target_type == "inventory.inventoryasset"
     assert audit.target_id == str(asset.id)
@@ -112,6 +113,8 @@ def test_patch_updates_individual_asset_fields_and_audits():
             "public_self_checkout_enabled",
             "serial_number",
         ],
+        "before": {"box_id": old_box.pk, "public_self_checkout_enabled": False},
+        "after": {"box_id": new_box.pk, "public_self_checkout_enabled": True},
     }
 
 

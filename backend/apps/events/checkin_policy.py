@@ -50,12 +50,13 @@ def reported_time_is_valid(reported_at, lease, *, received_at=None):
     opens_at = _datetime(lease["scan_opens_at"])
     closes_at = _datetime(lease["scan_closes_at"])
     expires_at = _datetime(lease["expires_at"])
+    issued_at = _datetime(lease["issued_at"])
     future_limit = received_at + timedelta(
         seconds=settings.EVENT_CHECKIN_CLOCK_SKEW_SECONDS
     )
     return (
         opens_at <= reported_at <= closes_at
-        and reported_at <= expires_at
+        and issued_at <= reported_at <= expires_at
         and reported_at <= future_limit
     )
 

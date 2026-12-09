@@ -7,6 +7,7 @@ import {
   StatusChip, Table, TBody, TD, TH, THead, TR, Textarea, useToast,
 } from "../../../components/ui";
 import { staffRequest } from "../../../lib/api";
+import { moduleEnabled } from "../../../lib/modules";
 import { invalidateContainerViews } from "../queryInvalidation";
 import { errorText, Panel, type Makerspace, useStaffGet } from "./shared";
 import { ContainerDetail, type Container } from "./ContainersPanelDetail";
@@ -70,7 +71,9 @@ export function ContainersPanel({ makerspace, canEditInventory }: { makerspace: 
       </div>
 
       <DetailDrawer open={Boolean(viewing)} title={viewing?.label ?? "Container"} onClose={() => setViewing(null)}>
-        {viewing ? <ContainerDetail key={viewing.id} container={viewing} canEditInventory={canEditInventory} /> : null}
+        {viewing ? <ContainerDetail key={viewing.id} container={viewing} canEditInventory={canEditInventory}
+          makerspaceId={makerspace.id} assetUnitsEnabled={moduleEnabled(makerspace.enabled_modules, "asset_units")}
+          warrantyAvailable={!makerspace.unavailable_apps?.includes("warranty") && moduleEnabled(makerspace.enabled_modules, "staff_admin")} /> : null}
       </DetailDrawer>
       {editing ? (
         <ContainerFormDialog

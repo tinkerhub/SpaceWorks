@@ -66,6 +66,10 @@ def test_purge_delete_failure_keeps_locator_and_charge_until_one_successful_retr
     assert deleted == [job.object_key, job.object_key]
     assert freed == [(case.space.pk, 321)]
     assert usage(case) == 37
+    event = events(job, "data_export.expired").get()
+    assert event.meta["storage_bytes_before"] == 358
+    assert event.meta["storage_bytes_after"] == 37
+    assert event.meta["storage_bytes_released"] == 321
 
 
 def test_held_object_lock_excludes_purge_of_completed_archive(recovery_case, monkeypatch):

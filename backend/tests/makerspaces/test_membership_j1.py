@@ -74,7 +74,7 @@ def test_join_policies_default_request_and_open_reactivation():
     membership.can_verify = True
     membership.save(update_fields=["status", "can_refer", "can_verify"])
     # A staff revocation is not undone by the member: even on an open space they rejoin
-    # through a request staff approve (DECISIONS.md #22).
+    # through a request staff approve (owner decision).
     rejoined = membership_services.request_membership(applicant, open_space)
     membership.refresh_from_db()
     assert rejoined["outcome"] == "requested"
@@ -99,8 +99,15 @@ def test_referral_is_member_only_non_escalating_and_claim_requires_verified_emai
         membership_services.refer_membership(referrer, makerspace, "other@example.test")
 
     invitee = user("invitee", verified=False)
-    with pytest.raises(ValidationError, match="verified email"):
+    audit_count = AuditLog.objects.count()
+    with pytest.raises(PermissionDenied) as denied:
         membership_services.claim_invitation(invitee, referral.id)
+    assert denied.value.get_codes() == "permission_denied"
+    referral.refresh_from_db()
+    assert referral.state == MembershipRequest.State.INVITED
+    assert referral.user_id is None and referral.requested_by_id is None
+    assert not MakerspaceMembership.objects.filter(makerspace=makerspace, user=invitee).exists()
+    assert AuditLog.objects.count() == audit_count
     invitee.email_verified_at = timezone.now()
     invitee.save(update_fields=["email_verified_at"])
     joined = membership_services.claim_invitation(invitee, referral.id)

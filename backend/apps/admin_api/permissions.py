@@ -1,10 +1,11 @@
 from rest_framework.permissions import BasePermission
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.accounts import rbac
 from apps.accounts.models import User
 from apps.makerspaces.origin_scope import (
     object_in_staff_origin_scope,
+    origin_scoped_makerspace_id,
     staff_origin_scope_allows,
 )
 
@@ -49,6 +50,27 @@ def require_action(user, action, makerspace_id):
         raise PermissionDenied()
 
 
+def staff_list_makerspace_filter(request):
+    """Use the admitted origin/native scope as the filter on tenant-bound lists."""
+    selected = origin_scoped_makerspace_id(request)
+    if selected is not None:
+        return selected
+    ids = set()
+    for param in ("makerspace", "makerspace_id"):
+        value = request.query_params.get(param)
+        if value:
+            try:
+                parsed = int(value)
+            except ValueError as exc:
+                raise ValidationError({param: "Enter a valid makerspace ID."}) from exc
+            if parsed < 1:
+                raise ValidationError({param: "Enter a valid makerspace ID."})
+            ids.add(parsed)
+    if len(ids) > 1:
+        raise ValidationError({"makerspace": "Conflicting makerspace IDs."})
+    return next(iter(ids), None)
+
+
 def require_user_access_mutation(actor, target):
     hidden_memberships = target.makerspace_memberships.filter(
         makerspace__superadmin_access_enabled=False,
@@ -69,7 +91,7 @@ def require_makerspace_superadmin_access(actor, makerspace):
 
 
 def hidden_space_manager_reset_break_glass(target):
-    memberships = list(target.makerspace_memberships.select_related("makerspace"))
+    memberships = list(target.makerspace_memberships.select_related("makerspace", "assigned_role"))
     hidden = [
         membership
         for membership in memberships
@@ -77,8 +99,10 @@ def hidden_space_manager_reset_break_glass(target):
     ]
     if not hidden:
         return False
+    unservable = rbac.archived_makerspace_ids()
     allowed = len(hidden) == len(memberships) and all(
-        rbac.can(target, rbac.Action.MANAGE_MAKERSPACE, membership.makerspace_id)
+        membership.makerspace_id not in unservable
+        and rbac.Action.MANAGE_MAKERSPACE in rbac.actions_for_membership(membership)
         for membership in memberships
     )
     if not allowed:

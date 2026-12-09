@@ -103,7 +103,7 @@ immutable history, and records a scoped-PII reason with the existing closed acto
 cancellation action; ambiguous pooled reservation drift refuses the entire transaction.
 
 The workflow module enforces *allowed* transitions only. `closed_with_issue` and the
-accountability/access-restriction flow (PRD §6.5) are how lost/damaged hardware ties back to a requester's
+accountability/access-restriction flow are how lost/damaged hardware ties back to a requester's
 `access_status`.
 
 ## Multi-Tenancy (Makerspace Scoping)
@@ -116,13 +116,15 @@ the Auth module** — forgetting this is a cross-tenant data leak, not just a bu
 ## Hard Rules Baked Into Workflows (don't regress these)
 
 - Reviewed-request hardware **cannot be issued** without an issue photo. A container is optional;
-  if one is assigned, its QR scan is required. Individually tracked units always require their own
-  asset QR scans, with or without a container.
+  if one is assigned, the recorded assignment must be confirmed. The record distinguishes list
+  selection from camera capture and manual QR entry. Individually tracked units always require
+  their own asset QR scans at issue, with or without a container.
 - Public self-checkout and staff direct handout **cannot be issued** without uploaded issue evidence and an
   eligible scanned/selected tool.
 - Hardware **cannot be returned** without a return photo and a return remark/notes.
-  Reviewed-request returns require the matching container scan if a container is assigned;
-  otherwise they record no container or container scan.
+  Reviewed-request returns require confirmation of the matching container when assigned.
+  A list selection records confirmation without creating a return scan. A loose handover
+  records neither a container nor a container scan.
 - Issued quantity cannot exceed accepted quantity without authorized workflow permission.
 - **Guest Admin is no longer a built-in role**; handover staff get a **custom role** holding the handout
   actions. It issues accepted requests, creates **direct handouts**, processes scoped returns and uploads
@@ -160,12 +162,12 @@ the Auth module** — forgetting this is a cross-tenant data leak, not just a bu
 - **Follow the global Claude config.** The gated workflow in `~/.claude/CLAUDE.md` (Stages 1–6, Codex
   delegation, mandatory review/QA gates) governs all work in this repo. Repo-specific rules below add to it;
   they do not override it.
-- **Document every API endpoint in Swagger / OpenAPI.** Every route in the API surface (PRD §14) must have
+- **Document every API endpoint in Swagger / OpenAPI.** Every route in the API surface must have
   an OpenAPI spec entry — request/response schemas, auth requirements, and error responses. Keep the spec in
   sync with the code; an undocumented endpoint is incomplete.
 - **Keep files modular — target ~200 lines per file, hard ceiling ~300.** One clear responsibility per file.
   When a module file grows past the target, split it (route handlers, validation, and service logic in
-  separate files). The deep modules in §12 are logical boundaries, not single files. **Established split
+  separate files). Keep domain modules logically cohesive even when they span multiple files. **Established split
   pattern:** when an app's `views.py`/`serializers.py`/`admin.py`/`services.py` outgrows the ceiling, split
   classes/functions into domain submodules (`views_*`, `serializers_*`, `admin_*`, `services_*`) and keep
   the original file as a **thin re-export barrel** (explicit `from .submodule import (...)`, never
@@ -202,7 +204,7 @@ the Auth module** — forgetting this is a cross-tenant data leak, not just a bu
   failure explicitly (especially outbound integrations — Stripe, Telegram, SMTP, object storage — fail safe,
   never crash a request flow), use structured logging, return consistent typed error responses, and never
   leave `TODO`/stub auth or scoping in a merged path. Every state-changing endpoint must emit its audit log
-  entry (PRD §11). Honor the immutability/append-only and makerspace-scoping invariants as enforced code,
+  entry. Honor the immutability/append-only and makerspace-scoping invariants as enforced code,
   not convention.
 
 ## Learning And Explanation Contract
@@ -268,8 +270,7 @@ starting a build.** These are the rules you must not violate without having read
 - **The frontend needs the design-system submodule** (`frontend/vendor/spaceworks-design-system`,
   pinned to a release tag): clone with `--recurse-submodules` or run `git submodule update --init`, and
   bump it deliberately (check out a tag inside it, commit the pointer). The live TinkerSpace server is
-  read-only for agents: read its state at most once per task and test only on the laptop. Product
-  decisions for 1.0.0 are recorded in `DECISIONS.md`.
+  read-only for agents: read its state at most once per task and test only on the laptop.
 - **Chain every new migration off the ACTUAL leaf** — `ls backend/apps/<app>/migrations/`, never the number
   a spec quotes.
 - **Commits sit local and unpushed on `dev`; pushing is the owner's call alone.** Ask
@@ -350,7 +351,7 @@ user-facing page the README links every module name into (what the module is, wh
 happens without it, what a purge deletes), and it is hand-written prose over the registry's facts, so
 nothing regenerates it for you.
 
-## Public availability rule (resolves PRD §5's two overlapping fields)
+## Public availability rule
 
 `public_availability_mode` is the master display switch; `show_public_count` is a safety gate for exact
 counts:
@@ -417,14 +418,3 @@ Read it when you need to know **when and why a feature landed**, or which decisi
 dropped (per-destination Telegram bot tokens; SAML and per-makerspace auth credentials). The rules those
 batches introduced are in `docs/INVARIANTS.md`, not there. For implementing commits and per-file history,
 use `git log --oneline` / `git blame`.
-
-## Key References in the PRD
-
-- Roles & permission matrix: §4
-- Core workflows (request → accept → issue → return → restrict): §6
-- Data model (entities + fields): §13
-- API surface (public / auth / admin / guest-admin / telegram routes): §14
-- App/dashboard navigation tree: §15
-- MVP vs. later scope: §16
-- Behaviors that must be tested: §17 (test external behavior, not implementation)
-- Unresolved decisions: §18 — **resolve relevant open questions before implementing the affected area** rather than guessing.

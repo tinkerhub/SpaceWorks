@@ -37,6 +37,8 @@ export function usePublicToolOperation(
       invalidatePublicInventory(queryClient, input.slug);
       // The borrower's own request list (My requests, the restricted return page) changed too.
       void queryClient.invalidateQueries({ queryKey: ["my-requests", input.slug] });
+      // Preserve this visit's return receipt. Recheck eligibility on the next visit.
+      void queryClient.invalidateQueries({ queryKey: ["public-tool-return-access", input.slug], refetchType: "none" });
       onSuccess(input);
       showToast(input.operation === "checkout" ? "Tool checked out" : "Tool returned", { tone: "success" });
     },

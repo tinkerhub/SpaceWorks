@@ -1,7 +1,7 @@
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema
-from rest_framework import generics, status
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import generics, serializers, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -21,11 +21,13 @@ from apps.hardware_requests.permissions import (
     CanListDirectLoans,
     CanReturnDirectLoan,
 )
+from apps.hardware_requests.public_view_helpers import read_idempotency_key
 from apps.hardware_requests.view_helpers import ACTION_ERROR_RESPONSES
 from apps.makerspaces.guards import require_feature
 from apps.makerspaces.models import Makerspace, MakerspaceMembership
 from apps.makerspaces.origin_scope import origin_scoped_makerspace_id
-from apps.makerspaces.platform import module_enabled
+from apps.makerspaces.platform import feature_enabled, module_enabled
+from apps.makerspaces.servability import servable_queryset
 
 
 class DirectLoanListCreateView(generics.ListAPIView):
@@ -36,7 +38,7 @@ class DirectLoanListCreateView(generics.ListAPIView):
         # Read-only: a return-only role lists the handouts it may take back. Issuing on
         # this route (`post`) still requires ISSUE_DIRECT_LOAN in the makerspace.
         makerspace_id = self.kwargs["makerspace_id"]
-        require_feature(makerspace_id, "inventory.self_checkout")
+        makerspace = get_object_or_404(servable_queryset(), pk=makerspace_id)
         _require_any(
             self.request.user, makerspace_id,
             rbac.Action.ISSUE_DIRECT_LOAN, rbac.Action.RETURN_REQUEST,
@@ -49,6 +51,8 @@ class DirectLoanListCreateView(generics.ListAPIView):
                 queryset=HardwareRequestItem.objects.select_related("product").order_by("product__name"),
             )
         ).filter(makerspace_id=makerspace_id, source=PublicToolLoan.Source.ADMIN_DIRECT)
+        if not feature_enabled(makerspace, "inventory.self_checkout"):
+            queryset = queryset.filter(status=PublicToolLoan.Status.CHECKED_OUT)
         status_filter = self.request.query_params.get("status")
         if status_filter:
             queryset = queryset.filter(status=status_filter)
@@ -66,6 +70,10 @@ class DirectLoanListCreateView(generics.ListAPIView):
         tags=["Admin requests"],
         summary="Issue direct handout without public request",
         request=DirectLoanIssueSerializer,
+        parameters=[OpenApiParameter(
+            "Idempotency-Key", str, location=OpenApiParameter.HEADER,
+            description="Replay a prior handout with the same borrower, items, container and remark.",
+        )],
         responses={201: DirectLoanSerializer, **ACTION_ERROR_RESPONSES},
     )
     def post(self, request, makerspace_id, *args, **kwargs):
@@ -86,6 +94,7 @@ class DirectLoanListCreateView(generics.ListAPIView):
             qr_payloads=serializer.validated_data.get("qr_payloads") or [],
             items=serializer.validated_data.get("items") or [],
             container_id=container_id,
+            operation_key=read_idempotency_key(request),
         )
         return Response(DirectLoanSerializer(loan).data, status=status.HTTP_201_CREATED)
 
@@ -96,7 +105,16 @@ class DirectLoanReturnView(APIView):
     @extend_schema(
         tags=["Admin requests"],
         summary="Return direct handout loan",
+        description=(
+            "Set allow_partial to record a partial return. The loan stays open until all units "
+            "are resolved. Supplying allow_partial or Idempotency-Key requires any supplied "
+            "QR label to match the loan."
+        ),
         request=DirectLoanReturnSerializer,
+        parameters=[OpenApiParameter(
+            "Idempotency-Key", str, location=OpenApiParameter.HEADER,
+            description="Replay the same direct-loan return, including a partial return, even with a new photo.",
+        )],
         responses={200: DirectLoanSerializer, **ACTION_ERROR_RESPONSES},
     )
     def post(self, request, pk, *args, **kwargs):
@@ -116,7 +134,6 @@ class DirectLoanReturnView(APIView):
         if allowed is not rbac.ALL:
             queryset = queryset.filter(makerspace_id__in=allowed)
         loan = get_object_or_404(queryset, pk=pk)
-        require_feature(loan.makerspace, "inventory.self_checkout")
         _require(request.user, rbac.Action.RETURN_REQUEST, loan.makerspace_id)
         serializer = DirectLoanReturnSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -127,6 +144,8 @@ class DirectLoanReturnView(APIView):
             serializer.validated_data["notes"],
             serializer.validated_data["resolutions"],
             qr_payload=serializer.validated_data.get("qr_payload", ""),
+            allow_partial=serializer.validated_data.get("allow_partial") if "allow_partial" in request.data else None,
+            operation_key=read_idempotency_key(request),
         )
         return Response(DirectLoanSerializer(returned).data)
 
@@ -138,20 +157,36 @@ class DirectLoanMemberListView(generics.ListAPIView):
     @extend_schema(
         tags=["Admin requests"],
         summary="List eligible direct-loan members",
+        parameters=[
+            OpenApiParameter("search", str, description="Match display name or username."),
+            OpenApiParameter("user_id", int, description="Find a specific eligible borrower."),
+        ],
         responses={200: DirectLoanMemberSerializer(many=True), **ACTION_ERROR_RESPONSES},
     )
+    def get(self, request, *args, **kwargs):
+        return super().get(request, *args, **kwargs)
+
     def get_queryset(self):
         makerspace_id = self.kwargs["makerspace_id"]
         makerspace = _makerspace_for_action(self.request.user, rbac.Action.ISSUE_DIRECT_LOAN, makerspace_id)
         require_feature(makerspace, "inventory.self_checkout")
         _require(self.request.user, rbac.Action.ISSUE_DIRECT_LOAN, makerspace.id)
-        return MakerspaceMembership.objects.select_related("user").filter(
+        queryset = MakerspaceMembership.objects.select_related("user").filter(
             makerspace=makerspace,
             status="active",
             user__is_active=True,
             user__access_status=User.AccessStatus.ACTIVE,
-        ).order_by("user__display_name", "user__username")
-
+        )
+        if "user_id" in self.request.query_params:
+            user_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1).run_validation(
+                self.request.query_params["user_id"],
+            )
+            queryset = queryset.filter(user_id=user_id)
+        term = self.request.query_params.get("search", "").strip()
+        if term:
+            term = serializers.CharField(max_length=200).run_validation(term)
+            queryset = queryset.filter(Q(user__display_name__icontains=term) | Q(user__username__icontains=term))
+        return queryset.order_by("user__display_name", "user__username", "pk")
 
 def _borrower_for_makerspace(makerspace, borrower_id):
     membership = MakerspaceMembership.objects.select_related("user").filter(

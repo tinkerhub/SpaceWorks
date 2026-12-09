@@ -67,18 +67,35 @@ def test_parent_delete_serializes_actual_child_writers(lab, mode, kind, winner, 
             "boxes.box", str(child.pk), lab.home.pk,
         )
         assert written[0].actor_id == (lab.actor.pk if kind.startswith("native") else lab.api_actor.pk)
-        expected_meta = ({"fields": ["label", "parent"]} if kind == "patch" else
-                         {"model": "boxes.box", "changed_fields": ["label", "parent"], "detail": {}}
-                         if kind == "native-edit" else {})
+        # The writer's audit describes its own committed snapshot. The later
+        # Collector's SET NULL cannot change the recorded parent.
+        parented_state = {"parent_id": parent.pk, "is_active": True}
+        if kind in CREATORS:
+            qr = QrCode.objects.get(makerspace=lab.home, target_type="box", target_id=child.pk)
+            assert qr.payload == child.code and qr.status == QrCode.Status.ACTIVE
+            if kind == "container-create":
+                expected_meta = {"qr_code_id": qr.pk, "after": parented_state}
+            else:
+                expected_meta = {"before": None, "after": {
+                    **parented_state, "qr_id": qr.pk, "qr_status": QrCode.Status.ACTIVE,
+                    "has_location": False,
+                }}
+        elif kind in {"patch", "move"}:
+            expected_meta = {
+                "before": {field: child_before[field] for field in parented_state},
+                "after": parented_state,
+                "location_changed": False,
+            }
+            if kind == "patch":
+                expected_meta["fields"] = ["label", "parent"]
+        else:
+            expected_meta = {"model": "boxes.box", "changed_fields": ["label", "parent"], "detail": {}}
         assert written[0].meta == expected_meta
         deleter = first if winner == "delete" else second
         updates = [i for i, s in enumerate(deleter.statements)
                    if s.sql.startswith('UPDATE "boxes_box"') and '"parent_id" = NULL' in s.sql]
         deletes = [i for i, s in enumerate(deleter.statements) if s.sql.startswith('DELETE FROM "boxes_box"')]
         assert updates and deletes and max(updates) < min(deletes)
-        if kind in CREATORS:
-            qr = QrCode.objects.get(makerspace=lab.home, target_type="box", target_id=child.pk)
-            assert qr.payload == child.code and qr.status == "active"
     # No phantom QR may be inserted for a refused new child.
     assert not QrCode.objects.filter(target_type="box").exclude(
         target_id__in=Box.objects.values("pk"),

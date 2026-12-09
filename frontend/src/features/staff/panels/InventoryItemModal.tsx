@@ -11,9 +11,9 @@ export { QuantityAdjust } from "./InventoryQuantityAdjust";
 // `trackingControl` replaces the tracking-mode dropdown when editing with a read-only
 // display: an existing item changes mode only through the separate convert section,
 // never through Save details.
-export function ItemModal({ title, open, onClose, form, setForm, categories, includeQuantities = false, readOnly = false, pending, error, onSubmit, trackingControl, children }: {
+export function ItemModal({ title, open, onClose, form, setForm, categories, includeQuantities = false, allowIndividual = true, readOnly = false, pending, error, onSubmit, trackingControl, children }: {
   title: string; open: boolean; onClose: () => void; form: ItemForm; setForm: (updater: (current: ItemForm) => ItemForm) => void; categories: Category[];
-  includeQuantities?: boolean; readOnly?: boolean; pending: boolean; error?: string; onSubmit: () => void; trackingControl?: ReactNode; children?: ReactNode;
+  includeQuantities?: boolean; allowIndividual?: boolean; readOnly?: boolean; pending: boolean; error?: string; onSubmit: () => void; trackingControl?: ReactNode; children?: ReactNode;
 }) {
   const set = <K extends keyof ItemForm>(key: K, value: ItemForm[K]) => setForm((current) => ({ ...current, [key]: value }));
   return (
@@ -45,7 +45,7 @@ export function ItemModal({ title, open, onClose, form, setForm, categories, inc
               <Field label="Tracking mode" helperText="Individual tracks each unit by its own tag and QR.">
                 <Dropdown value={form.tracking_mode} disabled={readOnly} onChange={(e) => set("tracking_mode", e.target.value)}>
                   <option value="quantity">Quantity</option>
-                  <option value="individual">Individual</option>
+                  {allowIndividual ? <option value="individual">Individual</option> : null}
                 </Dropdown>
               </Field>
             )}
@@ -82,7 +82,7 @@ export function ItemModal({ title, open, onClose, form, setForm, categories, inc
           </div>
           <div className="grid gap-3 rounded-lg border border-line p-4">
             <SectionHeading as="h3" title="Lending" description="How members can borrow this item." />
-            <CheckboxField label="Self checkout" checked={form.public_self_checkout_enabled} disabled={readOnly} onCheckedChange={(checked) => set("public_self_checkout_enabled", checked === true)} />
+            <CheckboxField label="Self checkout" description="Also needs a public item, an active QR label, and self-checkout enabled for the makerspace. Individual units need their own eligibility flag." checked={form.public_self_checkout_enabled} disabled={readOnly} onCheckedChange={(checked) => set("public_self_checkout_enabled", checked === true)} />
           </div>
         </fieldset>
         {includeQuantities && form.tracking_mode === "individual" ? <p className="text-caption text-ink-muted">Individual items start with zero stock. After saving, verify physical units and generate their tags and QR codes in QR Tools.</p> : null}

@@ -9,6 +9,21 @@ import {
 
 flowLifecycle();
 
+it("carries the accepted filament plan into Start and lets staff revise it", async () => {
+  const net = queueHttp([{ ...acceptedJob("printer"), planned_grams: "12.50" }]);
+  mountFlow(<FlowConsole kind="printer" />);
+  const article = await jobArticle();
+  fireEvent.click(within(article).getByRole("button", { name: "Start" }));
+  const form = actionForm(article);
+  expect(within(form).getByLabelText("Planned quantity (g)")).toHaveValue("12.50");
+  pickOption(form, "Printer", "Machine 11");
+  pickOption(form, "Pool", "PLA");
+  editField(form, "Planned quantity (g)", "14.25");
+  fireEvent.click(within(form).getByRole("button", { name: "Start job" }));
+  await waitFor(() => expect(net.writes()).toHaveLength(1));
+  expect(net.writes()[0].body).toMatchObject({ planned_grams: "14.25" });
+});
+
 describe.each<ConsoleKind>(["generic", "printer"])("%s start allocation", (kind) => {
   const noun = kind === "printer" ? "Printer" : "Machine";
   it.each(["staff_select", "unknown", "missing", "legacy"] as const)("%s requires a scoped selection and preserves the accepted estimate", async (policy) => {
@@ -53,7 +68,9 @@ describe.each<ConsoleKind>(["generic", "printer"])("%s start allocation", (kind)
     const form = actionForm(article);
     expect(dropdown(form, noun)).toHaveTextContent(`Any idle ${noun.toLowerCase()}`);
     expect(within(form).getByLabelText("Estimated minutes")).toHaveValue("10");
-    expect(within(form).getByRole("button", { name: "Start job" })).toBeEnabled();
+    const start = within(form).getByRole("button", { name: "Start job" });
+    if (kind === "printer") expect(start).toBeDisabled();
+    else expect(start).toBeEnabled();
     if (selected) pickOption(form, noun, "Machine 11");
     if (kind === "printer") {
       pickOption(form, "Pool", "PLA");

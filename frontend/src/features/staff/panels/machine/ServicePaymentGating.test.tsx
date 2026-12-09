@@ -71,5 +71,6 @@ describe("machine service payment copy", () => {
     );
 
     expect(await screen.findByText("Payment owed ₹40.00")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Record payment · ₹40.00" })).toBeVisible();
   });
 });

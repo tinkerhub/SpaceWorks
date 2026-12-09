@@ -16,6 +16,7 @@ class ClaimTenantResolutionError(ValueError):
 
 
 PUBLIC_TOKEN_TARGETS = {
+    "public-booking-eligibility": ("bookings.BookableSpace", "public_token"),
     "public-booking-submit": ("bookings.BookableSpace", "public_token"),
     # Present for completeness even though the matrix refuses registration: changing
     # that disposition later must still resolve the exact event row, never trust slug.

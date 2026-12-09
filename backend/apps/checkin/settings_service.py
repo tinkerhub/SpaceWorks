@@ -25,6 +25,7 @@ from apps.checkin.config import (
     deployment_url,
 )
 from apps.checkin.transport import CheckinUnavailable
+from apps.checkin.verification import roster_binding
 from apps.makerspaces import request_access
 
 ROSTER_FIELDS = ("checkin_api_url", "checkin_required_purpose", "checkin_provider_name")
@@ -85,6 +86,7 @@ def update_settings(makerspace, data, *, actor):
     mode = data.get("public_request_mode")
     with transaction.atomic():
         locked = Makerspace.objects.select_for_update().get(pk=makerspace.pk)
+        before_binding = roster_binding(locked)
         changes = {
             field: data[field]
             for field in EDITABLE_FIELDS
@@ -110,8 +112,12 @@ def update_settings(makerspace, data, *, actor):
                 "checkin.settings_updated",
                 makerspace=locked,
                 target=locked,
-                # Field names only: a roster URL can carry a query-string token.
-                meta={"fields": sorted(changes)},
+                # Hash the binding: a roster URL can carry a query-string token.
+                meta={
+                    "fields": sorted(changes),
+                    "before": {"roster_binding": before_binding},
+                    "after": {"roster_binding": roster_binding(locked)},
+                },
             )
     locked.refresh_from_db()
     return locked

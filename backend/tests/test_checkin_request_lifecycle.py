@@ -131,7 +131,9 @@ def test_checkin_machine_job_completes_and_is_collected_without_payment():
         makerspace=space, slug="embroidery", name="Embroidery machine",
         capability_config={"metering_unit": "count", "requires_booking": False},
     )
-    machine = Machine.objects.create(makerspace=space, machine_type=machine_type, name="Brother PE800")
+    machine = Machine.objects.create(
+        makerspace=space, machine_type=machine_type, name="Brother PE800", is_public=True,
+    )
 
     with _roster(mid=4402, name="Rahul Nair"):
         submitted = APIClient().post(

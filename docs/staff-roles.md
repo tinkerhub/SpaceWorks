@@ -192,14 +192,31 @@ handout actions you want:
 | Action | Lets them |
 |---|---|
 | `view_inventory` | See the inventory |
-| `assign_box`, `issue_request` | Hand over accepted requests (issue photo always required; container optional, with its scan required if assigned; each individually tracked unit needs its own QR scan). A container holds one request at a time: one assigned to another open request is refused until that request is returned or cancelled |
+| `assign_box` | Open the accepted queue and assign a container to a request in scope |
+| `issue_request` | Issue an accepted request with photo evidence and any required QR confirmations |
+| `upload_evidence` | Upload issue and return photos for the makerspace |
 | `issue_direct_loan` | Make a direct handout without a request |
-| `return_request`, `upload_evidence` | Take returns with a photo and remark |
+| `return_request` | Take returns with a photo and remark |
 | `collect_service_request` | Hand finished machine jobs to their owners |
 
-Issuing and returning always need a photo, so a role with `issue_request`, `issue_direct_loan` or
-`return_request` but no `upload_evidence` can never finish a handover; the role editor warns when you
-build one. It is a warning, not an automatic grant.
+Issuing and returning always need a photo. Give operators `upload_evidence` if they are expected
+to complete handovers on their own. The role editor warns when an issue or return role lacks
+this separate grant.
+
+An issuer can confirm an existing container assignment without the assignment grant.
+If the assignment changes after confirmation, the issuer must reload and confirm the new
+revision. The container is optional, but once assigned it is held for that accepted request
+and excluded from public checkout and direct handout until released.
+
+For an assigned container, operators can confirm by camera, manual QR entry or list selection.
+The audit distinguishes how confirmation was captured. On return, selecting a container or unit
+from the list records the outcome without a physical scan.
+
+At handover, enter the quantity actually issued for each item. For a voluntary reduction,
+record a reason. The system releases the unissued sound units and keeps the approval for
+history. Record broken units separately and choose the fix shelf or removal. Scan each
+individually tracked unit issued or marked broken. If no units are being issued, a staffer
+with `reject_request` can [cancel the accepted request](#cancelling-an-accepted-hardware-request).
 
 A role holding only these actions gets a narrow console at `/guest-admin` with just **Requests**,
 **Direct handout** and **Job handover**. Add any other action (for example `accept_request`) and the
@@ -222,7 +239,15 @@ approval audit entry names both. Anyone else, an Inventory Manager included, is 
 
 > Approving or applying this stocktake needs manage_makerspace.
 
-A completed count notifies with **Stocktake awaiting approval**.
+A completed count notifies with **Stocktake awaiting approval**. If a location, status or
+stock balance changes after counting, the affected line is skipped on apply and needs a
+recount. Legacy lines without sufficient location or status evidence also need a recount.
+
+## Problem-report triage
+
+Active staff with `edit_inventory` can open **Overdue & problems** for the selected makerspace
+and settle problem reports from public returns. Open reports and stock settlement are available
+with Reports disabled. Analytics and audit-log access still use their usual grants.
 
 ## Passwords
 

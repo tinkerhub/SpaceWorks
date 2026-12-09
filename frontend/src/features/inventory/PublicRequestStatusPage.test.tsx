@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -81,6 +82,22 @@ describe("public request status lookup", () => {
     renderPage("/m/forge/request?token=tok-3");
 
     expect(await screen.findByText("Request status didn't load")).toBeInTheDocument();
+  });
+
+  it("retries and refreshes the same reference directly", async () => {
+    const user = userEvent.setup();
+    const response = { created_at: "2026-10-20T10:00:00Z", items: [] };
+    fetchRequestStatus.mockRejectedValueOnce(new StructuredApiError(503, {}))
+      .mockResolvedValueOnce({ ...response, status: "accepted" })
+      .mockResolvedValueOnce({ ...response, status: "returned" });
+    renderPage("/m/forge/request?token=tok-retry");
+
+    await screen.findByText("Request status didn't load");
+    await user.click(screen.getByRole("button", { name: "Check status" }));
+    await screen.findByText("Accepted");
+    await user.click(screen.getByRole("button", { name: "Check status" }));
+    expect(await screen.findByText("Returned")).toBeVisible();
+    expect(fetchRequestStatus.mock.calls).toEqual(Array(3).fill(["forge", "tok-retry"]));
   });
 
   it("shows generic Cancelled status without staff details or an action even if extra fields arrive", async () => {

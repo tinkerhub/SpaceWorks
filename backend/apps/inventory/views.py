@@ -1,4 +1,4 @@
-from django.db.models import Count, Q
+from django.db.models import Case, Count, F, IntegerField, Q, Value, When
 from django.http import Http404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.generics import ListAPIView
@@ -7,6 +7,7 @@ from rest_framework.permissions import AllowAny
 
 from apps.apiclients.throttling import ClientTierRateThrottle
 from apps.inventory.item_codes import item_code_q
+from apps.inventory.models import PublicAvailabilityMode
 from apps.inventory.serializers import (
     PublicCategorySerializer,
     PublicMakerspaceSerializer,
@@ -67,7 +68,7 @@ class PublicMakerspaceListView(ListAPIView):
             name="sort",
             type=str,
             location=OpenApiParameter.QUERY,
-            description="Sort public products.",
+            description="Sort public products. Most used ranks only products with public exact counts.",
             enum=["name", "most_used", "popular"],
         ),
     ],
@@ -108,9 +109,17 @@ class PublicInventoryListView(ListAPIView):
 
         sort = self.request.query_params.get("sort", "name")
         if sort == "most_used":
-            return queryset.order_by("-issued_quantity", "name")
+            return queryset.alias(public_usage=Case(
+                When(
+                    public_availability_mode=PublicAvailabilityMode.EXACT_COUNT,
+                    show_public_count=True,
+                    then=F("issued_quantity"),
+                ),
+                default=Value(0),
+                output_field=IntegerField(),
+            )).order_by("-public_usage", "name", "pk")
         if sort == "popular":
-            from django.db.models import IntegerField, OuterRef, Subquery
+            from django.db.models import OuterRef, Subquery
             from django.db.models.functions import Coalesce
 
             from apps.hardware_requests.models import HardwareRequestItem

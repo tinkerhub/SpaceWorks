@@ -6,7 +6,7 @@ import { evidenceErrorText } from "../evidenceUi";
 import { EvidenceUpload } from "./EvidenceUpload";
 import { BoxCodeField, FormFooter, ShelfLine, submitForm } from "./QueuesModalShared";
 import type { RequestItem } from "./Queues";
-import type { AssetReturnOutcome, FormModalProps, ReturnRequestValues } from "./QueuesModalTypes";
+import type { BoxCapture, AssetReturnOutcome, FormModalProps, ReturnRequestValues } from "./QueuesModalTypes";
 
 type PendingOutcome = AssetReturnOutcome | "pending";
 
@@ -16,11 +16,13 @@ type AssetOutcomeState = Record<number, Record<number, PendingOutcome>>;
 export function ReturnRequestModal({ row, open, pending, error, onClose, onSubmit, makerspaceId, canViewEvidence = true }: FormModalProps<ReturnRequestValues> & { makerspaceId: number; canViewEvidence?: boolean }) {
   const hasAssignedContainer = row?.assigned_box_id != null || (row?.assigned_box_id === undefined && Boolean(row?.assigned_box_label || row?.assigned_box));
   const [evidenceId, setEvidenceId] = useState<number | null>(null);
-  const [boxCode, setBoxCode] = useState(row?.assigned_box?.code ?? "");
+  const [boxCapture, setBoxCapture] = useState<BoxCapture>();
+  const [boxCode, setBoxCode] = useState("");
   const [remark, setRemark] = useState("");
   const [resolutions, setResolutions] = useState<ReturnRequestValues["resolutions"]>([]);
   const [assetOutcomes, setAssetOutcomes] = useState<AssetOutcomeState>({});
   const [validationError, setValidationError] = useState("");
+  const legacyContainer = row?.assignment_revision === undefined;
   const [issueUrl, setIssueUrl] = useState("");
   const [issueError, setIssueError] = useState("");
 
@@ -31,7 +33,8 @@ export function ReturnRequestModal({ row, open, pending, error, onClose, onSubmi
       return;
     }
     setEvidenceId(null);
-    setBoxCode(row.assigned_box?.code ?? "");
+    setBoxCode("");
+    setBoxCapture(undefined);
     setRemark("");
     setValidationError("");
     setIssueUrl("");
@@ -81,12 +84,14 @@ export function ReturnRequestModal({ row, open, pending, error, onClose, onSubmi
       onClose={onClose}
       size="lg"
       title={row ? `Return request #${row.id}` : "Return request"}
-      description="Scan the container if one was used, record how each item came back, then photograph it and note its condition."
+      description="Confirm the assigned container if one was used, record how each item came back, then take a photo and note its condition."
       footer={<FormFooter formId="return-request-form" pending={pending} submitLabel="Record return" onCancel={onClose} />}
     >
       <form id="return-request-form" className="grid gap-5" onSubmit={(event) => submitForm(event, submitReturn)}>
         {hasAssignedContainer && row?.assigned_box_label ? <p className="text-caption text-ink-muted">Assigned container: <span className="font-semibold text-ink">{row.assigned_box_label}</span></p> : null}
-        {hasAssignedContainer ? <BoxCodeField value={boxCode} onChange={setBoxCode} makerspaceId={makerspaceId} pending={pending} /> : null}
+        {hasAssignedContainer ? <BoxCodeField value={boxCode} legacy={legacyContainer} returnContainer={!legacyContainer && row?.assigned_box_id != null
+          ? { id: row.assigned_box_id, label: row.assigned_box_label || "Assigned container" }
+          : undefined} onChange={(code, capture) => { setBoxCode(code); setBoxCapture(capture); setValidationError(""); }} makerspaceId={makerspaceId} pending={pending} /> : null}
         <ReturnItems row={row} resolutions={resolutions} assetOutcomes={assetOutcomes} pending={pending} onQuantityChange={updateResolution} onAssetOutcomeChange={updateAssetOutcome} />
         <div className="grid gap-4 sm:grid-cols-2">
           {issueUrl ? (
@@ -110,13 +115,16 @@ export function ReturnRequestModal({ row, open, pending, error, onClose, onSubmi
     if (evidenceId === null) return setValidationError("Upload a return photo before submitting.");
     if (!remark.trim()) return setValidationError("Return remark is required.");
     if (hasAssignedContainer && !boxCode.trim()) return setValidationError("Scan or choose the loan's container before submitting.");
+    if (resolutions.some(({ returned, damaged, missing }) =>
+      [returned, damaged, missing].some((count) => !Number.isSafeInteger(count) || count < 0))) {
+      return setValidationError("Return quantities must be non-negative whole numbers.");
+    }
     const finalResolutions = buildFinalResolutions();
     if (finalResolutions.length === 0) return setValidationError("Resolve at least one item.");
-    if (finalResolutions.some((resolution) => resolution.returned < 0 || resolution.damaged < 0 || resolution.missing < 0)) return setValidationError("Resolution quantities cannot be negative.");
     const overReturn = overReturnError(row, finalResolutions);
     if (overReturn) return setValidationError(overReturn);
     setValidationError("");
-    onSubmit({ evidenceId, boxCode: hasAssignedContainer ? boxCode.trim() : "", remark: remark.trim(), resolutions: finalResolutions });
+    onSubmit({ evidenceId, boxCode: hasAssignedContainer ? boxCode.trim() : "", ...(boxCapture ? { boxCapture } : {}), remark: remark.trim(), resolutions: finalResolutions });
   }
 
   function buildFinalResolutions(): ReturnRequestValues["resolutions"] {
@@ -133,7 +141,7 @@ function ReturnItems({ row, resolutions, assetOutcomes, pending, onQuantityChang
   return (
     <section className="grid gap-3">
       <SectionHeading as="h3" title="Return outcomes" />
-      {row?.items.map((item) => item.requires_asset_qr ? <SerializedReturnItem key={item.id} item={item} outcomes={assetOutcomes[item.id] ?? {}} pending={pending} onChange={onAssetOutcomeChange} /> : <QuantityReturnItem key={item.id} item={item} resolution={resolutions.find((entry) => entry.item_id === item.id)} pending={pending} onChange={onQuantityChange} />)}
+      {row?.items.filter((item) => remainingCount(item) > 0).map((item) => item.requires_asset_qr ? <SerializedReturnItem key={item.id} item={item} outcomes={assetOutcomes[item.id] ?? {}} pending={pending} onChange={onAssetOutcomeChange} /> : <QuantityReturnItem key={item.id} item={item} resolution={resolutions.find((entry) => entry.item_id === item.id)} pending={pending} onChange={onQuantityChange} />)}
       <p className="text-caption text-ink-muted">Damaged or missing units are recorded against the borrower in Accountability, and the request closes with an issue once every unit is resolved.</p>
     </section>
   );
@@ -147,6 +155,7 @@ function SerializedReturnItem({ item, outcomes, pending, onChange }: { item: Non
         <ShelfLine location={item.storage_location} />
       </div>
       <div className="grid gap-3">
+        {!item.issued_assets?.length ? <p role="status">No outstanding asset records are available for this item.</p> : null}
         {(item.issued_assets ?? []).map((asset) => (
           <Field key={asset.asset_id} label={<span className="font-mono">{asset.asset_tag}{asset.serial_number ? ` - ${asset.serial_number}` : ""}</span>}>
             <Dropdown value={outcomes[asset.asset_id] ?? "returned"} disabled={pending} onChange={(event) => onChange(item.id, asset.asset_id, event.target.value as PendingOutcome)}>

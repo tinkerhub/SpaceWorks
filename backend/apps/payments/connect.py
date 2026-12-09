@@ -40,11 +40,16 @@ def oauth_state_is_latest(oauth_state):
 
 
 def account_has_pending_payments(account_id):
-    return Payment.objects.filter(
+    from apps.payments.credential_validation import _potentially_live_sessions_exist
+
+    pending = Payment.objects.filter(
         stripe_provider=Payment.StripeProvider.CONNECT,
         stripe_connected_account_id=account_id,
         status=Payment.Status.PENDING,
     ).exists()
+    return pending or _potentially_live_sessions_exist(
+        provider=Payment.StripeProvider.CONNECT, account_id=account_id,
+    )
 
 
 def create_onboarding(makerspace, actor):
@@ -57,7 +62,7 @@ def create_onboarding(makerspace, actor):
         # Serialize onboarding generations with callback assignment. A callback
         # that already exchanged its code must re-check the latest state while
         # holding this same makerspace lock before it can assign an account.
-        locked = Makerspace.objects.select_for_update().get(pk=makerspace.pk)
+        locked = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace.pk)
         # Re-checked under the same lock module_install takes, so an uninstall that
         # commits after the view's check cannot be followed by a fresh onboarding state.
         if not module_enabled(locked, "payments"):
@@ -185,7 +190,8 @@ def fetch_account(account_id):
         raise PaymentsUnavailable("Stripe Connect account is unavailable.") from exc
 
 
-def update_account_status(merchant, account):
+def update_account_status(merchant, account, *, actor=None):
+    before = account_status_snapshot(merchant)
     charges_enabled = bool(_value(account, "charges_enabled"))
     payouts_enabled = bool(_value(account, "payouts_enabled"))
     details_submitted = bool(_value(account, "details_submitted"))
@@ -209,11 +215,13 @@ def update_account_status(merchant, account):
             "connect_status_updated_at",
         ]
     )
+    _record_account_status(merchant, before, actor, "payments.connect_status_refreshed")
     return merchant
 
 
-def restrict_account_status(merchant):
+def restrict_account_status(merchant, *, actor=None):
     """Fail closed when Stripe cannot authoritatively refresh an account."""
+    before = account_status_snapshot(merchant)
     merchant.connect_status = MakerspacePaymentSettings.ConnectStatus.RESTRICTED
     merchant.connect_charges_enabled = False
     merchant.connect_payouts_enabled = False
@@ -226,13 +234,31 @@ def restrict_account_status(merchant):
             "connect_status_updated_at",
         ]
     )
+    _record_account_status(merchant, before, actor, "payments.connect_status_restricted")
     return merchant
 
 
-def refresh_connected_account(merchant):
+def account_status_snapshot(merchant):
+    return {
+        "connect_account_id": merchant.connect_account_id,
+        "status": merchant.connect_status,
+        "charges_enabled": merchant.connect_charges_enabled,
+        "payouts_enabled": merchant.connect_payouts_enabled,
+        "checked_at": merchant.connect_status_updated_at.isoformat(),
+    }
+
+
+def _record_account_status(merchant, before, actor, action):
+    audit.record(
+        actor, action, makerspace=merchant.makerspace, target=merchant,
+        meta={"before": before, "after": account_status_snapshot(merchant)},
+    )
+
+
+def refresh_connected_account(merchant, *, actor=None):
     if not merchant.connect_account_id:
         raise PaymentsUnavailable("Stripe Connect account is unavailable.")
-    return update_account_status(merchant, fetch_account(merchant.connect_account_id))
+    return update_account_status(merchant, fetch_account(merchant.connect_account_id), actor=actor)
 
 
 def _value(value, key):

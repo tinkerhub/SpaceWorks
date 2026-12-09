@@ -11,6 +11,7 @@ from tests.box_checkout_guard_helpers import (
     checkout, checkout_lab, contained_unit, resolve_actions, root_kit,
     snapshot, uploaded_photo,
 )
+from tests.inventory_lending_evidence_helpers import assert_only_photo_finalized
 
 pytestmark = pytest.mark.django_db
 
@@ -142,5 +143,5 @@ def test_container_only_handout_still_refuses_descendant_stock(monkeypatch, sett
     response = checkout(lab, "direct", [], evidence, container=root)
     assert response.status_code == 400, response.data
     assert str(response.data["detail"]).startswith("Container is not empty.")
-    assert snapshot() == before
+    assert_only_photo_finalized(before, snapshot(), evidence)
     assert_png_promoted(lab, evidence)

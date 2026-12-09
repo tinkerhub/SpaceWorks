@@ -6,7 +6,7 @@ from django.db import IntegrityError, transaction
 
 from apps.payments.availability import online_payments_enabled
 from apps.payments.models import MakerspacePaymentSettings, Payment
-from apps.payments.refunds import release_for_cancelled_subject
+from apps.payments.recovery import release_with_recovery
 from apps.payments.services import create_checkout, create_payment
 
 logger = logging.getLogger(__name__)
@@ -72,15 +72,7 @@ def _schedule_checkout(payment):
 
 def cancel_for_booking(booking, actor):
     """Cancel a pending charge, or mark a settled one refund-owed (never a gateway refund)."""
-    try:
-        with transaction.atomic():
-            return release_for_cancelled_subject(
-                makerspace=booking.space.makerspace,
-                subject_type=Payment.SubjectType.BOOKING,
-                subject_id=booking.pk,
-                actor=actor,
-                reason="booking_cancelled",
-            )
-    except Exception:
-        logger.exception("booking_payment_cancellation_failed", extra={"booking_id": booking.pk})
-        return None
+    return release_with_recovery(
+        makerspace=booking.space.makerspace, subject=booking,
+        subject_type=Payment.SubjectType.BOOKING, actor=actor, reason="booking_cancelled",
+    )

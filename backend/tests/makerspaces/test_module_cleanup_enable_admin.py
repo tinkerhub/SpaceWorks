@@ -83,7 +83,18 @@ def test_actual_native_admin_capability_post_obeys_receipt_enable_barrier(comple
         assert receipt_after["graph_purged_at"] is not None
         assert capability_audits.count() == capability_audit_count + 1
         assert control_audits.count() == control_audit_count + 1
-        assert AuditLog.objects.count() == audit_count + 2
+        invalidation = AuditLog.objects.get(
+            action="makerspace.module_purge_receipt_invalidated",
+            target_type=ModulePurgeReceipt._meta.label_lower, target_id=str(row.pk),
+        )
+        assert invalidation.actor_id == user.pk
+        assert invalidation.meta["makerspace_id"] == space.pk
+        assert invalidation.meta["module"] == row.module_key
+        assert invalidation.meta["after"] == {
+            "invalidated_at": receipt_after["invalidated_at"].isoformat(),
+            "invalidation_reason": "module_enabled",
+        }
+        assert AuditLog.objects.count() == audit_count + 3
         assert LogEntry.objects.count() == admin_log_count + 1
     else:
         assert set(form_errors) == {"capabilities"}, form_errors

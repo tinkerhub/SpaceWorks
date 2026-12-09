@@ -5,8 +5,10 @@ from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.utils import timezone
 
+from apps.audit import services as audit
 from apps.integrations.email_delivery_policy import (
     DAILY_EMAIL_LIMIT_REACHED,
+    DAILY_EMAIL_QUOTA_UNAVAILABLE,
     email_quota_denied,
 )
 from apps.integrations.models import DailyEmailCounter, EmailLog
@@ -100,57 +102,11 @@ def dispatch_email(
             error="Email is disabled for this makerspace.",
         )
 
-    if (
-        not domain_verification.is_self_host()
-        and makerspace is not None
-        and connection == "makerspace"
-    ):
-        try:
-            limit = limits.resource_limit(makerspace, "email")
-            if limit is not None:
-                with transaction.atomic():
-                    from apps.encryption.write_fence import (
-                        PiiWriteFenced,
-                        assert_mapped_write_allowed,
-                    )
-
-                    assert_mapped_write_allowed(makerspace.id)
-                    counter, _ = DailyEmailCounter.objects.get_or_create(
-                        makerspace=makerspace,
-                        day=timezone.now().date(),
-                    )
-                    counter = DailyEmailCounter.objects.select_for_update().get(
-                        pk=counter.pk
-                    )
-                    if counter.count >= limit:
-                        return EmailLog.objects.create(
-                            makerspace=makerspace,
-                            to_email=to_email,
-                            subject=subject,
-                            text_body=text_body if persist_body else "",
-                            html_body=html_body if persist_body else "",
-                            stream=stream,
-                            event=event,
-                            audience=audience,
-                            connection_kind=connection,
-                            status=EmailLog.Status.SKIPPED,
-                            error=DAILY_EMAIL_LIMIT_REACHED,
-                        )
-                    counter.count = counter.count + 1
-                    counter.save(update_fields=["count"])
-        except PiiWriteFenced:
-            raise
-        except Exception:
-            logger.exception(
-                "daily_email_limit_check_failed",
-                extra={"makerspace_id": makerspace.pk},
-            )
-
     # persist_body=False keeps the rendered body OUT of the stored row (e.g. password
     # reset emails embed a live recovery token in the body - persisting it would leave a
     # usable token in the DB + Django admin until expiry). We still deliver the real body:
     # it's set on the in-memory instance below and _deliver never re-saves the body fields.
-    log = _create_email_log(
+    log = _reserve_and_create_email_log(
         makerspace=makerspace,
         to_email="" if platform_minimized else to_email,
         subject="Platform email" if platform_minimized else subject,
@@ -161,6 +117,8 @@ def dispatch_email(
         audience=audience,
         connection_kind=connection,
     )
+    if log.status == EmailLog.Status.SKIPPED:
+        return log
     if not persist_body:
         # In-memory only - _deliver's save(update_fields=...) excludes the body fields,
         # so the stored row stays redacted while delivery uses the real content.
@@ -175,23 +133,70 @@ def dispatch_email(
     return log
 
 
+def _reserve_and_create_email_log(**values):
+    makerspace = values["makerspace"]
+    if domain_verification.is_self_host() or makerspace is None or values["connection_kind"] != "makerspace":
+        return _create_email_log(**values)
+    from apps.encryption.write_fence import PiiWriteFenced, assert_mapped_write_allowed
+
+    try:
+        with transaction.atomic():
+            limit = limits.resource_limit(makerspace, "email")
+            if limit is None:
+                return _create_email_log(**values)
+            assert_mapped_write_allowed(makerspace.pk)
+            counter, _ = DailyEmailCounter.objects.select_for_update().get_or_create(
+                makerspace=makerspace, day=timezone.now().date(),
+            )
+            if counter.count >= limit:
+                return EmailLog.objects.create(
+                    **values, status=EmailLog.Status.SKIPPED, error=DAILY_EMAIL_LIMIT_REACHED,
+                )
+            before = counter.count
+            counter.count += 1
+            counter.save(update_fields=["count"])
+            log = EmailLog.objects.create(**values)
+            audit.record(
+                None, "email.quota_reserved", makerspace=makerspace, target=counter,
+                meta={
+                    "before": before, "after": counter.count, "email_log_id": log.pk,
+                    "day": counter.day.isoformat(),
+                },
+            )
+            return log
+    except PiiWriteFenced:
+        raise
+    except Exception:
+        logger.exception("email_quota_reservation_failed", extra={"makerspace_id": makerspace.pk})
+        return _create_email_log(
+            **values, status=EmailLog.Status.SKIPPED, error=DAILY_EMAIL_QUOTA_UNAVAILABLE,
+        )
+
+
 def _enqueue(log_id):
     from apps.integrations.tasks import deliver_email_task
 
     try:
         deliver_email_task.delay(log_id)
     except Exception as exc:
-        from apps.encryption.write_fence import assert_mapped_write_allowed
-
-        with transaction.atomic():
-            candidate = EmailLog.objects.only("makerspace_id").filter(pk=log_id).first()
-            if candidate is not None:
-                assert_mapped_write_allowed(candidate.makerspace_id)
-                log = EmailLog.objects.select_for_update().get(pk=log_id)
-                log.status = EmailLog.Status.FAILED
-                log.error = sanitize_email_error(exc)
-                log.save(update_fields=["status", "error", "updated_at"])
         logger.exception("email_enqueue_failed", extra={"email_log_id": log_id})
+        try:
+            _record_enqueue_failure(log_id, exc)
+        except Exception:
+            logger.exception("email_enqueue_failure_record_failed", extra={"email_log_id": log_id})
+
+
+@transaction.atomic
+def _record_enqueue_failure(log_id, error):
+    from apps.encryption.write_fence import assert_mapped_write_allowed
+
+    candidate = EmailLog.objects.only("makerspace_id").filter(pk=log_id).first()
+    if candidate is None:
+        return
+    assert_mapped_write_allowed(candidate.makerspace_id)
+    EmailLog.objects.filter(pk=log_id, status=EmailLog.Status.PENDING).update(
+        status=EmailLog.Status.FAILED, error=sanitize_email_error(error), updated_at=timezone.now(),
+    )
 
 
 def _deliver(log):

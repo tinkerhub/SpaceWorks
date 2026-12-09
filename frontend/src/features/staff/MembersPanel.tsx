@@ -107,7 +107,7 @@ export function MembersPanel({ makerspaceId, actorActions, isSuperadmin, current
     ...notify("Verification updated"),
   });
   const invite = useMutation({
-    mutationFn: () => staffRequest(`/admin/makerspace/${makerspaceId}/membership-invitations`, { method: "POST", body: JSON.stringify({ invite_email: inviteEmail, role_id: roleId }) }),
+    mutationFn: (selectedRole: number) => staffRequest(`/admin/makerspace/${makerspaceId}/membership-invitations`, { method: "POST", body: JSON.stringify({ invite_email: inviteEmail, role_id: selectedRole }) }),
     onSuccess: () => { setInviteEmail(""); refresh(); showToast("Invitation sent", { tone: "success" }); },
     onError: (error: unknown) => showToast(membershipErrorText(error), { tone: "error" }),
   });
@@ -124,7 +124,7 @@ export function MembersPanel({ makerspaceId, actorActions, isSuperadmin, current
   const witnessWaiver = useMutation({ mutationFn: (id: number) => staffRequest(`/admin/memberships/${id}/waiver/witness`, { method: "POST", body: JSON.stringify({}) }), ...notify("Waiver acceptance recorded") });
   const error = revoke.error ?? revokeRequest.error ?? approve.error ?? changeRole.error ?? capabilities.error ?? verify.error ?? invite.error ?? publishWaiver.error ?? clearWaiver.error ?? witnessWaiver.error;
   const assignableRoles = assignableRolesFor(roles.data ?? [], actorActions, isSuperadmin);
-  const selectedRole = roleId ?? assignableRoles[0]?.id ?? null;
+  const selectedRole = assignableRoles.find((role) => role.id === roleId)?.id ?? assignableRoles[0]?.id ?? null;
   const legacyRoles = new Map((staff.data ?? []).map((row) => [row.id, row.role]));
   const rowAccess = (row: AdminMembership): MemberRowAccess => {
     const legacy = legacyRoles.get(row.id);
@@ -173,7 +173,7 @@ export function MembersPanel({ makerspaceId, actorActions, isSuperadmin, current
               inviteEmail={inviteEmail}
               onInviteEmailChange={setInviteEmail}
               inviting={invite.isPending}
-              onInvite={() => invite.mutate()}
+              onInvite={() => { if (selectedRole !== null) invite.mutate(selectedRole); }}
               requests={requests.data?.results ?? []}
               requestsLoading={requests.isLoading}
               approving={approve.isPending}

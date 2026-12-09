@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 
 import { CountSection } from "./StocktakeCountSection";
 import type { Makerspace } from "./shared";
@@ -11,6 +12,44 @@ const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
 vi.mock("../../../lib/api", async () => {
   const actual = await vi.importActual<typeof import("../../../lib/api")>("../../../lib/api");
   return { ...actual, staffRequest };
+});
+
+it("locks the container scope and submits only an eligible unit and an explicit 0 or 1", async () => {
+  const user = userEvent.setup();
+  const original = staffRequest.getMockImplementation()!;
+  staffRequest.mockImplementation(async (path: string, options?: RequestInit) => {
+    if (path === "/admin/stocktakes/9") return { id: 9, status: "counting", container: 4, lines: [] };
+    if (path.includes("/containers")) return { results: [{ id: 4, label: "Shelf A" }, { id: 5, label: "Shelf B" }] };
+    if (path.includes("/assets?")) return { results: [
+      { ...asset, box: 4 },
+      { ...asset, id: 32, asset_tag: "OTHER", box: 5 },
+      { ...asset, id: 33, asset_tag: "BUSY", box: 4, status: "issued" },
+    ] };
+    return original(path, options);
+  });
+  await renderCount();
+  expect(await screen.findByRole("combobox", { name: "Line container" })).toBeDisabled();
+  await user.click(screen.getByRole("radio", { name: "Asset" }));
+  await user.click(screen.getByRole("combobox", { name: "Product for asset" }));
+  await user.click(await screen.findByRole("option", { name: "Unit meter" }));
+  const picker = screen.getByRole("combobox", { name: "Asset" });
+  await waitFor(() => expect(picker).toBeEnabled());
+  await user.click(picker);
+  expect(screen.queryByRole("option", { name: /OTHER|BUSY/ })).toBeNull();
+  await user.click(await screen.findByRole("option", { name: "UNIT-31 (available)" }));
+  const count = screen.getByRole("spinbutton", { name: "Counted" });
+  const record = screen.getByRole("button", { name: "Record count" });
+  await user.clear(count);
+  expect(record).toBeDisabled();
+  await user.type(count, "2");
+  expect(record).toBeDisabled();
+  await user.clear(count);
+  await user.type(count, "1");
+  await user.click(record);
+  await waitFor(() => expect(countSubmissions()).toEqual([
+    { asset_id: 31, container_id: 4, counted_quantity: 1, condition: "available", notes: "" },
+  ]));
+  expect(screen.getByRole("combobox", { name: "Line container" })).toHaveTextContent("Shelf A");
 });
 
 const makerspace = { id: 7, name: "Lab", public_code: "lab", slug: "lab" } as Makerspace;
@@ -69,6 +108,45 @@ function countSubmissions() {
 }
 
 describe("CountSection full-audit B unit counting", () => {
+  it.each([false, true])("records an exact scanned asset beyond the product and asset pages (legacy: %s)", async (legacy) => {
+    const original = staffRequest.getMockImplementation()!;
+    staffRequest.mockImplementation(async (path: string, options?: RequestInit) => {
+      if (path === "/admin/stocktakes/9") return { id: 9, status: "counting", container: 4, lines: [] };
+      if (path.endsWith("/resolve-scan")) return { type: "asset", asset_id: 1001, product_id: 1002,
+        asset_tag: "UNIT-1001", product: "Far shelf tool", status: "available", ...(legacy ? {} : { container_id: 4 }) };
+      if (path.startsWith("/admin/inventory/1002/assets?")) return { results: [], next: "?page=2" };
+      return original(path, options);
+    });
+    await renderCount();
+    await scanProduct("far-unit");
+    expect(screen.getByRole("combobox", { name: "Product for asset" })).toHaveTextContent("Far shelf tool");
+    expect(screen.getByRole("combobox", { name: "Asset" })).toHaveTextContent("UNIT-1001");
+    fireEvent.change(screen.getByLabelText("Counted"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Record count" }));
+    await waitFor(() => expect(countSubmissions()).toEqual([
+      { asset_id: 1001, container_id: 4, counted_quantity: 1, condition: "available", notes: "" },
+    ]));
+  });
+
+  it("keeps an exact scanned quantity item and container outside the picker pages", async () => {
+    const original = staffRequest.getMockImplementation()!;
+    staffRequest.mockImplementation(async (path: string, options?: RequestInit) => {
+      if (!path.endsWith("/resolve-scan")) return original(path, options);
+      const { payload } = JSON.parse(String(options?.body));
+      return payload === "box" ? { type: "box", container_id: 1004, label: "Far shelf" }
+        : { type: "product", product_id: 1005, name: "Far meter", tracking_mode: "quantity", container_id: 1004 };
+    });
+    await renderCount();
+    await scanProduct("box");
+    await scanProduct("meter");
+    expect(screen.getByRole("combobox", { name: "Line container" })).toHaveTextContent("Far shelf");
+    expect(screen.getByRole("combobox", { name: "Product" })).toHaveTextContent("Far meter");
+    fireEvent.click(screen.getByRole("button", { name: "Record count" }));
+    await waitFor(() => expect(countSubmissions()).toEqual([
+      { product_id: 1005, container_id: 1004, counted_quantity: 0, condition: "available", notes: "" },
+    ]));
+  });
+
   it("hides individual products from the Product dropdown", async () => {
     await renderCount();
 

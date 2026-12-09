@@ -95,8 +95,8 @@ export function MemberAreaTabs(props: MemberAreaTabsProps) {
           />
         ) : null}
         {props.referrals ? <MemberReferrals {...props.referrals} /> : null}
-        {/* Delegated verifiers only; the server re-checks `can_verify` on every call. */}
-        {membershipOn && active && membership?.can_verify && makerspaceId >= 0 ? <MemberVerifications makerspaceId={makerspaceId} /> : null}
+        {membershipOn && membership && (membership.can_verify_members
+          ?? (active && (membership.can_verify || membership.actions?.includes("manage_makerspace")))) && makerspaceId >= 0 ? <MemberVerifications makerspaceId={makerspaceId} /> : null}
       </TabsContent>
       {value === "requests" ? <TabsContent value="requests" className={panel}>
         <MyRequestsPanel slug={makerspaceSlug} hardwareOn={Boolean(props.hardwareRequestsOn)}

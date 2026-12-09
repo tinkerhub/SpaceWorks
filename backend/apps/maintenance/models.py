@@ -59,6 +59,7 @@ class MaintenanceLog(models.Model):
     cost = models.DecimalField(
         max_digits=12, decimal_places=2, null=True, blank=True,
     )
+    cost_currency = models.CharField(max_length=3, blank=True, default="", db_default="", editable=False)
     parts_note = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -97,6 +98,7 @@ class MaintenanceLogDocument(models.Model):
     )
     object_key = models.CharField(max_length=500, unique=True)
     size_bytes = models.PositiveBigIntegerField()
+    delete_requested = models.BooleanField(default=False, editable=False, db_default=False)
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True,
         on_delete=models.SET_NULL, related_name="+",

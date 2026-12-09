@@ -7,19 +7,19 @@ import type { RequestStatus } from "./requestsApi";
 import { HardwareRequestItems } from "./HardwareRequestItems";
 import { formatDateTime } from "../../lib/format";
 
-export function RequestSummary({ data, kind, token, basePath, showLink = true }: {
-  data: RequestStatus; kind: RequestKind; token: string; basePath: string; showLink?: boolean;
+export function RequestSummary({ data, kind, token, basePath, showLink = true, showStatus = true }: {
+  data: RequestStatus; kind: RequestKind; token?: string; basePath?: string; showLink?: boolean; showStatus?: boolean;
 }) {
   return <div className="space-y-3">
     {kind === "hardware" && "items" in data ? <>
       <div className="flex flex-wrap items-center gap-3">
-        <StatusBadge status={data.status} />
-        <p className="text-caption text-ink-muted">Submitted {formatDateTime(data.created_at)}</p>
+        {showStatus ? <StatusBadge status={data.status} /> : null}
+        <p className="text-caption text-ink-muted">{data.status === "draft" ? "Created" : "Submitted"} {formatDateTime(data.created_at)}</p>
       </div>
       <HardwareRequestItems items={data.items} />
     </> : null}
     {kind === "machine" && "title" in data ? <StatusResult isPending={false} error={null} status={data} /> : null}
-    {showLink ? <Link className="inline-block text-body-ui font-semibold text-ink underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+    {showLink && token && basePath !== undefined ? <Link className="inline-block text-body-ui font-semibold text-ink underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
       to={`${basePath}/${kind === "hardware" ? "request" : "machine-service"}?token=${encodeURIComponent(token)}`}>
       Open private status link
     </Link> : null}

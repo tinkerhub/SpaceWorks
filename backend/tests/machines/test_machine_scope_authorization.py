@@ -318,3 +318,26 @@ def test_service_requests_filter_by_machine_type_id_not_slug(scoped_lab):
         for row in MachineServiceRequest.objects.filter(assigned_machine=global_machine)
     }
     assert returned == only_global
+
+
+def test_publicity_and_service_picklists_exclude_operator_only_machines(scoped_lab):
+    from apps.machines.models import MachineOperator
+
+    space, manager = scoped_lab["space"], scoped_lab["laser_manager"]
+    printer, laser = scoped_lab["printer"], scoped_lab["laser"]
+    MachineOperator.objects.create(
+        machine=printer, user=manager, assigned_by=manager, access_level=MachineOperator.AccessLevel.FULL,
+    )
+    client = _client(manager)
+    listing = client.get(reverse("admin-machines", args=[space.pk]))
+    assert listing.status_code == 200, listing.data
+    assert {
+        row["id"]: (row["can_publish"], row["can_assign_service"])
+        for row in listing.data["results"]
+    } == {printer.pk: (False, False), laser.pk: (True, True)}
+    for machine, expected in ((printer, False), (laser, True)):
+        result = client.get(reverse("admin-machine-detail", args=[machine.pk]))
+        assert result.status_code == 200, result.data
+        assert result.data["can_operate"] is True
+        assert result.data["can_publish"] is expected
+        assert result.data["can_assign_service"] is expected

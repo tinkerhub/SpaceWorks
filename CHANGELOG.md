@@ -11,10 +11,57 @@ generation stopped afterwards, so **0.3.0 through 0.5.1 were never recorded here
 window see `git log` and the condensed changelog in `CLAUDE.md`, which also carries the design
 rule each change introduced.
 
+## 1.0.1 (unreleased)
+
+### Request history
+
+* Check-in visitors can see the latest three eligible hardware requests per status after a fresh
+  roster and name match. The summary omits private links and totals. Saved private links still
+  work after checkout.
+* Signed-in members can see their latest three hardware requests per status with totals and private
+  links, or open the full list. After revealing browser-saved links, visitors see the newest three
+  per status and can expand each group to see all its links.
+* New check-in requests are bound to the roster used for verification. Migration
+  `hardware_requests/0027` backfills legacy requests using recorded verification and configuration
+  history. Installations with bindings from the wrong roster can clear them before opening history.
+  [1.0.1 upgrade notes](docs/self-hosting.md#upgrade-notes-manual-steps-per-release)
+
+### Handover, inventory and machine service
+
+* Issue fewer units than approved and release the unused reservation in the same workflow.
+  Record a reason for sound units left behind and a separate disposition for broken units.
+  Container assignment is checked again at issue. Reviewed returns distinguish camera scans,
+  manual entry and list selection. Outstanding returns can settle after new public lending
+  is switched off.
+* Stocktake application skips stale count snapshots. Counted fix-shelf changes confirm both
+  displayed quantities, and stock transfers and split procurement deliveries support safe retries.
+  Inventory editors can triage public-return problem reports with Reports disabled.
+* Conversions between quantity and individual tracking preserve stock totals, refresh linked
+  consumable availability, and retain retired QR history.
+* Machine-service access follows the currently assigned machine. Staff can cancel accepted or
+  running jobs, with reservation and historical payment settlement handled by the workflow.
+* The staff print queue shows submitted print settings and original attachment names. STL
+  downloads use stable job and file IDs while preserving the uploaded bytes.
+
+### Accounts, payment and operations
+
+* Record late online refunds separately from regular refunds and retry audited payment
+  follow-up failures with their original terms.
+* Retry event draft creation with a caller-scoped key. Station logout revokes its check-in
+  session, and rescheduling invalidates leases for a changed check-in window. Accepted staff
+  invitations remain pending approval.
+* Deployment inventory summaries report each makerspace separately. Organization payment
+  and maintenance reporting preserve currency, and public rankings respect exact-count visibility.
+* Use conditional API-client rotation to preserve the previous secret's grace window across
+  retries. Tenant SMTP pins validated public addresses and records uncertain delivery on
+  stale-claim takeovers.
+* Restore decisions freeze the comparison. Archive opens that fail before bearer redemption
+  can be retried. Audit MAC verification can require attestation for a selected ID range.
+* Compound restore verifies sequence names consistently across PostgreSQL locales.
+
 ## 1.0.0 (2026-11-27)
 
-TinkerHub's edition of Space Works reaches 1.0. Every decision taken for this release, with who took it,
-is in [`DECISIONS.md`](DECISIONS.md); operator steps are in the 1.0.0 entries of the
+TinkerHub's edition of Space Works reaches 1.0. Operator steps are in the 1.0.0 entries of the
 [upgrade notes](docs/self-hosting.md#upgrade-notes-manual-steps-per-release). Migrations:
 `events/0023`, `machines/0027`, `payments/0015`, `payments/0016` — rehearsed against data shaped like the
 live deployment with `scripts/check-upgrade-from-main.sh`.

@@ -413,6 +413,60 @@ fingerprints only `.env` and the selected Compose files.
 
 ### Upgrade notes: manual steps per release
 
+**1.0.1: recent request history.** Deploy the frontend and backend together. The normal update
+flow runs `hardware_requests/0027_checkin_roster_binding`. It fills legacy check-in request bindings
+only where the recorded verification, roster settings and tenant import history support doing so.
+Other legacy requests stay out of the name-based summary. The summary requires a fresh eligible
+roster match and contains up to three hardware requests per status, with no private tokens or totals.
+
+Fresh upgrades skip legacy requests in makerspaces that use only the deployment-default
+`CHECKIN_API_URL`. If a previously upgraded installation acquired bindings for the wrong roster,
+run `manage.py clear_checkin_roster_binding --makerspace <slug>` for the affected makerspace
+before reopening history. The command clears all of that makerspace's bindings and preserves its
+requests and private links. The bundled-host command is in
+[Recent history after a roster change](checkin-mode.md#recent-history-after-a-roster-change).
+
+The new history throttle environment variables are optional. Defaults are
+`THROTTLE_CHECKIN_HISTORY_IP_BURST=10/min`, `THROTTLE_CHECKIN_HISTORY_IP_HOUR=60/hour`,
+`THROTTLE_CHECKIN_HISTORY_MEMBER=30/hour` and `THROTTLE_CHECKIN_HISTORY_MID=20/hour`. Set overrides
+in the backend process environment. History has separate budgets from lookup, submit and return, and
+the per-roster-ID limit is charged only after fresh verification.
+
+**1.0.1: audit and workflow changes.** Deploy matching API and frontend builds. The update
+runs the QR scan snapshot, machine-service, maintenance, late payment refund and procurement
+migrations. Reviewed handovers now record whether the container was selected, entered manually or
+captured by camera. When a handover is short, enter the actual quantities and a reason for
+units voluntarily left behind. Broken units have a separate disposition. Existing accepted
+quantities remain visible. Use cancellation when nothing leaves the shelf.
+[Staff handover guide](staff-roles.md#front-desk-handover-roles)
+
+- Recount any stocktake line reported as stale or missing the required snapshot evidence. Counted
+  fix-shelf changes require the two displayed stock counts. A stale count prompts a refresh.
+  Transfers and procurement receipt retries reuse their original key. Use a fresh key for a
+  new movement or delivery, even when the quantities are identical.
+- The procurement migration preserves historic completion and recovers posted quantities from
+  receipt audits where available. Later partial deliveries must top up the same product.
+  Existing completed orders with ambiguous history stay closed for posting.
+- Review outstanding captures before replacing payment credentials. Use **Mark online receipt refunded**
+  (`POST /api/v1/admin/makerspace/<id>/payments/<payment_id>/mark-late-refunded`) for the separate late
+  receipt. Reconcile older late receipts with the provider. A durable follow-up failure can be retried with
+  `manage.py retry_payment_followup <audit_id>`, using the original terms of the audited operation.
+- Bundled, production, cloud and development Compose forward the history throttle environment
+  variables. Apply overrides in the Compose environment and recreate the backend. Tenant SMTP
+  connects only to addresses validated at send time while preserving the hostname for TLS.
+  A stale send claim records uncertain delivery before a retry. SMTP remains at-least-once.
+  [Email setup](notifications-setup.md#email)
+- A backup download that fails to open storage can retry its bearer until expiry. After restore
+  comparison, decide while the deployment is quiesced and within the deadline. A recorded
+  decision freezes the comparison and deadline. To require signed audit rows for a known range,
+  run `manage.py verify_audit_macs --require-attested` with the appropriate ID bounds.
+- `backup/0027_b1_sequence_catalog_collation` makes compound restore's sequence inventory check
+  consistent across PostgreSQL locales. The normal update applies the migration automatically.
+- If API-client authentication is enabled and the presence app is tombstoned, grant the browser
+  API client `public:read` so eligible members can open the return form. Preserve its existing grants.
+  The return-access endpoint still requires a signed-in borrower with the applicable membership,
+  waiver, and outstanding loan in that makerspace. [API client scopes](api-client-protocol.md#scopes)
+
 **1.0.0 (2026-11): single-machine staff and busy-machine requests.** No migration and no manual
 step; deploy the frontend and backend together (machine-type rows gain `can_manage_type_pools`, staff
 pool rows gain `can_change`). Two owner decisions change behaviour:
@@ -773,7 +827,9 @@ the live-reference count does not prove that an upload exists. See [report seman
 encryption and notification-choice migrations before restarting web and worker processes. Staff with
 request-review authority may cancel accepted requests only before handover, with a protected reason;
 inconsistent reservations refuse atomically instead of being repaired. Check-in visitors retain private
-status links without accounts or another roster lookup; a typed name cannot recover lost history.
+status links without accounts or another roster lookup. As of 1.0.1, a fresh roster and name match
+can show a limited recent hardware summary. The private link remains the ongoing way to check an
+individual request and cannot be recovered by name.
 Signed-in personal accounts can view their own requests without an active community membership.
 Printing and generic machine Telegram alerts now default on when configured. Existing explicit off
 preferences remain off; no credentials or preference rows are overwritten. Review
@@ -1153,6 +1209,9 @@ Non-reset rollback instead requires the archive to match the installed keys.
 | `CHECKIN_PROVIDER_NAME` | no | Default name of your check-in system shown to borrowers; empty means "TinkerHub" for a TinkerHub roster URL, otherwise neutral wording. A makerspace with its own roster URL does not inherit it. See [checkin-mode.md](checkin-mode.md) |
 | `CHECKIN_REQUIRED_PURPOSE` | no (default `Working on a project`) | Default required roster purpose; a makerspace may override it. The makerspace mode and upstream space ID are set in the console's Check-in card or with `manage.py set_request_access --mode checked_in --checkin-space-id N`. See [checkin-mode.md](checkin-mode.md) |
 | `CHECKIN_TIMEOUT`, `CHECKIN_CACHE_SECONDS` | no (`5.0`, `30`) | Roster request timeout (must be positive; checked at startup) and name-search cache, in seconds. Apply to every roster, the deployment's and each makerspace's |
+| `THROTTLE_CHECKIN_HISTORY_IP_BURST`, `THROTTLE_CHECKIN_HISTORY_IP_HOUR` | no (`10/min`, `60/hour`) | Recent history burst and hourly limits per anonymous IP, charged before fetching the roster |
+| `THROTTLE_CHECKIN_HISTORY_MEMBER` | no (`30/hour`) | Recent history limit per signed-in member or API client, charged before fetching the roster |
+| `THROTTLE_CHECKIN_HISTORY_MID` | no (`20/hour`) | Recent history limit per roster ID in a makerspace, charged after fresh roster verification |
 | `MINIO_IMAGE` | no (default `pgsty/silo`) | Server image repository only; optional registry port, no `:tag` or `@digest` |
 | `MINIO_IMAGE_TAG` | no (default `RELEASE.2026-09-16T00-00-00Z`) | Server image tag; must exist in `MINIO_IMAGE` |
 | `MC_IMAGE` | no (default `pgsty/mc`) | Client image repository only; optional registry port, no `:tag` or `@digest` |

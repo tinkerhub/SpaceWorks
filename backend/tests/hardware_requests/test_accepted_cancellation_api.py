@@ -57,5 +57,6 @@ def test_real_accept_then_cancel_releases_only_the_approved_reservation():
     event = AuditLog.objects.get(action="request.cancelled", target_id=str(request.pk))
     assert (event.makerspace_id, event.actor_id) == (space.pk, actor.pk)
     assert event.target_type == request._meta.label_lower
-    assert event.meta == {"reason_recorded": True}
+    assert event.meta["reason_recorded"] is True
+    assert event.meta["items"] == [{"item_id": item.pk, "product_id": product.pk, "released": 2}]
     assert "private borrower detail" not in json.dumps(event.meta)

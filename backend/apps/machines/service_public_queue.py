@@ -7,6 +7,7 @@ from apps.audit import services as audit
 from apps.machines import role_scope
 from apps.machines.models import ServiceQueue
 from apps.machines.printer_capabilities import is_printer_type, resolve_global_printer_type
+from apps.machines.public_service_catalog import eligible_public_machines
 from apps.makerspaces.guards import require_module, require_module_locked
 
 DEFAULT_PUBLIC_QUEUE_NAME = "Public Requests"
@@ -53,8 +54,15 @@ def _active_queue(makerspace, printer, *, locked=False):
     return (rows.select_for_update() if locked else rows).first()
 
 
-def _state(queue):
+def _state(makerspace, printer, queue):
+    blocker = None
+    if not makerspace.public_inventory_enabled:
+        blocker = "Enable this makerspace's public listing."
+    elif not eligible_public_machines(makerspace).filter(machine_type=printer).exists():
+        blocker = "Publish an active printer that can accept requests."
     return {
+        "intake_ready": blocker is None,
+        "intake_blocker": blocker,
         "enabled": queue is not None,
         "queue_id": queue.pk if queue else None,
         "name": queue.name if queue else None,
@@ -63,7 +71,7 @@ def _state(queue):
 
 def public_queue_state(actor, makerspace):
     space, printer = _require_setup(actor, makerspace)
-    return _state(_active_queue(space, printer))
+    return _state(space, printer, _active_queue(space, printer))
 
 
 @transaction.atomic
@@ -73,7 +81,7 @@ def enable_public_queue(actor, makerspace):
     space, printer = _require_setup(actor, makerspace, locked=True)
     active = _active_queue(space, printer, locked=True)
     if active is not None:
-        return _state(active)
+        return _state(space, printer, active)
     queue = ServiceQueue.objects.select_for_update().filter(
         makerspace=space, name=DEFAULT_PUBLIC_QUEUE_NAME
     ).first()
@@ -89,4 +97,4 @@ def enable_public_queue(actor, makerspace):
         queue.save(update_fields=["is_active", "updated_at"])
         action = "machine_service.public_queue_activated"
     audit.record(actor, action, makerspace=space, target=queue)
-    return _state(queue)
+    return _state(space, printer, queue)

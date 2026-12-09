@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-from datetime import timedelta
 import hashlib
 import hmac
 import re
@@ -11,6 +10,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connections
 from django.utils import timezone
 
+from apps.audit import services as audit
 from apps.backup import storage
 from apps.backup.backup_control_proof import add_proof_arguments, run_proof
 from apps.backup.models import RestoreOperation
@@ -36,6 +36,7 @@ from apps.backup.restore_services import (
     claim_restore,
     enter_quiescence,
     prepare_restore_resume,
+    record_restore_diff,
     set_stage,
 )
 
@@ -181,10 +182,22 @@ class Command(BaseCommand):
             try:
                 restore_objects(restore, options["bundle_root"], manifest, options["journal"])
             except Exception as exc:
+                audit.record(None, "backup.restore_objects_attempted", target=restore,
+                             meta={"outcome": "failed"})
                 raise CommandError("Object restore failed; recovery remains fenced and evidence is retained.") from exc
+            audit.record(None, "backup.restore_objects_attempted", target=restore,
+                         meta={"outcome": "completed"})
             self.stdout.write("objects-restored")
         elif action == "rollback-objects":
-            rollback_objects(RestoreOperation.objects.get(pk=restore_id))
+            restore = RestoreOperation.objects.get(pk=restore_id)
+            try:
+                rollback_objects(restore)
+            except Exception:
+                audit.record(None, "backup.restore_rollback_attempted", target=restore,
+                             meta={"outcome": "failed"})
+                raise
+            audit.record(None, "backup.restore_rollback_attempted", target=restore,
+                         meta={"outcome": "completed"})
             self.stdout.write("objects-rolled-back")
         elif action == "cleanup-rollback":
             from apps.backup.operation_lock import OperationLockUnavailable
@@ -251,12 +264,11 @@ class Command(BaseCommand):
 
         def wait_for_decision(report):
             nonlocal timed_out
-            deadline = timezone.now() + timedelta(seconds=settings.BACKUP_DECISION_SECONDS)
-            with connections["restore_control"].cursor() as cursor:
-                cursor.execute(
-                    "UPDATE backup_restoreoperation SET restore_diff=%s, decision_deadline_at=%s, updated_at=%s WHERE id=%s",
-                    [json.dumps(report), deadline, timezone.now(), restore_id],
-                )
+            restore = record_restore_diff(restore_id, report, using="restore_control")
+            if restore.decision != RestoreOperation.Decision.PENDING:
+                self.stdout.write(restore.decision)
+                return
+            deadline = restore.decision_deadline_at
             while timezone.now() < deadline:
                 with connections["restore_control"].cursor() as cursor:
                     cursor.execute("SELECT decision FROM backup_restoreoperation WHERE id=%s", [restore_id])
@@ -274,5 +286,5 @@ class Command(BaseCommand):
         if timed_out:
             from apps.backup.restore_services import expire_restore_decision
 
-            expire_restore_decision(restore_id)
-            self.stdout.write("abort")
+            restore = expire_restore_decision(restore_id)
+            self.stdout.write(restore.decision)

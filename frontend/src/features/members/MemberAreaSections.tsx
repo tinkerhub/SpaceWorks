@@ -14,11 +14,13 @@ export type Membership = {
   waiver_acceptance_required: boolean;
   can_refer: boolean;
   can_verify: boolean;
+  can_verify_members?: boolean;
+  actions?: string[];
   verified_at: string | null;
   referrals_enabled: boolean;
 };
 export type Waiver = { has_waiver: boolean; body?: string; version?: string };
-export type Presence = { active: boolean; session: { expires_at: string } | null };
+export type Presence = { active: boolean; session: { expires_at: string } | null; can_return_tools?: boolean };
 
 /** The account-area header card: who is signed in, where, and their standing. */
 export function MemberHeaderCard({ spaceName, username, membership, emailVerified, action }: {
@@ -104,7 +106,7 @@ export function MembershipCards({ membership, waiver, presence, accepting, prese
           </div>
         ) : null}
       </AccountCard>
-      <AccountCard
+      {membership.membership_status === "active" && (canStartPresence || active) ? <AccountCard
         title="Presence"
         description={active
           ? <>Active until <span className="font-mono">{formatTime(presence?.session?.expires_at ?? "")}</span></>
@@ -114,7 +116,7 @@ export function MembershipCards({ membership, waiver, presence, accepting, prese
             {active ? "End presence" : "Start 2-hour presence"}
           </Button>
         )}
-      />
+      /> : null}
     </>
   );
 }

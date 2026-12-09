@@ -161,7 +161,10 @@ def test_setup_and_submit_serialize_without_deadlock(settings, monkeypatch, is_a
         assert not AuditLog.objects.filter(makerspace=space, action="machine_service.submitted").exists()
         submitted = submission()
     assert isinstance(submitted, MachineServiceRequest)
-    assert state == {"enabled": True, "queue_id": target.pk, "name": target.name}
+    assert state == {
+        "enabled": True, "queue_id": target.pk, "name": target.name,
+        "intake_ready": False, "intake_blocker": "Publish an active printer that can accept requests.",
+    }
     # Repeated setup is a no-op after both active-queue lookup and activation.
     assert setup() == state
     assert setup() == state

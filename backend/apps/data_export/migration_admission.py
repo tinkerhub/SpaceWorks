@@ -18,6 +18,20 @@ def portable_projected_rows(dataset, page):
     return emitted, contributors
 
 
+def exclude_dropped_audit_targets(queryset, model_label):
+    """Match portable row omission when resolving live audit targets."""
+    from apps.tenant_migration.target_projection import ROW_POLICIES, RowDisposition
+
+    policy = ROW_POLICIES.get(model_label)
+    if policy is None or policy.disposition is not RowDisposition.DROP:
+        return queryset
+    if policy.condition is None:
+        return queryset.none()
+    field, expected = policy.condition
+    lookup = f"{field}__in" if isinstance(expected, (tuple, list, set, frozenset)) else field
+    return queryset.exclude(**{lookup: expected})
+
+
 def portable_approval(job):
     direct = getattr(job, "disclosure_approval", None)
     if direct is not None:

@@ -31,6 +31,7 @@ would make a successful submission un-retryable the moment either changed.
 
 from collections.abc import Mapping
 
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -71,13 +72,19 @@ def payload_fingerprint(data, mid):
 
 def verify_and_resolve(request, view, makerspace, *, mid, typed_name):
     """Fresh-roster verification, the per-person budget, then the durable principal."""
+    # The principal and submission workflow reload the makerspace before writing.
+    roster_binding = verification.roster_binding(makerspace)
+    verification_started_at = timezone.now()
     entry = verification.verify(makerspace, mid=mid, typed_name=typed_name)
     charge_verified_mid(request, view, makerspace, mid)
-    identity = resolve_principal(makerspace, entry)
-    return entry, identity
+    identity = resolve_principal(
+        makerspace, entry, verified_binding=roster_binding, verification_started_at=verification_started_at,
+        signed_in_user_id=request.user.pk if request.user.is_authenticated else None,
+    )
+    return entry, identity, roster_binding, verification_started_at
 
 
-def snapshot(entry, identity):
+def snapshot(entry, identity, *, roster_binding, verification_started_at=None, signed_in_user_id=None):
     """Identity captured on the request.
 
     The CANONICAL roster name is stored, never the caller's spelling: matching is
@@ -101,6 +108,10 @@ def snapshot(entry, identity):
         checkin_identity=identity,
         checkin_purpose=checkin_config(identity.makerspace).purpose,
         checkin_project_name=entry.project_name.strip(),
+        checkin_roster_binding=roster_binding,
+        checkin_entry=entry,
+        signed_in_user_id=signed_in_user_id,
+        checkin_verification_started_at=verification_started_at,
     )
 
 

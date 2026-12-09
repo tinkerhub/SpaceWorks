@@ -20,7 +20,7 @@ from apps.maker_file_formats import (
     sniff_pdf_or_image,
 )
 from apps.machines import storage as machine_storage
-from apps.machines.models import Machine, MachineServiceRequest, ServiceRequestFile
+from apps.machines.models import MachineServiceRequest, ServiceRequestFile
 from apps.machines.service_file_policies import get_policy, policy_for_machine, policy_for_queue
 from apps.makerspaces import limits
 from apps.object_storage import delete_accepted_object_versions
@@ -67,7 +67,7 @@ def create_staged_file(service_request, *, actor, filename, content_type):
         machine, policy, context_id = None, policy_for_queue(queue), f"queue-{queue.pk}"
         makerspace = queue.makerspace
     else:
-        machine = Machine.objects.get(pk=service_request.bucket.machine_id)
+        machine = service_request.assigned_machine or service_request.bucket.machine
         queue, policy, context_id, makerspace = None, policy_for_machine(machine), machine.pk, machine.makerspace
     validate_upload_declaration(policy, filename, content_type)
     upload = ServiceRequestFile.objects.create(

@@ -5,6 +5,7 @@ from rest_framework import serializers
 
 from apps.inventory.models import InventoryProduct
 from apps.machines.models import MachineConsumable
+from apps.machines.services_consumables import count_product_problem
 
 
 class MachineConsumableSerializer(serializers.ModelSerializer):
@@ -34,7 +35,9 @@ class MachineConsumableSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_available(self, obj):
-        return obj.product.available_quantity if obj.product_id else None
+        if obj.product_id and not count_product_problem(obj.product):
+            return obj.product.available_quantity
+        return None
 
     @extend_schema_field(
         serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)

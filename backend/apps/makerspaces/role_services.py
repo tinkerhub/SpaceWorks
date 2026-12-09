@@ -9,10 +9,7 @@ from apps.accounts.models import User
 from apps.audit import services as audit
 from apps.makerspaces import limits
 from apps.makerspaces.models import Makerspace, MakerspaceMembership, MakerspaceRole
-from apps.organizations.models import (
-    Organization,
-    OrganizationMakerspace,
-)
+from apps.makerspaces.role_organization_authority import _locked_organization_actions
 
 
 class RoleConflict(Exception):
@@ -28,6 +25,11 @@ def _superadmin(actor):
 
 
 def _locked_actor_actions(actor, makerspace):
+    if not actor or not User.objects.filter(
+        pk=actor.pk, is_active=True, access_status=User.AccessStatus.ACTIVE,
+        is_tenant_dump_stub=False,
+    ).exists():
+        return set()
     membership = (
         MakerspaceMembership.objects.select_for_update(of=("self",))
         .select_related("assigned_role")
@@ -43,66 +45,6 @@ def _locked_actor_actions(actor, makerspace):
     return rbac.actions_for_membership(membership) | _locked_organization_actions(
         actor, makerspace
     )
-
-
-def _locked_organization_actions(actor, makerspace):
-    """Revalidate organization authority under locks before role mutations."""
-    # Resolve candidate parent/child ids without holding either row class. The locked
-    # reads below then follow Django admin's parent-first save order.
-    resolved_links = list(
-        OrganizationMakerspace.objects
-        .filter(makerspace=makerspace)
-        .values_list("organization_id", "pk")
-        .order_by("pk")
-    )
-    organization_ids = sorted(
-        {organization_id for organization_id, _ in resolved_links}
-    )
-    if not organization_ids:
-        return set()
-
-    # Final organization-authority lock order: Organization rows (ascending pk),
-    # then OrganizationMakerspace rows (ascending pk), then OrganizationMembership
-    # rows (ascending pk). Django admin takes the same parent-before-child order.
-    locked_organizations = list(
-        Organization.objects.select_for_update()
-        .filter(pk__in=organization_ids)
-        .order_by("pk")
-    )
-    locked_organization_ids = [
-        organization.pk for organization in locked_organizations
-    ]
-    locked_links = list(
-        OrganizationMakerspace.objects.select_for_update()
-        .filter(
-            pk__in=[link_id for _, link_id in resolved_links],
-            organization_id__in=locked_organization_ids,
-            makerspace=makerspace,
-        )
-        .order_by("pk")
-    )
-    if not locked_links:
-        return set()
-    locked_link_ids = [link.pk for link in locked_links]
-    locked_organization_ids = sorted(
-        {link.organization_id for link in locked_links}
-    )
-    memberships = (
-        rbac._organization_authority_memberships(
-            actor, makerspace_ids=[makerspace.pk]
-        )
-        .filter(
-            organization_id__in=locked_organization_ids,
-            organization__makerspace_links__pk__in=locked_link_ids,
-        )
-        .select_for_update(of=("self",))
-        .select_related("organization")
-        .order_by("pk")
-    )
-    actions = set()
-    for membership in memberships:
-        actions.update(rbac.actions_for_organization_membership(membership))
-    return actions
 
 
 def _clean_actions(actions):
@@ -147,6 +89,12 @@ def _validate_actions(actor, makerspace, actions, role=None):
     return sorted(values)
 
 
+def require_membership_manager(actor, makerspace):
+    """Check live management authority under the makerspace's mutation lock."""
+    if rbac.Action.MANAGE_MAKERSPACE not in _locked_actor_actions(actor, makerspace):
+        raise PermissionDenied()
+
+
 def can_assign_role(actor, makerspace, role, target_membership=None):
     """Raise on a role assignment that would let a local manager escalate."""
     if role.makerspace_id != makerspace.id:
@@ -183,10 +131,15 @@ def assign_role(*, makerspace, actor, membership, role):
         if membership.makerspace_id != makerspace.id:
             raise PermissionDenied()
         can_assign_role(actor, makerspace, role, target_membership=membership)
+        if membership.status != "active":
+            raise ValidationError({"detail": "Only active memberships can change role."})
         old_role_id = membership.assigned_role_id
         old_legacy_role = membership.role
+        legacy_role = role.legacy_role or MakerspaceMembership.Role.CUSTOM
+        if old_role_id == role.pk and old_legacy_role == legacy_role:
+            return membership
         membership.assigned_role = role
-        membership.role = role.legacy_role or MakerspaceMembership.Role.CUSTOM
+        membership.role = legacy_role
         membership.save(update_fields=["assigned_role", "role"])
         audit.record(
             actor,
@@ -198,6 +151,8 @@ def assign_role(*, makerspace, actor, membership, role):
                 "old_role_id": old_role_id,
                 "new_role_id": role.id,
                 "new_role_slug": role.slug,
+                "before": {"assigned_role_id": old_role_id, "legacy_role": old_legacy_role},
+                "after": {"assigned_role_id": role.pk, "legacy_role": legacy_role},
             },
         )
         return membership
@@ -225,9 +180,14 @@ def create_role(*, makerspace, actor, name, granted_actions):
         role = MakerspaceRole.objects.create(
             makerspace=makerspace, name=name, slug=_slug_for(makerspace, name), granted_actions=actions
         )
+        after = _role_snapshot(role)
         audit.record(actor, "role.created", makerspace=makerspace, target=role,
-                     meta={"id": role.id, "name": role.name, "slug": role.slug})
+                     meta={"id": role.id, **after, "before": None, "after": after})
         return role
+
+
+def _role_snapshot(role):
+    return {"name": role.name, "slug": role.slug, "granted_actions": sorted(role.granted_actions)}
 
 
 def _is_protected_member_role(role):
@@ -242,6 +202,7 @@ def update_role(*, makerspace, role, actor, name=None, granted_actions=None):
         actor_actions = _locked_actor_actions(actor, makerspace)
         if rbac.Action.MANAGE_MAKERSPACE not in actor_actions:
             raise PermissionDenied()
+        before = _role_snapshot(role)
         changes, old_actions = [], set(role.granted_actions)
         if _is_protected_member_role(role) and (
             (name is not None and name.strip() != role.name)
@@ -276,6 +237,7 @@ def update_role(*, makerspace, role, actor, name=None, granted_actions=None):
             role.save()
             audit.record(actor, "role.updated", makerspace=makerspace, target=role, meta={
                 "changed_fields": changes,
+                "before": before, "after": _role_snapshot(role),
                 "added_actions": sorted(set(role.granted_actions) - old_actions),
                 "removed_actions": sorted(old_actions - set(role.granted_actions)),
             })
@@ -291,6 +253,7 @@ def delete_role(*, makerspace, role, actor):
             raise PermissionDenied()
         if role.is_protected or MakerspaceMembership.objects.filter(assigned_role=role).exists():
             raise RoleConflict()
-        meta = {"id": role.id, "name": role.name, "slug": role.slug}
+        before = _role_snapshot(role)
+        audit.record(actor, "role.deleted", makerspace=makerspace, target=role,
+                     meta={"id": role.id, **before, "before": before, "after": None})
         role.delete()
-        audit.record(actor, "role.deleted", makerspace=makerspace, target_type="makerspaces.makerspacerole", meta=meta)

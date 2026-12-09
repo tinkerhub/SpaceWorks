@@ -13,6 +13,7 @@ reported as a separate total instead.
 """
 
 import pytest
+from rest_framework.test import APIClient
 from datetime import timedelta
 
 from django.utils import timezone
@@ -225,3 +226,46 @@ def test_anonymous_requester_ids_is_scoped_and_global():
     assert anonymous_requester_ids() >= {first.id, second.id}
     # A makerspace that has never taken an account-less request has no principal at all.
     assert anonymous_requester_ids([_space("iso-scope-three").id]) == set()
+
+
+def test_accountability_projects_global_access_capability_without_membership_details():
+    from apps.makerspaces.models import MakerspaceMembership
+
+    space = _space("accountability-visible")
+    space.enabled_modules = ["staff_admin", "reports"]
+    space.save(update_fields=["enabled_modules"])
+    protected_space = _space("accountability-protected")
+    protected_space.superadmin_access_enabled = False
+    protected_space.save(update_fields=["superadmin_access_enabled"])
+    protected = _member("protected-requester")
+    MakerspaceMembership.objects.create(
+        user=protected, makerspace=protected_space, role=MakerspaceMembership.Role.INVENTORY_MANAGER,
+    )
+    allowed = _member("ordinary-requester")
+    for borrower in (protected, allowed):
+        borrower.access_status = User.AccessStatus.RESTRICTED
+        borrower.save(update_fields=["access_status"])
+        _accountability(space, borrower, RequesterAccountability.IssueType.DAMAGED)
+
+    admin = User.objects.create_superuser(username="accountability-admin", password="report-admin-password")
+    api_client = APIClient()
+    api_client.force_authenticate(admin)
+    response = api_client.get(f"/api/v1/admin/makerspace/{space.pk}/accountability")
+
+    assert response.status_code == 200, response.data
+    for key in ("repeat_offenders", "restrictions"):
+        assert {row["requester_id"]: row["can_manage_access"] for row in response.data[key]} == {
+            protected.pk: False, allowed.pk: True,
+        }
+    assert set(response.data["restrictions"][0]) == {
+        "requester_id", "username", "access_status", "restriction_reason", "can_manage_access",
+    }
+    for borrower, expected in ((protected, 403), (allowed, 200)):
+        restored = api_client.post(f"/api/v1/admin/users/{borrower.pk}/restore-access")
+        assert restored.status_code == expected, restored.data
+        restricted = api_client.post(
+            f"/api/v1/admin/users/{borrower.pk}/restrict",
+            {"status": User.AccessStatus.SUSPENDED, "reason": "Repeated damage"},
+            format="json",
+        )
+        assert restricted.status_code == expected, restricted.data

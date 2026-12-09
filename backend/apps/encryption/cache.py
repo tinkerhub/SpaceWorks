@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from hashlib import sha256
 from threading import RLock
 from time import monotonic
 
@@ -18,6 +19,8 @@ class CacheKey:
     version: int
     broker_backend: str
     broker_key_id: str
+    # A rolled-back provisioning attempt can reuse the same version and broker.
+    wrapped_dek_digest: bytes
 
 
 class DekCache:
@@ -73,6 +76,7 @@ def key_for(key_row):
         version=key_row.version,
         broker_backend=key_row.broker_backend,
         broker_key_id=key_row.broker_key_id,
+        wrapped_dek_digest=sha256(key_row.wrapped_dek).digest(),
     )
 
 

@@ -9,6 +9,8 @@ export type ClaimableInvitation = {
   makerspace: { slug: string; name: string };
   inviter: string | null;
   auto_activates: boolean;
+  can_claim?: boolean;
+  activates_on_claim?: boolean;
   role: string | null;
 };
 
@@ -70,11 +72,13 @@ export function MemberReferrals({
           {invitations.map((invitation) => <li className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between" key={invitation.id}>
             <div className="min-w-0">
               <p className="font-semibold text-ink">{invitation.makerspace.name}</p>
-              <p className="mt-0.5 text-body-ui text-ink-muted">{invitation.inviter ? `Invited by ${invitation.inviter}` : "You have been invited."}{invitation.auto_activates ? " Claiming activates your membership." : " Claiming sends this to a manager for approval."}</p>
+              <p className="mt-0.5 text-body-ui text-ink-muted">{invitation.inviter ? `Invited by ${invitation.inviter}` : "You have been invited."}{invitation.can_claim === false ? " This invitation is currently unavailable."
+                : (invitation.activates_on_claim ?? invitation.auto_activates) ? " Claiming activates your membership."
+                : " Claiming sends this to a manager for approval."}</p>
             </div>
-            <Button variant="primary" size="sm" className="self-start sm:self-auto" loading={claimingId === invitation.id} loadingLabel="Claiming…" onClick={() => onClaim(invitation.id)}>
+            {invitation.can_claim !== false ? <Button variant="primary" size="sm" className="self-start sm:self-auto" loading={claimingId === invitation.id} loadingLabel="Claiming…" onClick={() => onClaim(invitation.id)}>
               Claim invitation
-            </Button>
+            </Button> : null}
           </li>)}
         </ul> : null}
         {claimSuccess ? <Callout tone="success" role="status">{claimSuccess}</Callout> : null}

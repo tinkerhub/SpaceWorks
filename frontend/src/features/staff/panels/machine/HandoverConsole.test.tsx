@@ -29,6 +29,7 @@ describe("HandoverConsole", () => {
           status: "completed",
           completed_at: null,
           machine: null,
+          can_record_payment: true,
           payment: { id: 71, status: "pending", amount: "15.00", currency: "usd" },
           payment_status: "none",
           payment_amount: null,
@@ -48,7 +49,7 @@ describe("HandoverConsole", () => {
     });
   });
 
-  it("lets collect-only staff settle a manual debt before handover", async () => {
+  it("uses the row capability to offer cash settlement before handover", async () => {
     const client = machineConsoleTestClient(3);
     render(
       <QueryClientProvider client={client}>
@@ -68,6 +69,19 @@ describe("HandoverConsole", () => {
       "/admin/machine-service/requests/17/record-manual-payment",
       { method: "POST", body: "{}" },
     ));
+  });
+
+  it("keeps collection visible while withholding cash settlement for a collect-only role", async () => {
+    const list = staffRequest.getMockImplementation()!;
+    staffRequest.mockImplementation(async (path: string, options?: RequestInit) => {
+      const result = await list(path, options);
+      return path.includes("machine-service/requests?") ? result.map((row: object) => ({ ...row, can_record_payment: false })) : result;
+    });
+    render(<QueryClientProvider client={machineConsoleTestClient(3)}><HandoverConsole makerspaceId={3} enabled /></QueryClientProvider>);
+    const row = (await screen.findByText("Laser cutting")).closest("tr")!;
+    expect(within(row).getByText(/payment owed/i)).toBeVisible();
+    expect(within(row).queryByRole("button", { name: /record payment/i })).not.toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Hand over" })).toBeVisible();
   });
 
   it("refreshes every payment view after recording a payment", async () => {

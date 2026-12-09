@@ -111,11 +111,27 @@ def test_redeem_is_single_use_and_creates_exact_authority_projection():
     repeated = client(recipient).post(url, {"token": invite.data["token"]}, format="json")
 
     assert redeemed.status_code == 200
+    assert redeemed.data["staff_sign_in_available"] is True
     membership = OrganizationMembership.objects.get(organization=org, user=recipient)
     assert membership.governance_actions == [governance.MANAGE_ORGANIZATION_PROFILE]
     assert membership.granted_actions == [rbac.Action.MANAGE_EVENTS]
     assert repeated.status_code == 409
     assert AuditLog.objects.filter(action="organization.invitation_redeemed").count() == 1
+
+
+def test_redeem_grant_free_invitation_completes_without_offering_staff_sign_in():
+    org, actor = setup_manager()
+    invite = create_invitation(org, actor, governance_actions=[], granted_actions=[])
+    recipient = user("org-grant-free-recipient")
+
+    redeemed = client(recipient).post(
+        reverse("auth-organization-invitation-redeem"),
+        {"token": invite.data["token"]}, format="json",
+    )
+
+    assert redeemed.status_code == 200
+    assert redeemed.data["staff_sign_in_available"] is False
+    assert OrganizationMembership.objects.filter(organization=org, user=recipient).exists()
 
 
 def test_malformed_unknown_and_expired_tokens_have_stable_statuses():

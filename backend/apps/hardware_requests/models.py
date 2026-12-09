@@ -49,6 +49,8 @@ class HardwareRequest(ScopedPiiModelMixin, models.Model):
     # admit several purposes, this becomes per-person data and must be mapped then.
     checkin_purpose = models.CharField(max_length=200, blank=True, default="")
     checkin_verified_at = models.DateTimeField(null=True, blank=True)
+    # Digest of the roster URL and upstream space ID used for verification.
+    checkin_roster_binding = models.CharField(max_length=64, blank=True, default="", db_default="")
     anonymous_idempotency_key_fingerprint = models.CharField(
         max_length=64,
         blank=True,

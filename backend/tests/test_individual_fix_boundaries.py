@@ -109,6 +109,8 @@ def test_control_action_refuses_individual_stock(monkeypatch, settings, action):
 
 def test_quantity_api_fix_cycle_still_moves_buckets_and_audits(monkeypatch, settings):
     lab = make_lab(monkeypatch, settings, total=2)
+    audited_buckets = ("total_quantity", "available_quantity", "needs_fix_quantity")
+    prior_counts = (2, 2, 0)
     # Shelve, repair, shelve and scrap exercise all three helpers with valid stock.
     for action, expected in [
         ("shelve", (2, 1, 1)), ("repair", (2, 2, 0)),
@@ -127,6 +129,9 @@ def test_quantity_api_fix_cycle_still_moves_buckets_and_audits(monkeypatch, sett
         entry = AuditLog.objects.filter(makerspace=lab.space).exclude(pk__in=previous).get()
         assert entry.action == f"inventory.needs_fix_{action}"
         assert entry.actor_id == lab.actor.pk and entry.target_id == str(lab.product.pk)
-        assert entry.meta == {"quantity": 1}
+        assert entry.meta["quantity"] == 1
+        assert tuple(entry.meta["before"][field] for field in audited_buckets) == prior_counts
+        assert tuple(entry.meta["after"][field] for field in audited_buckets) == expected
+        prior_counts = expected
     assert not lab.product.assets.exists()
     assert not InventoryAdjustment.objects.filter(makerspace=lab.space).exists()

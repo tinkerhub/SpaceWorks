@@ -4,7 +4,7 @@ import { useParams } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const { tenantPublicRequest } = vi.hoisted(() => ({ tenantPublicRequest: vi.fn() }));
 vi.mock("../../lib/api", async () => ({
-  ...await vi.importActual<typeof import("../../lib/api")>("../../lib/api"), tenantPublicRequest,
+  ...await vi.importActual<typeof import("../../lib/api")>("../../lib/api"), publicV1Request: vi.fn(async () => ({ access_status: "active" })), tenantPublicRequest,
 }));
 import { setAccessToken } from "../../lib/apiSession";
 import { accessToken } from "../../test/accessTokens";
@@ -12,7 +12,7 @@ import { confirmPerson, deferred, fillContact, lendingClient, mountLending, next
   resetLendingSession, rosterMatch, selection } from "../../test/publicLendingHarness";
 import { PublicRequestPanel } from "./PublicRequestPanel";
 
-function BorrowRoute({ checkedIn = false }: { checkedIn?: boolean }) {
+function BorrowRoute({ checkedIn = false, signedIn = false }: { checkedIn?: boolean; signedIn?: boolean }) {
   const { slug = "" } = useParams();
   const [items, setItems] = useState(selection);
   const [, force] = useState(0);
@@ -20,7 +20,7 @@ function BorrowRoute({ checkedIn = false }: { checkedIn?: boolean }) {
     <button onClick={() => setItems([{ productId: 8, name: "Current drill", quantity: 2 }])}>Change selection</button>
     <button onClick={() => { setAccessToken(accessToken("borrow-next-session", { user_id: 2 })); force((n) => n + 1); }}>New session</button>
     <PublicRequestPanel makerspaceSlug={slug} items={items} onClear={() => setItems([])}
-      requestAccess={checkedIn ? "checked_in" : "anyone"} requestStatusHref={`/m/${slug}/request`} />
+      requestAccess={checkedIn ? "checked_in" : signedIn ? undefined : "anyone"} requestStatusHref={`/m/${slug}/request`} />
   </>;
 }
 const requests = () => tenantPublicRequest.mock.calls.filter(([, path]) => String(path).endsWith("/requests"));
@@ -30,6 +30,20 @@ const submit = () => fireEvent.click(screen.getByRole("button", { name: "Send re
 beforeEach(() => { resetLendingSession(); tenantPublicRequest.mockReset(); });
 
 describe("borrow draft admission and completion ownership", () => {
+  it("lets a signed-in borrower submit without a purpose and reuses the same retry key", async () => {
+    setAccessToken(accessToken("borrow-signed-in", { user_id: 1 }));
+    tenantPublicRequest.mockRejectedValue(new Error("Connection interrupted"));
+    mountLending(<BorrowRoute signedIn />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send request" })).toBeEnabled());
+    submit();
+    expect(await screen.findByText("Connection interrupted")).toBeVisible();
+    submit();
+    await waitFor(() => expect(requests()).toHaveLength(2));
+    expect(JSON.parse(requests()[0][2].body).requested_for).toBe("");
+    expect(requestKey(0)).toBeTruthy();
+    expect(requestKey(1)).toBe(requestKey(0));
+  });
+
   it("deduplicates same-tick submissions, captures the body, reuses failed-body keys and rotates changed-body keys", async () => {
     const held = deferred<unknown>();
     tenantPublicRequest.mockReturnValueOnce(held.promise).mockRejectedValue(new Error("Retry this body"));
@@ -96,7 +110,7 @@ describe("borrow draft admission and completion ownership", () => {
     fillContact(); submit();
     await waitFor(() => expect(requests()).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
-    expect(screen.getByLabelText("Request purpose")).toHaveValue("");
+    expect(await screen.findByLabelText("Request purpose")).toHaveValue("");
     fireEvent.change(screen.getByLabelText("Request purpose"), { target: { value: "New member draft" } });
     await act(async () => {
       if (outcome === "success") held.resolve({ public_token: "old-reference", status: "pending_approval" });
@@ -121,7 +135,7 @@ describe("borrow draft admission and completion ownership", () => {
     fireEvent.click(screen.getByRole("button", { name: "Not you?" }));
     expect(screen.getByLabelText("Request purpose")).toHaveValue("");
     await confirmPerson("bea typed");
-    expect(screen.getByRole("button", { name: "Send request" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send request" })).toBeEnabled();
     fireEvent.change(screen.getByLabelText("Request purpose"), { target: { value: "Bea purpose" } }); submit();
     expect(await screen.findByText("bea-reference")).toBeInTheDocument();
     expect(JSON.parse(requests()[0][2].body)).toMatchObject({ name: nextPerson.name, checkin_mid: nextPerson.mid, requested_for: "Bea purpose" });

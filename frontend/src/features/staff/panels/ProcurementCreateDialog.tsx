@@ -40,6 +40,8 @@ export function ProcurementCreateDialog({
   requiresMachineType,
   typeOptions,
   typesLoading,
+  typesError,
+  retryTypes,
   pending,
   error,
   onSubmit,
@@ -53,6 +55,8 @@ export function ProcurementCreateDialog({
   requiresMachineType: boolean;
   typeOptions: ProcurementMachineTypeOption[];
   typesLoading: boolean;
+  typesError?: Error | null;
+  retryTypes?: () => void;
   pending: boolean;
   error: unknown;
   onSubmit: () => void;
@@ -60,8 +64,8 @@ export function ProcurementCreateDialog({
   currency: string;
 }) {
   const formId = "procurement-create-form";
-  const ready = canSubmitProcurement(form, requiresMachineType);
-  const noTypes = requiresMachineType && !typesLoading && !typeOptions.length;
+  const ready = !typesLoading && !typesError && canSubmitProcurement(form, requiresMachineType);
+  const noTypes = requiresMachineType && !typesLoading && !typesError && !typeOptions.length;
 
   return (
     <Dialog
@@ -101,13 +105,14 @@ export function ProcurementCreateDialog({
           <Input type="number" inputMode="numeric" min={1} value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} />
         </Field>
         <Field label="Machine type" optional={!requiresMachineType} error={noTypes ? "No machine types are linked to your role." : undefined}>
-          <Dropdown value={form.machine_type} required={requiresMachineType} onChange={(event) => setForm({ ...form, machine_type: event.target.value })}>
+          <Dropdown value={form.machine_type} disabled={typesLoading || Boolean(typesError)} required={requiresMachineType} onChange={(event) => setForm({ ...form, machine_type: event.target.value })}>
             <option value="">{requiresMachineType ? "Select a type" : "Unassigned"}</option>
             {typeOptions.map((machineType) => (
               <option key={machineType.id} value={String(machineType.id)}>{machineType.name}</option>
             ))}
           </Dropdown>
         </Field>
+        {typesError ? <div className="sm:col-span-2"><ErrorText message={errorText(typesError, "Couldn't load machine types.")} /><Button onClick={retryTypes}>Retry machine types</Button></div> : null}
         <Field label="Link" optional className="sm:col-span-2">
           <Input inputMode="url" placeholder="https://" value={form.link} onChange={(event) => setForm({ ...form, link: event.target.value })} />
         </Field>

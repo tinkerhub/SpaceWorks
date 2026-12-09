@@ -82,6 +82,7 @@ export function heldBody(status: number, kind: "json" | "blob" = "json") {
     vi.spyOn(response, "blob").mockImplementation(async () => await decode() as Blob);
   } else {
     vi.spyOn(response, "json").mockImplementation(decode);
+    vi.spyOn(response, "text").mockImplementation(async () => JSON.stringify(await decode()));
   }
   return { response, entered: entered.promise, resolve: result.resolve, decode };
 }

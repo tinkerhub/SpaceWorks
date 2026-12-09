@@ -101,20 +101,20 @@ def _ordered(events, limit):
 def _box_scan_events(request_ids):
     scans = BoxScan.objects.filter(request_id__in=_ids(request_ids)).select_related("actor", "box")
     return [
-        _event("box_scan", scan.created_at, scan.actor, scan.pk, {"request_id": scan.request_id, "box_id": scan.box_id, "box_label": scan.box.label, "context": scan.context})
+        _event("box_scan", scan.created_at, scan.actor, scan.pk, {"request_id": scan.request_id, "box_id": scan.box_id, "box_label": scan.box.label, "context": scan.context, "capture_source": scan.capture_source})
         for scan in scans
     ]
 
 
 def _qr_scan_events(queryset):
-    scans = queryset.select_related("actor", "qr_code")
+    scans = queryset.select_related("actor")
     return [
         _event(
             "qr_scan",
             scan.created_at,
             scan.actor,
             scan.pk,
-            {"request_id": scan.request_id, "qr_id": scan.qr_code_id, "target_type": scan.qr_code.target_type, "target_id": scan.qr_code.target_id, "context": scan.context},
+            {"request_id": scan.request_id, "qr_id": scan.qr_code_id, "target_type": scan.target_type_at_scan, "target_id": scan.target_id_at_scan, "context": scan.context, "capture_source": scan.capture_source},
         )
         for scan in scans
     ]

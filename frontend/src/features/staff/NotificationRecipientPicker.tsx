@@ -42,10 +42,10 @@ export function NotificationRecipientPicker({
       }
     : broadOptions;
   const features = data.data?.features ?? [];
-  const current = selected ?? (features[0]
-    ? { feature: features[0].key, event: features[0].events[0] }
-    : null);
-  const events = features.find((item) => item.key === current?.feature)?.events ?? [];
+  const area = features.find((item) => item.key === selected?.feature) ?? features[0];
+  const events = area?.events ?? [];
+  const event = events.find((item) => item === selected?.event) ?? events[0];
+  const current = area && event ? { feature: area.key, event } : null;
 
   return (
     <Card as="section" aria-labelledby="notification-recipients-heading">
@@ -103,6 +103,7 @@ export function NotificationRecipientPicker({
 
           {data.data ? (
             <EventRecipients
+              key={`${makerspaceId}:${current.feature}:${current.event}`}
               data={data.data}
               delegated={delegated}
               event={current.event}

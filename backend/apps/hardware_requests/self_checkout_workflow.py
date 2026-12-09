@@ -8,16 +8,19 @@ from django.utils import timezone
 from apps.audit import services as audit
 from apps.boxes.models import QrCode, QrScanEvent
 from apps.evidence.models import EvidencePhoto
-from apps.evidence.finalization import charge_storage_once, lock_evidence_for_attachment
-from apps.hardware_requests.models import (
-    HardwareRequest,
-    PublicProblemReport,
-    PublicToolLoan,
-    ReturnEvent,
-)
+from apps.evidence.finalization import charge_storage_once
+from apps.hardware_requests.models import HardwareRequest, PublicProblemReport, PublicToolLoan
 from apps.hardware_requests.public_return_validation import (
     preflight_public_return,
     require_public_return_ledger,
+)
+from apps.hardware_requests.self_checkout_admission import (
+    audit_evidence,
+    lock_unused_evidence,
+    public_evidence,
+    qr_has_active_loan as qr_has_active_loan,
+    recheck_policy,
+    require_loan_checkin_identity,
 )
 from apps.hardware_requests.self_checkout_helpers import (
     _checkout_target,
@@ -28,12 +31,16 @@ from apps.hardware_requests.self_checkout_helpers import (
     _return_request_items,
 )
 from apps.hardware_requests.self_checkout_return_guards import lock_loan_assets_for_return
-from apps.hardware_requests.self_checkout_standing import require_borrowing_standing
+from apps.hardware_requests.self_checkout_standing import (
+    require_borrowing_standing,
+    require_return_standing,
+)
+from apps.hardware_requests.stock_audit import product_changes
+from apps.hardware_requests.workflow_utils import locked_request
 from apps.hardware_requests.workflow_errors import (
     InvalidTransition,
     RequestValidationError,
     RequesterBlocked,
-    ReturnValidationError,
 )
 from apps.hardware_requests.direct_loan_returns import validate_evidence_upload
 from apps.inventory.models import InventoryAsset
@@ -41,7 +48,6 @@ from apps.makerspaces.guards import require_feature, require_feature_locked
 from apps.makerspaces.models import Makerspace
 from apps.makerspaces.servability import is_servable
 from apps.notifications.emit import emit_notification
-
 
 def checkout_tool(
     makerspace,
@@ -51,6 +57,7 @@ def checkout_tool(
     qr_payloads=None,
     evidence_id,
     remark="",
+    principal=None,
 ):
     if payload is not None and qr_payloads:
         raise RequestValidationError("Provide either payload or qr_payloads, not both.")
@@ -69,16 +76,17 @@ def checkout_tool(
     current = require_feature(makerspace.pk, "inventory.self_checkout")
     if not is_servable(current):
         raise RequestValidationError("Makerspace is not available.")
-    evidence = _public_evidence(
+    evidence = public_evidence(
         makerspace, requester, evidence_id, EvidencePhoto.EvidenceType.ISSUE
     )
     finalized = validate_evidence_upload(evidence, label="Issue")
     with transaction.atomic():
-        require_borrowing_standing(requester)  # current standing, not sign-in's
-        _lock_unused_evidence(evidence, issue=True)
+        lock_unused_evidence(evidence, issue=True)
         makerspace = require_feature_locked(makerspace, "inventory.self_checkout", no_key=True)
+        current_user = require_borrowing_standing(requester)
         if not is_servable(makerspace):
             raise RequestValidationError("Makerspace is not available.")
+        recheck_policy(makerspace, principal, current_user=current_user)
         due_at = timezone.now() + timedelta(days=(makerspace.default_loan_days or 7))
         qrs = _locked_qrs_for_payloads(makerspace, payloads)
         if len({qr.id for qr in qrs}) != len(qrs):
@@ -89,11 +97,12 @@ def checkout_tool(
 
         charge_storage_once(evidence, finalized.size, no_key=True)
         product_quantities = Counter()
+        stock_before = {}
         asset_ids = []
         labels = []
         container = None
         for qr in qrs:
-            label, quantities, target_asset_ids, target_container = _checkout_target(qr)
+            label, quantities, target_asset_ids, target_container = _checkout_target(qr, stock_before=stock_before)
             if target_container is not None:
                 if container is None:
                     container = target_container
@@ -117,9 +126,16 @@ def checkout_tool(
             contact_phone=requester.phone,
             return_due_at=due_at,
         )
+        if principal is not None:
+            hardware_request.checkin_identity = principal.identity
+            hardware_request.checkin_roster_binding = principal.roster_binding
+            hardware_request.checkin_verified_at = timezone.now()
         hardware_request.issue_evidence = evidence
         hardware_request.issue_remark = str(remark or "").strip()
-        hardware_request.save(update_fields=["issue_evidence", "issue_remark", "updated_at"])
+        hardware_request.save(update_fields=[
+            "issue_evidence", "issue_remark", "updated_at",
+            "checkin_identity", "checkin_roster_binding", "checkin_verified_at",
+        ])
         loan = PublicToolLoan.objects.create(
             makerspace=makerspace,
             qr_code=first_qr,
@@ -133,21 +149,34 @@ def checkout_tool(
             asset_ids=asset_ids,
             due_at=due_at,
         )
-        for qr in qrs:
+        scans = [
             QrScanEvent.objects.create(
                 makerspace=makerspace,
                 qr_code=qr,
                 actor=requester,
                 context=QrScanEvent.Context.ISSUE,
                 request=hardware_request,
-            )
+            ).pk
+            for qr in qrs
+        ]
         audit.record(
             requester,
             "public_tool.checked_out",
             makerspace=makerspace,
             target=hardware_request,
-            meta={"qr_id": first_qr.id, "target": target_label},
+            meta={
+                "qr_id": first_qr.id, "qr_ids": loan.qr_ids, "scan_ids": scans,
+                "asset_ids": asset_ids, "target": target_label, "loan_id": loan.pk,
+                "evidence_id": evidence.pk,
+                "stock": product_changes(makerspace.pk, stock_before),
+                "items": [
+                    {"product_id": product.pk, "issued": quantity,
+                     "delta_available": -quantity, "delta_issued": quantity}
+                    for product, quantity in product_quantities.items()
+                ],
+            },
         )
+        audit_evidence(requester, loan, evidence)
         return loan
 
 
@@ -160,6 +189,7 @@ def return_tool(
     remark,
     report_problem=False,
     problem_note="",
+    principal=None,
 ):
     remark = str(remark or "").strip()
     if not remark:
@@ -169,20 +199,22 @@ def return_tool(
     # inside the transaction remains the authority.
     if not is_servable(Makerspace.objects.get(pk=makerspace.pk)):
         raise RequestValidationError("Makerspace is not available.")
-    preflight_public_return(makerspace, requester, payload)
-    evidence = _public_evidence(
+    preflight_public_return(makerspace, requester, payload, principal=principal)
+    evidence = public_evidence(
         makerspace, requester, evidence_id, EvidencePhoto.EvidenceType.RETURN
     )
     finalized = validate_evidence_upload(evidence, label="Return")
     with transaction.atomic():
-        _lock_unused_evidence(evidence, issue=False)
+        lock_unused_evidence(evidence, issue=False)
         makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace.pk)
+        current_user = require_return_standing(requester)
         if not is_servable(makerspace):
             raise RequestValidationError("Makerspace is not available.")
+        recheck_policy(makerspace, principal, current_user=current_user, returning=True)
         qr = _locked_qr(makerspace, payload)
         loan = (
-            PublicToolLoan.objects.select_for_update()
-            .select_related("request", "requester")
+            PublicToolLoan.objects.select_for_update(of=("self",))
+            .select_related("request")
             .filter(
                 makerspace=makerspace,
                 status=PublicToolLoan.Status.CHECKED_OUT,
@@ -195,12 +227,14 @@ def return_tool(
             raise InvalidTransition("This QR code is not currently checked out.")
         if loan.requester_id != requester.id:
             raise RequesterBlocked("This tool was checked out by a different user.")
+        loan.request = locked_request(loan.request)
+        require_loan_checkin_identity(loan, principal)
         require_public_return_ledger(loan, lock_items=True)
         assets = lock_loan_assets_for_return(loan, makerspace)
 
         charge_storage_once(evidence, finalized.size, no_key=True)
         # A reported problem quarantines the units on the needs-fix shelf until triage.
-        _return_request_items(loan.request, quarantine=report_problem, assets=assets)
+        movement = _return_request_items(loan.request, quarantine=report_problem, assets=assets)
         if assets and not report_problem:
             InventoryAsset.objects.filter(pk__in=[asset.pk for asset in assets]).update(
                 status=InventoryAsset.Status.AVAILABLE, updated_at=timezone.now()
@@ -215,7 +249,7 @@ def return_tool(
         loan.request.closed_by = requester
         loan.request.closed_at = loan.returned_at
         loan.request.save(update_fields=["status", "closed_by", "closed_at", "updated_at"])
-        QrScanEvent.objects.create(
+        scan = QrScanEvent.objects.create(
             makerspace=makerspace,
             qr_code=qr,
             actor=requester,
@@ -227,8 +261,14 @@ def return_tool(
             "public_tool.returned",
             makerspace=makerspace,
             target=loan.request,
-            meta={"qr_id": qr.id, "target": loan.target_label},
+            meta={
+                "qr_id": qr.id, "qr_ids": loan.qr_ids or [qr.id],
+                "scan_id": scan.pk, "target": loan.target_label,
+                "loan_id": loan.pk, "evidence_id": evidence.pk,
+                "asset_ids": [asset.pk for asset in assets], "items": movement,
+            },
         )
+        audit_evidence(requester, loan, evidence)
         if report_problem:
             report = PublicProblemReport.objects.create(
                 makerspace=makerspace,
@@ -242,7 +282,10 @@ def return_tool(
                 "public_tool.problem_reported",
                 makerspace=makerspace,
                 target=report,
-                meta={"loan_id": loan.pk, "request_id": loan.request_id, "quarantined": True},
+                meta={
+                    "loan_id": loan.pk, "request_id": loan.request_id,
+                    "quarantined": True, "items": movement,
+                },
             )
             emit_notification(
                 makerspace,
@@ -252,48 +295,3 @@ def return_tool(
                 body=f"Problem report #{report.pk} filed for loan #{loan.pk}.",
             )
         return loan
-
-
-def _public_evidence(makerspace, requester, evidence_id, evidence_type):
-    evidence = EvidencePhoto.objects.filter(
-        pk=evidence_id,
-        makerspace=makerspace,
-        evidence_type=evidence_type,
-        uploaded_by=requester,
-    ).first()
-    if evidence is None:
-        raise RequestValidationError("Invalid evidence.")
-    return evidence
-
-
-def _lock_unused_evidence(evidence, *, issue):
-    if not lock_evidence_for_attachment(evidence.pk):
-        error = RequestValidationError if issue else ReturnValidationError
-        raise error("Evidence has expired under the retention policy.")
-    if issue:
-        if HardwareRequest.objects.filter(issue_evidence=evidence).exists():
-            raise RequestValidationError("Evidence already used.")
-        return
-    if (
-        PublicToolLoan.objects.filter(return_evidence=evidence).exists()
-        or ReturnEvent.objects.filter(evidence=evidence).exists()
-    ):
-        raise ReturnValidationError("Evidence already used.")
-
-
-def qr_has_active_loan(makerspace, qr):
-    """True if this QR is part of any currently checked-out loan.
-
-    A direct handout can bundle several QRs onto one loan; only the first lands in
-    the `qr_code` FK (the partial-unique constraint allows just one), so the rest
-    are tracked in `qr_ids`. Checking both closes the re-issue gap where a
-    secondary QR looked free. Callers hold the relevant QR row lock(s), so the
-    check is race-free against concurrent checkouts of the same QR."""
-    return (
-        PublicToolLoan.objects.filter(
-            makerspace=makerspace,
-            status=PublicToolLoan.Status.CHECKED_OUT,
-        )
-        .filter(Q(qr_code=qr) | Q(qr_ids__contains=[qr.id]))
-        .exists()
-    )

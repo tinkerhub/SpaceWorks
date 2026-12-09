@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from apps.accounts import rbac
 from apps.accounts.models import User
+from apps.audit import services as audit
 from apps.integrations.serializers import (
     TelegramTestAlertResultSerializer,
     TelegramTestAlertSerializer,
@@ -113,18 +114,19 @@ class TelegramTestAlertView(APIView):
         except TelegramDeliveryError as exc:
             # `detail` names the fix (token, chat ID, bot not in the group, no route to
             # Telegram) -- see telegram_errors; `reason` is the stable machine code.
-            return Response(
-                {"delivered": False, "reason": exc.reason, "detail": exc.detail}
-            )
-        if not delivered:
-            return Response(
-                {
-                    "delivered": False,
-                    "reason": "not_configured",
-                    "detail": "Telegram isn't configured yet. Save a bot token and group chat ID first.",
-                }
-            )
-        return Response({"delivered": True})
+            result = {"delivered": False, "reason": exc.reason, "detail": exc.detail}
+        else:
+            result = {"delivered": delivered}
+            if not delivered:
+                result.update(
+                    reason="not_configured",
+                    detail="Telegram isn't configured yet. Save a bot token and group chat ID first.",
+                )
+        audit.record(
+            request.user, "telegram.test_alert", makerspace=makerspace, target=makerspace,
+            meta={"delivered": result["delivered"], "reason": result.get("reason")},
+        )
+        return Response(result)
 
 
 def _webhook_secret_ok(request):

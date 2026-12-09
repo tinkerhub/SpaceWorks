@@ -1,37 +1,41 @@
 """Membership-dues boundary; payment failures never affect activation."""
 
-import logging
-
 from django.db import IntegrityError, transaction
 
 from apps.payments.availability import online_payments_enabled
 from apps.payments.models import MakerspacePaymentSettings, Payment
-from apps.payments.reconciliation import cancel_pending
+from apps.payments.recovery import record_charge_failure, release_with_recovery
 from apps.payments.services import create_checkout, create_payment
-
-logger = logging.getLogger(__name__)
 
 
 def create_for_active_membership(membership, actor):
+    makerspace = membership.makerspace
+    currency = None
     try:
-        makerspace = membership.makerspace
-        if (
-            makerspace.membership_dues_amount <= 0
-            or not online_payments_enabled(makerspace, "membership")
-        ):
-            return None
-        payment = _get_or_create(membership, actor or membership.user)
-        if payment.status == Payment.Status.PENDING:
-            _schedule_checkout(payment)
-        return payment
+        with transaction.atomic():
+            if (
+                makerspace.membership_dues_amount <= 0
+                or not online_payments_enabled(makerspace, "membership")
+            ):
+                return None
+            currency = MakerspacePaymentSettings.for_makerspace(makerspace).default_currency
+            payment = _get_or_create(membership, actor or membership.user, currency=currency)
+            if payment.status == Payment.Status.PENDING:
+                _schedule_checkout(payment)
+            return payment
     except Exception:
         # Never fails the membership workflow, but must not vanish without a trace either:
         # the charge simply does not exist and staff would otherwise never learn why.
-        logger.exception("membership_payment_creation_failed", extra={"membership_id": membership.pk})
+        record_charge_failure(
+            makerspace=makerspace, subject=membership,
+            subject_type=Payment.SubjectType.MAKERSPACE_MEMBERSHIP, actor=actor,
+            amount=makerspace.membership_dues_amount, currency=currency,
+            activated_at=membership.activated_at,
+        )
         return None
 
 
-def _get_or_create(membership, actor):
+def _get_or_create(membership, actor, *, currency, amount=None):
     """The OPEN dues charge for this activation, raising a fresh one when none is open.
 
     Called only when a membership becomes active (first join or a reactivation). Every
@@ -53,18 +57,16 @@ def _get_or_create(membership, actor):
     existing = Payment.objects.filter(**open_charge).order_by("-created_at", "-pk").first()
     if existing is not None:
         return existing
-    currency = MakerspacePaymentSettings.for_makerspace(
-        makerspace
-    ).default_currency
     try:
         with transaction.atomic():
             return create_payment(
                 **lookup,
                 member=membership.user,
-                amount=makerspace.membership_dues_amount,
+                amount=makerspace.membership_dues_amount if amount is None else amount,
                 currency=currency,
                 created_by=actor,
                 subject_label="Membership dues",
+                activation_at=membership.activated_at,
             )
     except IntegrityError:
         return Payment.objects.get(**open_charge)
@@ -81,13 +83,8 @@ def _schedule_checkout(payment):
 
 
 def cancel_for_membership(membership, actor):
-    try:
-        return cancel_pending(
-            makerspace=membership.makerspace,
-            subject_type=Payment.SubjectType.MAKERSPACE_MEMBERSHIP,
-            subject_id=membership.pk,
-            actor=actor,
-        )
-    except Exception:
-        logger.exception("membership_payment_cancellation_failed", extra={"membership_id": membership.pk})
-        return None
+    return release_with_recovery(
+        makerspace=membership.makerspace, subject=membership,
+        subject_type=Payment.SubjectType.MAKERSPACE_MEMBERSHIP,
+        actor=actor, reason="membership_revoked",
+    )

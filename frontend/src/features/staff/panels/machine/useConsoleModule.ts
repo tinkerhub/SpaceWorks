@@ -1,6 +1,12 @@
 import { moduleEnabled } from "../../../../lib/modules";
 import { useStaffMakerspaces } from "../../useStaffMakerspaces";
 
+export function useConsoleAppAvailable(makerspaceId: number, key: string): boolean {
+  const { data, isSuccess } = useStaffMakerspaces();
+  const space = isSuccess && Array.isArray(data) ? data.find((entry) => entry.id === makerspaceId) : undefined;
+  return Boolean(space && !space.unavailable_apps?.includes(key));
+}
+
 /**
  * Whether a module is on for this makerspace, for machine surfaces that sit beside an
  * optional module (`payments` for pricing and charge chips, `bookings` for "book a slot").

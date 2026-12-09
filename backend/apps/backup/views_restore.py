@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -25,12 +26,22 @@ class PlatformBackupSettingsView(APIView):
         return Response(PlatformBackupSettingsSerializer(PlatformBackupSettings.load()).data)
 
     @extend_schema(tags=["Backup"], summary="Update deployment backup settings", request=PlatformBackupSettingsSerializer, responses={200: PlatformBackupSettingsSerializer, 400: VALIDATION_ERROR, **AUTH_ERRORS})
+    @transaction.atomic
     def patch(self, request):
-        row = PlatformBackupSettings.load()
+        PlatformBackupSettings.load()
+        row = PlatformBackupSettings.objects.select_for_update().get(pk=1)
         serializer = PlatformBackupSettingsSerializer(row, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        row = serializer.save()
-        audit.record(request.user, "backup.settings_updated", target=row, meta=serializer.validated_data)
+        changes = serializer.validated_data
+        before = {field: getattr(row, field) for field in changes}
+        for field, value in changes.items():
+            setattr(row, field, value)
+        if before != changes:
+            row.save(update_fields=[*changes, "updated_at"])
+            audit.record(
+                request.user, "backup.settings_updated", target=row,
+                meta={"before": before, "after": dict(changes)},
+            )
         return Response(PlatformBackupSettingsSerializer(row).data)
 
 

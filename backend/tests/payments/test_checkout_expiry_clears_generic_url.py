@@ -9,6 +9,7 @@ generic pair too, or the dead link is returned forever.
 
 import pytest
 
+from apps.audit.models import AuditLog
 from apps.payments.credential_validation import update_payment_settings
 from apps.payments.models import MakerspacePaymentSettings, Payment
 from apps.payments.services import create_checkout_url
@@ -79,7 +80,8 @@ def test_expired_webhook_clears_generic_url_so_a_new_session_is_minted(monkeypat
 def test_credential_rotation_close_clears_generic_url(monkeypatch):
     # Driven through the locked service, which is the path that persists the closure;
     # the API boundary refuses rotation outright while a raw session is pending.
-    makerspace, _manager, payment = _seed_both_urls("expiry-generic-rotation")
+    makerspace, manager, payment = _seed_both_urls("expiry-generic-rotation")
+    old_session_id = payment.stripe_checkout_session_id
     monkeypatch.setattr(
         "apps.payments.stripe_client.checkout_session_is_closed",
         lambda *_args: True,
@@ -87,11 +89,17 @@ def test_credential_rotation_close_clears_generic_url(monkeypatch):
 
     update_payment_settings(
         MakerspacePaymentSettings.objects.get(makerspace=makerspace),
-        {"stripe_secret_key": "sk_raw_rotated"},
+        {"stripe_secret_key": "sk_raw_rotated"}, actor=manager,
     )
 
     payment.refresh_from_db()
     assert payment.stripe_checkout_session_expired_at is not None
     assert payment.checkout_url == ""
     assert payment.external_order_id is None
+    entry = AuditLog.objects.get(action="payment.checkout_expired", target_id=str(payment.pk), actor=manager)
+    assert entry.meta["before"]["session_id"] == old_session_id
+    assert entry.meta["after"]["closed_at"] == payment.stripe_checkout_session_expired_at.isoformat()
+    settings_entry = AuditLog.objects.get(action="payments.settings_updated", makerspace=makerspace, actor=manager)
+    assert settings_entry.meta["after"]["stripe_secret_key_set"] is True
+    assert "sk_raw_rotated" not in str(settings_entry.meta)
     _assert_new_session_minted(payment, _stub_new_session(monkeypatch))

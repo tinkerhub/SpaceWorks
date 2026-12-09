@@ -3,12 +3,14 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from django.core.cache import cache
 from django.test import RequestFactory
 from django.urls import resolve, reverse
 
 from apps.accounts.claim_route_types import Allowed, AnonymousRead, SLUG
 from apps.accounts.claim_routes import policy_for
 from apps.apiclients.scope_registry import classify, lookup, resolve_target
+from apps.apiclients.throttling import MemberPrincipalRateThrottle
 from apps.machines.models import Machine, MachineServiceRequest, MachineType
 from tests.accounts.claim_helpers_p7 import redeemed_claim, start_claim_presence
 from tests.machines.public_service_helpers import endpoint, object_io, post_request, service_lab
@@ -72,3 +74,45 @@ def test_redeemed_claim_cannot_use_a_foreign_slug_or_select_a_foreign_type(servi
         assert response.status_code == expected, response.data
     own = harness.claim_client.post(endpoint(harness.space, action), {"machine_type_id": own_type.pk, **fields}, format="json")
     assert own.status_code == 201, own.data
+
+
+def test_account_eligibility_uses_submission_standing_without_initializing_a_job(service_lab):
+    space, actor, client, generic, _ = service_lab
+    url = endpoint(space) + "?eligibility=true"
+    result = client.post(url, {"machine_type_id": generic.pk, "title": "Must not be saved"}, format="json")
+    assert result.status_code == 200
+    assert result.data == {"eligible": True}
+    assert result["Cache-Control"] == "no-store"
+    assert not MachineServiceRequest.objects.exists()
+
+    from apps.accounts.models import User
+    actor.access_status = User.AccessStatus.RESTRICTED
+    actor.save(update_fields=["access_status"])
+    denied = client.post(url, {}, format="json")
+    assert denied.status_code == 403
+    assert denied.data["code"] == "membership_required"
+
+
+def test_get_machine_service_eligibility_spends_only_the_read_budget(service_lab, monkeypatch):
+    space, actor, client, _, _ = service_lab
+    cache.delete(f"throttle_public_request_submit_member:{actor.pk}")
+    monkeypatch.setitem(MemberPrincipalRateThrottle.THROTTLE_RATES, "public_request_submit", "1/hour")
+    url = reverse("public-machine-service-request-eligibility", args=[space.slug])
+    legacy = reverse("public-machine-service-request-submit", args=[space.slug]) + "?eligibility=true"
+
+    for response, cache_control in (
+        (client.get(url), "private, no-store"),
+        (client.post(legacy, {}, format="json"), "no-store"),
+    ):
+        assert response.status_code == 200, response.data
+        assert response.data == {"eligible": True}
+        assert response["Cache-Control"] == cache_control
+    assert not MachineServiceRequest.objects.filter(makerspace=space).exists()
+
+    result = post_request(service_lab)
+    assert result.status_code == 201, result.data
+    assert post_request(service_lab).status_code == 429
+
+    actor.access_status = "restricted"
+    actor.save(update_fields=["access_status"])
+    assert client.get(url).data["code"] == "membership_required"

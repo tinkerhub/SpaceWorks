@@ -3,12 +3,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Button, Callout, Card, ConfirmDialog, EmptyState, ErrorBlock, ErrorText, SectionHeading, Skeleton, useToast } from "../../../components/ui";
 import { staffRequest } from "../../../lib/api";
+import { invalidateAuditViews } from "../queryInvalidation";
 import { QrImage } from "./QrImage";
 import { AssetEditForm } from "./AssetEditForm";
 import { errorText, StatusWord, useStaffGet } from "./shared";
 import type { Actor, InventoryAssetRow, LendingHistoryResponse, QrHistoryResponse } from "./inventoryForm";
 import { formatActor } from "./actorLabel";
 import { formatDateTime } from "../../../lib/format";
+import { useInventoryListPage } from "./InventoryListPage";
 
 export function QrHistory({ title, queryKey, path }: { title: string; queryKey: unknown[]; path: string }) {
   const [open, setOpen] = useState(false);
@@ -52,13 +54,14 @@ export function AssetUnitsSection({ assetUnitsEnabled, ...props }: Parameters<ty
 
 // Viewing assets needs VIEW_INVENTORY; editing an asset, the fix-status actions and
 // retiring are EDIT_INVENTORY on the server, so a view-only role gets the list only.
-export function IndividualAssets({ productId, makerspaceId, refreshInventory, canEdit, containersEnabled }: {
-  productId: number; makerspaceId: number; refreshInventory: () => void; canEdit: boolean; containersEnabled: boolean;
+export function IndividualAssets({ productId, makerspaceId, refreshInventory, canEdit, containersEnabled, history = false }: {
+  productId: number; makerspaceId: number; refreshInventory: () => void; canEdit: boolean; containersEnabled: boolean; history?: boolean;
 }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [editingAssetId, setEditingAssetId] = useState<number | null>(null);
-  const assets = useStaffGet<{ results: InventoryAssetRow[] }>(["inventory-assets", productId], `/admin/inventory/${productId}/assets`);
+  const assetKey = history ? ["inventory-assets", productId, "history"] : ["inventory-assets", productId];
+  const assets = useInventoryListPage<InventoryAssetRow>(assetKey, `/admin/inventory/${productId}/assets`);
   const containers = useStaffGet<{ results: { id: number; label: string }[] } | { id: number; label: string }[]>(
     ["containers-all", makerspaceId],
     `/admin/makerspace/${makerspaceId}/containers?page_size=1000`,
@@ -92,16 +95,22 @@ export function IndividualAssets({ productId, makerspaceId, refreshInventory, ca
       showToast(`${asset.asset_tag} retired`, { tone: "success" });
       queryClient.invalidateQueries({ queryKey: ["inventory-assets", productId] });
       queryClient.invalidateQueries({ queryKey: ["needs-fix-shelf", makerspaceId] });
+      queryClient.invalidateQueries({ queryKey: ["qr-batch"] });
+      queryClient.invalidateQueries({ queryKey: ["chain-of-custody", productId] });
+      void invalidateAuditViews(queryClient, makerspaceId);
       refreshInventory();
     },
   });
   const rows = assets.data?.results ?? [];
   return (
     <section className="grid gap-3 border-t border-line pt-5">
-      <SectionHeading as="h3" title="Individual assets" description="Each unit with its own tag, container and QR." />
+      <SectionHeading as="h3" title={history ? "Unit records" : "Individual assets"}
+        description={history ? "Tags and QR scan history from earlier individual tracking." : "Each unit with its own tag, container and QR."} />
       {assets.isLoading ? <div className="grid gap-2"><Skeleton className="h-20 w-full" /><Skeleton className="h-20 w-full" /></div> : null}
       <ErrorBlock error={assets.error} />
-      {!assets.isLoading && !assets.error && !rows.length ? <EmptyState title="No asset records yet" description="Assets appear here once units are tagged for this item." /> : null}
+      {assets.pagination}
+      {!assets.isLoading && !assets.error && !rows.length ? <EmptyState title="No asset records yet"
+        description={history ? undefined : "Assets appear here once units are tagged for this item."} /> : null}
       <div className="grid gap-2">
         {rows.map((asset) => (
           <Card key={asset.id} padding="sm" className="grid gap-3">
@@ -134,7 +143,10 @@ export function IndividualAssets({ productId, makerspaceId, refreshInventory, ca
               ) : null}
             </div>
             {canEdit && editingAssetId === asset.id ? (
-              <AssetEditForm asset={asset} containers={containerOptions} onSaved={saveAsset} onCancel={() => setEditingAssetId(null)} />
+              <>
+                <AssetEditForm asset={asset} containers={containerOptions} onSaved={saveAsset} onCancel={() => setEditingAssetId(null)} />
+                <p className="text-caption text-ink-muted">Self-checkout also needs an active unit QR, a public item with self-checkout eligibility, and self-checkout enabled for the makerspace.</p>
+              </>
             ) : null}
             <QrHistory title="Asset QR history" queryKey={["asset-qr-history", asset.id]} path={`/admin/assets/${asset.id}/qr-history`} />
           </Card>

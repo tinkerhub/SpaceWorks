@@ -12,6 +12,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.audit.models import AuditLog
 from apps.machines import role_scope, service_workflow_followups as followups
+from apps.machines import service_workflow_helpers as workflow_helpers
 from apps.machines.models import MachineServiceRequest, ServiceRequestFile
 from apps.machines.service_workflow import accept, complete, start
 from apps.payments.models import Payment
@@ -129,8 +130,8 @@ def test_reprint_lock_order_is_fence_then_makerspace_then_original(monkeypatch):
     space, actor = make_space("reprint-lock-order"), make_user("reprint-lock-actor")
     _root, original, _attachment = terminal_reprint(space, actor)
     calls = []
-    fence, gate, lock = (followups._assert_request_write_allowed,
-                         followups.require_module_locked, followups._locked_request)
+    fence, gate, lock = (workflow_helpers._assert_request_write_allowed,
+                        workflow_helpers.require_module_locked, workflow_helpers._locked_request)
 
     def fenced(row):
         result = fence(row)
@@ -149,9 +150,9 @@ def test_reprint_lock_order_is_fence_then_makerspace_then_original(monkeypatch):
         calls.append("original")
         return lock(row)
 
-    monkeypatch.setattr(followups, "_assert_request_write_allowed", fenced)
-    monkeypatch.setattr(followups, "require_module_locked", gated)
-    monkeypatch.setattr(followups, "_locked_request", locked)
+    monkeypatch.setattr(workflow_helpers, "_assert_request_write_allowed", fenced)
+    monkeypatch.setattr(workflow_helpers, "require_module_locked", gated)
+    monkeypatch.setattr(workflow_helpers, "_locked_request", locked)
     followups.create_reprint(original, actor)
     assert calls == ["fence", "makerspace", "original"]
 
@@ -165,14 +166,14 @@ def test_distinct_originals_contend_for_one_managed_slot(monkeypatch, settings):
     before_ids = set(MachineServiceRequest.objects.filter(makerspace=space).values_list("pk", flat=True))
     before_audits = AuditLog.objects.filter(makerspace=space, action="machine_service.reprint_created").count()
     barrier = Barrier(2, timeout=10)
-    real_gate = followups.require_module_locked
+    real_gate = workflow_helpers.require_module_locked
 
     def contended_gate(*args, **kwargs):
         # Rendezvous BEFORE acquiring the shared makerspace lock, never while holding it.
         barrier.wait()
         return real_gate(*args, **kwargs)
 
-    monkeypatch.setattr(followups, "require_module_locked", contended_gate)
+    monkeypatch.setattr(workflow_helpers, "require_module_locked", contended_gate)
 
     def create(original_id):
         close_old_connections()

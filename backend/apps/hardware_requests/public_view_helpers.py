@@ -9,6 +9,7 @@ import uuid
 from types import SimpleNamespace
 
 from django.conf import settings
+from django.utils.crypto import salted_hmac
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -22,28 +23,32 @@ from apps.makerspaces.platform import module_enabled
 from apps.makerspaces.servability import servable_queryset
 
 
-def _idempotency_fingerprint(request):
+def _idempotency_fingerprint(request, *, principal=None):
     """The `Idempotency-Key` header, validated, as a fingerprint.
 
     Shared by both account-less branches: each needs a retry of an accepted
     submission to return the ORIGINAL request rather than create a second one, and
     two copies of this rule would be two chances to drift.
     """
-    idempotency_key = str(request.headers.get("Idempotency-Key", "")).strip()
+    key = read_idempotency_key(request, required=principal is None)
+    if key and principal is not None:
+        return operation_fingerprint("account-key", f"{principal.pk}:{key}")
+    return fingerprint(key) if key else ""
+
+
+def read_idempotency_key(request, *, required=False):
+    raw_key = request.headers.get("Idempotency-Key")
+    if raw_key is None and not required:
+        return ""
+    idempotency_key = str(raw_key or "").strip()
     if not idempotency_key:
-        raise ValidationError(
-            {"idempotency_key": "This header is required for account-less submissions."}
-        )
+        raise ValidationError({"idempotency_key": "Provide a nonempty Idempotency-Key header."})
     if len(idempotency_key) > settings.ANONYMOUS_REQUEST_IDEMPOTENCY_KEY_MAX_LENGTH:
-        raise ValidationError(
-            {
-                "idempotency_key": (
-                    "Ensure this header has no more than "
-                    f"{settings.ANONYMOUS_REQUEST_IDEMPOTENCY_KEY_MAX_LENGTH} characters."
-                )
-            }
-        )
-    return fingerprint(idempotency_key)
+        raise ValidationError({
+            "idempotency_key": "Ensure this header has no more than "
+            f"{settings.ANONYMOUS_REQUEST_IDEMPOTENCY_KEY_MAX_LENGTH} characters.",
+        })
+    return idempotency_key
 
 
 def _honeypot_response():
@@ -55,6 +60,18 @@ def _honeypot_response():
         RequestSubmitResponseSerializer(decoy).data,
         status=status.HTTP_201_CREATED,
     )
+
+
+def _signed_in_payload_fingerprint(data):
+    canonical = {
+        "items": sorted(data["items"], key=lambda item: item["product_id"]),
+        "requested_for": data["requested_for"],
+    }
+    return operation_fingerprint("account-payload", json.dumps(canonical, sort_keys=True, separators=(",", ":")))
+
+
+def operation_fingerprint(domain, value):
+    return salted_hmac(f"spaceworks.hardware_request.{domain}", value, algorithm="sha256").hexdigest()
 
 
 def _anonymous_payload_fingerprint(data):

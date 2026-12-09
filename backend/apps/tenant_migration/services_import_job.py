@@ -137,7 +137,7 @@ def claim_import_job(*, actor, job):
     """Move a ready import to its single runnable state under a row lock."""
     _require_superadmin(actor)
     locked = TenantImportJob.objects.select_for_update().get(pk=job.pk)
-    if locked.status != TenantImportJob.Status.READY:
+    if locked.status != TenantImportJob.Status.READY or locked.expires_at <= timezone.now():
         from .protocol_errors import ImportStateError
 
         raise ImportStateError("The import is not ready to run.")
@@ -145,7 +145,10 @@ def claim_import_job(*, actor, job):
     locked.save(update_fields=("status", "updated_at"))
     audit.record(
         actor, "tenant_migration.import_run_requested", target=locked,
-        meta={"import_id": str(locked.pk), "format_version": 1},
+        meta={
+            "import_id": str(locked.pk), "format_version": 1,
+            "before": TenantImportJob.Status.READY, "after": locked.status,
+        },
     )
     return locked
 
@@ -212,5 +215,9 @@ def scrub_terminal_job(job):
             "scrubbed_at",
             "updated_at",
         )
+    )
+    audit.record(
+        None, "tenant_migration.import_scrubbed", makerspace=locked.target_makerspace,
+        target=locked, meta={"before": None, "after": locked.aggregate_outcome},
     )
     return locked

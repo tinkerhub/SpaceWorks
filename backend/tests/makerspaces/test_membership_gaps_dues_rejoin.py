@@ -143,6 +143,13 @@ def test_a_peer_referral_does_not_undo_a_staff_revocation():
     membership_services.revoke_membership(actor, row)
 
     referral = membership_services.refer_membership(referrer, makerspace, person.email)
+    response = client_for(person).get("/api/v1/memberships/invitations")
+    assert response.status_code == 200
+    invitation = response.data["invitations"][0]
+    assert invitation["id"] == referral.pk
+    assert invitation["auto_activates"] is True
+    assert invitation["can_claim"] is True
+    assert invitation["activates_on_claim"] is False
     claimed = membership_services.claim_invitation(person, referral.pk)
 
     assert isinstance(claimed, MembershipRequest)

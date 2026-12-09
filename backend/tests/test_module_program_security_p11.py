@@ -1,8 +1,6 @@
 """Phase 11 -- the security pass over the module-architecture program.
 
-Every check here corresponds to a finding or an accepted risk in
-`docs/module-program-security-report.md`. They are written as assertions rather than
-prose because a boundary nobody tests is a boundary that quietly moves.
+The assertions cover findings and accepted risks from the module security audit.
 """
 
 import pytest

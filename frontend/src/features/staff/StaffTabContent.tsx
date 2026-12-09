@@ -1,5 +1,4 @@
 import { lazy, Suspense } from "react";
-
 import { Skeleton } from "../../components/ui";
 import type { StaffAuthUser } from "../../lib/api";
 import { featureEnabled } from "../../lib/features";
@@ -7,7 +6,7 @@ import { moduleEnabled } from "../../lib/modules";
 import { Panel, type Makerspace } from "./panels/shared";
 import { PlatformSettingsPanels } from "./PlatformSettingsPanels";
 import { StaffPanelErrorBoundary } from "./StaffPanelErrorBoundary";
-
+import { canManagePlatform } from "./staffSelection";
 const DashboardPanel = lazy(() => import("./panels/DashboardPanel").then((m) => ({ default: m.DashboardPanel })));
 const NotificationInbox = lazy(() => import("./panels/NotificationInbox").then((m) => ({ default: m.NotificationInbox })));
 const DirectLoans = lazy(() => import("./DirectLoans").then((m) => ({ default: m.DirectLoans })));
@@ -23,6 +22,10 @@ const Users = lazy(() => import("./panels/Users").then((m) => ({ default: m.User
 const OperationsReports = lazy(() => import("./panels/OperationsReports").then((m) => ({ default: m.OperationsReports })));
 const AuditLog = lazy(() => import("./panels/AuditLog").then((m) => ({ default: m.AuditLog })));
 const BulkImport = lazy(() => import("./panels/BulkImport").then((m) => ({ default: m.BulkImport })));
+const ReadOnlyCategories = lazy(() => import("./StaffTabContent.inventoryReadOnly").then((m) => ({ default: m.ReadOnlyCategories })));
+const ReadOnlyFixShelf = lazy(() => import("./StaffTabContent.inventoryReadOnly").then((m) => ({ default: m.ReadOnlyFixShelf })));
+const ReadOnlyStocktake = lazy(() => import("./StaffTabContent.inventoryReadOnly").then((m) => ({ default: m.ReadOnlyStocktake })));
+const ReadOnlyContainers = lazy(() => import("./StaffTabContent.inventoryReadOnly").then((m) => ({ default: m.ReadOnlyContainers })));
 const ScannerPanel = lazy(() => import("./panels/ScannerPanel").then((m) => ({ default: m.ScannerPanel })));
 const EmailTemplatesPanel = lazy(() => import("./panels/EmailTemplatesPanel").then((m) => ({ default: m.EmailTemplatesPanel })));
 const ContainersPanel = lazy(() => import("./panels/ContainersPanel").then((m) => ({ default: m.ContainersPanel })));
@@ -42,7 +45,6 @@ const HandoverConsole = lazy(() => import("./panels/machine/HandoverConsole").th
 const DataExportsPanel = lazy(() => import("./DataExportsPanel").then((m) => ({ default: m.DataExportsPanel })));
 const BackupRestorePanel = lazy(() => import("./BackupRestorePanel").then((m) => ({ default: m.BackupRestorePanel })));
 const TenantMigrationPanel = lazy(() => import("./TenantMigrationPanel").then((m) => ({ default: m.TenantMigrationPanel })));
-
 export function StaffTabContent({
   activeMakerspace,
   activeTab,
@@ -56,6 +58,7 @@ export function StaffTabContent({
   canEditInventory,
   canIssueDirectLoan,
   canIssueRequest = false,
+  canAssignBox = false,
   canReturnRequest,
   canViewEvidence = false,
   canReviewRequests,
@@ -87,6 +90,7 @@ export function StaffTabContent({
   canEditInventory: boolean;
   canIssueDirectLoan: boolean;
   canIssueRequest?: boolean;
+  canAssignBox?: boolean;
   canReturnRequest: boolean;
   canViewEvidence?: boolean;
   canReviewRequests: boolean;
@@ -131,6 +135,7 @@ export function StaffTabContent({
           canReturnRequest={canReturnRequest}
           canReviewRequests={canReviewRequests}
           canIssueRequest={canIssueRequest}
+          canAssignBox={canAssignBox}
           canCancelRequests={canCancelRequests}
           canViewEvidence={canViewEvidence}
         />
@@ -145,8 +150,8 @@ export function StaffTabContent({
           canManageQr={canManageQr}
         />
       ) : null}
-      {activeTab === "needsfix" && canEditInventory ? <NeedsFixShelf key={makerspaceKey} makerspace={activeMakerspace} /> : null}
-      {activeTab === "categories" && canEditInventory ? <Categories key={makerspaceKey} makerspace={activeMakerspace} /> : null}
+      {activeTab === "needsfix" && (canEditInventory ? <NeedsFixShelf key={makerspaceKey} makerspace={activeMakerspace} /> : <ReadOnlyFixShelf key={makerspaceKey} makerspace={activeMakerspace} />)}
+      {activeTab === "categories" && (canEditInventory ? <Categories key={makerspaceKey} makerspace={activeMakerspace} /> : <ReadOnlyCategories key={makerspaceKey} makerspace={activeMakerspace} />)}
       {activeTab === "machines" ? (
         <MachinesPanel
           key={makerspaceKey}
@@ -189,7 +194,7 @@ export function StaffTabContent({
           canChooseKind={canChooseToBuyKind}
         />
       ) : null}
-      {activeTab === "transfers" && (canEditInventory || isSuperadmin) ? (
+      {activeTab === "transfers" ? (
         <StockTransferPanel
           key={makerspaceKey}
           makerspace={activeMakerspace}
@@ -198,8 +203,8 @@ export function StaffTabContent({
           canEditInventory={canEditInventory}
         />
       ) : null}
-      {activeTab === "stocktake" && canEditInventory ? <StocktakePanel key={makerspaceKey} makerspace={activeMakerspace} /> : null}
-      {activeTab === "containers" && canManageQr ? <ContainersPanel key={makerspaceKey} makerspace={activeMakerspace} canEditInventory={canEditInventory} /> : null}
+      {activeTab === "stocktake" && (canEditInventory ? <StocktakePanel key={makerspaceKey} makerspace={activeMakerspace} /> : <ReadOnlyStocktake key={makerspaceKey} makerspace={activeMakerspace} />)}
+      {activeTab === "containers" && (canManageQr ? <ContainersPanel key={makerspaceKey} makerspace={activeMakerspace} canEditInventory={canEditInventory} /> : <ReadOnlyContainers key={makerspaceKey} makerspace={activeMakerspace} />)}
       {activeTab === "ledger" ? (
         <Ledger
           key={makerspaceKey}
@@ -214,8 +219,8 @@ export function StaffTabContent({
           canEditInventory={canEditInventory}
         />
       ) : null}
-      {activeTab === "accountability" && canViewAudit ? (
-        <AccountabilityPanel key={makerspaceKey} makerspace={activeMakerspace} isSuperadmin={isSuperadmin} canTriage={canEditInventory} />
+      {activeTab === "accountability" && (canViewAudit || canEditInventory) ? (
+        <AccountabilityPanel key={makerspaceKey} makerspace={activeMakerspace} isSuperadmin={currentUser.staff_context ? canManagePlatform(currentUser, singleTenantLocked) : isSuperadmin} canViewAudit={canViewAudit} canTriage={canEditInventory} canUploadEvidence={canViewEvidence} />
       ) : null}
       {activeTab === "reports" ? (
         <OperationsReports
@@ -231,15 +236,16 @@ export function StaffTabContent({
         />
       ) : null}
       {activeTab === "direct" && (canIssueDirectLoan || canReturnRequest) ? (
-        <DirectLoans key={makerspaceKey} makerspace={activeMakerspace} canIssue={canIssueDirectLoan} canReturn={canReturnRequest} canViewEvidence={canViewEvidence} />
+        <DirectLoans key={makerspaceKey} makerspace={activeMakerspace} canIssue={canIssueDirectLoan && featureEnabled(activeMakerspace.enabled_features ?? [], "inventory.self_checkout")} canReturn={canReturnRequest} canViewEvidence={canViewEvidence} />
       ) : null}
       {activeTab === "handover" && canCollectServiceRequests ? (
         <HandoverConsole key={makerspaceKey} makerspaceId={makerspaceKey} enabled />
       ) : null}
       {activeTab === "bulk" && canEditInventory ? <BulkImport key={makerspaceKey} makerspace={activeMakerspace} /> : null}
       {activeTab === "qr" && canManageQr ? <QrTools key={makerspaceKey} makerspace={activeMakerspace} /> : null}
-      {activeTab === "scanner" && canManageQr ? (
+      {activeTab === "scanner" ? (
         <ScannerPanel
+          canManageQr={canManageQr}
           key={makerspaceKey}
           makerspace={activeMakerspace}
           isSuperadmin={isSuperadmin}

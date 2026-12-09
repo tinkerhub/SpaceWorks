@@ -1,5 +1,6 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -18,10 +19,15 @@ from apps.warranty.access import (
 from apps.audit import services as audit
 from apps.makerspaces.guards import require_module, require_module_locked
 from apps.machines import access as machine_access
+from apps.warranty.audit_history import warranty_dates, warranty_metadata
 from apps.warranty.models import Warranty
 
 
 ERRORS = {401: ErrorSerializer, 403: ErrorSerializer, 404: ErrorSerializer}
+WARRANTY_OR_NULL = OpenApiResponse(
+    response={"allOf": [{"$ref": "#/components/schemas/Warranty"}], "nullable": True},
+    description="Warranty details, or JSON null when the host has no warranty.",
+)
 
 
 class AssetWarrantyView(APIView):
@@ -36,13 +42,13 @@ class AssetWarrantyView(APIView):
     @extend_schema(
         tags=["Admin warranty"],
         summary="Retrieve warranty details for an inventory asset",
-        responses={200: WarrantySerializer, **ERRORS},
+        responses={200: WARRANTY_OR_NULL, **ERRORS},
     )
     def get(self, request, pk, *args, **kwargs):
         asset = self._asset(request, pk)
         warranty = _asset_warranty(asset)
         if warranty is None:
-            return Response(None)
+            return JsonResponse(None, safe=False)
         return Response(WarrantySerializer(warranty).data)
 
     @extend_schema(
@@ -80,13 +86,13 @@ class MachineWarrantyView(APIView):
     @extend_schema(
         tags=["Admin warranty"],
         summary="Retrieve warranty details for a machine",
-        responses={200: WarrantySerializer, **ERRORS},
+        responses={200: WARRANTY_OR_NULL, **ERRORS},
     )
     def get(self, request, pk, *args, **kwargs):
         machine = self._machine(request, pk)
         warranty = _machine_warranty(machine)
         if warranty is None:
-            return Response(None)
+            return JsonResponse(None, safe=False)
         return Response(WarrantySerializer(warranty).data)
 
     @extend_schema(
@@ -167,10 +173,13 @@ def _upsert_warranty(*, actor, data, asset=None, machine=None):
     created = warranty is None
     if created:
         warranty = Warranty(makerspace=makerspace, **{host_kind: host})
+    before = warranty_dates(warranty)
+    changed = [field for field, value in data.items() if getattr(warranty, field) != value]
+    if not created and not changed:
+        return warranty, False
     warranty.makerspace = makerspace
-    for field in ("purchased_on", "warranty_expires_on", "vendor_name", "vendor_contact"):
-        if field in data:
-            setattr(warranty, field, data[field])
+    for field in changed:
+        setattr(warranty, field, data[field])
     try:
         warranty.full_clean()
     except DjangoValidationError as exc:
@@ -181,8 +190,10 @@ def _upsert_warranty(*, actor, data, asset=None, machine=None):
         "warranty.created" if created else "warranty.updated",
         makerspace=makerspace,
         target=warranty,
+        meta=warranty_metadata(warranty, None if created else before, changed),
     )
     return warranty, created
+
 
 __all__ = [
     "AssetWarrantyView",

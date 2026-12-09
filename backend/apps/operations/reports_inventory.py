@@ -8,11 +8,15 @@ from apps.inventory.models import InventoryAsset, InventoryProduct
 from apps.makerspaces.models import Makerspace
 from apps.makerspaces.module_registry import module_available
 from apps.makerspaces.platform import module_enabled
+from apps.operations.deployment_summary import deployment_inventory_summary
 from apps.operations.report_scope import eligible_makerspace_ids
 
 
 def build_summary(makerspace_id, *, limit=None, date_range=None):
-    return _summary(makerspace_id)
+    summary = _summary(makerspace_id)
+    if makerspace_id is None:
+        summary.update(deployment_inventory_summary(limit=limit))
+    return summary
 
 
 def build_taken_items(makerspace_id, *, limit=None, date_range=None):

@@ -3,10 +3,10 @@ from decimal import Decimal, InvalidOperation
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from apps.audit.services import record
 from apps.machines import access
 from apps.machines.models import Machine
-from apps.makerspaces.guards import require_module
+from apps.machines.services import write_machine_lifecycle
+from apps.makerspaces.guards import require_module, require_module_locked
 from apps.makerspaces.servability import is_servable
 from apps.maintenance.exceptions import (
     MaintenanceStatusConflict,
@@ -16,9 +16,12 @@ from apps.maintenance.models import MaintenanceLog, MaintenanceSchedule
 
 
 def lock_machine(machine):
-    return Machine.objects.select_for_update().select_related(
-        "makerspace", "machine_type",
-    ).get(pk=machine.pk)
+    makerspace = require_module_locked(machine.makerspace_id, "maintenance", no_key=True)
+    locked = Machine.objects.select_for_update(of=("self",)).select_related("machine_type").get(
+        pk=machine.pk, makerspace=makerspace,
+    )
+    locked.makerspace = makerspace
+    return locked
 
 
 def prepare_machine(machine, actor, *, manage):
@@ -112,13 +115,4 @@ def ensure_idle_transition(machine, set_idle):
 
 
 def apply_idle_transition(machine, actor):
-    old_status = machine.status
-    machine.status = Machine.Status.IDLE
-    machine.save(update_fields=["status", "updated_at"])
-    record(
-        actor,
-        "machine.status_changed",
-        makerspace=machine.makerspace,
-        target=machine,
-        meta={"old": old_status, "new": Machine.Status.IDLE},
-    )
+    write_machine_lifecycle(machine, actor, status=Machine.Status.IDLE)

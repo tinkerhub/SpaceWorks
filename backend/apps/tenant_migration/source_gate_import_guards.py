@@ -22,6 +22,28 @@ RESTORE_BARRIERS = (
     "apps.backup.recovery.enter_quarantine",
     "apps.backup.compound_restore_target.DatabaseStateTarget.acknowledge_recovery",
 )
+IMPORT_EXECUTION = "apps.tenant_migration.import_execution"
+
+
+def _dispatches_while_holding_job_lock(node):
+    # The context can yield False. Reject that branch before reaching the writer.
+    match node.body:
+        case [ast.With(
+            items=[ast.withitem(
+                context_expr=ast.Call(func=ast.Name(id="import_job_lock"), args=[ast.Name(id="job_id")], keywords=[]),
+                optional_vars=ast.Name(id=lock_result),
+            )],
+            body=[
+                ast.If(
+                    test=ast.UnaryOp(op=ast.Not(), operand=ast.Name(id=rejected_result)),
+                    body=[ast.Return() as rejection],
+                    orelse=[],
+                ),
+                ast.Return(value=ast.Call(func=ast.Name(id="_execute_import_job"), args=[ast.Name(id="job_id")])),
+            ],
+        )]:
+            return lock_result == rejected_result and not calls_named(rejection, "_execute_import_job")
+    return False
 
 
 def validate_import_publication_boundaries(apps_dir, error_class):
@@ -32,13 +54,15 @@ def validate_import_publication_boundaries(apps_dir, error_class):
             node = functions.get(target)
             if node is None or not any(getattr(d, "id", None) == "import_writer" for d in node.decorator_list):
                 raise error_class(f"task-exempt import lost its real boundary: {target}")
+    if not _dispatches_while_holding_job_lock(functions[f"{IMPORT_EXECUTION}.run_import_job"]):
+        raise error_class("import execution must dispatch inside its owned job lock")
     for target, call in (
         ("apps.tenant_migration.import_boundary.import_write_boundary", "unscoped_writer_shared_boundary"),
         ("apps.tenant_migration.import_boundary.import_writer", "import_write_boundary"),
         ("apps.tenant_migration.services_import_job.run_import_job", "execute"),
-        ("apps.tenant_migration.import_execution.run_import_job", "materialize_tenant"),
-        ("apps.tenant_migration.import_execution.run_import_job", "finalize_import_job"),
-        ("apps.tenant_migration.import_execution.run_import_job", "rollback_import_objects"),
+        (f"{IMPORT_EXECUTION}._execute_import_job", "materialize_tenant"),
+        (f"{IMPORT_EXECUTION}._execute_import_job", "finalize_import_job"),
+        (f"{IMPORT_EXECUTION}._execute_import_job", "rollback_import_objects"),
         ("apps.tenant_migration.materialization.materialize_tenant", "prepare_import_objects"),
         ("apps.tenant_migration.materialization.materialize_tenant", "handle_materialization_failure"),
         ("apps.tenant_migration.import_finalization.finalize_import_job", "promote_import_objects"),

@@ -15,6 +15,7 @@ export type SettingsContext = {
   canManage: boolean;
   canManageMachines: boolean;
   isSuperadmin: boolean;
+  isGlobalSuperadmin?: boolean;
   singleTenantLocked: boolean;
   /** The check-in card's own `public_request_mode`; fetched only for non-managers. */
   checkinMode?: string;

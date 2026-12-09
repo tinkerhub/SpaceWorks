@@ -15,7 +15,10 @@ from apps.openapi import PUBLIC_API_AUTH_PARAMETERS
 @extend_schema(
     tags=["Public inventory"],
     summary="Get public makerspace stats",
-    description="Get public activity stats for a public makerspace.",
+    description=(
+        "Get public activity stats for a public makerspace. Per-product lending totals "
+        "require public exact counts."
+    ),
     parameters=[
         *PUBLIC_API_AUTH_PARAMETERS,
         OpenApiParameter(

@@ -6,21 +6,24 @@ export type ServiceActionName =
   | "start"
   | "complete"
   | "fail"
+  | "cancel"
   | "record-manual-payment"
   | "collect"
   | "reprint";
 
 export type ServiceDraft = {
-  action: { id: number; name: ServiceActionName } | null;
+  action: { id: number; name: ServiceActionName; reprintKey?: string; runningCancellation?: boolean } | null;
   actionValues: {
     machine_id: string;
     consumable_pool_id: string;
     estimated_minutes: string;
+    accepted_copies: string;
     planned_quantity: string;
     actual_minutes: string;
     actual_quantity: string;
     percent_complete: string;
     reason: string;
+    consumptions?: Record<number, string>;
   };
   manual: {
     machine_id: string;
@@ -43,6 +46,7 @@ export function blankServiceDraft(): ServiceDraft {
       machine_id: "",
       consumable_pool_id: "",
       estimated_minutes: "60",
+      accepted_copies: "",
       planned_quantity: "",
       actual_minutes: "0",
       actual_quantity: "",

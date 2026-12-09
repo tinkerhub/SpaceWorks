@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { groupProcurementRows, type ToBuyItem } from "./ProcurementPanelRows";
+import { canMovePurchase, editablePurchaseStatuses, groupProcurementRows, outstandingInventoryQuantity, type ToBuyItem } from "./ProcurementPanelRows";
 import {
   procurementMachineTypeOptions,
   procurementMachineTypeRequired,
@@ -80,4 +80,28 @@ describe("procurement machine-type presentation", () => {
       }),
     ).toBe(false);
   });
+});
+
+
+it("shows only sequential purchase transitions and permits posting the remaining balance", () => {
+  expect(editablePurchaseStatuses("requested")).toEqual(["requested", "approved", "cancelled"]);
+  expect(editablePurchaseStatuses("approved")).toEqual(["approved", "ordered", "cancelled"]);
+  expect(editablePurchaseStatuses("ordered")).toEqual(["ordered", "received", "cancelled"]);
+  expect(editablePurchaseStatuses("received")).toEqual(["received"]);
+  const partial: ToBuyItem = { ...item(5, null, null), kind: "hardware", status: "received",
+    quantity: 11, inventory_received_quantity: 4, resulting_product: 33 };
+  expect(outstandingInventoryQuantity(partial)).toBe(7);
+  expect(canMovePurchase(partial)).toBe(true);
+  expect(canMovePurchase({ ...partial, inventory_received_quantity: 11 })).toBe(false);
+});
+
+it("uses the outstanding balance after the first posting sets the 1.0.0 moved marker", () => {
+  const moved: ToBuyItem = { ...item(5, null, null), kind: "hardware", status: "received", quantity: 11,
+    resulting_product: 33, moved_to_inventory_at: "2026-11-28T00:00:00Z" };
+  const posted = { ...moved, inventory_received_quantity: 4, inventory_outstanding_quantity: 6 };
+  expect(outstandingInventoryQuantity(posted)).toBe(6);
+  expect(canMovePurchase(posted)).toBe(true);
+  expect(canMovePurchase({ ...posted, inventory_outstanding_quantity: 0 })).toBe(false);
+  // 1.0.0 only exposes the move marker, which seals its posting path.
+  expect(canMovePurchase(moved)).toBe(false);
 });

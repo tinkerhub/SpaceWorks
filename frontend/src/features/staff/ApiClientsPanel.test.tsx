@@ -1,18 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { StructuredApiError } from "../../lib/apiErrors";
 import { ApiClientsPanel } from "./ApiClientsPanel";
 import type { ApiClient, ApiClientScopeOption } from "./apiClientsApi";
 import type { Makerspace } from "./StaffPanels";
 
 
-const { query, staffRequest } = vi.hoisted(() => ({
+const { query, staffRequest, staffResponseHeaders } = vi.hoisted(() => ({
   query: vi.fn(),
   staffRequest: vi.fn(),
+  staffResponseHeaders: vi.fn(),
 }));
 
 vi.mock("../../lib/api", () => ({ staffRequest }));
+vi.mock("../../lib/apiRequests", async (importOriginal) => ({ ...await importOriginal<typeof import("../../lib/apiRequests")>(), staffResponseHeaders }));
 vi.mock("./StaffPanels", async () => {
   const actual = await vi.importActual<typeof import("./StaffPanels")>("./StaffPanels");
   return { ...actual, useStaffGet: query };
@@ -81,6 +85,7 @@ function renderPanel() {
 beforeEach(() => {
   query.mockReset();
   staffRequest.mockReset();
+  staffResponseHeaders.mockReset();
   configureQueries();
 });
 
@@ -107,14 +112,27 @@ describe("ApiClientsPanel scope picker", () => {
   });
 
   it("warns about legacy access and sends an explicit replacement PATCH", async () => {
+    const user = userEvent.setup();
+    configureQueries(null, [{ ...legacyClient, scopes: ["legacy:v1", "public:read"] }]);
     staffRequest.mockResolvedValue({ ...legacyClient, scopes: ["public:write"] });
     const invalidate = renderPanel();
     const row = screen.getByText("Legacy client").closest("article") as HTMLElement;
     const editor = within(row);
 
-    expect(editor.getByText(/legacy v1 access preserves/i)).toBeTruthy();
-    fireEvent.click(editor.getByRole("checkbox", { name: /public write/i }));
-    fireEvent.click(editor.getByRole("button", { name: /save scopes/i }));
+    expect(editor.getByText(/cannot grant legacy:v1/i)).toBeVisible();
+    expect(editor.queryByRole("button", { name: "Save scopes" })).toBeNull();
+    await user.click(editor.getByRole("button", { name: "Replace scopes…" }));
+    let confirm = within(await screen.findByRole("alertdialog"));
+    expect(confirm.getByText("Remove legacy:v1. The client will have public:read.")).toBeVisible();
+    await user.click(confirm.getByRole("button", { name: "Cancel" }));
+    expect(staffRequest).not.toHaveBeenCalled();
+
+    await user.click(editor.getByRole("checkbox", { name: /public read/i }));
+    await user.click(editor.getByRole("checkbox", { name: /public write/i }));
+    await user.click(editor.getByRole("button", { name: "Replace scopes…" }));
+    confirm = within(await screen.findByRole("alertdialog"));
+    expect(confirm.getByText("Remove legacy:v1, public:read. The client will have public:write.")).toBeVisible();
+    await user.click(confirm.getByRole("button", { name: "Replace scopes" }));
 
     await waitFor(() => expect(staffRequest).toHaveBeenCalledWith(
       "/admin/api-clients/9",
@@ -185,4 +203,45 @@ describe("ApiClientsPanel scope picker", () => {
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete client" }));
     await waitFor(() => expect(staffRequest).toHaveBeenCalledWith("/admin/api-clients/9", expect.objectContaining({ method: "DELETE" })));
   });
+});
+
+
+it("retries an uncertain secret rotation with the original ETag and explains a 412", async () => {
+  staffResponseHeaders.mockResolvedValue(new Headers({ ETag: '"version-1"' }));
+  staffRequest.mockRejectedValueOnce(new Error("Response lost"))
+    .mockRejectedValueOnce(new StructuredApiError(412, { code: "api_client_changed" }));
+  renderPanel();
+  const confirmRotation = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Rotate secret…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rotate secret" }));
+  };
+  confirmRotation();
+  await screen.findByText("Response lost");
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  confirmRotation();
+  await screen.findByText("The client changed. Review it before confirming another rotation.");
+  expect(staffResponseHeaders).toHaveBeenCalledExactlyOnceWith("/admin/api-clients/9");
+  expect(staffRequest.mock.calls).toEqual(Array.from({ length: 2 }, () => [
+    "/admin/api-clients/9/rotate-secret", { method: "POST", headers: { "If-Match": '"version-1"' } },
+  ]));
+});
+
+it("rotates against 1.0.0 without the If-Match header", async () => {
+  staffResponseHeaders.mockResolvedValue(new Headers());
+  staffRequest.mockResolvedValue({ ...legacyClient, client_secret: "new-secret" });
+  renderPanel();
+  fireEvent.click(screen.getByRole("button", { name: "Rotate secret…" }));
+  fireEvent.click(screen.getByRole("button", { name: "Rotate secret" }));
+  await waitFor(() => expect(staffRequest).toHaveBeenCalledExactlyOnceWith(
+    "/admin/api-clients/9/rotate-secret", { method: "POST" },
+  ));
+});
+
+it("requires the ETag when the versioned detail response omits it", async () => {
+  staffResponseHeaders.mockResolvedValue(new Headers({ "Cache-Control": "no-store" }));
+  renderPanel();
+  fireEvent.click(screen.getByRole("button", { name: "Rotate secret…" }));
+  fireEvent.click(screen.getByRole("button", { name: "Rotate secret" }));
+  await screen.findByText(/Couldn't verify the API client version/);
+  expect(staffRequest).not.toHaveBeenCalled();
 });

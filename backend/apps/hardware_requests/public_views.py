@@ -17,6 +17,7 @@ from apps.hardware_requests.models import HardwareRequest
 from apps.hardware_requests.request_workflow import (
     RequesterSnapshot,
     anonymous_idempotency_replay,
+    signed_in_idempotency_replay,
 )
 from apps.hardware_requests.serializers import (
     PublicRequestStatusSerializer,
@@ -44,6 +45,7 @@ from apps.makerspaces.request_access import (
 from apps.hardware_requests import checkin_submit
 from apps.hardware_requests.public_view_helpers import (
     _anonymous_payload_fingerprint,
+    _signed_in_payload_fingerprint,
     _enforce_throttles,
     _honeypot_filled,
     _honeypot_response,
@@ -94,7 +96,8 @@ class RequestSubmitView(APIView):
                 location=OpenApiParameter.HEADER,
                 required=False,
                 description=(
-                    "Required for account-less submissions. Reusing a key with the same "
+                    "Required for account-less submissions and optional for signed-in submissions. "
+                    "Reusing a key with the same "
                     "payload returns the original request; a different payload is rejected."
                 ),
             ),
@@ -172,7 +175,7 @@ class RequestSubmitView(APIView):
             idempotency_key_fingerprint = _idempotency_fingerprint(request)
             payload_fingerprint = checkin_submit.payload_fingerprint(data, checkin_mid)
             replay = anonymous_idempotency_replay(
-                makerspace, idempotency_key_fingerprint, payload_fingerprint
+                makerspace, idempotency_key_fingerprint, payload_fingerprint, checkin_name=data["name"],
             )
             if replay is not None:
                 return Response(
@@ -195,6 +198,16 @@ class RequestSubmitView(APIView):
                     status=status.HTTP_201_CREATED,
                 )
 
+        else:
+            idempotency_key_fingerprint = _idempotency_fingerprint(request, principal=request.user)
+            if idempotency_key_fingerprint:
+                payload_fingerprint = _signed_in_payload_fingerprint(data)
+                replay = signed_in_idempotency_replay(
+                    makerspace, request.user, idempotency_key_fingerprint, payload_fingerprint,
+                )
+                if replay is not None:
+                    return Response(RequestSubmitResponseSerializer(replay).data, status=status.HTTP_201_CREATED)
+
         product_ids = [item["product_id"] for item in data["items"]]
         products = _requestable_products(product_ids, makerspace)
         if len(products) != len(product_ids):
@@ -204,11 +217,14 @@ class RequestSubmitView(APIView):
 
         if checkin_submission:
             # The only upstream call, and only for a genuinely new request.
-            entry, identity = checkin_submit.verify_and_resolve(
+            entry, identity, roster_binding, verification_started_at = checkin_submit.verify_and_resolve(
                 request, self, makerspace, mid=checkin_mid, typed_name=data.get("name", ""),
             )
             requester_principal = identity.user
-            contact_snapshot = checkin_submit.snapshot(entry, identity)
+            contact_snapshot = checkin_submit.snapshot(
+                entry, identity, roster_binding=roster_binding, verification_started_at=verification_started_at,
+                signed_in_user_id=None if unauthenticated else request.user.pk,
+            )
             audit_actor = identity.user
         elif anonymous_submission:
             requester_principal = get_or_create_anonymous_requester(makerspace)

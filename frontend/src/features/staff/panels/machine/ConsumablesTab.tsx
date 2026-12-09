@@ -176,7 +176,9 @@ function ConsumableRow({ item, machineId, canLog, canEdit, onRemove, onLogged }:
 }) {
   const notify = useNotify();
   const [quantity, setQuantity] = useState("");
-  const balance = item.measurement === "count" ? item.available : Number(item.remaining);
+  const count = item.measurement === "count";
+  const unavailable = count && item.available === null;
+  const balance = count ? item.available : Number(item.remaining);
   const threshold = item.low_threshold === null ? null : Number(item.low_threshold);
   const isLow = threshold !== null && balance !== null && Number(balance) <= threshold;
   const name = item.product_name ?? item.label;
@@ -195,13 +197,14 @@ function ConsumableRow({ item, machineId, canLog, canEdit, onRemove, onLogged }:
       <div className="flex flex-wrap items-center gap-2">
         <strong className="text-title text-ink">{name}</strong>
         <span className="tabular-nums text-body-ui text-ink-secondary">
-          {item.measurement === "count" ? `${item.available ?? 0} available` : `${item.remaining ?? "0.00"} g remaining`}
+          {unavailable ? "Unavailable" : count ? `${item.available} available` : `${item.remaining ?? "0.00"} g remaining`}
         </span>
         {isLow ? <StatusChip tone="warning" size="sm">Low</StatusChip> : null}
         {canEdit ? <Button className="ml-auto" variant="danger-quiet" size="sm" onClick={onRemove}>Unlink…</Button> : null}
       </div>
       {item.note ? <p className="text-caption text-ink-muted">{item.note}</p> : null}
-      {canLog ? (
+      {unavailable ? <p className="text-caption text-ink-muted">Update this link to use an active quantity-tracked item.</p> : null}
+      {canLog && !unavailable ? (
         <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); log.mutate(); }}>
           <Field label={`Use (${item.measurement})`} className="w-36">
             <Input type="number" inputMode={item.measurement === "count" ? "numeric" : "decimal"} min={item.measurement === "count" ? "1" : "0.01"}

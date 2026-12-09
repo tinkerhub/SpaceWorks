@@ -7,7 +7,7 @@ export type ActiveTab = "borrow" | "scan";
  * aria-pressed (not tabs): each one swaps the panel below in place. Rendered only where
  * self-checkout can actually work, so a lone borrow form has no dead switch above it.
  */
-export function RequestDeskTabs({ activeTab, onChange }: { activeTab: ActiveTab; onChange: (tab: ActiveTab) => void }) {
+export function RequestDeskTabs({ activeTab, onChange, returnOnly = false }: { activeTab: ActiveTab; onChange: (tab: ActiveTab) => void; returnOnly?: boolean }) {
   function tabClass(tab: ActiveTab) {
     return cn(
       "inline-flex min-h-11 min-w-0 items-center justify-center rounded-full px-3 text-sm font-semibold transition-[background-color,color,box-shadow] duration-180 ease-standard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
@@ -33,7 +33,7 @@ export function RequestDeskTabs({ activeTab, onChange }: { activeTab: ActiveTab;
         type="button"
         onClick={() => onChange("scan")}
       >
-        Scan a tool
+        {returnOnly ? "Return a tool" : "Scan a tool"}
       </button>
     </div>
   );

@@ -32,7 +32,7 @@ REFUSALS = (
     ("origin-selection-conflict", 403, "Makerspace selection conflicts with browser origin"),
     ("unverified", 403, "Verify the account email"),
     ("inactive", 401, "User is inactive"),
-    ("suspended", 401, "Device authorisation is no longer active"),
+    ("suspended", 401, "Account access is suspended."),
     ("must-change-password", 403, "permission"),
 )
 

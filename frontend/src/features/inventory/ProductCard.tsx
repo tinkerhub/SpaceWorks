@@ -1,3 +1,4 @@
+import { MAX_REQUEST_QUANTITY } from "./borrowRequestLimits";
 import { Minus, Plus } from "lucide-react";
 
 import { Button, Chip, IconButton } from "../../components/ui";
@@ -9,6 +10,7 @@ import { AvailabilityBadge } from "./AvailabilityBadge";
 type ProductCardProps = {
   product: Product;
   quantity: number;
+  cartFull?: boolean;
   onDecrement: () => void;
   onIncrement: () => void;
   onOpenDetails: () => void;
@@ -29,11 +31,11 @@ export function ProductInitials({ product, className }: { product: Product; clas
   );
 }
 
-type StepperProps = Pick<ProductCardProps, "product" | "quantity" | "onDecrement" | "onIncrement">;
+type StepperProps = Pick<ProductCardProps, "product" | "quantity" | "cartFull" | "onDecrement" | "onIncrement">;
 
 /** The request quantity stepper, shared by the catalog card and the item quick view. */
-export function ProductQuantityStepper({ product, quantity, onDecrement, onIncrement }: StepperProps) {
-  const unavailable = product.availability?.label === "Unavailable";
+export function ProductQuantityStepper({ product, quantity, cartFull, onDecrement, onIncrement }: StepperProps) {
+  const atLimit = quantity >= MAX_REQUEST_QUANTITY || (cartFull && quantity === 0);
   return (
     <div className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-canvas p-0.5" role="group" aria-label={`Quantity of ${product.name}`}>
       <IconButton label={`Remove ${product.name}`} variant="quiet" size="sm" disabled={quantity === 0} onClick={onDecrement}>
@@ -42,7 +44,7 @@ export function ProductQuantityStepper({ product, quantity, onDecrement, onIncre
       <span className="min-w-7 text-center font-mono text-label tabular-nums text-ink" aria-live="polite">
         {quantity}
       </span>
-      <IconButton label={`Add ${product.name}`} variant="quiet" size="sm" disabled={unavailable} onClick={onIncrement}>
+      <IconButton label={`Add ${product.name}`} variant="quiet" size="sm" disabled={atLimit} onClick={onIncrement}>
         <Plus />
       </IconButton>
     </div>
@@ -50,7 +52,7 @@ export function ProductQuantityStepper({ product, quantity, onDecrement, onIncre
 }
 
 /** Catalog card: image, name, code, short description, category, and the request stepper. */
-export function ProductCard({ product, quantity, onDecrement, onIncrement, onOpenDetails }: ProductCardProps) {
+export function ProductCard({ product, quantity, cartFull, onDecrement, onIncrement, onOpenDetails }: ProductCardProps) {
   return (
     <article className="group flex h-full min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-canvas transition-colors duration-180 ease-standard hover:border-line-strong">
       <button
@@ -93,7 +95,7 @@ export function ProductCard({ product, quantity, onDecrement, onIncrement, onOpe
         ) : null}
 
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
-          <ProductQuantityStepper product={product} quantity={quantity} onDecrement={onDecrement} onIncrement={onIncrement} />
+          <ProductQuantityStepper product={product} quantity={quantity} cartFull={cartFull} onDecrement={onDecrement} onIncrement={onIncrement} />
           <Button variant="quiet" size="sm" onClick={onOpenDetails}>
             Details
           </Button>

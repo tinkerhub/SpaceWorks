@@ -10,8 +10,11 @@ export type ToBuyItem = {
   kind: Kind;
   machine_type: number | null;
   machine_type_name: string | null;
+  can_create_printer?: boolean;
   name: string;
   quantity: number;
+  inventory_received_quantity?: number;
+  inventory_outstanding_quantity?: number;
   link: string;
   status: ToBuyStatus;
   estimated_unit_cost: string | null;
@@ -36,6 +39,28 @@ export type RowDraft = {
 };
 
 export const statusOptions: ToBuyStatus[] = ["requested", "approved", "ordered", "received", "cancelled"];
+
+const purchaseTransitions: Partial<Record<ToBuyStatus, ToBuyStatus[]>> = {
+  requested: ["approved", "cancelled"],
+  approved: ["ordered", "cancelled"],
+  ordered: ["received", "cancelled"],
+};
+
+export function editablePurchaseStatuses(status: ToBuyStatus) {
+  return [status, ...(purchaseTransitions[status] ?? [])];
+}
+
+export function outstandingInventoryQuantity(item: ToBuyItem) {
+  if (item.inventory_outstanding_quantity !== undefined) return item.inventory_outstanding_quantity;
+  if (item.moved_to_inventory_at) return 0;
+  return Math.max(0, item.quantity - (item.inventory_received_quantity ?? 0));
+}
+
+export function canMovePurchase(item: ToBuyItem, printingEnabled = true) {
+  return item.status === "received" && (item.kind === "hardware"
+    ? outstandingInventoryQuantity(item) > 0
+    : printingEnabled && !item.moved_to_inventory_at);
+}
 
 export type ProcurementGroup = {
   key: string;
@@ -72,13 +97,14 @@ export function ProcurementStatus({ status }: { status: ToBuyStatus }) {
 }
 
 /** One read-only list row; editing happens in the item dialog. */
-export function ProcurementRow({ item, makerspaceSlug, onEdit, onMove }: {
+export function ProcurementRow({ item, makerspaceSlug, onEdit, onMove, printingEnabled }: {
   item: ToBuyItem;
   makerspaceSlug: string;
   onEdit: () => void;
   onMove: () => void;
+  printingEnabled?: boolean;
 }) {
-  const movable = item.status === "received" && !item.moved_to_inventory_at;
+  const movable = canMovePurchase(item, printingEnabled);
   return (
     <TR>
       <TD className="align-top">

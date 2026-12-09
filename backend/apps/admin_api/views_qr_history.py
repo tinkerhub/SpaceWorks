@@ -15,6 +15,7 @@ class QrHistoryItemSerializer(serializers.Serializer):
     id = serializers.CharField()
     source = serializers.CharField()
     context = serializers.CharField()
+    capture_source = serializers.CharField()
     actor = serializers.IntegerField(allow_null=True)
     created_at = serializers.DateTimeField()
 
@@ -95,8 +96,8 @@ def _history_rows(makerspace_id, target_type, target_id):
         QrScanEvent.objects.select_related("actor")
         .filter(
             makerspace_id=makerspace_id,
-            qr_code__target_type=target_type,
-            qr_code__target_id=target_id,
+            target_type_at_scan=target_type,
+            target_id_at_scan=target_id,
         )
         .order_by("-created_at")
     )
@@ -105,6 +106,7 @@ def _history_rows(makerspace_id, target_type, target_id):
             "id": f"qr-{event.id}",
             "source": "qr_scan",
             "context": event.context,
+            "capture_source": event.capture_source,
             "actor": event.actor_id,
             "created_at": event.created_at,
         }

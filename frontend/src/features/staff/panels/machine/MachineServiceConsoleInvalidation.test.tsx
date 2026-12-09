@@ -33,6 +33,7 @@ beforeEach(() => {
     if (path === "/admin/makerspaces") return machineTestMakerspaces();
     if (path?.includes("machine-service/requests?")) return [{
       id: 4, title: "Paid laser job", status: "completed", payment_status: "none", payment_amount: null,
+      can_record_payment: true,
       payment: { id: 41, status: "pending", amount: "14.50", currency: "usd" },
     }];
     return [];

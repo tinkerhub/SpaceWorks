@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 
 const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
 
@@ -10,6 +11,7 @@ vi.mock("../../../lib/api", async () => {
 });
 
 import { Inventory } from "./Inventory";
+import { ToastProvider } from "../../../components/ui";
 import { Queues } from "./Queues";
 import type { Makerspace } from "./shared";
 
@@ -43,7 +45,7 @@ function openRowMenu(row: HTMLElement) {
 
 function wrap(node: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><ToastProvider>{node}</ToastProvider></QueryClientProvider>);
 }
 
 beforeEach(() => {
@@ -98,6 +100,56 @@ describe("Inventory honours canEditInventory", () => {
     wrap(<Inventory makerspace={space([...CORE, "procurement"])} canEditInventory canUseToBuy />);
     const enabledRow = (await screen.findByText("Soldering iron")).closest("tr") as HTMLElement;
     expect(within(openRowMenu(enabledRow)).getByRole("menuitem", { name: "Add to To Buy" })).toBeInTheDocument();
+  });
+
+  it("hides the hardware shortcut for printing-only buyers and unit tracking when the module is off", async () => {
+    const user = userEvent.setup();
+    const view = wrap(<Inventory makerspace={space([...CORE, "procurement"])} canUseToBuy />);
+    const row = (await screen.findByText("Soldering iron")).closest("tr")!;
+    expect(within(row).queryByRole("button", { name: /More actions/ })).toBeNull();
+    view.unmount();
+
+    wrap(<Inventory makerspace={space(CORE)} canEditInventory />);
+    await user.click(screen.getByRole("button", { name: "Add item" }));
+    await user.click(screen.getByRole("combobox", { name: "Tracking mode" }));
+    expect(screen.getByRole("option", { name: "Quantity" })).toBeVisible();
+    expect(screen.queryByRole("option", { name: "Individual" })).toBeNull();
+  });
+
+  it("shows rejected eligibility rows and reports browser storage failures", async () => {
+    const user = userEvent.setup();
+    const original = staffRequest.getMockImplementation()!;
+    staffRequest.mockImplementation((path: string, options?: RequestInit) =>
+      options?.method === "PATCH" ? Promise.reject(new Error("Item was archived.")) : original(path, options));
+    wrap(<Inventory makerspace={space(CORE)} canEditInventory />);
+    const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("Quota exceeded"); });
+    await user.click(screen.getByRole("button", { name: "Save default search" }));
+    expect(await screen.findByText("Couldn't save the default search. Browser storage is unavailable.")).toBeVisible();
+    storage.mockRestore();
+    await user.click(await screen.findByRole("checkbox", { name: "Select row 3" }));
+    await user.click(screen.getByRole("button", { name: "Enable self-checkout eligibility" }));
+    const confirm = await screen.findByRole("alertdialog");
+    await user.click(within(confirm).getByRole("button", { name: "Enable" }));
+    expect(await screen.findByText(/Soldering iron: Item was archived/)).toBeVisible();
+  });
+
+  it("retires a unit from the choose-an-asset-to-fix dialog", async () => {
+    const user = userEvent.setup();
+    staffRequest.mockImplementation(async (path: string) => {
+      if (path.includes("/inventory?")) return { results: [{ ...product, tracking_mode: "individual" }] };
+      if (path === "/admin/inventory/3/assets") return { results: [{ id: 321, asset_tag: "IRON-321", status: "available" }] };
+      return { results: [] };
+    });
+    wrap(<Inventory makerspace={space([...CORE, "asset_units"])} canEditInventory />);
+    const row = (await screen.findByText("Soldering iron")).closest("tr")!;
+    await user.click(within(openRowMenu(row)).getByRole("menuitem", { name: "Move to fix shelf" }));
+    const picker = within(await screen.findByRole("dialog", { name: "Choose an asset to fix" }));
+    await user.click(await picker.findByRole("button", { name: "Retire unit" }));
+    const confirm = within(await screen.findByRole("alertdialog", { name: "Retire IRON-321?" })).getByRole("button", { name: "Retire unit" });
+    expect(confirm.closest("[inert]")).toBeNull();
+    await user.click(confirm);
+    expect(await screen.findByText("IRON-321 retired")).toBeVisible();
+    expect(staffRequest).toHaveBeenCalledWith("/admin/assets/321/retire", { method: "POST" });
   });
 
   it("opens the archive confirmation from the row menu and returns focus to the menu button", async () => {

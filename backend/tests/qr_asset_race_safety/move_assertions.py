@@ -1,6 +1,6 @@
 """Canonical move effects, including complete old rows and exact new history."""
 from apps.audit.models import AuditLog
-from apps.boxes.models import QrCode, QrScanEvent
+from apps.boxes.models import CaptureSource, QrCode, QrScanEvent
 from apps.inventory.models import InventoryAsset, InventoryProduct
 from apps.operations.models import InventoryAdjustment
 from apps.warranty.models import Warranty
@@ -40,7 +40,9 @@ def assert_moved(lab, qr, before, response):
     scan = scans[0]
     assert scan == {
         "id": scan["id"], "makerspace_id": lab.other.pk, "qr_code_id": qr.pk,
-        "actor_id": lab.mover.pk, "context": "reassignment", "request_id": None,
+        "actor_id": lab.mover.pk, "context": QrScanEvent.Context.REASSIGNMENT, "request_id": None,
+        "target_type_at_scan": QrCode.TargetType.ASSET, "target_id_at_scan": lab.asset.pk,
+        "capture_source": CaptureSource.UNSPECIFIED,
         "created_at": scan["created_at"],
     }
     adjustments = new_rows(before, after, InventoryAdjustment)
@@ -61,8 +63,19 @@ def assert_moved(lab, qr, before, response):
         }
         event = next(r for r in events if r["action"] == "inventory.quantity_adjusted"
                      and r["target_id"] == str(product.pk))
+        previous = old(InventoryProduct, product.pk)
+        before_stock = {field: previous[field] for field in (
+            "total_quantity", "available_quantity", "reserved_quantity", "issued_quantity",
+            "damaged_quantity", "lost_quantity", "needs_fix_quantity",
+        )}
         assert_event(event, lab.mover, tenant, product, "inventory.quantity_adjusted", {
             "delta_available": delta, "delta_damaged": 0, "delta_lost": 0, "reason": reason,
+            "before": before_stock,
+            "after": {
+                **before_stock,
+                "total_quantity": before_stock["total_quantity"] + delta,
+                "available_quantity": before_stock["available_quantity"] + delta,
+            },
         })
     moved = next(r for r in events if r["action"] == "inventory.asset_moved_makerspace")
     assert_event(moved, lab.mover, lab.other, lab.asset, "inventory.asset_moved_makerspace", {

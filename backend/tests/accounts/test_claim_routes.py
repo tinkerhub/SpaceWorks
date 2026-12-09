@@ -47,7 +47,15 @@ def test_current_all_active_tree_has_a_complete_claim_matrix(settings):
     # Two authenticated account-history patterns add explicit claim refusals.
     # Four member actions add refusals: the delegated verifier list and verify action,
     # and self-cancellation of an event registration and of a booking.
-    assert len(validate_claim_route_matrix()) == 95
+    # The check-in roster history route explicitly refuses claim sessions.
+    # The booking and machine-service eligibility checks add two read-only patterns.
+    # Public tool return access is a read-only pattern outside the presence app.
+    assert len(validate_claim_route_matrix()) == 99
+
+
+def test_checkin_history_refuses_claims_but_allows_anonymous_options():
+    assert isinstance(policy_for("checkin:history", "POST"), Refused)
+    assert isinstance(policy_for("checkin:history", "OPTIONS"), AnonymousRead)
 
 
 def test_unclassified_runtime_lookup_fails_closed_and_middleware_stays_out():

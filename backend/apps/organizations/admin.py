@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from unfold.admin import ModelAdmin, TabularInline
 
 from apps.accounts import rbac
@@ -9,6 +10,10 @@ from apps.organizations.models import (
     Organization,
     OrganizationMakerspace,
     OrganizationMembership,
+)
+from apps.organizations.admin_deletion import (
+    OrganizationDeletionAudit, OrganizationLinkDeletionAudit, record_link_removal,
+    membership_state,
 )
 from apps.organizations.governance import GOVERNANCE_ACTIONS
 from config.admin_access import SuperuserOnlyModelAdmin
@@ -50,7 +55,7 @@ class OrganizationMakerspaceInline(TabularInline):
 
 
 @admin.register(Organization)
-class OrganizationAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
+class OrganizationAdmin(OrganizationDeletionAudit, SuperuserOnlyModelAdmin, ModelAdmin):
     list_display = ("name", "slug", "legal_name", "is_active", "updated_at")
     list_filter = ("is_active",)
     search_fields = ("name", "slug", "legal_name", "registration_number")
@@ -88,17 +93,6 @@ class OrganizationAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
             )
         return super().get_deleted_objects(objs, request)
 
-    def delete_queryset(self, request, queryset):
-        # `delete_selected` bypasses has_delete_permission per object, so guard bulk too.
-        hidden = _hidden_makerspace_ids()
-        if OrganizationMakerspace.objects.filter(
-            organization__in=queryset, makerspace_id__in=hidden
-        ).exists():
-            raise PermissionDenied(
-                "One or more organisations link to a hidden makerspace."
-            )
-        super().delete_queryset(request, queryset)
-
     def save_model(self, request, obj, form, change):
         if not change:
             obj.created_by = request.user
@@ -115,20 +109,8 @@ class OrganizationAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
     def save_formset(self, request, form, formset, change):
         instances = formset.save(commit=False)
         for deleted in formset.deleted_objects:
-            makerspace = deleted.makerspace
-            relationship = deleted.relationship
-            organization_slug = deleted.organization.slug
+            record_link_removal(request.user, deleted)
             deleted.delete()
-            audit.record(
-                request.user,
-                "organization.link_removed",
-                makerspace=makerspace,
-                target=form.instance,
-                meta={
-                    "organization_slug": organization_slug,
-                    "relationship": relationship,
-                },
-            )
         for instance in instances:
             created = instance.pk is None
             if isinstance(instance, OrganizationMakerspace) and created:
@@ -150,7 +132,7 @@ class OrganizationAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
 
 
 @admin.register(OrganizationMakerspace)
-class OrganizationMakerspaceAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
+class OrganizationMakerspaceAdmin(OrganizationLinkDeletionAudit, SuperuserOnlyModelAdmin, ModelAdmin):
     list_display = (
         "organization",
         "makerspace",
@@ -163,7 +145,10 @@ class OrganizationMakerspaceAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
     autocomplete_fields = ("organization", "makerspace")
     readonly_fields = ("created_by", "created_at", "updated_at")
 
+    @transaction.atomic
     def save_model(self, request, obj, form, change):
+        Organization.objects.select_for_update().get(pk=obj.organization_id)
+        before = OrganizationMakerspace.objects.select_for_update().get(pk=obj.pk) if change else None
         if not change:
             obj.created_by = request.user
         super().save_model(request, obj, form, change)
@@ -175,6 +160,8 @@ class OrganizationMakerspaceAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
             meta={
                 "organization_slug": obj.organization.slug,
                 "relationship": obj.relationship,
+                "before": {"makerspace_id": before.makerspace_id, "relationship": before.relationship} if before else None,
+                "after": {"makerspace_id": obj.makerspace_id, "relationship": obj.relationship},
             },
         )
 
@@ -254,7 +241,10 @@ class OrganizationMembershipAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
     autocomplete_fields = ("organization", "user")
     readonly_fields = ("created_by", "created_at", "updated_at")
 
+    @transaction.atomic
     def save_model(self, request, obj, form, change):
+        Organization.objects.select_for_update().get(pk=obj.organization_id)
+        before = membership_state(OrganizationMembership.objects.select_for_update().get(pk=obj.pk)) if change else None
         if not change:
             obj.created_by = request.user
         super().save_model(request, obj, form, change)
@@ -270,16 +260,20 @@ class OrganizationMembershipAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
                 "organization_slug": obj.organization.slug,
                 "user_id": obj.user_id,
                 "status": obj.status,
+                "before": before,
+                "after": membership_state(obj),
             },
         )
 
     # Deleting a membership revokes authority across every makerspace the organization
     # reaches, so it is a state-changing control-plane operation and must be audited.
     # Overriding save_model alone would leave both admin delete paths silent.
+    @transaction.atomic
     def delete_model(self, request, obj):
         self._record_deletion(request, obj)
         super().delete_model(request, obj)
 
+    @transaction.atomic
     def delete_queryset(self, request, queryset):
         for obj in queryset:
             self._record_deletion(request, obj)
@@ -294,5 +288,6 @@ class OrganizationMembershipAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
                 "organization_slug": obj.organization.slug,
                 "user_id": obj.user_id,
                 "granted_actions": sorted(obj.granted_actions or []),
+                "before": membership_state(obj), "after": None,
             },
         )

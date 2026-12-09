@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -122,7 +123,15 @@ class AdminRequestApproveView(APIView):
         # makerspace lock, inside `approve_request` -- staff invitations stay approvable.
         serializer = RoleIdSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        membership = membership_services.approve_request(request.user, item, _role(makerspace, serializer.validated_data["role_id"]))
+        with transaction.atomic():
+            makerspace = get_object_or_404(
+                servable_queryset().select_for_update(no_key=True), pk=makerspace.pk,
+            )
+            role = get_object_or_404(
+                MakerspaceRole.objects.select_for_update(),
+                pk=serializer.validated_data["role_id"], makerspace=makerspace,
+            )
+            membership = membership_services.approve_request(request.user, item, role)
         membership = MakerspaceMembership.objects.select_related(
             "user", "assigned_role"
         ).get(pk=membership.pk)

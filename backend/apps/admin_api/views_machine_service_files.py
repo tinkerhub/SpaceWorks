@@ -1,5 +1,7 @@
 """Staff-only private attachment endpoints for machine service requests."""
 
+from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
@@ -22,6 +24,8 @@ from apps.evidence.storage import StorageUnavailable
 from apps.hardware_requests.exceptions import ErrorSerializer
 from apps.machines import role_scope, service_storage
 from apps.machines.models import ServiceRequestFile
+from apps.machines.service_request_policy import require_type_service, request_machine_type
+from apps.machines.service_workflow_helpers import _locked_action_request
 from apps.makerspaces.guards import require_module
 
 
@@ -59,7 +63,13 @@ def _manageable_file(actor, pk, *, attached=False):
     # A service file is the requester's uploaded design. It follows the machine that will
     # run it, so a role scoped to the laser cutters cannot pull down printer CAD.
     scoped_files = _narrow_files_to_machine_scope(actor, scoped_files)
-    return get_object_or_404(scoped_files, pk=visible.pk)
+    file = get_object_or_404(scoped_files, pk=visible.pk)
+    if file.service_request_id:
+        require_type_service(file.makerspace, request_machine_type(file.service_request))
+    elif file.machine_id or file.queue_id:
+        machine_type = file.machine.machine_type if file.machine_id else file.queue.machine_type
+        require_type_service(file.makerspace, machine_type)
+    return file
 
 
 def _narrow_files_to_machine_scope(actor, queryset):
@@ -69,25 +79,22 @@ def _narrow_files_to_machine_scope(actor, queryset):
         # action-level tenant grant, not whether a hidden-space membership's role is
         # machine-scoped, so give scoped_related_q concrete ids for its plural resolver.
         manage_scope = set(queryset.values_list("makerspace_id", flat=True).distinct())
-    return queryset.filter(
-        role_scope.scoped_related_q(
-            actor,
-            manage_scope,
-            # Two routes to a machine: the file may name one directly, or reach one
-            # through the request it is attached to.
-            machine_id_paths=(
-                "machine_id",
-                "service_request__assigned_machine_id",
-                "service_request__bucket__machine_id",
-            ),
-            type_id_paths=(
-                "machine__machine_type_id",
-                "service_request__assigned_machine__machine_type_id",
-                "service_request__bucket__machine__machine_type_id",
-                "service_request__queue__machine_type_id",
-            ),
+    permitted = Q(pk__in=[])
+    for space_id, scope in role_scope.manage_scopes_for(actor, manage_scope).items():
+        tenant = Q(makerspace_id=space_id)
+        if scope is role_scope.EXEMPT:
+            permitted |= tenant
+            continue
+        # Two routes to a machine: attached files follow their job, while staged
+        # uploads follow the machine originally selected for them.
+        attached = Q(service_request__isnull=False) & role_scope.service_request_scope_q(
+            scope, "service_request__",
         )
-    ).distinct()
+        staged = Q(service_request__isnull=True) & role_scope.scope_q_for(
+            scope, machine_id_paths=("machine_id",), type_id_paths=("machine__machine_type_id",),
+        )
+        permitted |= tenant & (attached | staged)
+    return queryset.filter(permitted).distinct()
 
 
 class MachineServiceFilePresignView(APIView):
@@ -103,9 +110,13 @@ class MachineServiceFilePresignView(APIView):
         serializer = ServiceFilePresignSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            upload, presigned = service_storage.create_staged_file(
-                service_request, actor=request.user, **serializer.validated_data,
-            )
+            with transaction.atomic():
+                locked = _locked_action_request(
+                    service_request, lambda: _manageable_request(request.user, pk),
+                )
+                upload, presigned = service_storage.create_staged_file(
+                    locked, actor=request.user, **serializer.validated_data,
+                )
         except StorageUnavailable:
             return storage_unavailable_response()
         return Response({"file_id": upload.pk, "upload": presigned}, status=status.HTTP_201_CREATED)

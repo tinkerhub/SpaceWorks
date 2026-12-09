@@ -110,10 +110,11 @@ it("A's retired refresh cannot clear or unlock B's pending POST; only B's canoni
 
 it.each(["borrower-choice", "handout-intent", "navigation"] as const)("actual handout %s retires a held selection retry without undoing creation", async (departure) => {
   const waiting = held<Response>(); const issue = held<Response>(); let committed = false; let retry = false;
+  const pickerPath = "/admin/makerspace/7/direct-loan-members?page=1&search=";
   const net = rosterHttp((call) => {
     if (call.path.endsWith("/walk-in-members")) { committed = true; return json(personReceipt); }
     if (call.method === "POST" && call.path.endsWith("/direct-loans")) return issue.promise;
-    if (call.path === rosterPath) return !committed ? json(page(members))
+    if (call.path === pickerPath) return !committed ? json(page(members))
       : retry ? waiting.promise : json({ detail: "Roster down" }, 503);
   });
   const view = mountHardware(<DirectLoans makerspace={maker} />);
@@ -123,7 +124,7 @@ it.each(["borrower-choice", "handout-intent", "navigation"] as const)("actual ha
   await uploadPhoto();
   fillWalkIn(); addWalkIn(); await selectionNeedsRefresh();
   retry = true; refreshBorrowers();
-  await waitFor(() => expect(net.reads()).toHaveLength(3));
+  await waitFor(() => expect(net.calls.filter((call) => call.path === pickerPath)).toHaveLength(3));
   if (departure === "borrower-choice") setValue("Borrowing member", "12");
   if (departure === "navigation") view.rerender(<p>Another staff page</p>);
   if (departure === "handout-intent") {

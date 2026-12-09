@@ -90,7 +90,9 @@ class MakerspacePaymentSettingsSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         try:
-            return update_payment_settings(instance, validated_data)
+            return update_payment_settings(
+                instance, validated_data, actor=self.context["request"].user,
+            )
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.message_dict) from exc
 
@@ -150,6 +152,8 @@ class PlatformStripeConnectSettingsSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         try:
-            return update_platform_payment_settings(instance, validated_data)
+            return update_platform_payment_settings(
+                instance, validated_data, actor=self.context["request"].user,
+            )
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.message_dict) from exc

@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from apps.audit import services as audit
 from apps.inventory import availability
 from apps.inventory.availability import InsufficientStock
+from apps.inventory.models import InventoryProduct
 from apps.machines.models import MachineConsumable, ServiceRequestConsumption
 from apps.machines.services_consumables import count_product_problem
 from apps.machines.service_errors import (
@@ -43,14 +44,21 @@ def debit_consumptions(service_request, actor, consumptions, *, outcome):
     ).exists():
         raise ServiceConsumptionInvalid("Consumption has already been recorded for this request.")
 
-    created = []
+    created, audit_rows = [], []
     quantities = dict(parsed)
     for row in rows:
         quantity = quantities[row.pk]
         if row.measurement == MachineConsumable.Measurement.COUNT:
+            product = InventoryProduct.objects.select_for_update().filter(
+                pk=row.product_id, makerspace_id=service_request.makerspace_id,
+            ).first()
+            if product is None:
+                raise ServiceConsumptionInvalid("The linked inventory product is unavailable.")
+            row.product = product
             if problem := count_product_problem(row.product):
                 raise ServiceConsumptionInvalid(problem)
-            _debit_count(service_request, actor, row, quantity)
+            before = row.product.available_quantity
+            after = _debit_count(service_request, actor, row, quantity)
             snapshot = ServiceRequestConsumption.objects.create(
                 service_request=service_request,
                 machine_consumable=row,
@@ -64,7 +72,9 @@ def debit_consumptions(service_request, actor, consumptions, *, outcome):
                 outcome=outcome,
             )
         else:
+            before = row.remaining
             _debit_grams(row, quantity)
+            after = row.remaining
             snapshot = ServiceRequestConsumption.objects.create(
                 service_request=service_request,
                 machine_consumable=row,
@@ -75,6 +85,10 @@ def debit_consumptions(service_request, actor, consumptions, *, outcome):
                 outcome=outcome,
             )
         created.append(snapshot)
+        audit_rows.append({
+            "machine_consumable_id": row.pk, "quantity": str(quantity),
+            "measurement": row.measurement, "remaining_before": str(before), "remaining_after": str(after),
+        })
 
     audit.record(
         actor,
@@ -85,10 +99,7 @@ def debit_consumptions(service_request, actor, consumptions, *, outcome):
             "request_id": service_request.pk,
             "status": service_request.status,
             "outcome": outcome,
-            "consumptions": [
-                {"machine_consumable_id": row.machine_consumable_id, "quantity": str(row.quantity)}
-                for row in created
-            ],
+            "consumptions": audit_rows,
         },
     )
     return created
@@ -122,12 +133,12 @@ def _debit_count(service_request, actor, row, quantity):
     if quantity != quantity.to_integral_value():
         raise ServiceConsumptionInvalid("Count consumption must be a whole number.")
     try:
-        availability.consume_available(
+        return availability.consume_available(
             row.product,
             int(quantity),
             reason=f"Machine service request {service_request.pk} consumption",
             actor=actor,
-        )
+        ).available_quantity
     except InsufficientStock as exc:
         raise ServiceInsufficientStock(str(exc)) from exc
 

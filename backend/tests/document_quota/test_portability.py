@@ -1,4 +1,5 @@
 """Functional portable projection/remap and raw sanitization of local audit facts."""
+import json
 from copy import deepcopy
 
 import pytest
@@ -15,7 +16,7 @@ from apps.tenant_migration.raw_repository import RawImportRepository
 from apps.tenant_migration.semantic_remap import remap_semantic_references
 from apps.tenant_migration.tenant_dump_raw import sanitize_record
 from tests.document_safety.helpers import cap, lab, usage
-from tests.document_quota.helpers import KINDS, clear_identity, delete, legacy_row, releases, upload
+from tests.document_quota.helpers import KINDS, clear_identity, delete, expected_meta, legacy_row, releases, upload
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -37,7 +38,8 @@ def import_event(source, target_case, target):
     # Functional production PK mapping and insert; no audit UPDATE/trigger bypass.
     with transaction.atomic():
         pk_map = TransactionPkMap()
-        pk_map.add_many(type(target), [(source["target_id"], target.pk)])
+        if source["target_id"]:
+            pk_map.add_many(type(target), [(source["target_id"], target.pk)])
         pk_map.reserve(AuditLog, [source["id"]])
         row = dict(source)
         row["meta"] = deepcopy(source["meta"])
@@ -54,11 +56,14 @@ def test_real_added_proof_is_source_namespaced_on_portable_remap_and_cannot_refu
 ):
     source_case = lab(monkeypatch, settings, kind)
     row, event, body = upload(source_case)
-    edge = (event.action, "accounting_database_id")
-    assert AUDIT_META_REFERENCES[edge].disposition is AuditReferenceDisposition.SOURCE_LOCAL_SNAPSHOT
+    owner_field = "to_buy_item_id" if kind == "receipt" else "warranty_id"
+    assert event.meta[owner_field] == source_case.target.pk
+    local_fields = ("accounting_database_id", owner_field)
+    for field in local_fields:
+        assert AUDIT_META_REFERENCES[(event.action, field)].disposition is AuditReferenceDisposition.SOURCE_LOCAL_SNAPSHOT
     projected = project(event, tmp_path)
     assert projected["meta"] == event.meta | {
-        "accounting_database_id": "source:" + event.meta["accounting_database_id"],
+        field: f"source:{event.meta[field]}" for field in local_fields
     }
     assert (tmp_path / "migration/reference_provenance.jsonl").read_text() == ""
     target_case = lab(monkeypatch, settings, kind)
@@ -76,15 +81,16 @@ def test_real_added_proof_is_source_namespaced_on_portable_remap_and_cannot_refu
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_actual_release_projection_namespaces_both_local_identifiers_and_remaps_target(
+def test_actual_release_projection_namespaces_both_local_identifiers_and_keeps_target_unbound(
     kind, monkeypatch, settings, tmp_path,
 ):
     case = lab(monkeypatch, settings, kind)
-    row, charge, _ = upload(case)
+    row, charge, body = upload(case)
     original_pk = row.pk
     assert delete(case, row).status_code == 204
     release = releases(case).get()
     assert release.target_id == str(original_pk)
+    assert release.meta == expected_meta(case, row, len(body)) | {"charge_event_uuid": str(charge.event_uuid)}
     for field in ("accounting_database_id", "charge_event_uuid"):
         assert AUDIT_META_REFERENCES[(release.action, field)].disposition is AuditReferenceDisposition.SOURCE_LOCAL_SNAPSHOT
     projected = project(release, tmp_path)
@@ -92,10 +98,22 @@ def test_actual_release_projection_namespaces_both_local_identifiers_and_remaps_
         "accounting_database_id": "source:" + charge.meta["accounting_database_id"],
         "charge_event_uuid": "source:" + str(charge.event_uuid),
     }
+    assert (projected["target_type"], projected["target_id"]) == ("", "")
+    provenance = json.loads((tmp_path / "migration/reference_provenance.jsonl").read_text())
+    assert provenance["kind"] == "audit_unrecognised_or_dropped_target"
+    assert provenance["source_object_id"] == str(release.pk)
+    assert provenance["field_name"] == "target_type+target_id"
+    assert provenance["detail"] == {
+        "source_target_id": str(original_pk),
+        "source_target_type": row._meta.label_lower,
+        "target_model_label": None,
+    }
     target_case = lab(monkeypatch, settings, kind)
     target = legacy_row(target_case)
     imported = import_event(projected, target_case, target)
-    assert imported.meta == projected["meta"] and imported.target_id == str(target.pk)
+    assert imported.meta == projected["meta"]
+    assert (imported.target_type, imported.target_id) == ("", "")
+    assert imported.makerspace_id == target_case.home.pk
     assert imported.actor_id is None and usage(target_case) == 0
 
 

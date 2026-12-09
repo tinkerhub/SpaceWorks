@@ -4,7 +4,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.audit.models import AuditLog
-from apps.machines.models import MachineType, ServiceQueue
+from apps.machines.models import Machine, MachineType, ServiceQueue
 from apps.machines.printer_capabilities import PRINTER_CONFIG
 from tests.return_helpers import authenticated_client, make_member, make_space
 
@@ -29,7 +29,10 @@ def test_get_is_read_only_post_creates_once_and_public_list_sees_queue(queue_lab
     for _ in range(2):
         response = client.get(url)
         assert response.status_code == 200
-        assert response.data == {"enabled": False, "queue_id": None, "name": None}
+        assert {key: response.data[key] for key in ("enabled", "queue_id", "name")} == {
+            "enabled": False, "queue_id": None, "name": None,
+        }
+        assert response.data["intake_ready"] is False
     assert not ServiceQueue.objects.filter(makerspace=space).exists()
     assert AuditLog.objects.count() == before
     first = client.post(url, {}, format="json")
@@ -58,7 +61,9 @@ def test_existing_active_queue_is_selected_without_mutating_configuration(queue_
     client = authenticated_client(actor)
     for response in (client.get(url), client.post(url, {}, format="json")):
         assert response.status_code == 200
-        assert response.data == {"enabled": True, "queue_id": active.pk, "name": active.name}
+        assert {key: response.data[key] for key in ("enabled", "queue_id", "name")} == {
+            "enabled": True, "queue_id": active.pk, "name": active.name,
+        }
     assert list(ServiceQueue.objects.filter(makerspace=space).order_by("pk").values()) == before
     disabled.refresh_from_db()
     assert not disabled.is_active
@@ -112,3 +117,23 @@ def test_setup_refuses_configuration_payload(queue_lab):
     assert response.status_code == 400
     assert not ServiceQueue.objects.filter(makerspace=space).exists()
     assert AuditLog.objects.count() == before
+
+
+def test_intake_readiness_tracks_public_visibility_independently_of_queue(queue_lab):
+    space, actor, printer, url = queue_lab
+    space.public_inventory_enabled = True
+    space.save(update_fields=["public_inventory_enabled"])
+    machine = Machine.objects.create(makerspace=space, machine_type=printer, name="Printer")
+    client = authenticated_client(actor)
+    state = client.post(url, {}, format="json").data
+    assert state["enabled"] is True
+    assert state["intake_ready"] is False
+    assert state["intake_blocker"] == "Publish an active printer that can accept requests."
+
+    machine.is_public = True
+    machine.status = Machine.Status.IDLE
+    machine.save(update_fields=["is_public", "status"])
+    state = client.get(url).data
+    assert state["enabled"] is True
+    assert state["intake_ready"] is True
+    assert state["intake_blocker"] is None

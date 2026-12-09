@@ -39,12 +39,18 @@ def paid_cancelled_booking(slug):
 
 
 def test_staff_cancel_of_a_paid_booking_marks_refund_owed_without_touching_status():
-    _space, manager, _member, payment = paid_cancelled_booking("refund-staff-cancel")
+    space, manager, _member, payment = paid_cancelled_booking("refund-staff-cancel")
     assert payment.status == Payment.Status.PAID_OFFLINE
     assert payment.refund_due_at is not None and payment.refunded_at is None
-    entry = AuditLog.objects.get(action="payment.refund_due")
+    entry = AuditLog.objects.get(
+        action="payment.refund_due", makerspace=space,
+        target_type="payments.payment", target_id=str(payment.pk),
+    )
     assert entry.actor == manager and entry.meta == {
-        "reason": "booking_cancelled", "subject_type": "booking",
+        "reason": "booking_cancelled", "subject_type": "booking", "subject_id": payment.subject_id,
+        "amount": str(payment.amount), "currency": payment.currency,
+        "before": {"status": Payment.Status.PAID_OFFLINE, "refund_due_at": None},
+        "after": {"status": Payment.Status.PAID_OFFLINE, "refund_due_at": payment.refund_due_at.isoformat()},
     }
 
 

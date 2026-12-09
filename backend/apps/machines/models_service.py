@@ -5,11 +5,11 @@ from .models_service_consumables import (
     ServiceRequestConsumption,
     ServiceRequestConsumptionQuerySet,
 )
+from .models_service_files import ServiceRequestFile
 from .models_service_requests import (
     MachineServiceRequest,
     ServiceBucket,
     ServiceQueue,
-    ServiceRequestFile,
     get_or_create_default_bucket,
 )
 

@@ -1,4 +1,4 @@
-"""Budgets for the two unauthenticated check-in surfaces.
+"""Budgets for unauthenticated check-in surfaces.
 
 The lookup endpoint is the amplification surface: it is unauthenticated and each call
 can cause an upstream fetch, so without its own budget a bot turns our public form
@@ -10,7 +10,7 @@ reuse the submit budget rather than create a new one.
 
 import hashlib
 
-from rest_framework.throttling import SimpleRateThrottle
+from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
 
 from apps.apiclients.throttling import MemberPrincipalRateThrottle
 from apps.hardware_requests.throttles import _AnonymousIpThrottle, enforce_throttles
@@ -81,3 +81,48 @@ def charge_verified_mid(request, view, makerspace, mid, throttles=(CheckinMidThr
     request.checkin_mid = mid
     request.checkin_makerspace_id = makerspace.id
     enforce_throttles(request, view, throttles)
+
+
+class CheckinHistoryMemberThrottle(MemberPrincipalRateThrottle):
+    scope = "checkin_history_member"
+
+    def allow_request(self, request, view):
+        # Bypass ClientTierRateThrottle so signed callers stay in the history scope.
+        return ScopedRateThrottle.allow_request(self, request, view)
+
+    def get_cache_key(self, request, view):
+        api_client = getattr(request, "api_client", None)
+        if api_client is not None:
+            return self.cache_format % {"scope": self.scope, "ident": f"client:{api_client.client_id}"}
+        user = getattr(request, "user", None)
+        if not getattr(user, "is_authenticated", False):
+            return None
+        return super().get_cache_key(request, view)
+
+
+class CheckinHistoryIpBurstThrottle(_AnonymousIpThrottle):
+    scope = "checkin_history_ip_burst"
+
+
+class CheckinHistoryIpHourThrottle(_AnonymousIpThrottle):
+    scope = "checkin_history_ip_hour"
+
+
+class CheckinHistoryMidThrottle(CheckinMidThrottle):
+    scope = "checkin_history_mid"
+
+
+class CheckinMidReturnThrottle(CheckinMidThrottle):
+    """Keep borrowing traffic from using up the budget for giving hardware back."""
+
+    scope = "checkin_mid_return"
+
+    def get_rate(self):
+        return self.THROTTLE_RATES.get(self.scope, self.THROTTLE_RATES[CheckinMidThrottle.scope])
+
+
+class CheckinMidReturnUploadThrottle(CheckinMidUploadThrottle):
+    scope = "checkin_mid_return_upload"
+
+    def get_rate(self):
+        return self.THROTTLE_RATES.get(self.scope, self.THROTTLE_RATES[CheckinMidUploadThrottle.scope])

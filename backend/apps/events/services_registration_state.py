@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from apps.events.capacity import spots_left
 from apps.events.exceptions import CapacityConflict, EventInvalidTransition
-from apps.events.models import Event, EventAttendanceCertificate, EventRegistration
+from apps.events.models import Event, EventAttendanceCertificate, EventCheckInEvent, EventRegistration
 from apps.events.notifications_registrant import schedule_staff_cancelled_registration
 from apps.events.service_payments import (
     cancel_for_registration,
@@ -51,7 +51,10 @@ def _promote(event, actor, waiters, count=None, *, mode):
         registration.save(update_fields=["status"])
         calendar_registration_changed(registration)
         create_for_registered_registration(registration, actor)
-        meta = {"registration_id": registration.pk, "promotion_mode": mode}
+        meta = {
+            "registration_id": registration.pk, "event_id": event.pk, "promotion_mode": mode,
+            "old_status": EventRegistration.Status.WAITLISTED, "new_status": registration.status,
+        }
         services._audit(
             event, actor, "event.registration_promoted", registration, meta
         )
@@ -73,6 +76,7 @@ def promote_automatically(event, actor, count=None):
 def approve_registration(registration, *, actor):
     services = _boundary()
     event = services._locked_event(registration.event_id)
+    require_module_locked(event.makerspace_id, "events", no_key=True)
     locked = _lock_registration(event, registration.pk)
     if (
         not event.registration_requires_approval
@@ -114,6 +118,7 @@ def approve_registration(registration, *, actor):
 def reject_registration(registration, *, actor):
     services = _boundary()
     event = services._locked_event(registration.event_id)
+    require_module_locked(event.makerspace_id, "events", no_key=True)
     locked = _lock_registration(event, registration.pk)
     if locked.status not in (
         EventRegistration.Status.PENDING_APPROVAL,
@@ -143,6 +148,7 @@ def reject_registration(registration, *, actor):
 def promote_registration(registration, *, actor):
     services = _boundary()
     event = services._locked_event(registration.event_id)
+    require_module_locked(event.makerspace_id, "events", no_key=True)
     locked = _lock_registration(event, registration.pk)
     if (
         not event.registration_requires_approval
@@ -173,7 +179,7 @@ def cancel_registration(
     event = services._locked_event(registration.event_id)
     # Lock order event -> makerspace, as in register(); a module switched off between the
     # view's unlocked check and here must still refuse.
-    require_module_locked(event.makerspace_id, "events")
+    require_module_locked(event.makerspace_id, "events", no_key=True)
     locked = _lock_registration(event, registration.pk)
     if before_start and timezone.now() >= event.starts_at:
         raise EventInvalidTransition("This event has already started.")
@@ -192,7 +198,7 @@ def cancel_registration(
         actor,
         "event.registration_cancelled",
         locked,
-        {"registration_id": locked.pk, "old_status": old_status},
+        {"registration_id": locked.pk, "event_id": event.pk, "old_status": old_status, "new_status": locked.status},
     )
     services.notify_event_lifecycle(event, "registration_cancelled", locked.pk)
     cancel_for_registration(locked, actor)
@@ -213,6 +219,7 @@ def cancel_registration(
 def correct_attendance(registration, *, actor):
     services = _boundary()
     event = services._locked_event(registration.event_id)
+    require_module_locked(event.makerspace_id, "events", no_key=True)
     locked = _lock_registration(event, registration.pk)
     if locked.status != EventRegistration.Status.ATTENDED:
         raise EventInvalidTransition("Only attended registrations can be corrected.")
@@ -222,8 +229,10 @@ def correct_attendance(registration, *, actor):
             status=EventAttendanceCertificate.Status.ACTIVE,
         )
     )
+    check_in_id = EventCheckInEvent.objects.filter(registration=locked).order_by("-recorded_at", "-pk").values_list("pk", flat=True).first()
     locked.status = EventRegistration.Status.REGISTERED
     locked.save(update_fields=["status"])
+    calendar_registration_changed(locked)
     now = timezone.now()
     for certificate in certificates:
         certificate.status = EventAttendanceCertificate.Status.REVOKED
@@ -242,13 +251,21 @@ def correct_attendance(registration, *, actor):
             actor,
             "event.certificate_revoked",
             certificate,
-            {"reason": certificate.revocation_reason, "revision": certificate.revision},
+            {
+                "reason": certificate.revocation_reason, "revision": certificate.revision,
+                "before": {"status": EventAttendanceCertificate.Status.ACTIVE},
+                "after": {"status": certificate.status, "revoked_at": now.isoformat()},
+            },
         )
     services._audit(
         event,
         actor,
         "event.registration_attendance_corrected",
         locked,
-        {"registration_id": locked.pk, "revoked_certificates": len(certificates)},
+        {
+            "registration_id": locked.pk, "event_id": event.pk, "check_in_event_id": check_in_id,
+            "old_status": EventRegistration.Status.ATTENDED, "new_status": locked.status,
+            "revoked_certificates": len(certificates),
+        },
     )
     return services._refresh(locked), certificates

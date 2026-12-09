@@ -56,10 +56,8 @@ class StripeProvider:
             raise PaymentsUnavailable("Stripe did not return a Checkout URL.")
         return CheckoutResult(order_id=session_id, checkout_url=checkout_url)
 
-    def expire_checkout(self, source, order_id: str) -> None:
-        if not order_id:
-            return
-        stripe_client.expire_checkout_session(source, order_id)
+    def expire_checkout(self, source, order_id: str) -> bool:
+        return bool(order_id and stripe_client.expire_checkout_session(source, order_id))
 
     def verify_webhook(self, source, *, payload: bytes, headers) -> WebhookEvent:
         signature = headers.get("Stripe-Signature") or headers.get("HTTP_STRIPE_SIGNATURE", "")
@@ -83,4 +81,6 @@ class StripeProvider:
             order_id=_value(obj, "id") or "",
             payment_id=_value(obj, "payment_intent") or "",
             metadata=_value(obj, "metadata") or {},
+            amount_minor=_value(obj, "amount_total"),
+            currency=_value(obj, "currency"),
         )

@@ -6,7 +6,7 @@ variables. Every variable below defaults to the self-hosted behavior, so the bun
 stack is unaffected unless you set them.
 
 > Scope check: a 100%-free Supabase deployment is realistic for a **demo / small pilot**, not a
-> dependable production setup — see `docs/performance-and-supabase-report.md`. Supabase cannot
+> dependable production setup. Supabase cannot
 > host Django itself; you still run the Django process somewhere (Render / PythonAnywhere / etc.).
 
 ## Env toggle matrix

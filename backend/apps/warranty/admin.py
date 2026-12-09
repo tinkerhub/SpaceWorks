@@ -9,6 +9,7 @@ from rest_framework.exceptions import PermissionDenied as PolicyPermissionDenied
 from rest_framework.exceptions import ValidationError as PolicyValidationError
 from unfold.admin import ModelAdmin
 
+from apps.audit import services as audit
 from apps.separability.tombstones import app_is_tombstoned
 from apps.warranty.admin_forms import (
     WarrantyAdminForm,
@@ -19,6 +20,7 @@ from apps.warranty.admin_forms import (
     warranty_identity,
 )
 from apps.warranty.access import enforce
+from apps.warranty.audit_history import warranty_dates, warranty_metadata
 from apps.warranty.models import Warranty, WarrantyDocument
 from config.admin_access import SuperuserOnlyModelAdmin
 from config.admin_audit import AdminAuditMixin
@@ -134,6 +136,16 @@ class WarrantyAdmin(StorageDocumentDeleteAdminMixin, AdminAuditMixin, SuperuserO
 
         return RequestWarrantyForm
 
+    def save_model(self, request, obj, form, change):
+        before = warranty_dates(Warranty.objects.get(pk=obj.pk)) if change else None
+        super().save_model(request, obj, form, change)
+        if not change or form.changed_data:
+            audit.record(
+                request.user, "warranty.updated" if change else "warranty.created",
+                makerspace=obj.makerspace, target=obj,
+                meta=warranty_metadata(obj, before, form.changed_data),
+            )
+
     def get_readonly_fields(self, request, obj=None):
         fields = super().get_readonly_fields(request, obj)
         return fields if obj is None else (*fields, "makerspace", "asset", "machine")
@@ -147,7 +159,7 @@ class WarrantyAdmin(StorageDocumentDeleteAdminMixin, AdminAuditMixin, SuperuserO
         return None
 
 
-class WarrantyDocumentAdmin(StorageDocumentDeleteAdminMixin, SuperuserOnlyModelAdmin, ModelAdmin):
+class WarrantyDocumentAdmin(StorageDocumentDeleteAdminMixin, AdminAuditMixin, SuperuserOnlyModelAdmin, ModelAdmin):
     storage_makerspace_path = "warranty__makerspace_id"
     list_display = ("id", "warranty", "original_filename", "content_type", "size_bytes", "created_at")
     list_filter = ("content_type",)
@@ -161,6 +173,12 @@ class WarrantyDocumentAdmin(StorageDocumentDeleteAdminMixin, SuperuserOnlyModelA
         "uploaded_by",
         "created_at",
     )
+
+    def _audit_delete(self, request, obj):
+        audit.record(
+            request.user, "warranty.document_removed", makerspace=obj.warranty.makerspace,
+            target=obj, meta={"warranty_id": obj.warranty_id, "size_bytes": obj.size_bytes},
+        )
 
     def has_add_permission(self, request):
         return False

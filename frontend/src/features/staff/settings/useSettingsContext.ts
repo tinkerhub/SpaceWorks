@@ -1,6 +1,8 @@
 import { moduleEnabled } from "../../../lib/modules";
 import type { CheckinSettings } from "../MakerspaceCheckinSettings";
 import { type Makerspace, useStaffGet } from "../panels/shared";
+import { isGlobalStaffAdmin } from "../staffSelection";
+import { useStaffIdentity } from "../paymentsApi";
 import type { SettingsContext } from "./settingsTypes";
 
 const CHAT_MODULES = ["telegram", "slack", "mattermost", "discord"];
@@ -16,6 +18,7 @@ type Options = {
 
 /** Resolves the inputs every settings gate reads, from the same queries the cards use. */
 export function useSettingsContext({ makerspace, isSuperadmin, canManage, canManageMachines, singleTenantLocked, allowedTabs }: Options): SettingsContext {
+  const identity = useStaffIdentity();
   const settings = useStaffGet<Makerspace>(["makerspace-settings", makerspace.id], `/admin/makerspaces/${makerspace.id}`);
   // Same key and path as the check-in card, so the card reuses this response. A manager
   // always sees that card, so only a non-manager needs the mode to decide.
@@ -38,6 +41,7 @@ export function useSettingsContext({ makerspace, isSuperadmin, canManage, canMan
     canManage,
     canManageMachines,
     isSuperadmin,
+    isGlobalSuperadmin: identity ? isGlobalStaffAdmin(identity) : isSuperadmin,
     singleTenantLocked,
     checkinMode: canManage ? undefined : checkin.data?.public_request_mode,
     allowedTabs,

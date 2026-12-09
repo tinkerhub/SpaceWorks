@@ -69,14 +69,20 @@ def create_box_with_qr(actor, box, *, native=False):
             if constraint != "uniq_box_label_per_makerspace":
                 raise
             raise ValidationError({"label": ["A container with this label already exists in this makerspace."]}) from exc
-        QrCode.objects.create(
+        qr = QrCode.objects.create(
             makerspace=box.makerspace,
             payload=box.code,
             target_type=QrCode.TargetType.BOX,
             target_id=box.pk,
             created_by=actor,
         )
-        audit.record(actor, "qr.box_created", makerspace=box.makerspace, target=box)
+        audit.record(
+            actor, "qr.box_created", makerspace=box.makerspace, target=box,
+            meta={"before": None, "after": {
+                "qr_id": qr.pk, "qr_status": qr.status, "parent_id": box.parent_id,
+                "is_active": box.is_active, "has_location": bool(box.location),
+            }},
+        )
         return box
 
 
@@ -103,5 +109,12 @@ def revoke_qr_code(actor, qr):
         qr.status = QrCode.Status.REVOKED
         qr.revoked_at = timezone.now()
         qr.save(update_fields=["status", "revoked_at", "updated_at"])
-        audit.record(actor, "qr.revoked", makerspace=qr.makerspace, target=qr)
+        audit.record(
+            actor, "qr.revoked", makerspace=qr.makerspace, target=qr,
+            meta={
+                "target_type": qr.target_type, "target_id": qr.target_id,
+                "before": {"status": QrCode.Status.ACTIVE},
+                "after": {"status": qr.status},
+            },
+        )
         return qr

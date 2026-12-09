@@ -39,10 +39,11 @@ export function EventFeedbackPanel({ eventId, makerspaceId, eventStatus, endsAt 
   }, [survey?.id, survey?.is_open, survey?.answered_question_ids.join("|")]);
 
   // `open_survey`'s own preconditions, so the button is never offered for a request that
-  // can only 409: the event must have ended, and must be published or completed.
+  // can only 409: the event must have ended with at least one saved question.
   const openBlocked = !["published", "completed"].includes(eventStatus)
     ? "Feedback can't be collected for a cancelled or draft event."
-    : Date.now() < Date.parse(endsAt) ? "Responses can open once the event has ended." : null;
+    : Date.now() < Date.parse(endsAt) ? "Responses can open once the event has ended."
+      : !survey?.questions.length ? "Save at least one question before opening responses." : null;
   const error = configure.error || open.error || close.error;
   const pending = configure.isPending || open.isPending || close.isPending;
 

@@ -46,6 +46,17 @@ def _queryset(makerspace):
     )
 
 
+def _audit_values(destination):
+    scope = NotificationDestinationSerializer().get_scope(destination)
+    return {
+        "channel": destination.channel,
+        "label": destination.label,
+        "is_active": destination.is_active,
+        "scope": {kind: sorted(ids) for kind, ids in scope.items()},
+        "credential_set": bool(destination.webhook_url or destination.telegram_chat_id),
+    }
+
+
 @extend_schema(tags=["Makerspaces"], summary="List or create chat notification destinations")
 class NotificationDestinationListView(APIView):
     permission_classes = [IsActiveStaff]
@@ -99,8 +110,8 @@ class NotificationDestinationListView(APIView):
                     request.user,
                     "notification.destination_created",
                     makerspace=makerspace,
-                    target=makerspace,
-                    meta={"channel": destination.channel, "label": destination.label},
+                    target=destination,
+                    meta={"before": None, "after": _audit_values(destination)},
                 )
         except ScopeTargetError as exc:
             return _unknown_scope_response(exc)
@@ -115,9 +126,11 @@ class NotificationDestinationDetailView(APIView):
     permission_classes = [IsActiveStaff]
     http_method_names = ["put", "delete", "head", "options"]
 
-    def _destination(self, request, makerspace_id, destination_id):
-        makerspace = _makerspace(request, makerspace_id)
-        return makerspace, get_object_or_404(_queryset(makerspace), pk=destination_id)
+    def _locked_destination(self, makerspace, destination_id):
+        return get_object_or_404(
+            NotificationDestination.objects.select_for_update(),
+            makerspace=makerspace, pk=destination_id,
+        )
 
     @extend_schema(
         request=NotificationDestinationWriteSerializer,
@@ -127,7 +140,8 @@ class NotificationDestinationDetailView(APIView):
         },
     )
     def put(self, request, makerspace_id, destination_id, *args, **kwargs):
-        makerspace, destination = self._destination(request, makerspace_id, destination_id)
+        makerspace = _makerspace(request, makerspace_id)
+        destination = get_object_or_404(_queryset(makerspace), pk=destination_id)
         payload = NotificationDestinationWriteSerializer(
             data=request.data, context={"instance": destination}
         )
@@ -137,6 +151,9 @@ class NotificationDestinationDetailView(APIView):
         try:
             # Caught outside the atomic block so a bad scope rolls back the field edits too.
             with transaction.atomic():
+                destination = self._locked_destination(makerspace, destination_id)
+                before = _audit_values(destination)
+                old_chat_id = destination.telegram_chat_id
                 destination.label = data["label"]
                 destination.telegram_chat_id = (data.get("telegram_chat_id") or "").strip()
                 destination.is_active = data.get("is_active", True)
@@ -145,17 +162,22 @@ class NotificationDestinationDetailView(APIView):
                     # Blank means "keep the stored credential": the caller cannot read it
                     # back, so requiring it on every edit would force a re-entry to rename.
                     destination.set_webhook_url(raw)
-                destination.save()
+                fields = ["label", "telegram_chat_id", "is_active", "updated_at"]
+                if raw:
+                    fields.append("webhook_url")
+                destination.save(update_fields=fields)
                 apply_scope(destination, data.get("scope"), makerspace)
                 audit.record(
                     request.user,
                     "notification.destination_updated",
                     makerspace=makerspace,
-                    target=makerspace,
+                    target=destination,
                     meta={
                         "destination_id": destination.pk,
                         "channel": destination.channel,
-                        "credential_changed": bool(raw),
+                        "credential_changed": bool(raw) or old_chat_id != destination.telegram_chat_id,
+                        "before": before,
+                        "after": _audit_values(destination),
                     },
                 )
         except ScopeTargetError as exc:
@@ -165,17 +187,17 @@ class NotificationDestinationDetailView(APIView):
 
     @extend_schema(responses={204: OpenApiResponse(description="Destination removed.")})
     def delete(self, request, makerspace_id, destination_id, *args, **kwargs):
-        makerspace, destination = self._destination(request, makerspace_id, destination_id)
-        label, channel = destination.label, destination.channel
+        makerspace = _makerspace(request, makerspace_id)
         with transaction.atomic():
+            destination = self._locked_destination(makerspace, destination_id)
             # Delivery history survives: NotificationDeliveryLog.destination is SET_NULL
             # and the label snapshot keeps past failures attributable to this room.
-            destination.delete()
             audit.record(
                 request.user,
                 "notification.destination_deleted",
                 makerspace=makerspace,
-                target=makerspace,
-                meta={"channel": channel, "label": label},
+                target=destination,
+                meta={"before": _audit_values(destination), "after": None},
             )
+            destination.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

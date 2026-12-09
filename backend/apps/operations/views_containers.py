@@ -53,6 +53,10 @@ def _fresh_parent(parent, makerspace_id):
     return fresh
 
 
+def _container_state(box):
+    return {"parent_id": box.parent_id, "is_active": box.is_active}
+
+
 @contextmanager
 def _duplicate_label_as_400():
     # `uniq_box_label_per_makerspace` (or a race past full_clean) was a bare 500; the
@@ -99,14 +103,17 @@ class ContainerListCreateView(generics.ListCreateAPIView):
                 )
             with _duplicate_label_as_400():
                 box = serializer.save(makerspace_id=makerspace_id)
-            QrCode.objects.get_or_create(
+            qr, _created = QrCode.objects.get_or_create(
                 makerspace_id=makerspace_id,
                 target_type=QrCode.TargetType.BOX,
                 target_id=box.id,
                 status=QrCode.Status.ACTIVE,
                 defaults={"payload": box.code, "created_by": self.request.user},
             )
-            audit.record(self.request.user, "container.created", makerspace=box.makerspace, target=box)
+            audit.record(
+                self.request.user, "container.created", makerspace=box.makerspace, target=box,
+                meta={"qr_code_id": qr.pk, "after": _container_state(box)},
+            )
 
 
 @extend_schema_view(
@@ -140,6 +147,8 @@ class ContainerDetailView(generics.RetrieveUpdateAPIView):
         with boundary_tenant_write(box.makerspace_id), transaction.atomic():
             require_module_locked(box.makerspace_id, "containers")
             box = get_object_or_404(self.get_queryset(), pk=box.pk, makerspace_id=box.makerspace_id)
+            before = _container_state(box)
+            old_location = box.location
             serializer.instance = box
             if "parent" in serializer.validated_data:
                 serializer.validated_data["parent"] = _fresh_parent(
@@ -155,7 +164,10 @@ class ContainerDetailView(generics.RetrieveUpdateAPIView):
                 "container.updated",
                 makerspace=box.makerspace,
                 target=box,
-                meta={"fields": sorted(serializer.validated_data)},
+                meta={
+                    "fields": sorted(serializer.validated_data), "before": before,
+                    "after": _container_state(box), "location_changed": old_location != box.location,
+                },
             )
 
 
@@ -187,6 +199,8 @@ class ContainerMoveView(APIView):
                 rbac.scope_by_action(request.user, rbac.Action.MANAGE_QR, Box.objects.all()),
                 pk=pk, makerspace_id=box.makerspace_id,
             )
+            before = _container_state(box)
+            old_location = box.location
             if "parent_id" in data:
                 box.parent = None if data["parent_id"] is None else get_object_or_404(Box, pk=data["parent_id"], makerspace=box.makerspace)
             for field in ("label", "location", "description", "is_active"):
@@ -195,7 +209,13 @@ class ContainerMoveView(APIView):
             box.full_clean()
             with _duplicate_label_as_400():
                 box.save()
-            audit.record(request.user, "container.moved", makerspace=box.makerspace, target=box)
+            audit.record(
+                request.user, "container.moved", makerspace=box.makerspace, target=box,
+                meta={
+                    "before": before, "after": _container_state(box),
+                    "location_changed": old_location != box.location,
+                },
+            )
         return Response(BoxSerializer(box).data)
 
 

@@ -95,7 +95,12 @@ def test_user_admin_password_reset_reveals_temp_password_once_and_audits():
     assert AuditLog.objects.filter(action="user.password_reset", target_id=str(target.id)).exists()
 
 
-def test_user_admin_password_reset_blocks_superadmin_and_honors_break_glass_matrix():
+@pytest.mark.parametrize("access_status,is_active", [
+    (User.AccessStatus.ACTIVE, True),
+    (User.AccessStatus.SUSPENDED, True),
+    (User.AccessStatus.ACTIVE, False),
+])
+def test_user_admin_password_reset_blocks_superadmin_and_honors_break_glass_matrix(access_status, is_active):
     superadmin = make_superadmin("admin-parity-reset-guard-super")
     client = admin_client(superadmin)
     url = reverse("admin:accounts_user_changelist")
@@ -105,6 +110,7 @@ def test_user_admin_password_reset_blocks_superadmin_and_honors_break_glass_matr
     hidden.save(update_fields=["superadmin_access_enabled"])
     enabled = make_space("admin-parity-reset-enabled")
     hidden_only_manager = make_member("admin-parity-hidden-manager", hidden)
+    User.objects.filter(pk=hidden_only_manager.pk).update(access_status=access_status, is_active=is_active)
     mixed_manager = make_member("admin-parity-mixed-manager", hidden)
     MakerspaceMembership.objects.create(
         user=mixed_manager,

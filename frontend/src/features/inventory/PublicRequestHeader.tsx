@@ -19,6 +19,7 @@ type Props = {
   identity: DeskIdentity;
   requestAccess?: "anyone" | "checked_in";
   authenticated: boolean;
+  returnOnly?: boolean;
   /** Where the borrower's check-in name is shown, e.g. "in TinkerHub" (useCheckinProvider). */
   appearsIn?: string;
   /** A signed-out borrower who must sign in first: where to do it. */
@@ -35,8 +36,9 @@ const MEMBER_RULES = "An active membership, waiver acceptance, and current prese
  * `checked_in` policy every borrower -- signed in or not, staff included -- is matched
  * against the roster, for borrow requests and self-checkout alike.
  */
-export function deskCopy({ tab, identity, requestAccess, authenticated, appearsIn = "on the check-in list" }: Props): { title: string; body: string } {
+export function deskCopy({ tab, identity, requestAccess, authenticated, returnOnly, appearsIn = "on the check-in list" }: Props): { title: string; body: string } {
   if (tab === "scan") {
+    if (returnOnly) return { title: "Return a tool", body: "Add a return photo and scan the label on the tool you checked out." };
     if (identity === "checkin") {
       return {
         title: "Scan a tool with check-in",

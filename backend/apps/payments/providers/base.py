@@ -81,6 +81,8 @@ class WebhookEvent:
     payment_id: str = ""
     #: The `metadata`/`notes` echoed back from CheckoutRequest.
     metadata: dict | None = None
+    amount_minor: int | None = None
+    currency: str | None = None
 
 
 class PaymentProvider(Protocol):
@@ -91,8 +93,8 @@ class PaymentProvider(Protocol):
         """Raise a hosted payment page. Raises PaymentsUnavailable on any failure."""
         ...
 
-    def expire_checkout(self, source, order_id: str) -> None:
-        """Best-effort cancellation of a live page. Must not raise on a missing order.
+    def expire_checkout(self, source, order_id: str) -> bool:
+        """Return whether the provider confirmed closure. A missing order returns False.
 
         Called when staff reconcile a payment offline or waive it, so a member cannot
         pay a charge that has already been settled another way. Best-effort because the

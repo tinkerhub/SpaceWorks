@@ -3,6 +3,7 @@ import random
 from celery import shared_task
 from django.db import transaction
 
+from apps.audit import services as audit
 from apps.integrations.dispatch import _deliver
 from apps.integrations.email_delivery_policy import (
     DAILY_EMAIL_LIMIT_REACHED,
@@ -65,8 +66,13 @@ def _claim_log(log_id):
             log.error = DAILY_EMAIL_LIMIT_REACHED
             log.save(update_fields=["status", "error", "updated_at"])
             return None
-        if log.status == EmailLog.Status.SENDING and not sending_claim_is_stale(log):
-            return None
+        if log.status == EmailLog.Status.SENDING:
+            if not sending_claim_is_stale(log):
+                return None
+            audit.record(
+                None, "email.delivery_uncertain", makerspace=log.makerspace, target=log,
+                meta={"attempt": log.attempts + 1, "claimed_at": log.updated_at.isoformat()},
+            )
         log.status = EmailLog.Status.SENDING
         log.error = ""
         log.save(update_fields=["status", "error", "updated_at"])

@@ -80,6 +80,9 @@ OMITTED_FIELD_RECONSTRUCTIONS = {
     **_rules(
         EMPTY_STRING,
         ("backup.MakerspaceArchiveRecipient", "challenge_nonce_digest"),
+        ("checkin.CheckinIdentity", "roster_binding"),
+        ("hardware_requests.HardwareRequest", "checkin_roster_binding"),
+        ("machines.MachineServiceRequest", "idempotency_input_digest"),
         ("machines.Machine", "camera_feed_url"),
         ("makerspaces.Makerspace", "telegram_bot_token"),
         ("makerspaces.Makerspace", "smtp_password"),
@@ -98,6 +101,8 @@ OMITTED_FIELD_RECONSTRUCTIONS = {
     **_rules(
         NULL,
         ("makerspaces.Makerspace", "purge_started_at"),
+        ("boxes.QrScanEvent", "target_type_at_scan"),
+        ("boxes.QrScanEvent", "target_id_at_scan"),
         ("backup.MakerspaceArchiveRecipient", "verified_at"),
         # Projection provenance only: the target rebuilds the link from the canonical
         # series collaboration, and a carried-over id would point at a source row.
@@ -115,6 +120,7 @@ OMITTED_FIELD_RECONSTRUCTIONS = {
         ("machines.MachineConsumableAdjustment", "legacy_filament_adjustment_id"),
         ("machines.MachineConsumablePool", "legacy_filament_spool_id"),
         ("machines.MachineServiceRequest", "legacy_print_request_id"),
+        ("machines.MachineServiceRequest", "idempotency_scope_digest"),
         ("machines.MachineUsageEntry", "legacy_manual_print_log_id"),
         ("machines.ServiceQueue", "legacy_print_bucket_id"),
         ("machines.ServiceRequestFile", "legacy_print_request_file_id"),

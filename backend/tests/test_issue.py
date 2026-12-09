@@ -253,7 +253,10 @@ def test_issue_without_box_scan_returns_400(monkeypatch):
     assert response.data["code"] == "validation_error"
 
 
-def test_issue_without_uploaded_evidence_returns_409(monkeypatch):
+def test_issue_without_uploaded_evidence_returns_409(monkeypatch, settings):
+    from tests.inventory_lending_evidence_helpers import uploaded_images
+
+    uploaded_images(monkeypatch, settings)
     makerspace = make_space("issue-no-upload")
     admin = make_member("issue-no-upload-admin", makerspace)
     product = make_product(makerspace)
@@ -261,8 +264,6 @@ def test_issue_without_uploaded_evidence_returns_409(monkeypatch):
     box = make_box(makerspace)
     assign_scanned_box(hardware_request, box, admin)
     evidence = make_issue_evidence(makerspace, admin)
-    monkeypatch.setattr("apps.evidence.storage.object_exists", Mock(return_value=False))
-
     response = authenticated_client(admin).post(
         issue_url(hardware_request),
         issue_payload(evidence),
@@ -298,6 +299,10 @@ def test_issue_storage_unavailable_returns_503(monkeypatch):
 
 @pytest.mark.parametrize("size", [0, 101])
 def test_issue_put_mode_rejects_invalid_evidence_size(monkeypatch, settings, size):
+    from apps.evidence.storage import staging_key
+    from tests.inventory_lending_evidence_helpers import uploaded_images
+
+    store = uploaded_images(monkeypatch, settings)
     settings.STORAGE_PRESIGN_METHOD = "put"
     settings.EVIDENCE_MAX_BYTES = 100
     makerspace = make_space(f"issue-put-size-{size}")
@@ -307,14 +312,7 @@ def test_issue_put_mode_rejects_invalid_evidence_size(monkeypatch, settings, siz
     box = make_box(makerspace)
     assign_scanned_box(hardware_request, box, admin)
     evidence = make_issue_evidence(makerspace, admin)
-    def validate(key):
-        if key == evidence.object_key:
-            from apps.evidence.storage import EvidenceObjectValidationError
-
-            raise EvidenceObjectValidationError("missing", "missing")
-        return EvidenceValidationResult(size=size, content_type="image/png")
-
-    monkeypatch.setattr("apps.evidence.storage.validate_evidence_object", validate)
+    store.seed(staging_key(evidence.object_key), bytes(size), "image/png")
 
     response = authenticated_client(admin).post(
         issue_url(hardware_request),

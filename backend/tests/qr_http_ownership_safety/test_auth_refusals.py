@@ -29,7 +29,10 @@ def test_real_native_jwt_and_selection_refusals_precede_qr_gate_and_domain_write
     with statements() as sql:
         response = case.call()
     assert response.status_code == status, response.content
-    assert detail.lower() in response.json()["detail"].lower()
+    if kind == "suspended":
+        assert response.json() == {"detail": detail}
+    else:
+        assert detail.lower() in response.json()["detail"].lower()
     if kind == "must-change-password":
         # Auth completed before IsActiveStaff refuses password rotation. Its global
         # last_used update is expected, and remains separate from QR domain state.

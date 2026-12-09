@@ -3,6 +3,8 @@
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
+from apps.audit import services as audit
+
 from .models import Makerspace, ModulePurgeReceipt
 from .module_purge_receipt_authority import bounded_id, validate_receipt
 from .purge_intent import storage_origins
@@ -46,16 +48,34 @@ def current_authority(receipt, *, space=None):
     return space
 
 
-def enabling_modules(space, modules):
+def enabling_modules(space, modules, *, actor=None, source=None):
     # Caller owns the real source boundary BEFORE the Maker row lock. The SQL
     # trigger also enforces this for raw ORM updates, in the same transaction.
     added = set(modules) - set(space.enabled_modules or [])
     rows = ModulePurgeReceipt.objects.select_for_update().filter(
         source_makerspace_id=space.pk, module_key__in=added, invalidated_at__isnull=True,
     )
-    if rows.filter(graph_purged_at__isnull=True).exists():
+    receipts = list(rows.order_by("pk"))
+    if any(receipt.graph_purged_at is None for receipt in receipts):
         raise ValidationError("Finish the module purge intent before reinstalling this module.")
-    rows.update(invalidated_at=timezone.now(), invalidation_reason="module_enabled")
+    invalidated_at = timezone.now()
+    for receipt in receipts:
+        receipt.invalidated_at = invalidated_at
+        receipt.invalidation_reason = "module_enabled"
+        receipt.save(update_fields=["invalidated_at", "invalidation_reason"])
+        audit.record(
+            actor, "makerspace.module_purge_receipt_invalidated", target=receipt,
+            meta={
+                "makerspace_id": space.pk, "module": receipt.module_key,
+                "before": {"invalidated_at": None, "invalidation_reason": ""},
+                "after": {
+                    "invalidated_at": invalidated_at.isoformat(),
+                    "invalidation_reason": receipt.invalidation_reason,
+                },
+                **({"source": source} if source else {}),
+                **({"system_actor": "deployment_cli"} if source and actor is None else {}),
+            },
+        )
 
 
 def validate_maker_id(value):

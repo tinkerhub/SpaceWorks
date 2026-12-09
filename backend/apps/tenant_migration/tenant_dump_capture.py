@@ -27,6 +27,7 @@ from .tenant_dump_catalog import CATALOG_SCHEMA_SHA256, validate_catalog
 from .tenant_dump_errors import TenantDumpBuildError, TenantDumpCustodyError
 from .tenant_dump_lineage import canonical_digest, object_ledger
 from .tenant_dump_staging import create_capture_root, delete_owned_root
+from .tenant_dump_upgrade import drain_message
 
 
 logger = logging.getLogger(__name__)
@@ -186,6 +187,10 @@ def _claim_capture(capture_id):
     capture = TenantDumpCapture.objects.select_for_update().get(pk=capture_id)
     if capture.status != TenantDumpCapture.Status.REQUESTED:
         raise TenantDumpBuildError("The Lane D capture is not awaiting capture.")
+    if capture.catalog_digest != CATALOG_SCHEMA_SHA256:
+        raise TenantDumpBuildError(
+            f"The Lane D source catalog changed after this capture request. {drain_message()}"
+        )
     capture.status = TenantDumpCapture.Status.CAPTURING
     capture.refusal_code = ""
     capture.refusal_detail = ""

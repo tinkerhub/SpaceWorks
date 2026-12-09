@@ -163,9 +163,18 @@ EXPECTED = dict(
         ),
         *_fields("apiclients.ApiKeyRequest", "status", (D.PRESERVE, D.DROP)),
         *_fields(
-            "hardware_requests.HardwareRequest", "public_token", D.RESET
+            "boxes.QrScanEvent", "target_type_at_scan target_id_at_scan", D.RESET,
         ),
-        *_fields("machines.MachineServiceRequest", "public_token", D.RESET),
+        *_fields("checkin.CheckinIdentity", "roster_binding", D.RESET),
+        *_fields(
+            "hardware_requests.HardwareRequest", "public_token checkin_roster_binding", D.RESET,
+        ),
+        *_fields(
+            "machines.MachineServiceRequest",
+            "public_token idempotency_input_digest idempotency_scope_digest",
+            D.RESET,
+        ),
+        *_fields("maintenance.MaintenanceLogDocument", "delete_requested", D.RESET),
         *_fields(
             "payments.MakerspacePaymentSettings",
             "provider stripe_publishable_key stripe_secret_key stripe_webhook_secret "
@@ -177,7 +186,8 @@ EXPECTED = dict(
         ),
         *_fields(
             "payments.Payment",
-            "status amount currency provider subject_type subject_id subject_label",
+            "status amount currency provider subject_type subject_id subject_label "
+            "late_capture_fingerprint late_refund_due_at late_refunded_at",
             D.PRESERVE,
         ),
         *_fields(

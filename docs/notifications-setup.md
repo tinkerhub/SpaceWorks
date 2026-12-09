@@ -108,7 +108,14 @@ is recorded in the email log.
 | The mail server's host name couldn't be found. | Typo in the host |
 | Your account has no email address to send the test to. | Add an email to your own account |
 
-If the test passes but nothing arrives, check spam and the relay's own logs.
+Tenant SMTP resolves and validates the host again at delivery. The connection uses only the
+validated public addresses. TLS still uses the configured DNS hostname for SNI and certificate
+verification. If DNS includes a disallowed address, delivery fails validation.
+
+SMTP delivery is at-least-once. If a worker stops after the relay accepts a message, the database
+may still show a sending claim. Taking over a stale claim records `email.delivery_uncertain`
+before another attempt. A recipient may receive a duplicate. When a test succeeds and nothing
+arrives, check spam and the relay's logs.
 
 ## Who receives what
 

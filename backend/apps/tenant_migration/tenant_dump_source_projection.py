@@ -112,6 +112,10 @@ def _source_row_allowed(label, row, makerspace_id, cross_tenant):
         raise TenantDumpProjectionError(
             f"pending Payment {row['id']} is an unresolved obligation"
         )
+    if label == "payments.Payment" and row["late_refund_due_at"] and not row["late_refunded_at"]:
+        raise TenantDumpProjectionError("An unresolved late payment refund prevents tenant migration.")
+    if label == "maintenance.MaintenanceLogDocument" and row["delete_requested"]:
+        raise TenantDumpProjectionError("Complete pending maintenance document deletions before migration.")
     if label == "integrations.NotificationDestination":
         return row["channel"] == "telegram"
     if label == "operations.StockTransfer":

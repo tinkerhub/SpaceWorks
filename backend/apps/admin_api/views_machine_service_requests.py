@@ -21,12 +21,13 @@ from apps.admin_api.views_machine_service_common import (
     _read_or_collect_queryset,
     _readable_or_collectable_request,
     _response,
+    _serializer_context,
     _visible_makerspace,
 )
 from apps.machines import role_scope, service_workflow
 from apps.machines.models import Machine
+from apps.machines.service_idempotency import ServiceRetry
 from apps.makerspaces.models import MakerspaceMembership
-from apps.payments.models import Payment
 
 
 class MachineServiceRequestListCreateView(APIView):
@@ -65,17 +66,11 @@ class MachineServiceRequestListCreateView(APIView):
                 | Q(bucket__machine__machine_type__slug=machine_type)
             )
         rows = list(rows.order_by("-created_at"))
-        payments = Payment.objects.filter(
-            makerspace=makerspace,
-            subject_type=Payment.SubjectType.MACHINE_SERVICE_REQUEST,
-            subject_id__in=[row.pk for row in rows],
-        )
-        payment_map = {payment.subject_id: payment for payment in payments}
         return Response(
             MachineServiceRequestSerializer(
                 rows,
                 many=True,
-                context={"payments_by_subject_id": payment_map},
+                context=_serializer_context(request.user, makerspace, rows),
             ).data
         )
 
@@ -99,13 +94,20 @@ class MachineServiceRequestListCreateView(APIView):
                 user__access_status=User.AccessStatus.ACTIVE,
             )
         )
+
+        def scoped_machines():
+            return Machine.objects.filter(
+                role_scope.scoped_q(request.user, [makerspace.pk]), makerspace=makerspace,
+            )
+
         machine = get_object_or_404(
-            Machine.objects.filter(
-                role_scope.scoped_q(request.user, [makerspace.pk]),
-                makerspace=makerspace,
-            ),
+            scoped_machines(),
             pk=data["machine_id"],
         )
+
+        def authorize(target):
+            get_object_or_404(scoped_machines(), pk=target.pk)
+
         requester = member.user
         row = service_workflow.submit(
             machine,
@@ -123,8 +125,10 @@ class MachineServiceRequestListCreateView(APIView):
             description=data.get("description", ""),
             source_link=data.get("source_link", ""),
             capability_payload=data.get("capability_payload"),
+            retry=ServiceRetry.from_input(makerspace.pk, request.user, "staff-submit", data),
+            authorize=authorize,
         )
-        return _response(row, status.HTTP_201_CREATED)
+        return _response(row, request.user, status.HTTP_201_CREATED)
 
 
 class MachineServiceRequestDetailView(APIView):
@@ -136,4 +140,4 @@ class MachineServiceRequestDetailView(APIView):
         responses={200: MachineServiceRequestSerializer, **SERVICE_ERRORS},
     )
     def get(self, request, pk, *args, **kwargs):
-        return _response(_readable_or_collectable_request(request.user, pk))
+        return _response(_readable_or_collectable_request(request.user, pk), request.user)

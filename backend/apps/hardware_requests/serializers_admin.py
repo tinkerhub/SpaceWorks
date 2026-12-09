@@ -7,7 +7,9 @@ appear on the public surface in `serializers_public`.
 
 from rest_framework import serializers
 
+from apps.boxes.models import CaptureSource
 from apps.hardware_requests.display import requester_label
+from apps.hardware_requests.handover_boxes import assignment_capture_source, assignment_revision
 from apps.inventory.models import TrackingMode
 
 
@@ -79,6 +81,8 @@ class AdminRequestSerializer(serializers.Serializer):
     rejection_reason = serializers.CharField(read_only=True)
     cancellation_reason = serializers.CharField(read_only=True)
     assigned_box_id = serializers.IntegerField(read_only=True, allow_null=True)
+    assignment_revision = serializers.SerializerMethodField()
+    assignment_capture_source = serializers.SerializerMethodField()
     assigned_box_label = serializers.CharField(
         source="assigned_box.label",
         read_only=True,
@@ -101,6 +105,12 @@ class AdminRequestSerializer(serializers.Serializer):
     issue_evidence_id = serializers.IntegerField(read_only=True, allow_null=True)
     return_evidence_ids = serializers.SerializerMethodField()
     items = AdminRequestItemSerializer(many=True, read_only=True)
+
+    def get_assignment_capture_source(self, obj) -> str | None:
+        return assignment_capture_source(obj)
+
+    def get_assignment_revision(self, obj) -> int | None:
+        return assignment_revision(obj)
 
     def get_return_evidence_ids(self, obj) -> list:
         return [event.evidence_id for event in obj.returnevent_set.all() if event.evidence_id]
@@ -138,7 +148,19 @@ class RejectRequestSerializer(serializers.Serializer):
 
 
 class AssignBoxSerializer(serializers.Serializer):
-    box_code = serializers.CharField()
+    box_code = serializers.CharField(required=False, default="", allow_blank=True, max_length=64)
+    box_id = serializers.IntegerField(required=False, min_value=1)
+    capture_source = serializers.ChoiceField(
+        choices=CaptureSource.choices, default=CaptureSource.UNSPECIFIED,
+    )
+
+    def validate(self, attrs):
+        if attrs["capture_source"] == CaptureSource.LIST:
+            if "box_id" not in attrs or attrs["box_code"]:
+                raise serializers.ValidationError("List selection requires box_id only.")
+        elif not attrs["box_code"] or "box_id" in attrs:
+            raise serializers.ValidationError("Provide a container code.")
+        return attrs
 
 
 class IssueRejectSerializer(serializers.Serializer):
@@ -167,6 +189,12 @@ class IssueRejectSerializer(serializers.Serializer):
 
 
 class IssueRequestSerializer(serializers.Serializer):
+    expected_box_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    box_code = serializers.CharField(required=False, default="", allow_blank=True, max_length=64)
+    capture_source = serializers.ChoiceField(
+        choices=[CaptureSource.CAMERA, CaptureSource.MANUAL], required=False,
+    )
+    expected_assignment_revision = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     evidence_id = serializers.IntegerField()
     remark = serializers.CharField(
         required=False,
@@ -182,7 +210,42 @@ class IssueRequestSerializer(serializers.Serializer):
     # entry per broken individual unit (scanned instead of being listed for issue).
     rejects = IssueRejectSerializer(many=True, required=False, default=list)
 
+    issue_quantities = serializers.DictField(
+        child=serializers.IntegerField(min_value=0), required=False, default=dict,
+        help_text=(
+            "Map from request item IDs to quantities physically issued. Omitted items "
+            "issue their full accepted quantity less broken units."
+        ),
+    )
+    short_reason = serializers.CharField(
+        required=False, default="", allow_blank=True, trim_whitespace=True, max_length=500,
+        help_text="Required if any sound accepted units are released back to stock.",
+    )
+
     def validate(self, attrs):
+        if bool(attrs["box_code"]) != ("capture_source" in attrs):
+            raise serializers.ValidationError({"box_code": "Provide the physical container label and its capture source."})
+        if "expected_assignment_revision" in attrs and "expected_box_id" not in attrs:
+            raise serializers.ValidationError({"expected_box_id": "Send the confirmed container with its revision."})
+        if ("expected_assignment_revision" in attrs or "expected_box_id" in attrs) and (
+            (attrs.get("expected_box_id") is None) != (attrs.get("expected_assignment_revision") is None)
+        ):
+            raise serializers.ValidationError({
+                "expected_assignment_revision": "Send the confirmed revision for an assigned container.",
+            })
+        quantities = {}
+        for key, count in attrs["issue_quantities"].items():
+            if len(key) > 19 or not key.isascii() or not key.isdecimal() or key.startswith("0"):
+                raise serializers.ValidationError(
+                    {"issue_quantities": "Keys must be positive request item IDs."}
+                )
+            quantities[int(key)] = count
+        attrs["issue_quantities"] = quantities
+        counted_ids = [entry["item_id"] for entry in attrs["rejects"] if not entry.get("asset_qr_payload")]
+        if len(counted_ids) != len(set(counted_ids)):
+            raise serializers.ValidationError(
+                {"rejects": "Each counted item can have only one broken reject entry."}
+            )
         payloads = [
             entry["asset_qr_payload"].strip()
             for entry in attrs["rejects"]
@@ -198,47 +261,3 @@ class IssueRequestSerializer(serializers.Serializer):
 
 class ReturnDueSerializer(serializers.Serializer):
     return_due_at = serializers.DateTimeField(allow_null=True)
-
-
-class ReturnAssetResolutionSerializer(serializers.Serializer):
-    asset_id = serializers.IntegerField()
-    outcome = serializers.ChoiceField(choices=["returned", "damaged", "missing"])
-
-
-class ReturnItemResolutionSerializer(serializers.Serializer):
-    item_id = serializers.IntegerField()
-    returned = serializers.IntegerField(min_value=0, default=0)
-    damaged = serializers.IntegerField(min_value=0, default=0)
-    missing = serializers.IntegerField(min_value=0, default=0)
-    assets = ReturnAssetResolutionSerializer(many=True, required=False, default=list)
-
-
-class ReturnRequestSerializer(serializers.Serializer):
-    evidence_id = serializers.IntegerField()
-    box_code = serializers.CharField(required=False, allow_blank=True, default="")
-    remark = serializers.CharField(allow_blank=False, trim_whitespace=True)
-    resolutions = ReturnItemResolutionSerializer(many=True, allow_empty=False)
-
-    def validate(self, attrs):
-        item_ids = [resolution["item_id"] for resolution in attrs["resolutions"]]
-        if len(item_ids) != len(set(item_ids)):
-            raise serializers.ValidationError(
-                {"resolutions": "Duplicate item_id values are not allowed."}
-            )
-        asset_ids = []
-        for resolution in attrs["resolutions"]:
-            asset_ids.extend(asset["asset_id"] for asset in resolution.get("assets", []))
-            if (
-                resolution["returned"]
-                + resolution["damaged"]
-                + resolution["missing"]
-                + len(resolution.get("assets", []))
-            ) == 0:
-                raise serializers.ValidationError(
-                    {"resolutions": "Each resolution must resolve at least one item."}
-                )
-        if len(asset_ids) != len(set(asset_ids)):
-            raise serializers.ValidationError(
-                {"resolutions": "Duplicate asset_id values are not allowed."}
-            )
-        return attrs

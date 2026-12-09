@@ -1,3 +1,4 @@
+from django.db import transaction
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics
 from rest_framework.exceptions import PermissionDenied
@@ -5,7 +6,7 @@ from rest_framework.exceptions import PermissionDenied
 from apps.accounts import rbac
 from apps.accounts.models import User
 from apps.admin_api.api_client_serializers import ApiKeyRequestSerializer
-from apps.admin_api.permissions import IsActiveStaff, require_action
+from apps.admin_api.permissions import IsActiveStaff, require_action, staff_list_makerspace_filter
 from apps.apiclients.models import ApiKeyRequest
 from apps.audit import services as audit
 from apps.makerspaces.models import MakerspaceMembership
@@ -15,7 +16,10 @@ from apps.makerspaces.servability import is_servable
 @extend_schema(
     tags=["API key requests"],
     summary="List or create API key requests",
-    parameters=[OpenApiParameter("makerspace", int, OpenApiParameter.QUERY)],
+    parameters=[
+        OpenApiParameter("makerspace", int, OpenApiParameter.QUERY),
+        OpenApiParameter("makerspace_id", int, OpenApiParameter.QUERY),
+    ],
 )
 class ApiKeyRequestListCreateView(generics.ListCreateAPIView):
     serializer_class = ApiKeyRequestSerializer
@@ -27,11 +31,12 @@ class ApiKeyRequestListCreateView(generics.ListCreateAPIView):
             .filter(requester=self.request.user)
             .order_by("-created_at")
         )
-        makerspace_id = self.request.query_params.get("makerspace")
+        makerspace_id = staff_list_makerspace_filter(self.request)
         if makerspace_id:
             queryset = queryset.filter(makerspace_id=makerspace_id)
         return queryset
 
+    @transaction.atomic
     def perform_create(self, serializer):
         makerspace = serializer.validated_data["makerspace"]
         # Any active staff member may file a request. Issuance remains restricted

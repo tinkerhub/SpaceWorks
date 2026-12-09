@@ -3,7 +3,7 @@
 
 export const openApiInfo = {
   "title": "Space Works API",
-  "version": "1.0.0"
+  "version": "1.0.1"
 } as const;
 
 export const openApiTags = [
@@ -170,6 +170,7 @@ export const openApiPaths = [
   "/api/v1/admin/machine-service/payments/{id}/waive",
   "/api/v1/admin/machine-service/requests/{id}",
   "/api/v1/admin/machine-service/requests/{id}/accept",
+  "/api/v1/admin/machine-service/requests/{id}/cancel",
   "/api/v1/admin/machine-service/requests/{id}/collect",
   "/api/v1/admin/machine-service/requests/{id}/complete",
   "/api/v1/admin/machine-service/requests/{id}/fail",
@@ -287,11 +288,13 @@ export const openApiPaths = [
   "/api/v1/admin/makerspace/{makerspace_id}/payments",
   "/api/v1/admin/makerspace/{makerspace_id}/payments/bulk/mark-offline",
   "/api/v1/admin/makerspace/{makerspace_id}/payments/bulk/waive",
+  "/api/v1/admin/makerspace/{makerspace_id}/payments/{payment_id}/mark-late-refunded",
   "/api/v1/admin/makerspace/{makerspace_id}/payments/{payment_id}/mark-offline",
   "/api/v1/admin/makerspace/{makerspace_id}/payments/{payment_id}/mark-refunded",
   "/api/v1/admin/makerspace/{makerspace_id}/payments/{payment_id}/waive",
   "/api/v1/admin/makerspace/{makerspace_id}/pending-requests",
   "/api/v1/admin/makerspace/{makerspace_id}/presence-sessions/current",
+  "/api/v1/admin/makerspace/{makerspace_id}/problem-reports",
   "/api/v1/admin/makerspace/{makerspace_id}/problem-reports/{id}/resolve",
   "/api/v1/admin/makerspace/{makerspace_id}/problem-reports/{id}/triage",
   "/api/v1/admin/makerspace/{makerspace_id}/provision-subdomain",
@@ -464,6 +467,7 @@ export const openApiPaths = [
   "/api/v1/event-checkin-stations/{public_token}/session/",
   "/api/v1/event-checkin-stations/{public_token}/sync/",
   "/api/v1/guest-admin/makerspace/{makerspace_id}/active-loans",
+  "/api/v1/guest-admin/requests/{id}/issue",
   "/api/v1/guest-admin/requests/{id}/return",
   "/api/v1/health/",
   "/api/v1/health/readiness/",
@@ -521,6 +525,7 @@ export const openApiPaths = [
   "/api/v1/public/organizations/{slug}/",
   "/api/v1/public/organizations/{slug}/events/",
   "/api/v1/public/requests/{public_token}/status",
+  "/api/v1/public/{makerspace_slug}/checkin/history",
   "/api/v1/public/{makerspace_slug}/checkin/lookup",
   "/api/v1/public/{makerspace_slug}/event-calendar/{raw_token}.ics",
   "/api/v1/public/{makerspace_slug}/events/",
@@ -531,6 +536,7 @@ export const openApiPaths = [
   "/api/v1/public/{makerspace_slug}/inventory/categories/",
   "/api/v1/public/{makerspace_slug}/inventory/{id}/",
   "/api/v1/public/{makerspace_slug}/machine-service-requests",
+  "/api/v1/public/{makerspace_slug}/machine-service-requests/eligibility",
   "/api/v1/public/{makerspace_slug}/machine-service-requests/mine",
   "/api/v1/public/{makerspace_slug}/machine-service/3d-printer/consumable-pools",
   "/api/v1/public/{makerspace_slug}/machine-service/3d-printer/queues",
@@ -548,10 +554,12 @@ export const openApiPaths = [
   "/api/v1/public/{makerspace_slug}/spaces/",
   "/api/v1/public/{makerspace_slug}/spaces/{public_token}/availability/",
   "/api/v1/public/{makerspace_slug}/spaces/{public_token}/book/",
+  "/api/v1/public/{makerspace_slug}/spaces/{public_token}/book/eligibility/",
   "/api/v1/public/{makerspace_slug}/stats/",
   "/api/v1/public/{makerspace_slug}/tools/checkout",
   "/api/v1/public/{makerspace_slug}/tools/evidence-url",
   "/api/v1/public/{makerspace_slug}/tools/return",
+  "/api/v1/public/{makerspace_slug}/tools/return-access",
   "/api/v1/recovery",
   "/api/v1/webhooks/razorpay/{public_code}",
   "/api/v1/webhooks/stripe/connect",
@@ -574,6 +582,37 @@ export type AcceptRequest = {
 export type AccessLevelEnum = "operate" | "manage" | "full";
 
 export type AccessStatusEnum = "active" | "restricted" | "suspended";
+
+export type AccountabilityProblem = {
+  "id": number;
+  "requester_username": string;
+  "label": string;
+  "note": string;
+  "created_at": string;
+  "items": Array<AccountabilityProblemItem>;
+};
+
+export type AccountabilityProblemItem = {
+  "id": number;
+  "product_name": string;
+  "issued_quantity": number;
+  "tracking_mode": string;
+};
+
+export type AccountabilityReport = {
+  "repeat_offenders": Array<RepeatOffender>;
+  "anonymous_accountability": IssueTotals;
+  "overdue": Array<OverdueLoan>;
+  "restrictions": Array<RequesterRestriction>;
+  "problem_reports": Array<AccountabilityProblem>;
+  "truncated": AccountabilityTruncation;
+};
+
+export type AccountabilityTruncation = {
+  "repeat_offenders": boolean;
+  "overdue": boolean;
+  "problem_reports": boolean;
+};
 
 export type ActiveLoansReport = {
   "rows": Array<Array<unknown>>;
@@ -636,6 +675,8 @@ export type AdminRequest = {
   "rejection_reason": string;
   "cancellation_reason": string;
   "assigned_box_id": number | null;
+  "assignment_revision": number | null;
+  "assignment_capture_source": string | null;
   "assigned_box_label": string | null;
   "accepted_by": AdminRequestActor | null;
   "issued_by": AdminRequestActor | null;
@@ -687,6 +728,7 @@ export type AnalyticsSummary = {
   "issued_quantity": number;
   "damaged_quantity": number;
   "missing_quantity": number;
+  "results"?: Array<DeploymentSummaryRow>;
 };
 
 export type ApiClient = {
@@ -881,7 +923,16 @@ export type AssetQrHistory = {
 };
 
 export type AssignBox = {
-  "box_code": string;
+  "box_code"?: string;
+  "box_id"?: number;
+  "capture_source"?: CaptureSource993Enum;
+};
+
+export type AssignmentContainer = {
+  "id": number;
+  "label": string;
+  "has_active_tool_loan"?: boolean;
+  "held_by_request_id": number | null;
 };
 
 export type AssignOperator = {
@@ -1057,6 +1108,26 @@ export type BookableSpaceListResponse = {
   "results": Array<BookableSpaceAdmin>;
 };
 
+export type BookableSpaceListResult = BookableSpaceListResponse | BookableSpaceRulesListResponse;
+
+export type BookableSpaceRulesListItem = {
+  "id": number;
+  "name": string;
+  "is_active"?: boolean;
+  "min_booking_duration_minutes"?: number;
+  "max_booking_duration_minutes"?: number;
+  "booking_lead_time_minutes"?: number;
+  "max_booking_advance_days"?: number;
+  "approval_mode"?: ApprovalModeEnum;
+};
+
+export type BookableSpaceRulesListResponse = {
+  "count": number;
+  "next": string | null;
+  "previous": string | null;
+  "results": Array<BookableSpaceRulesListItem>;
+};
+
 export type BookableSpaceWrite = {
   "name": string;
   "kind"?: Kind3bfEnum;
@@ -1183,6 +1254,8 @@ export type Capability = {
   "lock_reason": string | null;
 };
 
+export type CaptureSource993Enum = "unspecified" | "camera" | "manual" | "list";
+
 export type CategoryAdmin = {
   "id": number;
   "makerspace": number;
@@ -1244,6 +1317,51 @@ export type CheckinEffective = {
   "provider_name": string;
 };
 
+export type CheckinHistoryError = {
+  "detail": string;
+  "code"?: string;
+};
+
+export type CheckinHistoryGroup = {
+  "status": string;
+  "results": Array<PublicRequestStatus>;
+};
+
+export type CheckinHistoryMigrationLocked = {
+  "detail": string;
+  "code": CheckinHistoryMigrationLockedCodeEnum;
+  "purpose"?: string;
+};
+
+export type CheckinHistoryMigrationLockedCodeEnum = "tenant_migration_quiesced";
+
+export type CheckinHistoryRequest = {
+  "name": string;
+  "checkin_mid": number;
+};
+
+export type CheckinHistoryResponse = {
+  "groups": Array<CheckinHistoryGroup>;
+};
+
+export type CheckinHistoryUnavailable = {
+  "detail": string;
+  "code": CheckinHistoryUnavailableCodeEnum;
+  "reason": CheckinHistoryUnavailableReasonEnum;
+};
+
+export type CheckinHistoryUnavailableCodeEnum = "checkin_unavailable";
+
+export type CheckinHistoryUnavailableReasonEnum = "not_configured" | "unavailable";
+
+export type CheckinHistoryValidationError = {
+  "checkin_mid"?: Array<string>;
+  "name"?: Array<string>;
+  "non_field_errors"?: Array<string>;
+  "module"?: string;
+  "detail"?: string;
+};
+
 export type CheckinLookupRequest = {
   "name": string;
 };
@@ -1299,6 +1417,8 @@ export type ClaimableInvitation = {
 };
   "inviter": string | null;
   "auto_activates": boolean;
+  "can_claim"?: boolean;
+  "activates_on_claim"?: boolean;
   "role": string | null;
 };
 
@@ -1523,6 +1643,17 @@ export type DeploymentIdentity = {
   "age_recipient": string;
 };
 
+export type DeploymentSummaryRow = {
+  "products": number;
+  "assets": number;
+  "active_loans": number;
+  "available_quantity": number;
+  "issued_quantity": number;
+  "damaged_quantity": number;
+  "missing_quantity": number;
+  "makerspace_id": number;
+};
+
 export type DestinationScope = {
   "machine_type_ids"?: Array<number>;
   "machine_ids"?: Array<number>;
@@ -1598,6 +1729,8 @@ export type DirectLoan = {
   "return_evidence_id": number | null;
   "return_notes": string;
   "return_scan_required": boolean;
+  "matching_return_scan_required": boolean;
+  "partial_return_supported"?: boolean;
   "source": string;
   "issued_by": DirectLoanUserAttribution | null;
   "borrower_name": string;
@@ -1636,6 +1769,7 @@ export type DirectLoanReturn = {
   "evidence_id": number;
   "notes": string;
   "qr_payload"?: string;
+  "allow_partial"?: boolean;
   "resolutions"?: Array<ReturnItemResolution>;
 };
 
@@ -1724,6 +1858,8 @@ export type EmailLog = {
   "attempts": number;
   "created_at": string;
   "sent_at": string | null;
+  "retryable": boolean;
+  "retry_block_reason": string | null;
 };
 
 export type EmailLogStatusEnum = "pending" | "sending" | "sent" | "failed" | "skipped";
@@ -2485,6 +2621,7 @@ export type InventoryProductAdmin = {
   "box"?: number | null;
   "category"?: number | null;
   "item_code": string;
+  "active_qr_id": number | null;
   "name": string;
   "description"?: string;
   "image_key": string;
@@ -2513,6 +2650,7 @@ export type InventoryProductAdminCreate = {
   "box"?: number | null;
   "category"?: number | null;
   "item_code": string;
+  "active_qr_id": number | null;
   "name": string;
   "description"?: string;
   "image_key": string;
@@ -2569,10 +2707,27 @@ export type IssueReject = {
 };
 
 export type IssueRequest = {
+  "expected_box_id"?: number | null;
+  "box_code"?: string;
+  "capture_source"?: IssueRequestCaptureSourceEnum;
+  "expected_assignment_revision"?: number | null;
   "evidence_id": number;
   "remark"?: string;
   "asset_qr_payloads"?: Array<string>;
   "rejects"?: Array<IssueReject>;
+  "issue_quantities"?: {
+  [key: string]: number;
+};
+  "short_reason"?: string;
+};
+
+export type IssueRequestCaptureSourceEnum = "camera" | "manual";
+
+export type IssueTotals = {
+  "damaged": number;
+  "missing": number;
+  "total_issues": number;
+  "total_quantity": number;
 };
 
 export type Key923Enum = "hardware_requests" | "printing" | "machine_service" | "events" | "bookings" | "maintenance" | "members";
@@ -2711,6 +2866,8 @@ export type Machine = {
   "can_delegate": boolean;
   "can_retire": boolean;
   "can_unretire": boolean;
+  "can_publish": boolean;
+  "can_assign_service": boolean;
   "can_manage": boolean;
   "created_at": string;
   "updated_at": string;
@@ -2777,6 +2934,7 @@ export type MachineServiceConsumption = {
   "product_label": string;
   "completed_amount": string;
   "failed_partial_amount": string;
+  "cancelled_amount": string;
   "total_used": string;
 };
 
@@ -2804,6 +2962,7 @@ export type MachineServiceMachine = {
   "failed_count": number;
   "completed_hours": number;
   "failed_partial_hours": number;
+  "cancelled_hours": number;
   "total_recorded_service_hours": number;
   "failure_rate": number | null;
 };
@@ -2841,9 +3000,15 @@ export type MachineServiceRequest = {
   "started_at": string | null;
   "completed_at": string | null;
   "failed_at": string | null;
+  "cancelled_at": string | null;
   "collected_at": string | null;
   "created_at": string;
   "updated_at": string;
+  "accepted_copies": number | null;
+  "can_record_payment": boolean;
+  "can_reprint": boolean;
+  "can_collect": boolean;
+  "can_access_files": boolean;
   "capability_payload": unknown;
   "metering_unit": string | null;
   "planned_quantity": string | null;
@@ -2861,7 +3026,7 @@ export type MachineServiceRequest = {
   "consumptions": Array<ServiceConsumption>;
 };
 
-export type MachineServiceRequestStatusEnum = "pending" | "accepted" | "in_progress" | "completed" | "collected" | "rejected" | "failed";
+export type MachineServiceRequestStatusEnum = "pending" | "accepted" | "in_progress" | "completed" | "collected" | "rejected" | "failed" | "cancelled";
 
 export type MachineServiceStatusTotals = {
   "makerspace_id"?: number;
@@ -2872,9 +3037,11 @@ export type MachineServiceStatusTotals = {
   "collected": number;
   "rejected": number;
   "failed": number;
+  "cancelled": number;
 };
 
 export type MachineServiceSubmit = {
+  "idempotency_key"?: string;
   "requester_id": number;
   "machine_id": number;
   "title": string;
@@ -3038,6 +3205,7 @@ export type MaintenanceLog = {
   "performed_at": string;
   "summary": string;
   "cost": string | null;
+  "cost_currency": string;
   "parts_note": string;
   "created_at": string;
   "documents": Array<MaintenanceLogDocument>;
@@ -3066,6 +3234,8 @@ export type MaintenanceLogWrite = {
   "parts_note"?: string;
   "set_idle"?: boolean;
   "schedule_id"?: number;
+  "expected_due"?: string;
+  "idempotency_key"?: string;
 };
 
 export type MaintenanceSchedule = {
@@ -3344,8 +3514,11 @@ export type MemberPayment = {
   "status"?: Status66aEnum;
   "checkout_url": string;
   "created_at": string;
-  "refund_due_at"?: string | null;
-  "refunded_at"?: string | null;
+  "refund_due_at": string | null;
+  "refunded_at": string | null;
+  "late_refund_due_at": string | null;
+  "late_refunded_at": string | null;
+  "checkout_eligible"?: boolean;
 };
 
 export type MemberPendingVerification = {
@@ -3408,6 +3581,7 @@ export type MembershipList = {
   "assigned_role": MembershipRoleSummary | null;
   "created_at": string;
   "payment": StaffPaymentSummary | null;
+  "can_reset_password": boolean;
 };
 
 export type MembershipOutcome = {
@@ -3539,6 +3713,7 @@ export type MostLentReportRow = {
 
 export type MoveToInventoryRequest = {
   "mode": MoveToInventoryRequestModeEnum;
+  "idempotency_key"?: string;
   "product_id"?: number | null;
   "quantity": number;
   "box"?: number | null;
@@ -3595,6 +3770,7 @@ export type MyMembershipRow = {
   "actions": Array<string>;
   "can_refer": boolean;
   "can_verify": boolean;
+  "can_verify_members"?: boolean;
   "verified_at": string | null;
   "referrals_enabled": boolean;
   "waiver_accepted": boolean;
@@ -3609,6 +3785,8 @@ export type MyMemberships = {
 export type NeedsFixAction = {
   "action": NeedsFixActionActionEnum;
   "quantity": number;
+  "expected_needs_fix"?: number;
+  "expected_available"?: number;
 };
 
 export type NeedsFixActionActionEnum = "repair" | "scrap" | "shelve";
@@ -3803,6 +3981,15 @@ export type OidcBrowserStartResponse = {
   "expires_in": number;
 };
 
+export type OpenProblemReport = {
+  "id": number;
+  "requester_username": string;
+  "label": string;
+  "note": string;
+  "created_at": string;
+  "items": Array<ProblemReportItem>;
+};
+
 export type OperatorCandidate = {
   "user_id": number;
   "username": string;
@@ -3882,6 +4069,7 @@ export type OrganizationInvitationRedeem = {
 export type OrganizationInvitationRedeemed = {
   "user": AuthUserPayload;
   "membership": OrganizationMembership;
+  "staff_sign_in_available"?: boolean;
 };
 
 export type OrganizationList = {
@@ -3949,11 +4137,42 @@ export type OtpResetPasswordConfirm = {
   "new_password": string;
 };
 
+export type Outcome4afEnum = "returned" | "damaged" | "missing";
+
+export type OverdueLoan = {
+  "type": OverdueLoanTypeEnum;
+  "reference_id": number;
+  "requester_username": string;
+  "label": string;
+  "due_at": string;
+  "days_overdue": number;
+};
+
+export type OverdueLoanTypeEnum = "request" | "direct";
+
+export type OwnRecentRequestGroup = {
+  "status": string;
+  "count": number;
+  "results": Array<OwnRequestStatus>;
+};
+
+export type OwnRecentRequests = {
+  "groups": Array<OwnRecentRequestGroup>;
+};
+
+export type OwnRequestsBadRequest = RequestHistoryModuleError | OwnRequestsViewError;
+
+export type OwnRequestsResponse = PaginatedOwnRequestStatusList | OwnRecentRequests;
+
 export type OwnRequestStatus = {
   "status": string;
   "created_at": string;
   "items": Array<PublicRequestItemStatus>;
   "public_token": string;
+};
+
+export type OwnRequestsViewError = {
+  "view": Array<string>;
 };
 
 export type PaginatedAdminMembershipList = {
@@ -3982,6 +4201,13 @@ export type PaginatedApiKeyRequestList = {
   "next"?: string | null;
   "previous"?: string | null;
   "results": Array<ApiKeyRequest>;
+};
+
+export type PaginatedAssignmentContainerList = {
+  "count": number;
+  "next"?: string | null;
+  "previous"?: string | null;
+  "results": Array<AssignmentContainer>;
 };
 
 export type PaginatedAuditLogList = {
@@ -4052,6 +4278,13 @@ export type PaginatedNotificationList = {
   "next"?: string | null;
   "previous"?: string | null;
   "results": Array<Notification>;
+};
+
+export type PaginatedOpenProblemReportList = {
+  "count": number;
+  "next"?: string | null;
+  "previous"?: string | null;
+  "results": Array<OpenProblemReport>;
 };
 
 export type PaginatedOwnRequestStatusList = {
@@ -4341,6 +4574,7 @@ export type PatchedInventoryProductAdminUpdate = {
   "box"?: number | null;
   "category"?: number | null;
   "item_code"?: string;
+  "active_qr_id"?: number | null;
   "name"?: string;
   "description"?: string;
   "image_key"?: string;
@@ -4385,6 +4619,8 @@ export type PatchedMachine = {
   "can_delegate"?: boolean;
   "can_retire"?: boolean;
   "can_unretire"?: boolean;
+  "can_publish"?: boolean;
+  "can_assign_service"?: boolean;
   "can_manage"?: boolean;
   "created_at"?: string;
   "updated_at"?: string;
@@ -4592,6 +4828,7 @@ export type PatchedToBuyItem = {
   "kind"?: ToBuyItemKindEnum;
   "machine_type"?: number | null;
   "machine_type_name"?: string | null;
+  "can_create_printer"?: boolean;
   "name"?: string;
   "quantity"?: number;
   "link"?: string;
@@ -4604,6 +4841,8 @@ export type PatchedToBuyItem = {
   "ordered_at"?: string | null;
   "received_at"?: string | null;
   "moved_to_inventory_at"?: string | null;
+  "inventory_received_quantity"?: number;
+  "inventory_outstanding_quantity"?: number;
   "resulting_product"?: number | null;
   "resulting_pool"?: number | null;
   "resulting_machine"?: number | null;
@@ -4629,8 +4868,11 @@ export type PaymentReconciliation = {
   "currency": string;
   "refund_due_at": string | null;
   "refunded_at": string | null;
+  "late_refund_due_at": string | null;
+  "late_refunded_at": string | null;
   "created_at": string;
   "updated_at": string;
+  "can_reconcile": boolean;
 };
 
 export type PaymentReconciliationPage = {
@@ -4654,6 +4896,13 @@ export type PaymentReconciliationReportRow = {
   "amount_total": string;
   "outstanding_amount": string;
 };
+
+export type PaymentRefundDetails = {
+  "channel"?: PaymentRefundDetailsChannelEnum;
+  "reference"?: string;
+};
+
+export type PaymentRefundDetailsChannelEnum = "cash" | "bank_transfer" | "original_payment_method" | "other";
 
 export type PaymentSettingsError = {
   "detail": string;
@@ -4735,6 +4984,7 @@ export type PlatformStripeConnectSettings = {
 export type PresenceCurrent = {
   "active": boolean;
   "session": PresenceSession | null;
+  "can_return_tools"?: boolean;
 };
 
 export type PresenceRoster = {
@@ -4815,10 +5065,18 @@ export type PrinterServiceReportRow = {
   "model": string;
   "completed_hours": number;
   "failed_partial_hours": number;
+  "cancelled_hours": number;
   "manual_hours": number;
   "consumed_grams": string;
   "payment_due": string;
   "payment_paid": string;
+};
+
+export type ProblemReportItem = {
+  "id": number;
+  "product_name": string;
+  "issued_quantity"?: number;
+  "tracking_mode": string;
 };
 
 export type ProblemReportTriage = {
@@ -4946,6 +5204,10 @@ export type PublicBookableSpace = {
   "show_public_booker_names": boolean;
 };
 
+export type PublicBookingEligibility = {
+  "eligible": boolean;
+};
+
 export type PublicBookingInput = {
   "starts_at": string;
   "ends_at": string;
@@ -5050,9 +5312,13 @@ export type PublicMachine = {
   "usage_hours": string;
 };
 
+export type PublicMachineServiceEligibility = {
+  "eligible": boolean;
+};
+
 export type PublicMachineServiceStatus = {
   "public_token": string;
-  "status": string;
+  "status": MachineServiceRequestStatusEnum;
   "title": string;
   "created_at": string;
   "accepted_at": string | null;
@@ -5065,6 +5331,7 @@ export type PublicMachineServiceStatus = {
 };
 
 export type PublicMachineServiceSubmit = {
+  "idempotency_key"?: string;
   "website"?: string;
   "checkin_mid"?: number | null;
   "name"?: string;
@@ -5087,7 +5354,7 @@ export type PublicMachineServiceSubmit = {
 
 export type PublicMachineServiceSubmitResponse = {
   "public_token": string;
-  "status": string;
+  "status": MachineServiceRequestStatusEnum;
 };
 
 export type PublicMachineServiceType = {
@@ -5196,13 +5463,15 @@ export type PublicPrinterQueueError = {
 
 export type PublicPrinterQueueState = {
   "enabled": boolean;
+  "intake_ready"?: boolean;
+  "intake_blocker"?: string | null;
   "queue_id": number | null;
   "name": string | null;
 };
 
 export type PublicPrinterStatus = {
   "public_token": string;
-  "status": string;
+  "status": PublicPrinterStatusStatusEnum;
   "title": string;
   "created_at": string;
   "accepted_at": string | null;
@@ -5214,7 +5483,10 @@ export type PublicPrinterStatus = {
   "queue_awaiting_review_ahead": number | null;
 };
 
+export type PublicPrinterStatusStatusEnum = "pending" | "accepted" | "printing" | "completed" | "collected" | "rejected" | "failed" | "cancelled";
+
 export type PublicPrinterSubmit = {
+  "idempotency_key"?: string;
   "website"?: string;
   "checkin_mid"?: number | null;
   "name"?: string;
@@ -5233,7 +5505,7 @@ export type PublicPrinterSubmit = {
 
 export type PublicPrinterSubmitResponse = {
   "public_token": string;
-  "status": string;
+  "status": MachineServiceRequestStatusEnum;
 };
 
 export type PublicPrinterUpload = {
@@ -5289,6 +5561,9 @@ export type PublicRequestStatus = {
 export type PublicServiceFilePolicy = {
   "allowed_extensions": Array<string>;
   "allowed_mimes": Array<string>;
+  "screenshot_mimes"?: {
+  [key: string]: string;
+};
   "max_bytes": number;
 };
 
@@ -5447,6 +5722,11 @@ export type PublicToolLoanItem = {
   "quantity": number;
 };
 
+export type PublicToolReturnAccess = {
+  "active": boolean;
+  "can_return_tools": boolean;
+};
+
 export type PublicToolScan = {
   "checkin_mid"?: number | null;
   "name"?: string;
@@ -5491,6 +5771,7 @@ export type QrHistoryItem = {
   "id": string;
   "source": string;
   "context": string;
+  "capture_source": string;
   "actor": number | null;
   "created_at": string;
 };
@@ -5560,6 +5841,7 @@ export type QrRebindTargetTargetTypeEnum = "product" | "asset";
 
 export type QrResolve = {
   "payload": string;
+  "issue_request_id"?: number;
 };
 
 export type QrResolveResult = {
@@ -5742,6 +6024,18 @@ export type RejectRequest = {
   "reason": string;
 };
 
+export type RepeatOffender = {
+  "requester_id": number;
+  "username": string;
+  "access_status": string;
+  "restriction_reason": string;
+  "can_manage_access"?: boolean;
+  "damaged": number;
+  "missing": number;
+  "total_issues": number;
+  "total_quantity": number;
+};
+
 export type ReportCatalog = {
   "results": Array<ReportCatalogItem>;
 };
@@ -5766,6 +6060,14 @@ export type ReportError = {
 };
 
 export type RequestAccessEnum = "anyone" | "checked_in";
+
+export type RequesterRestriction = {
+  "requester_id": number;
+  "username": string;
+  "access_status": string;
+  "restriction_reason": string;
+  "can_manage_access"?: boolean;
+};
 
 export type RequestHistoryError = {
   "detail": string;
@@ -5854,10 +6156,8 @@ export type RestrictUserStatusEnum = "restricted" | "suspended";
 
 export type ReturnAssetResolution = {
   "asset_id": number;
-  "outcome": ReturnAssetResolutionOutcomeEnum;
+  "outcome": Outcome4afEnum;
 };
-
-export type ReturnAssetResolutionOutcomeEnum = "returned" | "damaged" | "missing";
 
 export type ReturnDue = {
   "return_due_at": string | null;
@@ -5884,8 +6184,10 @@ export type ReturnReminderCronResponse = {
 export type ReturnRequest = {
   "evidence_id": number;
   "box_code"?: string;
+  "box_id"?: number;
+  "capture_source"?: CaptureSource993Enum;
   "remark": string;
-  "resolutions": Array<ReturnItemResolution>;
+  "resolutions": Array<ReviewedReturnItem>;
 };
 
 export type ReturnsReport = {
@@ -5899,6 +6201,23 @@ export type ReturnsReportRow = {
   "requester": string;
   "status": string;
   "closed_at": string | null;
+};
+
+export type ReviewedReturnAsset = {
+  "asset_id": number;
+  "outcome": Outcome4afEnum;
+  "capture_source"?: ReviewedReturnAssetCaptureSourceEnum;
+  "qr_payload"?: string;
+};
+
+export type ReviewedReturnAssetCaptureSourceEnum = "camera" | "manual" | "list";
+
+export type ReviewedReturnItem = {
+  "item_id": number;
+  "returned"?: number;
+  "damaged"?: number;
+  "missing"?: number;
+  "assets"?: Array<ReviewedReturnAsset>;
 };
 
 export type Revoke = {
@@ -5983,9 +6302,19 @@ export type SeriesCollaboratorReplace = {
 };
 
 export type ServiceAccept = {
+  "accepted_copies"?: number;
   "estimated_minutes"?: number;
   "planned_grams"?: string;
   "note"?: string;
+};
+
+export type ServiceCancel = {
+  "actual_minutes"?: number;
+  "actual_grams"?: string;
+  "actual_quantity"?: string;
+  "consumptions"?: Array<ServiceConsumptionInput>;
+  "reason": string;
+  "percent_complete"?: number;
 };
 
 export type ServiceComplete = {
@@ -6071,6 +6400,10 @@ export type ServiceMachine = {
 
 export type ServiceReject = {
   "reason": string;
+};
+
+export type ServiceReprint = {
+  "idempotency_key"?: string;
 };
 
 export type ServiceRequester = {
@@ -6204,8 +6537,11 @@ export type StaffPayment = {
   "status"?: Status66aEnum;
   "checkout_url": string;
   "created_at": string;
-  "refund_due_at"?: string | null;
-  "refunded_at"?: string | null;
+  "refund_due_at": string | null;
+  "refunded_at": string | null;
+  "late_refund_due_at": string | null;
+  "late_refunded_at": string | null;
+  "checkout_eligible"?: boolean;
   "amount": string;
   "currency": string;
 };
@@ -6340,8 +6676,8 @@ export type StocktakeScanInput = {
 };
 
 export type StocktakeScanResult = {
-  "type": TypeEnum;
-  "container_id"?: number;
+  "type": StocktakeScanResultTypeEnum;
+  "container_id"?: number | null;
   "asset_id"?: number;
   "product_id"?: number;
   "label"?: string;
@@ -6350,7 +6686,10 @@ export type StocktakeScanResult = {
   "product"?: string;
   "name"?: string;
   "status"?: string;
+  "tracking_mode"?: TrackingModeB86Enum;
 };
+
+export type StocktakeScanResultTypeEnum = "box" | "asset" | "product";
 
 export type StocktakeSkippedLine = {
   "line_id": number;
@@ -6376,6 +6715,7 @@ export type StockTransfer = {
 };
 
 export type StockTransferCreate = {
+  "idempotency_key"?: string;
   "source_container_id"?: number | null;
   "destination_container_id"?: number | null;
   "destination_makerspace_id"?: number | null;
@@ -6503,6 +6843,7 @@ export type TenantBootstrapPublicApi = {
   "base_url": string;
   "publishable_key": string;
   "inventory_path": string;
+  "submission_eligibility_get"?: boolean;
 };
 
 export type TextAlignEnum = "left" | "center";
@@ -6528,6 +6869,7 @@ export type ToBuyItem = {
   "kind": ToBuyItemKindEnum;
   "machine_type"?: number | null;
   "machine_type_name": string | null;
+  "can_create_printer": boolean;
   "name": string;
   "quantity"?: number;
   "link"?: string;
@@ -6540,6 +6882,8 @@ export type ToBuyItem = {
   "ordered_at": string | null;
   "received_at": string | null;
   "moved_to_inventory_at": string | null;
+  "inventory_received_quantity": number;
+  "inventory_outstanding_quantity": number;
   "resulting_product": number | null;
   "resulting_pool": number | null;
   "resulting_machine": number | null;
@@ -6647,8 +6991,6 @@ export type TypedManualUsageResponse = {
   "price": string | null;
   "created_at": string;
 };
-
-export type TypeEnum = "box" | "asset" | "product";
 
 export type User = {
   "id": number;

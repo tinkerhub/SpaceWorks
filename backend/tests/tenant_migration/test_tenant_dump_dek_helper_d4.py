@@ -6,7 +6,7 @@ from django.test import override_settings
 
 from apps.backup.dek_rewrap import StagedDekRow
 from apps.backup.digests import sha256_bytes
-from apps.encryption.cache import CacheKey, dek_cache
+from apps.encryption.cache import dek_cache, key_for
 from apps.tenant_migration.tenant_dump_dek_helper import stream_envelope
 from apps.tenant_migration.tenant_dump_deks import seal_tenant_deks
 from apps.tenant_migration.tenant_dump_errors import TenantDumpBuildError
@@ -82,18 +82,20 @@ def test_helper_faults_terminate_reap_and_do_not_expose_dek(
         "apps.encryption.services.broker_for_backend",
         lambda _backend: _Broker(fail=fault == "unwrap"),
     )
-    cache_key = CacheKey(23, 5, "local", "source-master")
+    row = _row()
+    cache_key = key_for(row)
     output = tmp_path / "anonymous-pipe-surrogate"
     with override_settings(PII_DEK_CACHE_TTL_SECONDS=60):
         dek_cache.set(cache_key, PLAINTEXT_DEK)
+        assert dek_cache.get(cache_key) == PLAINTEXT_DEK
         with output.open("wb") as handle:
-            result = stream_envelope((_row(),), ("age1tenant",), handle)
+            result = stream_envelope((row,), ("age1tenant",), handle)
+        assert dek_cache.get(cache_key) is None
 
     assert result == 1
     assert process.waited >= 1
     assert process.poll() is not None
     assert process.stdin.closed
-    assert dek_cache.get(cache_key) is None
     assert PLAINTEXT_DEK.decode() not in caplog.text
     assert PLAINTEXT_DEK not in output.read_bytes()
 

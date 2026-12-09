@@ -159,8 +159,8 @@ class CollaborativeEventSerializer(serializers.Serializer):
         """The caller's live registration on this event, so the list shows it, not Register.
 
         Built once per response (the context dict is shared by every row of a list) so an
-        unpaginated list costs one query, not one per event. Cancelled and rejected rows
-        don't count: the member may register again.
+        unpaginated list costs one query, not one per event. Cancellation permits a new
+        registration. Rejection remains terminal.
         """
         member = self.context.get("member")
         if member is None:
@@ -169,9 +169,7 @@ class CollaborativeEventSerializer(serializers.Serializer):
         if statuses is None:
             statuses = dict(
                 EventRegistration.objects.filter(member=member)
-                .exclude(status__in=(
-                    EventRegistration.Status.CANCELLED, EventRegistration.Status.REJECTED,
-                ))
+                .exclude(status=EventRegistration.Status.CANCELLED)
                 .values_list("event_id", "status")
             )
             self.context["_my_registration_statuses"] = statuses

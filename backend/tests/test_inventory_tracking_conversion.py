@@ -264,6 +264,16 @@ def test_round_trip_and_plain_patch_points_at_the_convert_actions():
 
     assert to_units(manager, product).status_code == 200
     assert to_quantity(manager, product).status_code == 200
+    log = authenticated_client(manager).get(
+        "/api/v1/admin/audit-logs",
+        {"makerspace": space.pk, "target_type": "inventory.inventoryproduct", "target_id": product.pk},
+    )
+    assert log.status_code == 200, log.data
+    changes = [row for row in log.data["results"] if row["action"].startswith("inventory.converted_")]
+    assert [(row["action"], row["actor"]) for row in changes] == [
+        ("inventory.converted_to_quantity", manager.pk),
+        ("inventory.converted_to_units", manager.pk),
+    ]
     # Retired rows are history: they neither block a later conversion nor reuse a tag.
     assert to_units(manager, product).status_code == 200
     live = InventoryAsset.objects.filter(product=product).exclude(status=InventoryAsset.Status.RETIRED)

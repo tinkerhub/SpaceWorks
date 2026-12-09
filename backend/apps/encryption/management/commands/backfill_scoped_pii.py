@@ -5,19 +5,17 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from apps.encryption.crypto import PiiUnavailable, is_envelope
-from apps.encryption.registry import all_fields, fields_for_label, makerspace_id_for, registered_labels
+from apps.accounts.models import User
+from apps.audit import services as audit
+from apps.encryption.crypto import PiiKeyUnavailable, PiiUnavailable, is_envelope
+from apps.encryption.registry import fields_for_label, registered_labels
+from apps.encryption.write_fence import assert_mapped_write_allowed
+from apps.makerspaces.models import Makerspace
 
 
-FILTERS = {
-    "hardware_requests.HardwareRequest": {"makerspace_id": None},
-    "events.EventRegistration": {"event__makerspace_id": None},
-    "checkin.CheckinIdentity": {"makerspace_id": None},
-    "bookings.Booking": {"space__makerspace_id": None},
-    "machines.MachineServiceRequest": {"makerspace_id": None},
-    "machines.MachineUsageEntry": {"machine__makerspace_id": None},
-    "integrations.EmailLog": {"makerspace_id": None},
-}
+IMMUTABLE_SNAPSHOTS = frozenset({
+    "events.EventFeedbackResponse", "events.EventAttendanceCertificate",
+})
 
 
 class Command(BaseCommand):
@@ -30,6 +28,7 @@ class Command(BaseCommand):
         parser.add_argument("--resume-after-pk", type=int, default=0)
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument("--verify-only", action="store_true")
+        parser.add_argument("--actor-id", type=int)
 
     def handle(self, *args, **options):
         if options["batch_size"] < 1:
@@ -39,20 +38,40 @@ class Command(BaseCommand):
             raise CommandError("PII_ENCRYPTION_ENABLED must be enabled before backfill.")
         label, makerspace_id = options["model"], options["makerspace"]
         model = apps.get_model(label)
-        filters = FILTERS[label]
-        filters = filters.copy()
-        for key in filters:
-            filters[key] = makerspace_id
+        fields = fields_for_label(label)
+        paths = {field.makerspace_path for field in fields}
+        if len(paths) != 1 or None in paths:
+            raise CommandError("Mapped fields must have one registry-declared tenant path.")
+        scoped = model.objects.filter(**{paths.pop().replace(".", "__"): makerspace_id})
+        makerspace = Makerspace.objects.filter(pk=makerspace_id).first()
+        if makerspace is None:
+            raise CommandError("Makerspace not found.")
+        actor = None
+        if options.get("actor_id") is not None:
+            actor = User.objects.filter(
+                pk=options["actor_id"], is_active=True, is_superuser=True,
+                access_status=User.AccessStatus.ACTIVE,
+            ).first()
+            if actor is None:
+                raise CommandError("--actor-id must identify an active superuser.")
         counts = {key: 0 for key in ("plaintext", "encrypted", "empty", "corrupt", "missing_key")}
         checkpoint = options["resume_after_pk"]
         while True:
-            ids = list(model.objects.filter(**filters, pk__gt=checkpoint).order_by("pk").values_list("pk", flat=True)[:options["batch_size"]])
+            ids = list(scoped.filter(pk__gt=checkpoint).order_by("pk").values_list("pk", flat=True)[:options["batch_size"]])
             if not ids:
                 break
             with transaction.atomic():
-                rows = list(model.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
+                batch_start = checkpoint
+                previous_counts = counts.copy()
+                batch = scoped.filter(pk__in=ids).order_by("pk")
+                if mutate:
+                    assert_mapped_write_allowed(makerspace_id)
+                    batch = batch.select_for_update(of=("self",))
+                rows = list(batch)
                 for row in rows:
-                    for field in fields_for_label(label):
+                    valid = True
+                    has_plaintext = False
+                    for field in fields:
                         raw = row.__dict__.get(field.field_name, "")
                         if raw in ("", None):
                             counts["empty"] += 1
@@ -61,17 +80,42 @@ class Command(BaseCommand):
                             try:
                                 # Attribute access authenticates and never falls back to plaintext.
                                 getattr(row, field.field_name)
-                            except PiiUnavailable as exc:
-                                counts["missing_key" if exc.__class__.__name__ == "PiiKeyUnavailable" else "corrupt"] += 1
+                            except PiiKeyUnavailable:
+                                counts["missing_key"] += 1
+                                valid = False
+                            except PiiUnavailable:
+                                counts["corrupt"] += 1
+                                valid = False
                             else:
                                 counts["encrypted"] += 1
                             continue
                         counts["plaintext"] += 1
-                    if mutate:
+                        has_plaintext = True
+                    if mutate and label in IMMUTABLE_SNAPSHOTS:
+                        if has_plaintext:
+                            raise CommandError(
+                                "Legacy event snapshots require the immutable-snapshot "
+                                "storage migration before backfill."
+                            )
+                    elif mutate and valid:
                         # save() uses the row PK + registry resolver and only encrypts source fields.
                         row.save()
-                checkpoint = rows[-1].pk
+                # Advance even if every selected row moved or disappeared before reload.
+                checkpoint = ids[-1]
+                if mutate and rows:
+                    audit.record(
+                        actor, "pii.backfill_batch", makerspace=makerspace, target=makerspace,
+                        meta={
+                            "model": label, "resume_after_pk": batch_start,
+                            "checkpoint": checkpoint, "rows": len(rows),
+                            "counts": {
+                                key: value - previous_counts[key] for key, value in counts.items()
+                            },
+                        },
+                    )
             self.stdout.write(f"checkpoint={checkpoint} plaintext={counts['plaintext']} encrypted={counts['encrypted']} empty={counts['empty']}")
         self.stdout.write(" ".join(f"{key}={value}" for key, value in counts.items()))
-        if counts["corrupt"] or (not settings.PII_ENCRYPTION_DUAL_READ and counts["plaintext"]):
+        if counts["missing_key"] or counts["corrupt"] or (
+            not settings.PII_ENCRYPTION_DUAL_READ and counts["plaintext"]
+        ):
             raise CommandError("Scoped PII verification failed.")

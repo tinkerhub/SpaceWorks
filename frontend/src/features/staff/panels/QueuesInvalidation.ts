@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { invalidateContainerViews, invalidateInventoryViews } from "../queryInvalidation";
+import { invalidateAuditViews, invalidateContainerViews, invalidateInventoryViews } from "../queryInvalidation";
 
 export type InvalidationScope = {
   inventory: boolean;
@@ -39,4 +39,18 @@ export function invalidateRequestQueues(queryClient: QueryClient, makerspaceId: 
     queryClient.invalidateQueries({ queryKey: ["ledger", makerspaceId] });
     queryClient.invalidateQueries({ queryKey: ["ledger", "all"] });
   }
+}
+
+
+export function invalidateLoanHistory(queryClient: QueryClient, makerspaceId: number, requestId?: number, productIds?: readonly number[]) {
+  void queryClient.invalidateQueries({ queryKey: requestId === undefined ? ["request-timeline"] : ["request-timeline", requestId] });
+  if (productIds) {
+    for (const productId of new Set(productIds)) {
+      void queryClient.invalidateQueries({ queryKey: ["chain-of-custody", productId] });
+    }
+  } else {
+    // The legacy direct-loan response lacks request and product IDs.
+    void queryClient.invalidateQueries({ queryKey: ["chain-of-custody"] });
+  }
+  void invalidateAuditViews(queryClient, makerspaceId);
 }

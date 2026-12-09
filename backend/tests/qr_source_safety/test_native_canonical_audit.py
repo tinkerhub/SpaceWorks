@@ -127,11 +127,20 @@ def test_native_custom_actions_keep_exact_service_event_without_control_duplicat
     assert (row.action, row.actor_id, row.makerspace_id, row.target_type, row.target_id) == (
         event, lab.root.pk, lab.home.pk, "boxes.qrcode", str(case.qr.pk))
     assert not any(row.action.startswith("control.") for row in rows)
-    assert row.meta == ({} if kind == "native-revoke" else {
-        "old_makerspace_id": lab.home.pk, "old_target_type": "product",
-        "old_target_id": case.obj.pk, "new_makerspace_id": lab.home.pk,
-        "new_target_type": "product", "new_target_id": case.destination.pk, "new_name": "",
-    })
+    if kind == "native-revoke":
+        case.qr.refresh_from_db()
+        assert case.qr.status == QrCode.Status.REVOKED and case.qr.revoked_at is not None
+        assert row.meta == {
+            "target_type": QrCode.TargetType.PRODUCT, "target_id": case.obj.pk,
+            "before": {"status": QrCode.Status.ACTIVE},
+            "after": {"status": QrCode.Status.REVOKED},
+        }
+    else:
+        assert row.meta == {
+            "old_makerspace_id": lab.home.pk, "old_target_type": "product",
+            "old_target_id": case.obj.pk, "new_makerspace_id": lab.home.pk,
+            "new_target_type": "product", "new_target_id": case.destination.pk, "new_name": "",
+        }
 
 
 def test_native_qr_add_stays_denied(closure_lab):

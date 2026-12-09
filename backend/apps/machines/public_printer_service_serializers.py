@@ -3,6 +3,15 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.machines.models import MachineServiceRequest
+
+
+_KERNEL_STATUSES = MachineServiceRequest.Status
+_PRINTER_STATUS_CHOICES = [
+    ("printing", "Printing") if status == _KERNEL_STATUSES.IN_PROGRESS else (status, label)
+    for status, label in _KERNEL_STATUSES.choices
+]
+
 
 class PublicPrinterQueueSerializer(serializers.Serializer):
     id = serializers.IntegerField()
@@ -33,6 +42,7 @@ class PublicPrinterUploadSerializer(serializers.Serializer):
 
 
 class PublicPrinterSubmitSerializer(serializers.Serializer):
+    idempotency_key = serializers.CharField(required=False, max_length=128)
     website = serializers.CharField(required=False, allow_blank=True)
     checkin_mid = serializers.IntegerField(required=False, allow_null=True)
     name = serializers.CharField(required=False, allow_blank=True, max_length=200)
@@ -58,14 +68,14 @@ class PublicPrinterSubmitSerializer(serializers.Serializer):
 
 class PublicPrinterSubmitResponseSerializer(serializers.Serializer):
     public_token = serializers.UUIDField()
-    status = serializers.CharField()
+    status = serializers.ChoiceField(choices=_KERNEL_STATUSES.choices)
 
 
 class PublicPrinterStatusSerializer(serializers.Serializer):
     """The token endpoint's complete field allowlist.  Do not add contact fields."""
 
     public_token = serializers.UUIDField()
-    status = serializers.CharField()
+    status = serializers.ChoiceField(choices=_PRINTER_STATUS_CHOICES)
     title = serializers.CharField()
     created_at = serializers.DateTimeField()
     accepted_at = serializers.DateTimeField(allow_null=True)

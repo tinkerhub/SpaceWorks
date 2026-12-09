@@ -50,7 +50,7 @@ class ContainerHistorySerializer(serializers.Serializer):
     scans = ContainerScanHistoryItemSerializer(many=True)
 
 
-class AnalyticsSummarySerializer(serializers.Serializer):
+class AnalyticsSummaryCountersSerializer(serializers.Serializer):
     products = serializers.IntegerField()
     assets = serializers.IntegerField()
     active_loans = serializers.IntegerField()
@@ -58,6 +58,16 @@ class AnalyticsSummarySerializer(serializers.Serializer):
     issued_quantity = serializers.IntegerField()
     damaged_quantity = serializers.IntegerField()
     missing_quantity = serializers.IntegerField()
+
+
+class DeploymentSummaryRowSerializer(AnalyticsSummaryCountersSerializer):
+    makerspace_id = serializers.IntegerField()
+
+
+class AnalyticsSummarySerializer(AnalyticsSummaryCountersSerializer):
+    results = DeploymentSummaryRowSerializer(
+        many=True, required=False, help_text="Per-makerspace rows for deployment summaries.",
+    )
 
 
 class ReportRowsSerializer(serializers.Serializer):
@@ -121,10 +131,15 @@ class StockTransferLineInputSerializer(serializers.Serializer):
     def validate(self, attrs):
         if bool(attrs.get("product_id")) == bool(attrs.get("asset_id")):
             raise serializers.ValidationError("Provide exactly one of product_id or asset_id.")
+        if attrs.get("asset_id") and attrs["quantity"] != 1:
+            raise serializers.ValidationError({"quantity": "An asset line must have quantity 1."})
         return attrs
 
 
 class StockTransferCreateSerializer(serializers.Serializer):
+    idempotency_key = serializers.UUIDField(
+        required=False, help_text="Use a new key for each transfer and reuse it on retry. Each request without a key creates a transfer.",
+    )
     source_container_id = serializers.IntegerField(required=False, allow_null=True)
     destination_container_id = serializers.IntegerField(required=False, allow_null=True)
     destination_makerspace_id = serializers.IntegerField(required=False, allow_null=True)
@@ -213,7 +228,8 @@ class QrPrintBatchItemSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(QrCodeSerializer(allow_null=True))
     def get_qr_code(self, obj):
-        if obj.qr_code.makerspace_id != obj.batch.makerspace_id:
+        if (obj.qr_code.makerspace_id != obj.batch.makerspace_id
+                or obj.qr_code.status != QrCode.Status.ACTIVE):
             return None
         return QrCodeSerializer(obj.qr_code, context=self.context).data
 

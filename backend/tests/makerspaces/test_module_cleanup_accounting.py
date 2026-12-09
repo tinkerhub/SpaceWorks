@@ -5,6 +5,7 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
+from apps.audit.models import AuditLog
 from apps.backup.models import RestoreOperation, RestoreRollbackObject
 from apps.events.models import EventAttendanceCertificate, EventFeedbackSurvey, EventFeedbackResponse, EventRegistration
 from apps.machines.models import MachineServiceRequest, ServiceQueue, ServiceRequestFile
@@ -46,9 +47,19 @@ def test_same_source_two_rollback_copies_are_independently_charged_and_atomicall
     retry_cleanup(receipt.pk, user)
     assert not RestoreRollbackObject.objects.filter(pk__in=[row.pk for row in copies]).exists()
     assert Makerspace.objects.get(pk=space.pk).storage_bytes_used == 947
+    completed = AuditLog.objects.get(action="makerspace.module_purged", target_id=str(receipt.pk))
+    assert completed.actor_id == user.pk
+    assert completed.meta["storage_bytes_credited"] == 53
+    assert completed.meta["before"] == {"storage_bytes_used": 1000}
+    assert completed.meta["after"] == {"storage_bytes_used": 947}
     assert not module_store.objects
     retry_cleanup(receipt.pk, user)
     assert Makerspace.objects.get(pk=space.pk).storage_bytes_used == 947
+    checked = AuditLog.objects.get(
+        action="makerspace.module_purge_receipt_checked", target_id=str(receipt.pk),
+        meta__verified=True,
+    )
+    assert checked.meta["storage_bytes_credited"] == 0
 
 
 @pytest.mark.django_db(transaction=True)

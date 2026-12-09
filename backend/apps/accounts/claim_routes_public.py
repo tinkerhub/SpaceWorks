@@ -34,6 +34,9 @@ PUBLIC_CLAIM_ROUTES = {
         tenant=SLUG, audited=True
     ),
     ("public-machine-service-request-submit", "OPTIONS"): AnonymousRead(),
+    ("public-machine-service-request-eligibility", "GET"): ReadOnly(tenant=SLUG),
+    ("public-machine-service-request-eligibility", "HEAD"): ReadOnly(tenant=SLUG),
+    ("public-machine-service-request-eligibility", "OPTIONS"): AnonymousRead(),
     **_anonymous("public-printer-service-queues"),
     **_anonymous("public-printer-service-pools"),
     ("public-printer-service-upload", "POST"): Allowed(tenant=SLUG, audited=True),
@@ -62,6 +65,9 @@ PUBLIC_CLAIM_ROUTES = {
         tenant=PUBLIC_TOKEN, audited=True
     ),
     ("public-booking-submit", "OPTIONS"): AnonymousRead(),
+    ("public-booking-eligibility", "GET"): ReadOnly(tenant=PUBLIC_TOKEN),
+    ("public-booking-eligibility", "HEAD"): ReadOnly(tenant=PUBLIC_TOKEN),
+    ("public-booking-eligibility", "OPTIONS"): AnonymousRead(),
     ("presence-start", "POST"): Allowed(tenant=SLUG, audited=True),
     ("presence-start", "OPTIONS"): AnonymousRead(),
     ("presence-current", "GET"): ReadOnly(tenant=SLUG),
@@ -90,6 +96,9 @@ PUBLIC_CLAIM_ROUTES = {
         tenant=SLUG, audited=True
     ),
     ("hardware_requests:public-tool-checkout", "OPTIONS"): AnonymousRead(),
+    ("hardware_requests:public-tool-return-access", "GET"): ReadOnly(tenant=SLUG),
+    ("hardware_requests:public-tool-return-access", "HEAD"): ReadOnly(tenant=SLUG),
+    ("hardware_requests:public-tool-return-access", "OPTIONS"): AnonymousRead(),
     ("hardware_requests:public-tool-return", "POST"): Allowed(
         tenant=SLUG, audited=True
     ),
@@ -99,4 +108,8 @@ PUBLIC_CLAIM_ROUTES = {
     # row, and only echoes matches for a name the caller already typed.
     ("checkin:lookup", "POST"): AnonymousRead(),
     ("checkin:lookup", "OPTIONS"): AnonymousRead(),
+    ("checkin:history", "POST"): Refused(
+        "Claim sessions cannot access check-in request history."
+    ),
+    ("checkin:history", "OPTIONS"): AnonymousRead(),
 }

@@ -160,7 +160,10 @@ def _claim(evidence_id, *, now):
         seconds=max(settings.EVIDENCE_URL_TTL_SECONDS, 60)
     )
     with transaction.atomic():
-        photo = EvidencePhoto.objects.select_for_update().get(pk=evidence_id)
+        # Publication may be waiting on object storage while it holds this lock.
+        photo = EvidencePhoto.objects.select_for_update(skip_locked=True).filter(pk=evidence_id).first()
+        if photo is None:
+            return None
         finalization = EvidenceUploadFinalization.objects.select_for_update().filter(
             evidence_id=evidence_id
         ).first()

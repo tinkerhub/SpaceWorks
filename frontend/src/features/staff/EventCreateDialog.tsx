@@ -30,6 +30,7 @@ export function EventCreateDialog({ makerspaceId, open, onClose, onCreatedEvent,
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     if (mode === "single") {
       create.mutate(payloadFor(values), {
         onSuccess: (created) => {

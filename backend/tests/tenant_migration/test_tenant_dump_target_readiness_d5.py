@@ -2,6 +2,7 @@ from cryptography.fernet import Fernet
 import pytest
 from django.test import override_settings
 from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied
 
 from apps.accounts.models import User
 from apps.audit.models import AuditLog
@@ -177,19 +178,23 @@ def test_target_search_generation_and_blind_indexes_use_target_search_key():
         )
         registration.refresh_from_db()
         identity.refresh_from_db()
-        resolved = resolve_principal(
-            space,
-            CheckinEntry(
-                mid=443,
-                name="Imported person",
-                avatar="",
-                purpose="Working on a project",
-                project_name="Target readiness",
-                check_in_time=timezone.now(),
-                check_out_time=timezone.now(),
-                space_id=1,
-            ),
+        entry = CheckinEntry(
+            mid=443,
+            name="Imported person",
+            avatar="",
+            purpose="Working on a project",
+            project_name="Target readiness",
+            check_in_time=timezone.now(),
+            check_out_time=timezone.now(),
+            space_id=1,
         )
+        last_seen_at = identity.last_seen_at
+        with pytest.raises(PermissionDenied) as denied:
+            resolve_principal(space, entry, signed_in_user_id=request.requester_id)
+        assert denied.value.detail["code"] == "checkin_account_required"
+        identity.refresh_from_db()
+        assert identity.last_seen_at == last_seen_at
+        resolved = resolve_principal(space, entry, signed_in_user_id=identity.user_id)
 
     assert generation.generation == 1
     assert bytes(generation.key_fingerprint) == expected_generation_fingerprint
@@ -200,6 +205,7 @@ def test_target_search_generation_and_blind_indexes_use_target_search_key():
     assert bytes(identity.mid_exact_hash) == expected_mid_hash
     assert identity.mid_hash_generation_id == 1
     assert resolved.pk == identity.pk
+    assert resolved.user_id == identity.user_id
     assert CheckinIdentity.objects.filter(makerspace=space).count() == 1
     assert readiness.blind_indexes_created == 2
     assert readiness.event_hashes_created == 1

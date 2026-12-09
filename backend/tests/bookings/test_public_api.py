@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.test import APIClient
 
-from apps.apiclients.throttling import ClientTierRateThrottle
+from apps.apiclients.throttling import BookingSubmissionThrottle, ClientTierRateThrottle
 from apps.audit.models import AuditLog
 from apps.bookings.models import BookableSpace, Booking
 from apps.bookings.views_public import (
@@ -17,6 +17,7 @@ from apps.bookings.views_public import (
     PublicSpaceAvailabilityView,
 )
 from apps.makerspaces.models import Makerspace
+from apps.makerspaces.platform import bootstrap_payload
 from tests.member_submission import active_member_client
 
 
@@ -98,7 +99,7 @@ def test_public_view_authentication_and_throttle_scopes_are_exact():
         assert view.permission_classes == [AllowAny]
         assert view.throttle_classes == [ClientTierRateThrottle]
     assert PublicBookingSubmissionView.permission_classes == [IsAuthenticated]
-    assert PublicBookingSubmissionView.throttle_classes == [ClientTierRateThrottle]
+    assert PublicBookingSubmissionView.throttle_classes == [BookingSubmissionThrottle]
     assert PublicBookableSpaceListView.throttle_scope == 'public_read'
     assert PublicSpaceAvailabilityView.throttle_scope == 'public_read'
     assert PublicBookingSubmissionView.throttle_scope == 'booking_submit'
@@ -297,3 +298,61 @@ def test_module_disabled_is_400_and_targets_are_public_active_tenant_scoped():
     assert client.post(
         booking_url(makerspace, public), {'website': 'bot'}, format='json'
     ).status_code == 400
+
+
+def test_pending_booking_retries_compare_normalized_answers():
+    makerspace = make_makerspace("booking-retry")
+    space = make_space(
+        makerspace, approval_mode=BookableSpace.ApprovalMode.APPROVE,
+        custom_form=[{
+            "id": "purpose", "label": "Purpose", "type": "short_text",
+            "options": [], "required": True,
+        }],
+    )
+    _, client = active_member_client(makerspace, "booking-retry-member")
+    url = booking_url(makerspace, space)
+    payload = submission(custom_answers={"purpose": "Assemble a robot"})
+
+    assert client.post(url, payload, format="json").status_code == 201
+    replay = client.post(url, {**payload, "custom_answers": {"purpose": "  Assemble a robot  "}}, format="json")
+    assert replay.status_code == 201
+    conflict = client.post(url, {**payload, "custom_answers": {"purpose": "Cut panels"}}, format="json")
+    assert conflict.status_code == 409
+    assert conflict.data["code"] == "pending_booking_answers_conflict"
+    assert space.bookings.get().custom_answers["answers"][0]["value"] == "Assemble a robot"
+
+
+def test_booking_eligibility_preflight_checks_identity_and_never_creates_a_booking():
+    makerspace = make_makerspace("booking-eligibility")
+    space = make_space(makerspace)
+    url = booking_url(makerspace, space) + "?eligibility=true"
+    assert APIClient().post(url, {}, format="json").status_code in (401, 403)
+    _, client = active_member_client(makerspace, "booking-eligible-member")
+    response = client.post(url, submission(), format="json")
+    assert response.status_code == 200
+    assert response.data == {"eligible": True}
+    assert response["Cache-Control"] == "no-store"
+    assert not space.bookings.exists()
+
+
+def test_get_booking_eligibility_spends_only_the_read_budget(monkeypatch):
+    monkeypatch.setitem(ClientTierRateThrottle.THROTTLE_RATES, "booking_submit", "1/hour")
+    makerspace = make_makerspace("booking-eligibility-read")
+    space = make_space(makerspace)
+    assert bootstrap_payload(makerspace)["public_api"]["submission_eligibility_get"] is True
+    url = reverse("public-booking-eligibility", args=[makerspace.slug, space.public_token])
+    assert APIClient().get(url).status_code in (401, 403)
+    _, client = active_member_client(makerspace, "booking-eligibility-read-member")
+    submit = booking_url(makerspace, space)
+
+    for response, cache_control in (
+        (client.get(url), "private, no-store"),
+        (client.post(submit + "?eligibility=true", {}, format="json"), "no-store"),
+    ):
+        assert response.status_code == 200, response.data
+        assert response.data == {"eligible": True}
+        assert response["Cache-Control"] == cache_control
+    assert not space.bookings.exists()
+
+    assert client.post(submit, submission(), format="json").status_code == 201
+    assert client.post(submit, submission(), format="json").status_code == 429

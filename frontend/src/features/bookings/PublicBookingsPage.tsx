@@ -6,6 +6,7 @@ import { Button, Chip, EmptyState, PageHeader, Skeleton } from "../../components
 import { useModules } from "../../lib/modules";
 import { PublicLoadError } from "../inventory/PublicInventoryParts";
 import { useMakerspacePublic } from "../inventory/useMakerspacePublic";
+import { memberSignInHref } from "../inventory/PublicSignInCallout";
 import { PublicBookingForm } from "./PublicBookingForm";
 import { usePublicSpaces, type PublicBookableSpace } from "./publicBookingsApi";
 
@@ -67,7 +68,9 @@ export function PublicBookingsPage() {
                   <Button className="mt-4" aria-expanded={open} onClick={() => setActiveToken(open ? null : item.public_token)}>
                     {open ? "Close booking form" : "Choose a time"}
                   </Button>
-                  {open ? <div className="mt-5"><PublicBookingForm key={item.public_token} makerspaceSlug={makerspaceSlug} space={item} /></div> : null}
+                  {open ? <div className="mt-5"><PublicBookingForm key={item.public_token} makerspaceSlug={makerspaceSlug} space={item}
+                    eligibilitySupported={space.bootstrap?.public_api?.submission_eligibility_get}
+                    memberHref={memberSignInHref(space.header.homePath, modules.moduleEnabled("member_accounts"))} /></div> : null}
                 </div>
               </article>
             );

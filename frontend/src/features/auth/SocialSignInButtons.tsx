@@ -5,11 +5,11 @@ import { publicV1Request } from "../../lib/api";
 import { useAuthActionOwner } from "./useAuthActionOwner";
 import {
   beginOidcBrowser, completeOidcBrowserCallback, mountGoogleButton, signInWithApple,
-  type SocialConfig, type SocialLoginResult, type SocialSurface,
+  type OidcBrowserRedirect, type SocialConfig, type SocialLoginResult, type SocialSurface,
 } from "./socialSdk";
 
 export function SocialSignInButtons({
-  surface, onSuccess, email = "", makerspaceSlug = "", disabled = false, ownershipScope, isHostCurrent,
+  surface, onSuccess, email = "", makerspaceSlug = "", disabled = false, ownershipScope, isHostCurrent, oidcRedirect,
 }: {
   surface: SocialSurface;
   onSuccess: (result: SocialLoginResult) => void;
@@ -18,6 +18,7 @@ export function SocialSignInButtons({
   disabled?: boolean;
   ownershipScope?: object;
   isHostCurrent?: () => boolean;
+  oidcRedirect?: OidcBrowserRedirect;
 }) {
   const scope = useMemo(() => ({}), [surface, makerspaceSlug, email, disabled, ownershipScope]);
   const owner = useAuthActionOwner(scope);
@@ -84,7 +85,9 @@ export function SocialSignInButtons({
       entry[0].startsWith("oidc:") && Boolean(entry[1]?.enabled),
   ) : [];
   // Institution OIDC remains available with consumer member accounts switched off.
-  if (!showGoogle && !showApple && oidcProviders.length === 0) return null;
+  if (!showGoogle && !showApple && oidcProviders.length === 0) {
+    return error ? <ErrorText message={error} /> : null;
+  }
 
   async function connect(provider: string) {
     if (!hostCurrent()) return;
@@ -100,7 +103,7 @@ export function SocialSignInButtons({
         if (owner.finish(action)) setStatus({ context: action.context, error: "", pending: "" });
         if (current()) onSuccess(result);
       } else {
-        await beginOidcBrowser(provider.slice("oidc:".length), email, makerspaceSlug, current);
+        await beginOidcBrowser(provider.slice("oidc:".length), email, makerspaceSlug, current, oidcRedirect);
       }
     } catch (nextError) {
       if (current()) setStatus({ context: action.context, pending: "", error: nextError instanceof Error ? nextError.message : "Identity-provider sign-in failed." });

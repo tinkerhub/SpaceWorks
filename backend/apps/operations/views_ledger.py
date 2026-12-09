@@ -5,7 +5,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts import rbac
-from apps.admin_api.permissions import IsActiveStaff, require_action
+from apps.admin_api.permissions import IsActiveStaff, require_action, staff_list_makerspace_filter
 from apps.makerspaces.guards import require_module
 from apps.makerspaces.models import Makerspace
 from apps.operations import ledger
@@ -56,15 +56,14 @@ LEDGER_EXPORT_PARAMETERS = [
     OpenApiParameter("format", OpenApiTypes.STR, OpenApiParameter.QUERY, enum=["csv", "xlsx"]),
 ]
 
-AGGREGATE_LEDGER_PARAMETERS = [
-    *LEDGER_PARAMETERS,
+MAKERSPACE_PARAMETERS = [
     OpenApiParameter("makerspace", OpenApiTypes.INT, OpenApiParameter.QUERY),
+    OpenApiParameter("makerspace_id", OpenApiTypes.INT, OpenApiParameter.QUERY),
 ]
 
-AGGREGATE_LEDGER_EXPORT_PARAMETERS = [
-    *LEDGER_EXPORT_PARAMETERS,
-    OpenApiParameter("makerspace", OpenApiTypes.INT, OpenApiParameter.QUERY),
-]
+AGGREGATE_LEDGER_PARAMETERS = [*LEDGER_PARAMETERS, *MAKERSPACE_PARAMETERS]
+
+AGGREGATE_LEDGER_EXPORT_PARAMETERS = [*LEDGER_EXPORT_PARAMETERS, *MAKERSPACE_PARAMETERS]
 
 
 class LedgerView(APIView):
@@ -194,15 +193,9 @@ def _ledger_filters(request):
 
 
 def _aggregate_ledger_makerspace_id(request):
-    raw = (request.query_params.get("makerspace") or "").strip()
-    if not raw:
+    makerspace_id = staff_list_makerspace_filter(request)
+    if makerspace_id is None:
         return None
-    try:
-        makerspace_id = int(raw)
-    except ValueError as exc:
-        raise ValidationError({"makerspace": "Enter a makerspace id."}) from exc
-    if makerspace_id < 1:
-        raise ValidationError({"makerspace": "Enter a makerspace id."})
     excluded = rbac.superadmin_hidden_makerspace_ids() | rbac.archived_makerspace_ids()
     queryset = Makerspace.objects.all()
     if excluded:

@@ -43,9 +43,9 @@ export function CheckboxField({ label, description, className, id, ...props }: L
   const controlId = id ?? generatedId;
   return (
     <div className={cn("flex items-start gap-3", className)}>
-      <Checkbox id={controlId} aria-describedby={description ? `${controlId}-desc` : undefined} className="mt-3" {...props} />
+      <Checkbox id={controlId} aria-labelledby={`${controlId}-label`} aria-describedby={description ? `${controlId}-desc` : undefined} className="mt-3" {...props} />
       <label htmlFor={controlId} className={rowLabel}>
-        {label}
+        <span id={`${controlId}-label`}>{label}</span>
         {description ? <span id={`${controlId}-desc`} className="block text-caption text-ink-muted">{description}</span> : null}
       </label>
     </div>

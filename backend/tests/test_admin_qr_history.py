@@ -1,7 +1,7 @@
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
-from apps.accounts.models import User
 from apps.boxes.models import QrCode, QrScanEvent
 from apps.inventory.models import InventoryAsset, TrackingMode
 from tests.return_helpers import authenticated_client, make_member, make_product, make_space
@@ -28,7 +28,7 @@ def test_product_qr_history_is_scoped_and_redacted():
     qr = _qr(makerspace, QrCode.TargetType.PRODUCT, product.id, "product-secret")
     _qr(makerspace, QrCode.TargetType.PRODUCT, other_product.id, "other-secret")
     foreign_qr = _qr(other_space, QrCode.TargetType.PRODUCT, foreign_product.id, "foreign-secret")
-    QrScanEvent.objects.create(
+    scan = QrScanEvent.objects.create(
         makerspace=makerspace,
         qr_code=qr,
         actor=staff,
@@ -41,17 +41,30 @@ def test_product_qr_history_is_scoped_and_redacted():
         context=QrScanEvent.Context.SCANNER_LOOKUP,
     )
 
-    response = authenticated_client(staff).get(
+    # Simulate historical retargeting without creating two active labels for one product.
+    qr.target_id = other_product.id
+    qr.status = QrCode.Status.REVOKED
+    qr.revoked_at = timezone.now()
+    qr.save(update_fields=["target_id", "status", "revoked_at"])
+    client = authenticated_client(staff)
+    response = client.get(
         reverse("admin-inventory-qr-history", kwargs={"pk": product.id})
     )
+    rebound = client.get(reverse("admin-inventory-qr-history", kwargs={"pk": other_product.id}))
+    foreign = client.get(reverse("admin-inventory-qr-history", kwargs={"pk": foreign_product.id}))
 
     assert response.status_code == 200
     assert response.data["product"] == product.id
     assert len(response.data["scans"]) == 1
+    assert response.data["scans"][0]["id"] == f"qr-{scan.pk}"
     assert response.data["scans"][0]["context"] == QrScanEvent.Context.INVENTORY_CHECK
     assert response.data["scans"][0]["source"] == "qr_scan"
-    assert "payload" not in response.data["scans"][0]
-    assert "product-secret" not in str(response.data)
+    assert set(response.data["scans"][0]) == {"id", "context", "source", "capture_source", "actor", "created_at"}
+    for payload in ("product-secret", "other-secret", "foreign-secret"):
+        assert payload not in str(response.data)
+    assert rebound.status_code == 200
+    assert rebound.data["scans"] == []
+    assert foreign.status_code == 404
 
 
 def test_asset_qr_history_is_scoped_and_redacted():

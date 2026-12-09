@@ -69,6 +69,9 @@ def finalize_file(service_request, *, file_id, actor, guard=None, prepared=None,
                 "bucket__machine__makerspace", "queue__makerspace"
             ).get(pk=service_request.pk)
             locked_file = ServiceRequestFile.objects.select_for_update().get(pk=file.pk)
+            bucket_machine_id = (
+                locked_request.assigned_machine_id or locked_request.bucket.machine_id
+            ) if locked_request.bucket_id else None
             if (
                 _identity(locked_file) != preparation.identity
                 or locked_file.owner_user_id != actor.pk
@@ -79,7 +82,7 @@ def finalize_file(service_request, *, file_id, actor, guard=None, prepared=None,
                 or locked_file.original_filename != file.original_filename
                 or locked_file.makerspace_id != locked_request.makerspace_id
                 or (locked_request.queue_id and locked_file.queue_id != locked_request.queue_id)
-                or (locked_request.bucket_id and locked_file.machine_id != locked_request.bucket.machine_id)
+                or (bucket_machine_id is not None and locked_file.machine_id != bucket_machine_id)
             ):
                 raise _unavailable()
             if authorize is not None:

@@ -1,3 +1,4 @@
+import type { AuthAction } from "../../../auth/useAuthActionOwner";
 import { useRef, useState } from "react";
 import { Paperclip } from "lucide-react";
 
@@ -10,7 +11,7 @@ import {
   usePresignMaintenanceDocument,
   type MaintenanceDocument,
 } from "./maintenanceApi";
-import { formatBytes, useNotify, When } from "./machineUi";
+import { httpUrl, formatBytes, useNotify, When } from "./machineUi";
 
 import { useAuthActionOwner } from "../../../auth/useAuthActionOwner";
 import { getSessionGeneration } from "../../../../lib/apiSession";
@@ -33,6 +34,7 @@ function OwnedMaintenanceDocuments({
   const viewOwner = useAuthActionOwner(`${machineId}:${logId}`);
   const removeOwner = useAuthActionOwner(`${machineId}:${logId}`);
   const [uploading, setUploading] = useState(false);
+  const [ready, setReady] = useState<{ id: number; url: string; action: AuthAction } | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
   const [removing, setRemoving] = useState(false);
   const notify = useNotify();
@@ -107,10 +109,15 @@ function OwnedMaintenanceDocuments({
     if (!action) return;
     const guard = admitUpload(() => viewOwner.isCurrent(action));
     setViewing(id);
+    setReady(null);
     setUploadError(null);
     try {
       guard.assertCurrent();
-      await view.mutateAsync({ id, guard });
+      const { url } = await view.mutateAsync({ id, guard });
+      if (!viewOwner.isCurrent(action)) return;
+      const address = httpUrl(url);
+      if (!address) throw new Error("The file link is unavailable. Try again.");
+      setReady({ id: id, url: address, action });
     } catch (caught) {
       if (viewOwner.isCurrent(action)) {
         setUploadError(caught instanceof Error ? caught : new Error("Couldn't open the attachment."));
@@ -170,6 +177,10 @@ function OwnedMaintenanceDocuments({
               >
                 Download
               </Button>
+              {ready?.id === document.id && viewOwner.isCurrent(ready.action) ? (
+                <Button asChild size="sm" variant="secondary"><a href={ready.url} target="_blank" rel="noopener noreferrer"
+                  onClick={(event) => { if (!viewOwner.isCurrent(ready.action)) event.preventDefault(); }}>Open file</a></Button>
+              ) : null}
               {canDelete && !retired ? (
                 <Button size="sm" variant="danger-quiet" disabled={removing} onClick={() => { if (canRemove()) setDeleteDocumentId(document.id); }}>Delete…</Button>
               ) : null}

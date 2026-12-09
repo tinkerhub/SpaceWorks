@@ -22,7 +22,7 @@ ERRORS = {
     403: OpenApiResponse(ErrorSerializer, description="Event authority changed."),
     404: OpenApiResponse(ErrorSerializer, description="Event not found."),
     409: OpenApiResponse(ErrorSerializer, description="Roster window closed."),
-    410: OpenApiResponse(ErrorSerializer, description="Synchronization deadline passed."),
+    410: OpenApiResponse(ErrorSerializer, description="The synchronization deadline passed or the check-in window changed."),
     413: OpenApiResponse(ErrorSerializer, description="Roster exceeds the offline limit."),
     429: OpenApiResponse(ErrorSerializer, description="Request rate limit exceeded."),
 }

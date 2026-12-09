@@ -1,5 +1,6 @@
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PublicPrinterQueueSetup } from "./PublicPrinterQueueSetup";
@@ -7,9 +8,9 @@ import { PublicPrinterQueueSetup } from "./PublicPrinterQueueSetup";
 const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
 vi.mock("../../../../lib/api", () => ({ staffRequest }));
 const path = "/admin/makerspaces/1/machine-service/printer-queue";
-type QueueState = { enabled: boolean; queue_id: number | null; name: string | null };
+type QueueState = { enabled: boolean; queue_id: number | null; name: string | null; intake_ready?: boolean; intake_blocker?: string };
 const disabled: QueueState = { enabled: false, queue_id: null, name: null };
-const enabled: QueueState = { enabled: true, queue_id: 9, name: "Public Requests" };
+const enabled: QueueState = { enabled: true, queue_id: 9, name: "Public Requests", intake_ready: false, intake_blocker: "Publish an active printer." };
 
 function renderSetup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -37,15 +38,16 @@ describe("PublicPrinterQueueSetup", () => {
     });
     const client = renderSetup();
     const invalidate = vi.spyOn(client, "invalidateQueries");
-    expect(screen.queryByRole("button", { name: "Enable public print requests" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Prepare public print queue" })).not.toBeInTheDocument();
     await waitFor(() => expect(staffRequest).toHaveBeenCalledWith(path));
     resolveGet(disabled);
-    fireEvent.click(await screen.findByRole("button", { name: "Enable public print requests" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Prepare public print queue" }));
     await waitFor(() => expect(staffRequest).toHaveBeenCalledWith(path, { method: "POST", body: "{}" }));
     expect(screen.getByRole("button")).toBeDisabled();
     resolvePost(enabled);
-    expect(await screen.findByText(/Public print queue ready · Public Requests/)).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Enable public print requests" })).not.toBeInTheDocument();
+    expect(await screen.findByText(/Public print queue · Public Requests/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Prepare public print queue" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Public print requests unavailable. Publish an active printer./)).toBeVisible();
     expect(client.getQueryData(["public-printer-queue-setup", 1])).toEqual(enabled);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["public-printer-queues"] });
   });
@@ -54,16 +56,16 @@ describe("PublicPrinterQueueSetup", () => {
     staffRequest.mockImplementation((_path: string, options?: RequestInit) => options?.method === "POST"
       ? Promise.reject(new Error("Public Requests belongs to another machine type")) : Promise.resolve(disabled));
     renderSetup();
-    fireEvent.click(await screen.findByRole("button", { name: "Enable public print requests" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Prepare public print queue" }));
     expect(await screen.findByText("Public Requests belongs to another machine type")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Enable public print requests" })).toBeEnabled();
-    expect(screen.queryByText(/Public print queue ready ·/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Prepare public print queue" })).toBeEnabled();
+    expect(screen.queryByText(/Public print queue ·/)).not.toBeInTheDocument();
   });
 
   it("shows GET errors with no setup action", async () => {
     staffRequest.mockRejectedValue(new Error("Printing is disabled"));
     renderSetup();
     expect(await screen.findByText("Printing is disabled")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Enable public print requests" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Prepare public print queue" })).not.toBeInTheDocument();
   });
 });

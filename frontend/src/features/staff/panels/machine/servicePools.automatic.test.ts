@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PrinterPool } from "../../../../generated/api";
 import { serviceMachine, servicePool, serviceType } from "../../../../test/staffServiceOwnershipHarness";
 import type { Machine } from "../../machinesApi";
-import { usablePools, type PoolUnit } from "./servicePools";
+import { printerStartPools, usablePools, type PoolUnit } from "./servicePools";
 
 const type = serviceType("generic");
 const machine = serviceMachine(type);
@@ -76,4 +76,15 @@ describe("automatic allocation pool eligibility", () => {
     expect(ids(99)).toEqual([31, 32, 33, 37, 38]);
     expect(usablePools(pools, "grams", "11", [{ ...machine, makerspace: 2 }], 1, type.id)).toEqual([]);
   });
+});
+
+
+it("limits printer starts to accepted in-stock filament matching the request", () => {
+  const blue = pool({ id: 31, material: "PLA", color: "Blue" });
+  const initial = [blue, pool({ ...blue, id: 32, color: "Black" }),
+    pool({ ...blue, id: 33, is_active: false }), pool({ ...blue, id: 34, remaining_grams: "0" }),
+    pool({ ...blue, id: 35, material: "PETG" })];
+  const config = { accepted_materials: ["PLA"], accepted_colours: ["Blue", "Black"] };
+  expect(printerStartPools(initial, { requested_material: "pla", requested_color: "blue" }, config)).toEqual([blue]);
+  expect(printerStartPools(initial, { no_filament_preference: true }, config).map(({ id }) => id)).toEqual([31, 32]);
 });

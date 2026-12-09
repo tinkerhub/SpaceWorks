@@ -93,7 +93,15 @@ export function OrganizationInvitationsCard({ detail }: { detail: OrganizationDe
           <p className="font-semibold">Copy this link now. It is shown only once.</p>
           <Input aria-label="Invitation link" readOnly value={link} className="mt-2" onFocus={(event) => event.currentTarget.select()} />
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button size="sm" variant="secondary" onClick={() => { void navigator.clipboard?.writeText(link); showToast("Link copied", { tone: "success" }); }}>Copy link</Button>
+            <Button size="sm" variant="secondary" onClick={async () => {
+            try {
+              if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+              await navigator.clipboard.writeText(link);
+              showToast("Link copied", { tone: "success" });
+            } catch {
+              showToast("Couldn't copy the link. Select and copy it from the field.", { tone: "error" });
+            }
+          }}>Copy link</Button>
             <Button size="sm" variant="quiet" onClick={() => setLink(null)}>Done</Button>
           </div>
         </Callout>

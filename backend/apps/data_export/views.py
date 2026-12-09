@@ -169,16 +169,15 @@ class DataExportDownloadView(APIView):
             (200, "application/zip"): bytes,
             (200, "application/octet-stream"): bytes,
             404: OpenApiResponse(description="Download link is invalid, expired, or used."),
-            503: OpenApiResponse(description="Archive storage is unavailable."),
+            423: OpenApiResponse(description="The makerspace owning a valid download is frozen for tenant migration."),
+            503: OpenApiResponse(description="Archive storage or the tenant source gate is unavailable."),
         },
     )
     def get(self, request, job_id, token):
         try:
-            job = services.consume_download_token(job_id, token)
+            job, body = services.open_download(job_id, token)
         except services.DownloadTokenError as exc:
             raise NotFound(str(exc)) from exc
-        try:
-            body = storage.open_archive(job.object_key)
         except storage.ExportStorageError:
             return Response(
                 {"detail": "The export archive is temporarily unavailable."},

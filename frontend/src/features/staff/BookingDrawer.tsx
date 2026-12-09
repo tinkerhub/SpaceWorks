@@ -31,6 +31,7 @@ import {
   spaceImageEndpoint,
   useSpaceBookings,
   useUpdateBookableSpace,
+  type BookableSpace,
   type Booking,
   type BookingAction,
   type BookingFilters,
@@ -105,6 +106,8 @@ export function BookingDrawer({ makerspaceId, spaceId, onClose }: {
 }) {
   const spaceQuery = useBookableSpace(spaceId);
   const space = spaceQuery.data;
+  const [savedEdit, setSavedEdit] = useState<{ space: BookableSpace; version: number }>();
+  const currentEdit = savedEdit?.space.id === spaceId ? savedEdit : undefined;
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<BookingFilters>({});
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
@@ -147,9 +150,16 @@ export function BookingDrawer({ makerspaceId, spaceId, onClose }: {
               onChanged={() => { void queryClient.invalidateQueries({ queryKey: bookingKeys.detail(spaceId) }); void queryClient.invalidateQueries({ queryKey: bookingKeys.spaces(makerspaceId) }); void queryClient.invalidateQueries({ queryKey: ["public-spaces"] }); }}
             />
             <BookableSpaceForm
-              key={space.updated_at}
-              initialValues={valuesForSpace(space)}
-              onSubmit={(payload) => update.mutate(payload, { onSuccess: () => showToast("Space saved", { tone: "success" }), onError: failed })}
+              key={`${space.id}:${currentEdit?.version ?? 0}`}
+              initialValues={valuesForSpace(currentEdit?.space ?? space)}
+              onSubmit={(payload) => update.mutate(payload, {
+                onSuccess: (saved) => {
+                  // Only this form's own save should replace its draft.
+                  setSavedEdit((previous) => ({ space: saved, version: (previous?.version ?? 0) + 1 }));
+                  showToast("Space saved", { tone: "success" });
+                },
+                onError: failed,
+              })}
               pending={update.isPending}
               error={update.error ? errorText(update.error) : undefined}
               submitLabel="Save changes"

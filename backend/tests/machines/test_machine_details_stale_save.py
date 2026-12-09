@@ -54,5 +54,7 @@ def test_status_endpoint_after_get_persists_and_details_cannot_overwrite_it(mach
     assert machine.name == "Serviced laser"
     event = AuditLog.objects.get(makerspace=machine.makerspace, action="machine.status_changed")
     assert event.actor == actor
-    assert event.meta == {"old": "idle", "new": "maintenance"}
+    assert event.meta == {
+        "old": "idle", "new": "maintenance", "is_active_before": True, "is_active_after": True,
+    }
     assert client.get(detail).data["status"] == "maintenance"

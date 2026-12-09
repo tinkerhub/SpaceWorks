@@ -1,14 +1,23 @@
 """Task execution owns publication exclusion through failure cleanup."""
 
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.utils import timezone
 
 from .models_import_job import TenantImportJob
-from .import_boundary import import_writer
+from .import_boundary import import_job_lock, import_writer
+from apps.audit import services as audit
 
 
 @import_writer
 def run_import_job(job_id, *, actor_id, target_identity=None):
+    with import_job_lock(job_id) as owned:
+        if not owned:
+            return TenantImportJob.objects.filter(pk=job_id).first()
+        return _execute_import_job(job_id, actor_id=actor_id, target_identity=target_identity)
+
+
+def _execute_import_job(job_id, *, actor_id, target_identity=None):
     from apps.accounts.models import User
     from .import_finalization import finalize_import_job
     from .insertion_errors import (
@@ -23,8 +32,8 @@ def run_import_job(job_id, *, actor_id, target_identity=None):
     from .services_import_job import _require_superadmin
 
     _require_superadmin(actor)
-    job = TenantImportJob.objects.get(pk=job_id)
-    if job.status == TenantImportJob.Status.COMPLETED:
+    job = TenantImportJob.objects.filter(pk=job_id).first()
+    if job is None or job.status in TenantImportJob.TERMINAL_STATUSES:
         return job
     if job.status not in {
         TenantImportJob.Status.MATERIALIZING,
@@ -61,36 +70,34 @@ def run_import_job(job_id, *, actor_id, target_identity=None):
         raise
     except Exception as exc:
         failure_detail = str(exc).strip()[:500] or type(exc).__name__
-        failed_active = TenantImportJob.objects.filter(
-            pk=job.pk,
-            status__in=(
-                TenantImportJob.Status.MATERIALIZING,
-                TenantImportJob.Status.FINALIZING,
-            ),
-        ).update(
-            status=TenantImportJob.Status.FAILED,
-            failure_code="materialization_failed",
-            failure_detail=failure_detail,
-            terminal_at=timezone.now(),
+        failed = record_import_failure(
+            job.pk, actor=actor, code="materialization_failed", detail=failure_detail,
+            states={TenantImportJob.Status.MATERIALIZING, TenantImportJob.Status.FINALIZING},
         )
-        if failed_active:
+        if failed is not None:
             from .object_import import rollback_import_objects
 
             rollback_job = TenantImportJob.objects.select_related(
                 "target_makerspace", "actor"
             ).get(pk=job.pk)
             rollback_import_objects(rollback_job)
-        else:
-            # materialize_tenant() records FAILED before re-raising. Annotate only
-            # that still-unexplained failure and never overwrite a competing reason.
-            TenantImportJob.objects.filter(
-                pk=job.pk,
-                status=TenantImportJob.Status.FAILED,
-                failure_code="",
-                failure_detail="",
-            ).update(
-                failure_code="materialization_failed",
-                failure_detail=failure_detail,
-            )
         raise
+    return job
+
+
+@transaction.atomic
+def record_import_failure(job_id, *, actor, code, detail, states):
+    job = TenantImportJob.objects.select_for_update().filter(pk=job_id, status__in=states).first()
+    if job is None:
+        return None
+    previous = job.status
+    job.status = TenantImportJob.Status.FAILED
+    job.failure_code = code
+    job.failure_detail = detail
+    job.terminal_at = timezone.now()
+    job.save(update_fields=["status", "failure_code", "failure_detail", "terminal_at", "updated_at"])
+    audit.record(
+        actor, "tenant_migration.import_failed", makerspace=job.target_makerspace, target=job,
+        meta={"before": previous, "after": job.status, "failure_code": code},
+    )
     return job

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StructuredApiError } from "../../lib/api";
@@ -7,10 +8,7 @@ import { TenantMigrationPanel } from "./TenantMigrationPanel";
 import { cancelMigrationAction, chooseMigrationOption, findMigrationButton, migrationDialog, selectMigrationStep } from "./tenantMigrationTestQueries";
 
 const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
-vi.mock("../../lib/api", async () => {
-  const actual = await vi.importActual<typeof import("../../lib/api")>("../../lib/api");
-  return { ...actual, staffRequest };
-});
+vi.mock("../../lib/api", async (importOriginal) => ({ ...await importOriginal<typeof import("../../lib/api")>(), staffRequest }));
 
 const digest = "a".repeat(64);
 const oldDigest = "b".repeat(64);
@@ -89,7 +87,9 @@ function installApi(state: ApiState = {}) {
 function renderPanel() {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-      <TenantMigrationPanel makerspace={{ id: 7, name: "Forge", slug: "forge", public_code: "forge", telegram_group_chat_id: "", frontend_domain: null, hidden_from_central_directory: false }} />
+      <MemoryRouter>
+        <TenantMigrationPanel makerspace={{ id: 7, name: "Forge", slug: "forge", public_code: "forge", telegram_group_chat_id: "", frontend_domain: null, hidden_from_central_directory: false }} />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -226,7 +226,8 @@ describe("TenantMigrationPanel cutover", () => {
     const source = selectMigrationStep("Source export");
     const exports = within(source.getByRole("region", { name: "Encrypted migration exports" }));
     await cancelMigrationAction(exports, "Quiesce Forge…", /^Quiesce Forge\?$/);
-    await cancelMigrationAction(exports, "Archive source Forge…", /^Archive Forge\?$/);
+    expect(await exports.findByRole("link", { name: "Open source cutover for Forge" }))
+      .toHaveAttribute("href", `/admin/platform?migration=source&source=7&pairing=${pairing.id}`);
     const target = selectMigrationStep("Target import");
     fireEvent.change(await target.findByLabelText("Source cutover receipt"), { target: { value: JSON.stringify(receipt) } });
     await target.findByText(/Target makerspace 99/);

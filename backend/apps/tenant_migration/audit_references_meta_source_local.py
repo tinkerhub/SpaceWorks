@@ -59,6 +59,23 @@ SOURCE_LOCAL_AUDIT_EDGES = frozenset(
         ("tenant_migration.export_read", "export_id"),
         ("data_export.download_url_issued", "export_id"),
         ("data_export.downloaded", "export_id"),
+        ("data_export.download_claimed", "export_id"),
+        ("data_export.download_claimed", "issuer_id"),
+        ("pii.backfill_batch", "checkpoint"),
+        ("pii.backfill_batch", "resume_after_pk"),
+        ("pii.reindex_batch", "checkpoint"),
+        ("pii.reindex_batch", "resume_after_pk"),
+        ("api_client.created", "after.makerspace_id"),
+        ("api_client.updated", "before.makerspace_id"),
+        ("api_client.updated", "after.makerspace_id"),
+        ("api_client.deleted", "before.makerspace_id"),
+        ("control.object_created", "detail.after.makerspace_id"),
+        ("control.object_updated", "detail.before.makerspace_id"),
+        ("control.object_updated", "detail.after.makerspace_id"),
+        ("notification.destination_updated", "destination_id"),
+        ("staff.membership_updated", "role_id"),
+        ("staff.created", "role_id"),
+        ("superadmin.break_glass_space_manager_created", "role_id"),
         ("evidence.object_expired", "sweep_run_id"),
         ("evidence.storage_charged", "accounting_database_id"),
         ("warranty.document_added", "accounting_database_id"),
@@ -75,5 +92,146 @@ SOURCE_LOCAL_AUDIT_EDGES = frozenset(
         # Lane E compound-artifact rows are deployment-operational and never travel.
         ("backup.archive_exclusion_activated", "artifact_id"),
         ("backup.archive_exclusion_activated", "capture_id"),
+        # Lifecycle snapshots may outlive former subjects or refer to omitted
+        # operational rows. Their historical IDs are evidence, never live bindings.
+        ("box.assigned", "previous_box_id"),
+        ("box.assigned", "assignment_revision"),
+        ("booking.created", "space_id"),
+        ("container.created", "qr_code_id"),
+        ("container.created", "after.parent_id"),
+        ("container.updated", "before.parent_id"),
+        ("container.updated", "after.parent_id"),
+        ("event.published", "series_id"),
+        ("event.station_session_revoked", "session_id"),
+        ("event.registration_approved", "event_id"),
+        ("event.registration_attended", "event_id"),
+        ("event.registration_cancelled", "event_id"),
+        ("event.registration_created", "event_id"),
+        ("event.registration_promoted", "event_id"),
+        ("event.registration_rejected", "event_id"),
+        ("evidence.attached", "loan_id"),
+        ("machine.created", "machine_type_id"),
+        ("machine.typed_usage_logged", "machine_id"),
+        ("machine.typed_usage_logged", "usage_entry_id"),
+        ("machine.typed_usage_logged", "request_id"),
+        ("machine_service.assigned", "previous_machine_id"),
+        ("machine_service.reprint_created", "reprint_of_id"),
+        ("machine_service.submitted", "bucket_id"),
+        ("machine_service.submitted", "queue_id"),
+        ("maintenance.document_added", "accounting_database_id"),
+        ("maintenance.document_quota_released", "log_id"),
+        ("maintenance.document_quota_released", "machine_id"),
+        ("maintenance.logged", "machine_id"),
+        ("makerspace.module_purge_receipt_invalidated", "makerspace_id"),
+        ("membership.invitation_claimed", "after.requested_by_id"),
+        ("membership.invitation_claimed", "before.requested_by_id"),
+        ("membership.request_activated", "after.role_id"),
+        ("membership.request_activated", "before.role_id"),
+        ("membership.request_activated", "membership_id"),
+        ("membership.approved", "role_id"),
+        ("membership.joined", "role_id"),
+        ("membership.approved", "before.role_id"),
+        ("membership.approved", "after.role_id"),
+        ("membership.joined", "before.role_id"),
+        ("membership.joined", "after.role_id"),
+        ("membership.approved", "request_id"),
+        ("membership.joined", "request_id"),
+        ("organization.link_removed", "before.makerspace_id"),
+        ("organization.link_removed", "organization_id"),
+        ("organization.membership_deleted", "organization_id"),
+        ("organization.deleted", "before.links[].id"),
+        ("organization.deleted", "before.links[].makerspace_id"),
+        ("payment.capture_identity_mismatch", "stripe_event_id"),
+        ("payment.capture_mismatch", "event_id"),
+        ("payment.checkout_created", "after.provider_order_id"),
+        ("payment.checkout_expired", "after.session_id"),
+        ("payment.checkout_expired", "before.session_id"),
+        ("payment.late_refund_due", "capture_id"),
+        ("payment.late_refund_due", "event_id"),
+        ("payment.mobile_intent_created", "stripe_payment_intent_id"),
+        ("payment.followup_recovered", "failure_audit_id"),
+        ("payment.unexpected_additional_capture", "capture_id"),
+        ("payment.unexpected_additional_capture", "event_id"),
+        ("procurement.receipt_added", "to_buy_item_id"),
+        ("public_tool.checked_out", "asset_ids"),
+        ("public_tool.checked_out", "evidence_id"),
+        ("public_tool.checked_out", "loan_id"),
+        ("public_tool.checked_out", "qr_ids"),
+        ("public_tool.checked_out", "scan_ids"),
+        ("public_tool.returned", "asset_ids"),
+        ("public_tool.returned", "evidence_id"),
+        ("public_tool.returned", "loan_id"),
+        ("public_tool.returned", "scan_id"),
+        ("qr.revoked", "target_id"),
+        ("qr.box_created", "after.parent_id"),
+        ("qr.box_created", "after.qr_id"),
+        ("request.issued_short", "item_id"),
+        ("role.deleted", "id"),
+        ("staff.role_assigned", "after.assigned_role_id"),
+        ("staff.role_assigned", "before.assigned_role_id"),
+        ("stocktake.approved", "completed_by_id"),
+        ("stocktake.line_counted", "counted_snapshot.asset_id"),
+        ("stocktake.line_counted", "counted_snapshot.box_id"),
+        ("stocktake.line_counted", "counted_snapshot.product_id"),
+        ("warranty.document_added", "warranty_id"),
+        ("warranty.document_removed", "warranty_id"),
     }
+) | frozenset(
+    (action, f"{side}.scope.{scope_key}")
+    for action, side in (
+        ("notification.destination_created", "after"),
+        ("notification.destination_updated", "before"),
+        ("notification.destination_updated", "after"),
+        ("notification.destination_deleted", "before"),
+    )
+    for scope_key in ("machine_type_ids", "machine_ids", "category_ids")
+) | frozenset({
+    ("stocktake.adjustments_applied", "lines[].movements[].ledger_entry_id"),
+    ("procurement.moved_to_inventory", "idempotency_key"),
+    ("stock_transfer.applied", "idempotency_key"),
+}) | frozenset(
+    (action, path)
+    for action, paths in {
+        "request.created": ("items[].item_id", "items[].product_id"),
+        "request.submitted": ("items[].item_id", "items[].product_id"),
+        "request.accepted": ("items[].item_id", "items[].product_id", "stock[].product_id"),
+        "request.cancelled": ("items[].item_id", "items[].product_id", "stock[].product_id"),
+        "request.issued": ("items[].item_id", "items[].product_id", "stock[].product_id", "scan_ids"),
+        "request.returned": ("items[].item_id", "items[].product_id", "stock[].product_id"),
+        "public_tool.checked_out": ("items[].product_id",),
+        "public_tool.returned": ("items[].item_id", "items[].product_id", "loan_asset_ids", "qr_ids"),
+        "stocktake.adjustments_applied": (
+            "lines[].line_id", "lines[].product_id", "lines[].asset_id",
+            "skipped_lines[].line_id", "skipped_lines[].product_id", "skipped_lines[].asset_id",
+        ),
+        "stock_transfer.applied": (
+            "lines[].line_id", "lines[].asset_id", "lines[].product_id",
+            "lines[].destination_product_id", "lines[].source_box_id",
+            "lines[].destination_box_id", "lines[].adjustment_ids",
+        ),
+        "stock_transfer.received": (
+            "lines[].line_id", "lines[].product_id", "lines[].destination_box_id", "lines[].adjustment_ids",
+        ),
+    }.items()
+    for path in paths
+) | frozenset(
+    (f"payment.{action}", "subject_id")
+    for action in (
+        "release_failed", "charge_failed", "followup_recovered",
+        "late_refund_due", "unexpected_additional_capture", "refund_due",
+        "refunded", "paid_offline", "waived", "canceled",
+    )
+) | frozenset(
+    (f"machine_service.{action}", "machine_id")
+    for action in ("submitted", "assigned", "started", "completed", "failed", "cancelled")
+) | frozenset(
+    (f"machine_service.{action}", "request_id")
+    for action in (
+        "submitted", "accepted", "rejected", "assigned", "started", "completed",
+        "failed", "cancelled", "collected", "manual_payment_recorded", "reprint_created",
+    )
+) | frozenset(
+    (f"machine_consumable_pool.{action}", path)
+    for action in ("reserve", "reconcile")
+    for path in ("pool_id", "request_id", "usage_entry_id", "adjustment_id")
 )

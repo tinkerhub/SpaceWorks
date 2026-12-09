@@ -79,6 +79,7 @@ describe("MachineServiceConsole", () => {
           id: 4,
           title: "Paid laser job",
           status: "completed",
+          can_record_payment: true,
           payment: { id: 41, status: "pending", amount: "14.50", currency: "usd" },
           payment_status: "none",
           payment_amount: null,
@@ -130,7 +131,7 @@ describe("MachineServiceConsole", () => {
     draft.action = { id: 4, name: "complete" };
     draft.actionValues.actual_quantity = "3";
     draft.manual = { ...draft.manual, machine_id: "11", duration_minutes: "10", quantity: "3" };
-    const machines = [{ id: 11, name: "Press", makerspace: 1, machine_type: machineType }] as unknown as Machine[];
+    const machines = [{ id: 11, name: "Press", makerspace: 1, is_active: true, machine_type: machineType }] as unknown as Machine[];
     const client = machineConsoleTestClient();
 
     render(

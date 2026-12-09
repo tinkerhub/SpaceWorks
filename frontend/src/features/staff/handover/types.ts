@@ -15,6 +15,9 @@ export type HandoverRequestItem = {
 
 export type HandoverRequest = {
   id: number;
+  assigned_box_id?: number | null;
+  assignment_capture_source?: string | null;
+  assignment_revision?: number | null;
   assigned_box_code?: string | null;
   items: HandoverRequestItem[];
 };

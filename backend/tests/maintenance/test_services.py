@@ -93,6 +93,14 @@ def test_status_conflict_retired_and_inactive_fail_without_partial_writes():
     )
     machine.refresh_from_db()
     assert machine.status == Machine.Status.IDLE
+    event = AuditLog.objects.get(action="machine.status_changed", target_id=str(machine.pk))
+    assert (event.actor_id, event.makerspace_id, event.target_type) == (
+        manager.pk, machine.makerspace_id, "machines.machine",
+    )
+    assert event.meta == {
+        "old": Machine.Status.MAINTENANCE, "new": Machine.Status.IDLE,
+        "is_active_before": True, "is_active_after": True,
+    }
 
     schedule = services.create_schedule(
         machine, actor=manager, description="One way", interval_days=7,
@@ -121,3 +129,58 @@ def test_archived_makerspace_rejects_maintenance_mutation():
     makerspace.save(update_fields=["archived_at"])
     with pytest.raises(PermissionDenied):
         services.log_maintenance(machine, actor=manager, summary="After archive")
+
+
+def test_replay_reuses_the_log_and_cannot_complete_an_occurrence_twice():
+    from uuid import uuid4
+
+    from apps.maintenance.exceptions import StaleMaintenanceOccurrence
+    from apps.payments.models import MakerspacePaymentSettings
+
+    space, manager, machine, _ = make_machine_setup("maintenance-replay")
+    MakerspacePaymentSettings.objects.create(makerspace=space, default_currency="usd")
+    due = timezone.localdate()
+    schedule = services.create_schedule(
+        machine, actor=manager, description="Scheduled service", interval_days=5, next_due=due,
+    )
+    key = uuid4()
+    payload = {
+        "actor": manager, "summary": "Completed work", "cost": Decimal("12.75"),
+        "expected_due": due, "idempotency_key": key,
+    }
+    first = services.complete_due(schedule, **payload)
+    assert services.complete_due(schedule, **payload).pk == first.pk
+    with pytest.raises(StaleMaintenanceOccurrence):
+        services.complete_due(schedule, **{**payload, "idempotency_key": uuid4()})
+    schedule.refresh_from_db()
+    assert schedule.next_due == due + timedelta(days=5)
+    assert first.cost_currency == "usd"
+    assert MaintenanceLog.objects.get().cost == Decimal("12.75")
+    assert AuditLog.objects.filter(action="maintenance.schedule_completed").count() == 1
+
+    reactive = {"actor": manager, "summary": "Repair", "idempotency_key": uuid4()}
+    assert services.log_maintenance(machine, **reactive).pk == services.log_maintenance(machine, **reactive).pk
+    assert MaintenanceLog.objects.count() == 2
+
+
+def test_schedule_events_preserve_due_dates_and_intervals():
+    _, manager, machine, _ = make_machine_setup("maintenance-schedule-audit")
+    due = timezone.localdate()
+    schedule = services.create_schedule(
+        machine, actor=manager, description="Initial work", interval_days=20, next_due=due,
+    )
+    new_due = due + timedelta(days=2)
+    services.update_schedule(
+        schedule, actor=manager, description="Sensitive description", next_due=new_due, interval_days=30,
+    )
+    services.deactivate_schedule(schedule, actor=manager)
+    created = AuditLog.objects.get(action="maintenance.schedule_created")
+    updated = AuditLog.objects.get(action="maintenance.schedule_updated")
+    deactivated = AuditLog.objects.get(action="maintenance.schedule_deactivated")
+    assert created.meta["after"]["next_due"] == due.isoformat()
+    assert updated.meta["before"] == created.meta["after"]
+    assert updated.meta["after"] == {"next_due": new_due.isoformat(), "interval_days": 30, "is_active": True}
+    assert updated.meta["description_changed"] is True
+    assert "Sensitive description" not in str(updated.meta)
+    assert deactivated.meta["before"]["is_active"] is True
+    assert deactivated.meta["after"]["is_active"] is False

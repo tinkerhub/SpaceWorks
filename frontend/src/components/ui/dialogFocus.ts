@@ -17,14 +17,32 @@ function prefersContainerFocus() {
 }
 
 export function focusFirstDialogElement(panel: HTMLElement) {
-  const target = prefersContainerFocus() ? panel : panel.querySelector<HTMLElement>(focusableSelector) ?? panel;
+  const target = prefersContainerFocus() ? panel : tabbableElements(panel)[0] ?? panel;
   target.focus();
+}
+
+function isVisible(item: HTMLElement, panel: HTMLElement) {
+  if (item.checkVisibility) return item.checkVisibility({ visibilityProperty: true });
+  const visibility = getComputedStyle(item).visibility;
+  if (visibility === "hidden" || visibility === "collapse") return false;
+  for (let node: HTMLElement | null = item; node && node !== panel; node = node.parentElement) {
+    if (getComputedStyle(node).display === "none") return false;
+  }
+  return true;
+}
+
+function tabbableElements(panel: HTMLElement) {
+  return Array.from(panel.querySelectorAll<HTMLElement>(focusableSelector)).filter((item) =>
+    item.tabIndex >= 0
+    && !item.matches(":disabled, input[type=hidden]")
+    && !item.closest("[hidden], [inert]")
+    && isVisible(item, panel)
+  );
 }
 
 export function trapDialogFocus(event: KeyboardEvent, panel: HTMLElement) {
   if (event.key !== "Tab") return;
-  const items = Array.from(panel.querySelectorAll<HTMLElement>(focusableSelector))
-    .filter((item) => !item.hasAttribute("disabled") && item.offsetParent !== null);
+  const items = tabbableElements(panel);
   if (!items.length) {
     event.preventDefault();
     panel.focus();
@@ -32,10 +50,11 @@ export function trapDialogFocus(event: KeyboardEvent, panel: HTMLElement) {
   }
   const first = items[0];
   const last = items[items.length - 1];
-  if (event.shiftKey && document.activeElement === first) {
+  const outside = !items.some((item) => item === document.activeElement);
+  if (event.shiftKey && (outside || document.activeElement === first)) {
     event.preventDefault();
     last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
+  } else if (!event.shiftKey && (outside || document.activeElement === last)) {
     event.preventDefault();
     first.focus();
   }
@@ -44,8 +63,8 @@ export function trapDialogFocus(event: KeyboardEvent, panel: HTMLElement) {
 export type DialogEntry = {
   token: symbol;
   previousFocus: HTMLElement | null;
-  getPanel: () => HTMLElement | null;
   getLayer: () => HTMLElement | null;
+  ancestors?: readonly symbol[];
 };
 
 let stack: DialogEntry[] = [];
@@ -99,8 +118,19 @@ export function getSnapshot() {
   return topToken;
 }
 
-export function pushDialog(entry: Omit<DialogEntry, "token">) {
-  const token = Symbol("dialog");
+export function pushDialog({ token = Symbol("dialog"), ...entry }: Omit<DialogEntry, "token"> & { token?: symbol }) {
+  const layer = entry.getLayer();
+  if (layer && entry.ancestors) {
+    // React mounts child effects first. Put a newly opened parent beneath any
+    // already-mounted descendants, and raise a reopened layer above its peers.
+    const descendant = Array.from(document.body.children).find((node) =>
+      stack.some((candidate) => candidate.ancestors?.includes(token) && candidate.getLayer() === node),
+    );
+    const alreadyPlaced = descendant
+      ? layer.nextElementSibling === descendant
+      : document.body.lastElementChild === layer;
+    if (!alreadyPlaced) document.body.insertBefore(layer, descendant ?? null);
+  }
   stack.push({ ...entry, token });
   recomputeTop();
   notifyListeners();

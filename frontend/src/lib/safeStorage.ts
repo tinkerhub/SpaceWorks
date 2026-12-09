@@ -9,8 +9,10 @@
 export function writeStorage(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value);
+    return true;
   } catch {
     // Storage can be unavailable in private or locked-down browser contexts.
+    return false;
   }
 }
 

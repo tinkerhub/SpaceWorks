@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { Button, Callout, Card, Chip, Skeleton, StatusChip } from "../../components/ui";
+import { Button, Callout, Card, Chip, ConfirmDialog, Skeleton, StatusChip } from "../../components/ui";
 import { ApiClientScopePicker } from "./ApiClientScopePicker";
 import { scopeOptionsForClient, type ApiClient, type ApiClientScopeOption } from "./apiClientsApi";
 import { formatDateTime } from "../../lib/format";
@@ -18,7 +18,11 @@ export function ApiClientRow({ client, scopeOptions, scopesLoading, updatePendin
   onScopesUpdate: (clientId: number, scopes: string[]) => void;
 }) {
   const [selected, setSelected] = useState<string[]>(client.scopes);
-  useEffect(() => setSelected(client.scopes), [client.scopes]);
+  const [confirmReplacement, setConfirmReplacement] = useState(false);
+  useEffect(() => {
+    setSelected(client.scopes);
+    setConfirmReplacement(false);
+  }, [client.scopes]);
   const clientScopeOptions = useMemo(
     () => scopeOptionsForClient(scopeOptions, client.client_type),
     [client.client_type, scopeOptions],
@@ -27,8 +31,11 @@ export function ApiClientRow({ client, scopeOptions, scopesLoading, updatePendin
     () => selected.filter((scope) => clientScopeOptions.some((option) => option.value === scope && option.grantable)),
     [clientScopeOptions, selected],
   );
-  const hasLegacy = client.scopes.includes("legacy:v1");
-  const changed = grantable.join("\0") !== client.scopes.join("\0");
+  const locked = client.scopes.filter((scope) => !clientScopeOptions.some((option) => option.value === scope && option.grantable));
+  const removed = client.scopes.filter((scope) => !grantable.includes(scope));
+  const changed = removed.length > 0 || grantable.some((scope) => !client.scopes.includes(scope));
+  const replacing = locked.length > 0;
+  const canSave = !scopesLoading && !updatePending && grantable.length > 0 && changed;
 
   return (
     <Card as="article" padding="none" className="divide-y divide-line">
@@ -57,9 +64,9 @@ export function ApiClientRow({ client, scopeOptions, scopesLoading, updatePendin
         <p className="mt-2 text-caption text-ink-muted">Current scopes: {client.scopes.join(", ")}</p>
       </div>
       <div className="grid gap-4 p-5">
-        {hasLegacy ? (
+        {!scopesLoading && replacing ? (
           <Callout tone="warning">
-            Legacy v1 access preserves the frozen cutover capability. Select explicit replacement scopes and save; viewing this client never changes it.
+            Your role cannot grant {locked.join(", ")}. Saving these edits requires replacing the current scope list.
           </Callout>
         ) : null}
         {scopesLoading ? <Skeleton className="h-24 w-full" /> : null}
@@ -70,15 +77,27 @@ export function ApiClientRow({ client, scopeOptions, scopesLoading, updatePendin
           <Button
             variant="secondary"
             size="sm"
-            disabled={updatePending || !grantable.length || !changed}
+            disabled={!canSave}
             loading={updatePending}
             loadingLabel="Saving…"
-            onClick={() => onScopesUpdate(client.id, grantable)}
+            onClick={() => replacing ? setConfirmReplacement(true) : onScopesUpdate(client.id, grantable)}
           >
-            Save scopes
+            {replacing ? "Replace scopes…" : "Save scopes"}
           </Button>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmReplacement && replacing && canSave}
+        tone="danger"
+        title="Replace API client scopes?"
+        message={`Remove ${removed.join(", ")}. The client will have ${grantable.join(", ")}.`}
+        confirmLabel="Replace scopes"
+        onConfirm={() => {
+          setConfirmReplacement(false);
+          if (canSave) onScopesUpdate(client.id, grantable);
+        }}
+        onCancel={() => setConfirmReplacement(false)}
+      />
     </Card>
   );
 }

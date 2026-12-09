@@ -72,14 +72,14 @@ it.each(["actor", "unmount"])("hook-level already-dispatched private URL cannot 
   expect(window.open).not.toHaveBeenCalled();
 });
 
-it("current URL resolves a plain DTO and opens the private tab", async () => {
+it("current URL resolves a plain DTO for the attachment link", async () => {
   http(() => json({ url: "https://private.test/current" }));
   const view = setup("url");
   let dto: unknown;
   await act(async () => { dto = await view.result.current.invoke("mutateAsync"); });
   expect(dto).toEqual({ url: "https://private.test/current" });
   expect(Object.keys(dto as object)).toEqual(["url"]);
-  expect(window.open).toHaveBeenCalledExactlyOnceWith("https://private.test/current", "_blank", "noopener,noreferrer");
+  expect(window.open).not.toHaveBeenCalled();
 });
 
 it("current finalize returns the unadorned document DTO and retains both invalidations", async () => {

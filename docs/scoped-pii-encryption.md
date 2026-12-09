@@ -162,6 +162,17 @@ python manage.py reindex_scoped_pii --makerspace "$MAKERSPACE_ID" \
   --model hardware_requests.HardwareRequest --verify-only
 ```
 
+Mutating backfill and reindex batches write `pii.backfill_batch` and `pii.reindex_batch`
+in the same transaction as that batch. Audit metadata records the model, row counts and
+checkpoint without field values. Supply `--actor-id` with an active superuser ID to attribute
+the run. Verification exits with an error for missing keys or corrupt envelopes. Resolve
+the key or broker issue before using a checkpoint as evidence of successful verification.
+
+Legacy event feedback answers and certificate names live in immutable snapshots. Any
+remaining plaintext there requires a dedicated storage-only migration that preserves
+the logical values and immutability guarantees. Check those snapshots before disabling
+dual reads.
+
 ## Fenced decrypt rollback and schema reversal
 
 Rollback is global. Keep the global and every makerspace fence closed from the

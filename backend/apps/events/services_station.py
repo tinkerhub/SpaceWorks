@@ -73,6 +73,7 @@ def rotate(event, *, actor):
     credential = EventCheckInStationCredential.objects.select_for_update().filter(
         event=locked
     ).first()
+    before = {"version": credential.version, "is_enabled": credential.is_enabled} if credential else None
     version = credential.version + 1 if credential else 1
     pin = f"{secrets.randbelow(100_000_000):08d}"
     while credential is not None and check_password(
@@ -113,7 +114,8 @@ def rotate(event, *, actor):
         actor,
         "event.station_pin_rotated",
         locked,
-        {"event_id": locked.pk, "station_version": credential.version},
+        {"event_id": locked.pk, "station_version": credential.version,
+         "before": before, "after": {"version": credential.version, "is_enabled": True}},
     )
     return credential, pin
 
@@ -162,8 +164,8 @@ def disable(event, *, actor):
     credential = EventCheckInStationCredential.objects.select_for_update().filter(
         event=locked
     ).first()
-    if credential is None:
-        return None
+    if credential is None or not credential.is_enabled:
+        return credential
     credential.is_enabled = False
     credential.disabled_at = timezone.now()
     credential.save(update_fields=["is_enabled", "disabled_at", "updated_at"])
@@ -172,7 +174,11 @@ def disable(event, *, actor):
         actor,
         "event.station_disabled",
         locked,
-        {"event_id": locked.pk, "station_version": credential.version},
+        {
+            "event_id": locked.pk, "station_version": credential.version,
+            "before": {"is_enabled": True, "disabled_at": None},
+            "after": {"is_enabled": False, "disabled_at": credential.disabled_at.isoformat()},
+        },
     )
     return credential
 
@@ -267,6 +273,10 @@ def resolve_session(public_token, cookie_value):
         or timezone.now() > expires_at
     ):
         raise PermissionDenied("Invalid station session.")
+    from apps.events.station_revocation import session_revoked
+
+    if session_revoked(credential.event, session_id, credential.version):
+        raise PermissionDenied(STATION_REFUSAL)
     require_feature(credential.event.makerspace, "events.offline_checkin")
     return credential.event, credential, session_id
 

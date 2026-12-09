@@ -25,22 +25,29 @@ type StocktakeLine = {
   notes: string;
 };
 export type StocktakeDetail = StocktakeRow & { lines: StocktakeLine[] };
-type ProductOption = { id: number; name: string; tracking_mode: string };
+type ProductOption = { id: number; name: string; tracking_mode: string; box?: number | null };
 export type ContainerOption = { id: number; label: string; location?: string };
-type AssetOption = { id: number; asset_tag: string; serial_number: string; status: string };
+type AssetOption = { id: number; asset_tag: string; status: string; box?: number | null };
 type StocktakeScanResult = {
   type: "box" | "asset" | "product";
-  container_id?: number;
+  container_id?: number | null;
   asset_id?: number;
   product_id?: number;
   label?: string;
   asset_tag?: string;
   name?: string;
+  product?: string;
+  status?: string;
+  tracking_mode?: string;
 };
 
 const CONDITIONS = ["available", "damaged", "lost", "unknown"];
+const COUNTABLE_ASSET_STATUSES = ["available", "damaged", "lost"];
 const LINE_COLUMNS = ["Item", "Container", "Expected", "Counted", "Variance", "Condition", "Notes"];
 const sentence = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+function withScan<T extends { id: number }>(results: T[] = [], scan: T | null): T[] {
+  return scan ? [scan, ...results.filter(({ id }) => id !== scan.id)] : results;
+}
 
 // The count step is what moves a stocktake forward and produces the variance the Apply
 // step adjusts on - without it a stocktake has zero lines and Apply is a no-op. Records
@@ -57,22 +64,31 @@ export function CountSection({ makerspace, stocktakeId }: { makerspace: Makerspa
   const [notes, setNotes] = useState("");
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState<{ text: string; ok: boolean } | null>(null);
+  const [scannedProduct, setScannedProduct] = useState<ProductOption | null>(null);
+  const [scannedAsset, setScannedAsset] = useState<AssetOption | null>(null);
+  const [scannedContainer, setScannedContainer] = useState<ContainerOption | null>(null);
   // Counting happens at the shelf, often on a phone: below sm each recorded line is a card.
   const phone = useMediaQuery("(max-width: 639.98px)");
   const detail = useStaffGet<StocktakeDetail>(["stocktake-detail", stocktakeId], `/admin/stocktakes/${stocktakeId}`);
+  const sessionContainer = detail.data?.container;
+  const lineContainer = sessionContainer ?? (Number(containerId) || null);
   const products = useStaffGet<{ results: ProductOption[] }>(["inventory-all", makerspace.id], `/admin/makerspace/${makerspace.id}/inventory?page_size=1000`);
   const containers = useStaffGet<{ results: ContainerOption[] }>(["stocktake-containers", makerspace.id], `/admin/makerspace/${makerspace.id}/containers?page_size=1000`);
   const assets = useStaffGet<{ results: AssetOption[] }>(["stocktake-assets", productId], productId ? `/admin/inventory/${productId}/assets?page_size=1000` : "", Boolean(productId));
-  const productName = (id: number | null) => products.data?.results.find((product) => product.id === id)?.name ?? (id ? `#${id}` : "-");
-  const assetName = (id: number | null) => assets.data?.results.find((asset) => asset.id === id)?.asset_tag ?? (id ? `Asset #${id}` : "-");
-  const containerName = (id: number | null) => containers.data?.results.find((container) => container.id === id)?.label ?? (id ? `Container #${id}` : "-");
+  const productRows = withScan(products.data?.results, scannedProduct);
+  const listedAsset = assets.data?.results.find(({ id }) => id === scannedAsset?.id);
+  const assetRows = withScan(assets.data?.results, scannedProduct?.id === Number(productId) && !listedAsset ? scannedAsset : null);
+  const containerRows = withScan(containers.data?.results, scannedContainer);
+  const productName = (id: number | null) => productRows.find((product) => product.id === id)?.name ?? (id ? `#${id}` : "-");
+  const assetName = (id: number | null) => assetRows.find((asset) => asset.id === id)?.asset_tag ?? (id ? `Asset #${id}` : "-");
+  const containerName = (id: number | null) => containerRows.find((container) => container.id === id)?.label ?? (id ? `Container #${id}` : "-");
 
   const record = useMutation({
     mutationFn: () => {
       const payload = {
         ...(mode === "asset" ? { asset_id: Number(assetId) } : { product_id: Number(productId) }),
-        ...(containerId ? { container_id: Number(containerId) } : {}),
-        counted_quantity: Number(counted) || 0,
+        ...(lineContainer !== null ? { container_id: lineContainer } : {}),
+        counted_quantity: Number(counted),
         condition,
         notes,
       };
@@ -99,17 +115,37 @@ export function CountSection({ makerspace, stocktakeId }: { makerspace: Makerspa
       });
       let message = `Scanned ${result.asset_tag || result.name || result.label || payload}`;
       if (result.type === "asset" && result.asset_id && result.product_id) {
+        if (!result.status || !COUNTABLE_ASSET_STATUSES.includes(result.status)) {
+          throw new Error("Only available, damaged, or lost assets can be counted.");
+        }
+        if (lineContainer !== null && result.container_id !== undefined && result.container_id !== lineContainer) {
+          throw new Error("This asset is outside the selected container.");
+        }
+        setScannedProduct({ id: result.product_id, name: result.product || `#${result.product_id}`, tracking_mode: "individual" });
+        setScannedAsset({ id: result.asset_id, asset_tag: result.asset_tag || `Asset #${result.asset_id}`,
+          status: result.status, box: result.container_id });
         setMode("asset");
         setProductId(String(result.product_id));
         setAssetId(String(result.asset_id));
       } else if (result.type === "product" && result.product_id) {
-        const product = await staffRequest<ProductOption>(`/admin/inventory/${result.product_id}`);
+        const product = result.tracking_mode && result.container_id !== undefined
+          ? { id: result.product_id, name: result.name || `#${result.product_id}`, tracking_mode: result.tracking_mode, box: result.container_id }
+          : await staffRequest<ProductOption>(`/admin/inventory/${result.product_id}`);
         const individual = product.tracking_mode === "individual";
+        if (!individual && lineContainer !== null && product.box !== lineContainer) {
+          throw new Error("This item is outside the selected container.");
+        }
         setMode(individual ? "asset" : "product");
+        setScannedProduct(product);
+        setScannedAsset(null);
         setProductId(String(result.product_id));
         setAssetId("");
         if (individual) message = `${product.name} is tracked by unit. Scan or select an actual asset to record its count.`;
       } else if (result.type === "box" && result.container_id) {
+        if (sessionContainer && result.container_id !== sessionContainer) {
+          throw new Error("This container is outside the stocktake scope.");
+        }
+        setScannedContainer({ id: result.container_id, label: result.label || `Container #${result.container_id}` });
         setContainerId(String(result.container_id));
       }
       setScanNote({ text: message, ok: true });
@@ -119,12 +155,26 @@ export function CountSection({ makerspace, stocktakeId }: { makerspace: Makerspa
     setScanning(false);
   };
   const lines = detail.data?.lines ?? [];
-  const canSave = mode === "asset" ? Boolean(assetId) : Boolean(productId);
+  const productOptions = productRows.filter((product) => mode === "asset"
+    ? product.tracking_mode === "individual"
+    : product.tracking_mode === "quantity" && (lineContainer === null || product.box === lineContainer));
+  const assetOptions = assetRows.filter((asset) => COUNTABLE_ASSET_STATUSES.includes(asset.status)
+    // A legacy scan omits the box. Its scoped count endpoint validates container membership.
+    && (lineContainer === null || asset.box === lineContainer || (asset === scannedAsset && asset.box === undefined)));
+  const count = Number(counted);
+  const validCount = counted.trim() !== "" && Number.isInteger(count) && count >= 0 && count <= (mode === "asset" ? 1 : 1_000_000);
+  const selected = mode === "asset" ? assetOptions.some((asset) => asset.id === Number(assetId))
+    : productOptions.some((product) => product.id === Number(productId));
+  const canSave = Boolean(detail.data) && validCount && selected;
   const containerField = (
     <Field label="Line container">
-      <Dropdown value={containerId} onChange={(event) => setContainerId(event.target.value)}>
-        <option value="">No container</option>
-        {containers.data?.results.map((container) => <option key={container.id} value={container.id}>{container.label}</option>)}
+      <Dropdown value={lineContainer === null ? "" : String(lineContainer)} disabled={Boolean(sessionContainer)} onChange={(event) => setContainerId(event.target.value)}>
+        {sessionContainer ? <option value={sessionContainer}>{containerName(sessionContainer)}</option> : (
+          <>
+            <option value="">No container</option>
+            {containerRows.map((container) => <option key={container.id} value={container.id}>{container.label}</option>)}
+          </>
+        )}
       </Dropdown>
     </Field>
   );
@@ -140,21 +190,21 @@ export function CountSection({ makerspace, stocktakeId }: { makerspace: Makerspa
         />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={mode === "asset" ? "Product for asset" : "Product"}>
-            <Dropdown value={productId} disabled={products.isLoading} onChange={(event) => { setProductId(event.target.value); setAssetId(""); }}>
+            <Dropdown value={productId} disabled={products.isLoading && !scannedProduct} onChange={(event) => { setProductId(event.target.value); setAssetId(""); }}>
               <option value="">Select product</option>
-              {products.data?.results.filter((product) => mode === "asset" || product.tracking_mode === "quantity").map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+              {productOptions.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
             </Dropdown>
           </Field>
           {mode === "asset" ? (
             <Field label="Asset">
-              <Dropdown value={assetId} disabled={!productId || assets.isLoading} onChange={(event) => setAssetId(event.target.value)}>
+              <Dropdown value={assetId} disabled={!productId || (assets.isLoading && !assetOptions.length)} onChange={(event) => setAssetId(event.target.value)}>
                 <option value="">Select asset</option>
-                {assets.data?.results.map((asset) => <option key={asset.id} value={asset.id}>{asset.asset_tag} ({asset.status})</option>)}
+                {assetOptions.map((asset) => <option key={asset.id} value={asset.id}>{asset.asset_tag} ({asset.status})</option>)}
               </Dropdown>
             </Field>
           ) : containerField}
-          <Field label="Counted">
-            <Input type="number" min="0" inputMode="numeric" value={counted} onChange={(event) => setCounted(event.target.value)} />
+          <Field label="Counted" helperText={mode === "asset" ? "Enter 0 if missing or 1 if counted." : undefined}>
+            <Input type="number" min="0" max={mode === "asset" ? 1 : 1_000_000} inputMode="numeric" value={counted} onChange={(event) => setCounted(event.target.value)} />
           </Field>
           <Field label="Condition">
             <Dropdown value={condition} onChange={(event) => setCondition(event.target.value)}>

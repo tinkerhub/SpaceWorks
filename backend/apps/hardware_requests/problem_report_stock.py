@@ -10,8 +10,9 @@ not keep are released back to available.
 
 from apps.hardware_requests.models import PublicProblemReport
 from apps.hardware_requests.workflow_errors import ReturnValidationError
+from apps.hardware_requests.stock_audit import product_snapshot
 from apps.inventory import availability
-from apps.inventory.models import InventoryAsset, InventoryProduct, TrackingMode
+from apps.inventory.models import InventoryAsset, TrackingMode
 
 Outcome = PublicProblemReport.Outcome
 ASSET_STATUS_OUTCOMES = {
@@ -19,7 +20,6 @@ ASSET_STATUS_OUTCOMES = {
     Outcome.MISSING: InventoryAsset.Status.LOST,
     Outcome.NEEDS_FIX: InventoryAsset.Status.MAINTENANCE,
 }
-_QUARANTINE_SETTLEMENT = {Outcome.DAMAGED: "damaged", Outcome.MISSING: "lost"}
 
 
 def settle_report_stock(actor, report, outcome, items, triaged):
@@ -28,6 +28,8 @@ def settle_report_stock(actor, report, outcome, items, triaged):
     `items` are the request's locked lines, `triaged` maps item pk -> triaged quantity
     (empty for no_issue). Locks: all loan assets first, then products in pk order.
     """
+    # The inventory service owns the attribution check for counted stock, including
+    # deployments that historically allowed untriaged units to move off the shelf.
     assets = _locked_loan_assets(report)
     movements = []
     for item in sorted(items, key=lambda line: (line.product_id, line.pk)):
@@ -35,11 +37,24 @@ def settle_report_stock(actor, report, outcome, items, triaged):
         quarantined = item.needs_fix_quantity
         if not quantity and not quarantined:
             continue
+        asset_changes = []
         if item.product.tracking_mode == TrackingMode.INDIVIDUAL:
-            from_shelf, from_available, released = _settle_assets(item, outcome, quantity, quarantined, assets)
+            before = product_snapshot(report.makerspace_id, [item.product_id], lock=True)[item.product_id]
+            from_shelf, from_available, released, asset_changes = _settle_assets(
+                item, outcome, quantity, quarantined, assets,
+            )
+            movement = {
+                "from_quarantine": from_shelf, "from_available": from_available,
+                "released_to_available": released, "before": before,
+                "after": product_snapshot(report.makerspace_id, [item.product_id])[item.product_id],
+            }
         else:
-            from_shelf, from_available, released = _settle_quantity(
-                actor, report, item, outcome, quantity, quarantined
+            # Staff may already have repaired or scrapped shelf units; never settle more than is there.
+            # A quarantined report's units were on the shelf; any staff already moved off it are
+            # settled. Only a legacy report (returned straight to available) debits available --
+            # otherwise one broken tool would also take a healthy unit with it.
+            movement = availability.settle_report_quantity(
+                item, report, outcome=outcome, quantity=quantity, actor=actor,
             )
         _update_line(item, outcome, quantity)
         movements.append(
@@ -47,9 +62,8 @@ def settle_report_stock(actor, report, outcome, items, triaged):
                 "item_id": item.pk,
                 "product_id": item.product_id,
                 "triaged": quantity,
-                "from_quarantine": from_shelf,
-                "from_available": from_available,
-                "released_to_available": released,
+                **movement,
+                "assets": asset_changes,
             }
         )
     return movements
@@ -70,32 +84,6 @@ def _locked_loan_assets(report):
     )
 
 
-def _settle_quantity(actor, report, item, outcome, quantity, quarantined):
-    product = InventoryProduct.objects.select_for_update().get(pk=item.product_id)
-    # Staff may already have repaired or scrapped shelf units; never settle more than is there.
-    held = min(quarantined, product.needs_fix_quantity)
-    from_shelf = min(quantity, held)
-    # A quarantined report's units were on the shelf; any staff already moved off it are
-    # settled. Only a legacy report (returned straight to available) debits available --
-    # otherwise one broken tool would also take a healthy unit with it.
-    from_available = 0 if quarantined else quantity - from_shelf
-    released = held - from_shelf
-    bucket = _QUARANTINE_SETTLEMENT.get(outcome)
-    settlement = {"release": released}
-    if bucket:
-        settlement[bucket] = from_shelf
-    availability.settle_quarantine(product, **settlement)
-    if from_available:
-        availability.move_available_to_triage_bucket(
-            product,
-            from_available,
-            outcome=outcome,
-            reason=f"Public problem report #{report.pk}: {outcome}",
-            actor=actor,
-        )
-    return from_shelf, from_available, released
-
-
 def _settle_assets(item, outcome, quantity, quarantined, assets):
     product_assets = [asset for asset in assets if asset.product_id == item.product_id]
     on_shelf = [a for a in product_assets if a.status == InventoryAsset.Status.MAINTENANCE][:quarantined]
@@ -113,13 +101,18 @@ def _settle_assets(item, outcome, quantity, quarantined, assets):
     if len(chosen) != quantity and not quarantined:
         raise ReturnValidationError("Triage quantity exceeds returned assets for this item.")
     target = ASSET_STATUS_OUTCOMES.get(outcome)
-    for asset in chosen:
-        availability.move_asset_status(asset, target)
     released = [asset for asset in on_shelf if asset not in chosen]
-    for asset in released:
-        availability.move_asset_status(asset, InventoryAsset.Status.AVAILABLE)
+    movements = []
+    for asset, status in (
+        [(asset, target) for asset in chosen]
+        + [(asset, InventoryAsset.Status.AVAILABLE) for asset in released]
+    ):
+        before = asset.status
+        updated = availability.move_asset_status(asset, status)
+        if before != updated.status:
+            movements.append({"asset_id": asset.pk, "before": before, "after": updated.status})
     from_shelf = sum(1 for asset in chosen if asset in on_shelf)
-    return from_shelf, len(chosen) - from_shelf, len(released)
+    return from_shelf, len(chosen) - from_shelf, len(released), movements
 
 
 def _update_line(item, outcome, quantity):

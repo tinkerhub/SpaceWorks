@@ -14,7 +14,6 @@ from apps.machines.models import (
     MachineConsumablePool,
     MachineServiceRequest,
     MachineType,
-    MachineUsageEntry,
 )
 from apps.machines.printer_capabilities import is_printer_type, validate_pool
 
@@ -128,9 +127,9 @@ def reconcile_request(service_request, actor, *, actual_grams, reason=""):
         return request
     actual = _grams(actual_grams, "actual_grams")
     pool = _locked_pool(request.run_consumable_pool)
-    delta = request.reserved_grams - actual
-    if delta:
-        _apply(pool, actor, kind=MachineConsumableAdjustment.Kind.RECONCILE, delta=delta, service_request=request, reason=reason)
+    from apps.machines.service_metering import settle_pool
+
+    settle_pool(pool, actor, request, reserved=request.reserved_grams, actual=actual, unit=MeteringUnit.WEIGHT, reason=reason)
     request.actual_consumed_grams = actual
     request.reserved_grams = Decimal("0")
     request.save(update_fields=["actual_consumed_grams", "reserved_grams", "updated_at"])
@@ -142,6 +141,8 @@ def correct_pool(pool, actor, *, quantity_delta, reason):
     if not str(reason).strip():
         raise ValidationError({"reason": "A correction reason is required."})
     locked = _locked_pool(pool)
+    if not locked.is_active:
+        raise ValidationError({"consumable_pool": "Consumable pool is retired."})
     signed = _signed_grams(quantity_delta, "quantity_delta")
     delta = abs(signed)
     if signed < 0:
@@ -182,65 +183,21 @@ def retire_pool(pool, actor, *, reason):
     if not str(reason).strip():
         raise ValidationError({"reason": "A retirement reason is required."})
     locked = _locked_pool(pool)
-    if not locked.is_active:
+    before, was_active = locked.remaining_grams, locked.is_active
+    if not was_active and not before:
         return locked
-    if locked.remaining_grams:
+    if before:
         _apply(locked, actor, kind=MachineConsumableAdjustment.Kind.RETIRE, delta=-locked.remaining_grams, reason=reason)
     locked.is_active = False
     locked.save(update_fields=["is_active", "updated_at"])
-    _audit(actor, "machine_consumable_pool.retired", locked, pool_id=locked.pk)
+    _audit(actor, "machine_consumable_pool.retired", locked, pool_id=locked.pk,
+           is_active_before=was_active, is_active_after=False, pool_unit=locked.unit,
+           remaining_before=str(before), remaining_after=str(locked.remaining_grams))
     return locked
 
 
-@transaction.atomic
-def log_typed_manual_usage(machine, actor, *, duration_minutes, outcome, percent_complete, reason="", grams=0, quantity=None, metering_unit=None, pool=None, service_request=None, note="", price=None):
-    machine = Machine.objects.select_for_update(of=("self",)).select_related("makerspace").get(pk=machine.pk)
-    if not machine.is_active:
-        raise ValidationError("Machine is retired.")
-    if outcome not in {"success", "failed"}:
-        raise ValidationError({"outcome": "Outcome must be success or failed."})
-    if not isinstance(duration_minutes, int) or duration_minutes < 0:
-        raise ValidationError({"duration_minutes": "Duration must be a non-negative whole number."})
-    if not isinstance(percent_complete, int) or not 0 <= percent_complete <= 100:
-        raise ValidationError({"percent_complete": "Percent must be between 0 and 100."})
-    if outcome == "failed" and not str(reason).strip():
-        raise ValidationError({"reason": "A failure reason is required."})
-    grams = _grams(grams, "grams")
-    quantity = grams if quantity is None else _grams(quantity, "quantity")
-    if pool is not None:
-        pool = _locked_pool(pool)
-        if not pool_serves_machine(pool, machine):
-            raise ValidationError({"consumable_pool": "Consumable pool is incompatible with this machine."})
-        _validate_pool(machine, pool)
-    if service_request is not None:
-        service_request = MachineServiceRequest.objects.select_for_update().get(pk=service_request.pk)
-        if service_request.makerspace_id != machine.makerspace_id:
-            raise ValidationError({"service_request": "Service request must belong to this makerspace."})
-    usage_unit = metering_unit or (metering_unit_for_pool(pool.unit) if pool else None) or effective_metering_unit(machine.machine_type, machine.makerspace_id)
-    if usage_unit not in MeteringUnit.values:
-        raise ValidationError({"metering_unit": "Unsupported metering unit."})
-    if pool is not None and metering_unit_for_pool(pool.unit) != usage_unit:
-        raise ValidationError({"metering_unit": "Consumable pool unit is incompatible with this metering unit."})
-    if quantity and pool is None and (usage_unit == MeteringUnit.MINUTES or usage_unit != effective_metering_unit(machine.machine_type, machine.makerspace_id)):
-        raise ValidationError({"consumable_pool": "A consumable pool is required when quantity is recorded."})
-    entry = MachineUsageEntry.objects.create(
-        machine=machine, hours=(Decimal(duration_minutes) * Decimal(percent_complete) / Decimal("6000")).quantize(Decimal("0.01")),
-        source=MachineUsageEntry.Source.TYPED_MANUAL, service_request=service_request, consumable_pool=pool,
-        duration_minutes=duration_minutes, outcome=outcome, percent_complete=percent_complete,
-        reason=str(reason).strip(), consumed_grams=grams, note=str(note).strip(), logged_by=actor,
-        metering_unit=usage_unit, consumed_quantity=quantity, price=price,
-    )
-    if quantity and pool is not None:
-        _apply(pool, actor, kind=MachineConsumableAdjustment.Kind.MANUAL, delta=-quantity, usage_entry=entry, service_request=service_request, reason=reason, metering_unit=usage_unit)
-    audit.record(
-        actor, "machine.typed_usage_logged", makerspace=machine.makerspace, target=entry,
-        meta={"machine_id": machine.pk, "usage_entry_id": entry.pk, "duration_minutes": duration_minutes,
-              "outcome": outcome, "grams": str(grams), "quantity": str(quantity), "metering_unit": usage_unit, "price": None if price is None else str(price)},
-    )
-    return entry
-
-from apps.machines.metering import MeteringUnit, metering_unit_for_pool
-from apps.machines.type_settings import effective_metering_unit, type_pool_unit
+from apps.machines.metering import MeteringUnit
+from apps.machines.type_settings import type_pool_unit
 from apps.machines.service_metering import _apply as _metered_apply
 from apps.machines.service_metering import reconcile_request as _metered_reconcile
 from apps.machines.service_metering import reserve_for_request as _metered_reserve
@@ -253,10 +210,12 @@ def _apply(*args, **kwargs):
     return _metered_apply(*args, **kwargs)
 
 
+@transaction.atomic
 def reserve_for_request(service_request, actor, *, pool, planned_grams=None, planned_quantity=None, machine):
     return _metered_reserve(_legacy_reserve_for_request, service_request, actor, pool=pool, planned_grams=planned_grams, planned_quantity=planned_quantity, machine=machine)
 
 
+@transaction.atomic
 def reconcile_request(service_request, actor, *, actual_grams=None, actual_quantity=None, reason=""):
     return _metered_reconcile(_legacy_reconcile_request, service_request, actor, actual_grams=actual_grams, actual_quantity=actual_quantity, reason=reason)
 _legacy_create_pool = create_pool
@@ -283,3 +242,7 @@ def create_pool(makerspace, actor, *, material, initial_grams=None, quantity=Non
         pool.unit = unit
         pool.save(update_fields=["unit", "updated_at"])
     return pool
+
+
+# Retain the public typed-usage service import after splitting the pool ledger.
+from apps.machines.service_manual_usage import log_typed_manual_usage  # noqa: F401, E402

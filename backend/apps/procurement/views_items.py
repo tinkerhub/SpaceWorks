@@ -3,7 +3,7 @@ from apps.object_storage_lifecycle import storage_lifecycle
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import generics
+from rest_framework import generics, serializers
 from rest_framework.exceptions import PermissionDenied
 
 from apps.admin_api.permissions import IsActiveStaff
@@ -13,6 +13,9 @@ from apps.makerspaces.models import Makerspace
 from apps.procurement.serializers import ToBuyItemSerializer
 from apps.procurement import access
 from apps.procurement.models import ToBuyItem
+from apps.procurement.lifecycle import (
+    has_keyed_inventory_receipt, purchase_snapshot, validate_purchase_change, validate_purchase_deletion,
+)
 from apps.procurement.services import stamp_status_change
 from apps.procurement.views_common import (
     KIND_PARAM,
@@ -23,6 +26,21 @@ from apps.procurement.views_common import (
     list_limit,
     receipt_queryset_related,
 )
+
+
+STRICT_LIFECYCLE_PARAM = OpenApiParameter(
+    "strict_lifecycle", OpenApiTypes.BOOL, OpenApiParameter.QUERY,
+    description="Require sequential purchase states and retain received purchases.",
+)
+
+
+def _strict_lifecycle(request):
+    try:
+        return serializers.BooleanField().run_validation(
+            request.query_params.get("strict_lifecycle", "false"),
+        )
+    except serializers.ValidationError as exc:
+        raise serializers.ValidationError({"strict_lifecycle": exc.detail}) from exc
 
 
 @extend_schema(tags=["Procurement"])
@@ -47,7 +65,7 @@ class ToBuyListCreateView(generics.ListCreateAPIView):
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
 
-    @extend_schema(summary="Add a to-buy item", parameters=[KIND_PARAM], responses={201: ToBuyItemSerializer, **PROCUREMENT_ERROR_RESPONSES})
+    @extend_schema(summary="Add a to-buy item", parameters=[KIND_PARAM, STRICT_LIFECYCLE_PARAM], responses={201: ToBuyItemSerializer, **PROCUREMENT_ERROR_RESPONSES})
     def post(self, request, *args, **kwargs):
         return super().post(request, *args, **kwargs)
 
@@ -70,6 +88,8 @@ class ToBuyListCreateView(generics.ListCreateAPIView):
             kind,
             machine_type,
         )
+        if _strict_lifecycle(self.request):
+            validate_purchase_change(None, serializer.validated_data)
         item = serializer.save(
             makerspace=makerspace,
             kind=kind,
@@ -81,6 +101,7 @@ class ToBuyListCreateView(generics.ListCreateAPIView):
             "procurement.item_added",
             makerspace=makerspace,
             target=item,
+            meta={"after": purchase_snapshot(item)},
         )
 
 
@@ -123,11 +144,11 @@ class ToBuyDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
 
-    @extend_schema(summary="Update a to-buy item", request=ToBuyItemSerializer, responses={200: ToBuyItemSerializer, **PROCUREMENT_ERROR_RESPONSES})
+    @extend_schema(summary="Update a to-buy item", parameters=[STRICT_LIFECYCLE_PARAM], request=ToBuyItemSerializer, responses={200: ToBuyItemSerializer, **PROCUREMENT_ERROR_RESPONSES})
     def patch(self, request, *args, **kwargs):
         return super().patch(request, *args, **kwargs)
 
-    @extend_schema(summary="Delete a to-buy item", responses={204: None, **PROCUREMENT_ERROR_RESPONSES})
+    @extend_schema(summary="Delete a to-buy item", parameters=[STRICT_LIFECYCLE_PARAM], responses={204: None, **PROCUREMENT_ERROR_RESPONSES})
     def delete(self, request, *args, **kwargs):
         return super().delete(request, *args, **kwargs)
 
@@ -154,25 +175,35 @@ class ToBuyDetailView(generics.RetrieveUpdateDestroyAPIView):
             machine_type,
         )
         access.validate_machine_type_provenance(serializer.instance, machine_type)
-        previous_status = serializer.instance.status
+        if _strict_lifecycle(self.request) or has_keyed_inventory_receipt(serializer.instance):
+            validate_purchase_change(serializer.instance, serializer.validated_data)
+        before = purchase_snapshot(serializer.instance)
         item = serializer.save()
-        stamp_status_change(item, self.request.user, previous_status)
+        stamp_status_change(item, self.request.user, before["status"])
         audit.record(
             self.request.user,
             "procurement.item_updated",
             makerspace=item.makerspace,
             target=item,
+            meta={"before": before, "after": purchase_snapshot(item)},
         )
 
     def perform_destroy(self, instance):
         with storage_lifecycle(instance.makerspace_id) as guard:
             with transaction.atomic():
+                makerspace = require_module_locked(instance.makerspace_id, MODULE_KEY, no_key=True)
+                instance = get_object_or_404(access.scope_items(
+                    ToBuyItem.objects.select_for_update(), self.request.user, makerspace.pk,
+                ), pk=instance.pk)
                 self._assert_can_manage(instance)
+                if _strict_lifecycle(self.request) or has_keyed_inventory_receipt(instance):
+                    validate_purchase_deletion(instance)
                 audit.record(
                     self.request.user,
                     "procurement.item_removed",
                     makerspace=instance.makerspace,
                     target=instance,
+                    meta={"before": purchase_snapshot(instance)},
                 )
                 guard.verify()
                 instance._storage_guard = guard

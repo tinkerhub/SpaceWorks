@@ -34,6 +34,8 @@ type EmailLogEntry = {
   status: Exclude<EmailLogStatus, "">;
   error: string;
   attempts: number;
+  retryable?: boolean;
+  retry_block_reason?: string | null;
   created_at: string;
   sent_at: string | null;
 };
@@ -143,10 +145,12 @@ export function EmailLogPanel({ makerspace }: { makerspace: Makerspace }) {
                     {log.status === "failed" ? truncate(log.error) : ""}
                   </TD>
                   <TD className="whitespace-nowrap text-right">
-                    {log.status === "failed" || log.status === "sending" ? (
+                    {(log.retryable ?? (log.status === "failed" || log.status === "sending")) ? (
                       <Button size="sm" variant="secondary" disabled={retry.isPending} onClick={() => retry.mutate(log.id)}>
                         Retry
                       </Button>
+                    ) : log.retry_block_reason ? (
+                      <span className="block max-w-56 whitespace-normal text-caption text-ink-muted">{log.retry_block_reason}</span>
                     ) : null}
                   </TD>
                 </TR>

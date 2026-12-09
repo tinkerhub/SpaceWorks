@@ -3,9 +3,11 @@ from django.contrib.admin.helpers import ACTION_CHECKBOX_NAME
 from django.test import Client
 from django.urls import reverse
 from rest_framework.test import APIClient
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 
 from apps.accounts.models import User
 from apps.accounts.services_password_reset import GENERIC_CONFIRM_ERROR
+from apps.accounts.tokens import SpaceWorksRefreshToken
 from tests.accounts.password_reset_helpers import issue_otp
 from tests.return_helpers import authenticated_client, make_member, make_space, make_user
 
@@ -53,6 +55,26 @@ def test_change_password_invalidates_an_issued_otp(monkeypatch):
 
     assert response.status_code == 200
     assert_invalidated(user, code)
+
+
+def test_password_change_and_refresh_revocation_roll_back_together_on_audit_failure(monkeypatch):
+    old_password = "Starting-password-419!"
+    user = User.objects.create_user(username="password-audit-rollback", password=old_password)
+    refresh = SpaceWorksRefreshToken.for_user(user)
+
+    def fail_audit(*_args, **_kwargs):
+        raise RuntimeError("audit write failed")
+
+    monkeypatch.setattr("apps.accounts.views_password.audit.record", fail_audit)
+    with pytest.raises(RuntimeError, match="audit write failed"):
+        authenticated_client(user).post(
+            reverse("auth-change-password"),
+            {"current_password": old_password, "new_password": "Changed-password-552!"},
+            format="json",
+        )
+    user.refresh_from_db()
+    assert user.check_password(old_password)
+    assert not BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists()
 
 
 def test_django_admin_reset_action_invalidates_an_issued_otp(monkeypatch):

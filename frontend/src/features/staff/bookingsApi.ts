@@ -117,11 +117,12 @@ export function useSpaceBookings(spaceId: number, filters: BookingFilters, page 
   });
 }
 
-function useSpaceInvalidation(makerspaceId: number, spaceId?: number) {
+function useSpaceInvalidation(makerspaceId: number, spaceId?: number, { bookingRules = true } = {}) {
   const queryClient = useQueryClient();
   return async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: bookingKeys.spaces(makerspaceId) }),
+      ...(bookingRules ? [queryClient.invalidateQueries({ queryKey: ["booking-rule-spaces", makerspaceId] })] : []),
       queryClient.invalidateQueries({ queryKey: ["public-spaces"] }),
       queryClient.invalidateQueries({ queryKey: ["operations-report"] }),
       // Approving raises a booking's charge and cancelling (or closing on deactivation)
@@ -220,24 +221,17 @@ export function useBookingRules(spaceId: number, enabled = true) {
 
 export function useUpdateApprovalMode(makerspaceId: number, spaceId: number) {
   const invalidate = useSpaceInvalidation(makerspaceId, spaceId);
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (approvalMode: ApprovalMode) => staffRequest<{ approval_mode: ApprovalMode }>(
       staffPath(SPACE_RULES_PATH, { id: spaceId }),
       { method: "PATCH", body: JSON.stringify({ approval_mode: approvalMode }) },
     ),
-    onSuccess: async () => {
-      await Promise.all([
-        invalidate(),
-        // The Booking rules settings page lists the same value.
-        queryClient.invalidateQueries({ queryKey: ["booking-rule-spaces", makerspaceId] }),
-      ]);
-    },
+    onSuccess: invalidate,
   });
 }
 
 export function useBookingAction(makerspaceId: number, spaceId: number) {
-  const invalidate = useSpaceInvalidation(makerspaceId, spaceId);
+  const invalidate = useSpaceInvalidation(makerspaceId, spaceId, { bookingRules: false });
   return useMutation({
     mutationFn: ({ bookingId, action }: { bookingId: number; action: BookingAction }) => staffRequest<Booking>(
       staffPath(ACTION_PATHS[action], { id: bookingId }),

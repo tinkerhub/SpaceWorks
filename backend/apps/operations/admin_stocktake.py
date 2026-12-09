@@ -1,5 +1,7 @@
 """Stocktake sessions in /control/: lifecycle via actions, counts via a gated custom view."""
 
+from functools import partial
+
 from django.contrib import admin
 from django.contrib import messages
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -87,7 +89,11 @@ class StocktakeSessionAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
 
     @admin.action(description="Apply selected stocktake adjustments")
     def apply_adjustments_selected(self, request, queryset):
-        self._run_stocktake_action(request, queryset, services.apply_stocktake_adjustments, "Applied adjustments for")
+        self._run_stocktake_action(
+            request, queryset,
+            partial(services.apply_stocktake_adjustments, keep_approved_if_all_skipped=True),
+            "Applied adjustments for",
+        )
 
     def _run_stocktake_action(self, request, queryset, service_func, success_label):
         success_count = 0
@@ -97,8 +103,10 @@ class StocktakeSessionAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
             except (DRFValidationError, DjangoValidationError, DRFPermissionDenied) as exc:
                 self.message_user(request, f"{stocktake.pk}: {exc}", level=messages.ERROR)
             else:
-                success_count += 1
-                for skipped in getattr(result, "skipped_lines", None) or []:
+                skipped_lines = getattr(result, "skipped_lines", ())
+                if not skipped_lines or result.status == StocktakeSession.Status.APPLIED:
+                    success_count += 1
+                for skipped in skipped_lines:
                     self.message_user(
                         request,
                         f"{stocktake.pk}: skipped {skipped['label'] or 'line ' + str(skipped['line_id'])} - {skipped['reason']}",

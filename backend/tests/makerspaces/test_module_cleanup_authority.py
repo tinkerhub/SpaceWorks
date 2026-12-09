@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import DatabaseError, IntegrityError, connection, models, transaction
 from django.utils import timezone
 
+from apps.audit.models import AuditLog
 from apps.backup.models import DeploymentRecoveryState
 from apps.makerspaces import lifecycle_purge
 from apps.makerspaces.models import Makerspace, ModulePurgeReceipt
@@ -130,11 +131,18 @@ def test_completed_enable_invalidates_atomically_before_new_upload_and_stale_ret
     if entry == "raw-orm":
         Makerspace.objects.filter(pk=space.pk).update(enabled_modules=["events"])
     elif entry == "install":
-        install_module(space, "events")
+        install_module(space, "events", actor=user)
     else:
-        apply_profile(space, FULL)
+        apply_profile(space, FULL, actor=user)
     row.refresh_from_db(); space.refresh_from_db()
     assert "events" in space.enabled_modules and row.invalidation_reason == "module_enabled"
+    if entry != "raw-orm":
+        invalidated = AuditLog.objects.get(
+            action="makerspace.module_purge_receipt_invalidated", target_id=str(row.pk),
+        )
+        assert invalidated.actor_id == user.pk and invalidated.meta["makerspace_id"] == space.pk
+        assert invalidated.meta["before"] == {"invalidated_at": None, "invalidation_reason": ""}
+        assert invalidated.meta["after"]["invalidated_at"] == row.invalidated_at.isoformat()
     key = f"staging/event/{space.pk}/{H}.png"
     identity = module_store.put(bucket_name("public_image"), key)
     # Even after another uninstall the old authority stays invalidated.

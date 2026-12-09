@@ -21,6 +21,9 @@ OBJECT_MUTATION_PARTICIPANTS = {
     "apps.data_export.services.run_export_job": (
         "The export task resolves and holds the tenant gate for this lifecycle."
     ),
+    "apps.evidence.finalization._promote_compatibly": (
+        "Called only by finalize_upload under its retained handover, return or direct-loan source boundary."
+    ),
     "apps.evidence.finalization.finalize_upload": "Reached only through the already-declared handover, return and direct-loan entry points.",
     "apps.evidence.services_retention._sweep_makerspace": (
         "The fan-out service owns one tenant source-gate boundary at a time."

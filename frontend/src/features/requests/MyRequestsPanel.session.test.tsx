@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearAccessToken, getAccessToken, getSessionGeneration, logout, refreshAccessToken, setAccessToken } from "../../lib/apiSession";
-import { accessToken, deferred, hardware, json, page, requestHistoryNetwork } from "../../test/requestHistoryHarness";
+import { accessToken, deferred, hardware, json, recent, requestHistoryNetwork } from "../../test/requestHistoryHarness";
 import { MyRequestsPage } from "./MyRequestsPage";
 import { saveRequestCapability } from "./requestCapabilities";
 
@@ -13,6 +13,10 @@ beforeEach(() => {
 });
 afterEach(() => { net.dispose(); vi.restoreAllMocks(); });
 const mount = () => net.mount(<Routes><Route path="/m/:slug/my-requests" element={<MyRequestsPage />} /></Routes>);
+const history = (token: string) => {
+  const request = hardware(token);
+  return recent([{ status: request.status, results: [request] }]);
+};
 
 describe("private DOM observes real session mutations without a test rerender", () => {
   it("immediately hides account results and resets browser reveal on clear and a distinct login", async () => {
@@ -25,7 +29,7 @@ describe("private DOM observes real session mutations without a test rerender", 
     expect(screen.queryByText("Tool browser-secret")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Open private status link" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show requests saved on this browser" })).toBeVisible();
-    net.mine.mockImplementation(async () => json(page([hardware("account-B-only")])));
+    net.mine.mockResolvedValue(json(history("account-B-only")));
     act(() => setAccessToken(accessToken("account-B", { user_id: 2 })));
     expect(screen.queryByText("Tool hardware-1")).not.toBeInTheDocument();
     expect(await screen.findByText("Tool account-B-only")).toBeVisible();
@@ -34,7 +38,7 @@ describe("private DOM observes real session mutations without a test rerender", 
       .toBe(`Bearer ${accessToken("account-B", { user_id: 2 })}`);
     fireEvent.click(screen.getByRole("button", { name: "Show requests saved on this browser" }));
     await screen.findByText("Tool browser-secret");
-    net.mine.mockImplementation(async () => json(page([hardware("fresh-A")])));
+    net.mine.mockResolvedValue(json(history("fresh-A")));
     act(() => setAccessToken(accessToken("account-A-return")));
     expect(screen.queryByText("Tool account-B-only")).not.toBeInTheDocument();
     expect(screen.queryByText("Tool browser-secret")).not.toBeInTheDocument();
@@ -51,7 +55,7 @@ describe("private DOM observes real session mutations without a test rerender", 
     expect(net.signout).toHaveBeenCalledOnce();
     expect(screen.queryByText("Tool hardware-1")).not.toBeInTheDocument();
     expect(getAccessToken()).toBe("");
-    net.mine.mockResolvedValue(json(page([hardware("new-login")])));
+    net.mine.mockResolvedValue(json(history("new-login")));
     act(() => setAccessToken(accessToken("new-account", { user_id: 2 })));
     await screen.findByText("Tool new-login");
     await act(async () => { held.resolve(json({})); await signingOut; });
@@ -61,17 +65,19 @@ describe("private DOM observes real session mutations without a test rerender", 
   });
 
   it.each(["success", "error"] as const)("rejects an old held JSON %s after clear and new login", async (outcome) => {
-    const decoded = deferred<unknown>(), entered = deferred<void>();
+    const decoded = deferred<unknown>();
     const response = json({}, outcome === "success" ? 200 : 503);
-    vi.spyOn(response, "json").mockImplementation(() => { entered.resolve(); return decoded.promise; });
+    const decode = outcome === "success"
+      ? vi.spyOn(response, "text").mockImplementation(() => decoded.promise.then(JSON.stringify))
+      : vi.spyOn(response, "json").mockImplementation(() => decoded.promise);
     net.mine.mockResolvedValueOnce(response);
     const view = mount();
-    await entered.promise;
+    await waitFor(() => expect(decode).toHaveBeenCalledOnce());
     act(() => clearAccessToken());
-    net.mine.mockResolvedValue(json(page([hardware("current-B")])));
+    net.mine.mockResolvedValue(json(history("current-B")));
     act(() => setAccessToken(accessToken("B", { user_id: 2 })));
     await screen.findByText("Tool current-B");
-    await act(async () => decoded.resolve(outcome === "success" ? page([hardware("old-A-secret")]) : { detail: "Old A private failure" }));
+    await act(async () => decoded.resolve(outcome === "success" ? history("old-A-secret") : { detail: "Old A private failure" }));
     await waitFor(() => expect(view.client.getQueryCache().findAll({ queryKey: ["my-requests", "a"] })
       .every((query) => query.state.fetchStatus === "idle")).toBe(true));
     expect(screen.getByText("Tool current-B")).toBeVisible();
@@ -81,14 +87,14 @@ describe("private DOM observes real session mutations without a test rerender", 
   });
 
   it("does not publish held A decoding after maker A→B→A and uses a new request owner on return", async () => {
-    const decoded = deferred<unknown>(), entered = deferred<void>();
+    const decoded = deferred<string>();
     const response = json({});
-    vi.spyOn(response, "json").mockImplementation(() => { entered.resolve(); return decoded.promise; });
-    net.mine.mockResolvedValueOnce(response).mockImplementation(async (url) => json(page([hardware(`current-${url.pathname.includes("/b/") ? "B" : "A"}`)])));
-    const view = mount(); await entered.promise;
+    const decode = vi.spyOn(response, "text").mockImplementation(() => decoded.promise);
+    net.mine.mockResolvedValueOnce(response).mockImplementation(async (url) => json(history(url.pathname.includes("/b/") ? "current-B" : "current-A")));
+    const view = mount(); await waitFor(() => expect(decode).toHaveBeenCalledOnce());
     view.navigate("/m/b/my-requests"); await screen.findByText("Tool current-B");
     view.navigate("/m/a/my-requests"); await screen.findByText("Tool current-A");
-    await act(async () => decoded.resolve(page([hardware("obsolete-A")])));
+    await act(async () => decoded.resolve(JSON.stringify(history("obsolete-A"))));
     expect(screen.getByText("Tool current-A")).toBeVisible();
     expect(screen.queryByText("Tool obsolete-A")).not.toBeInTheDocument();
     expect(screen.queryByText("Tool current-B")).not.toBeInTheDocument();

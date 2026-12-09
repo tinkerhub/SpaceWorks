@@ -122,6 +122,17 @@ def test_checkout_and_native_payment_rails_are_mutually_exclusive(monkeypatch):
     with pytest.raises(PaymentRailConflict):
         create_mobile_intent(other.pk, actor=member)
 
+    browser = APIClient()
+    browser.force_authenticate(member)
+    response = browser.get(f"/api/v1/member/makerspaces/{makerspace.pk}/payments")
+    assert response.status_code == 200
+    rows = {row["id"]: row for row in response.json()}
+    assert rows[payment.pk]["status"] == Payment.Status.PENDING
+    assert rows[payment.pk]["checkout_url"] == ""
+    assert rows[payment.pk]["checkout_eligible"] is False
+    assert "checkout_eligible" not in rows[other.pk]
+    assert "checkout_url" in rows[other.pk]
+
 
 def test_mobile_endpoint_enforces_member_and_tenant_ownership(monkeypatch):
     makerspace = make_space("mobile-intent-owner")

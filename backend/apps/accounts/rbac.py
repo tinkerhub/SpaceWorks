@@ -197,6 +197,17 @@ def is_handout_only(actor, makerspace_id) -> bool:
     )
 
 
+def has_assigned_makerspace_management(user, makerspace_ids) -> bool:
+    """Protect assigned management authority even while its holder cannot act."""
+    action = Action.MANAGE_MAKERSPACE
+    memberships = user.makerspace_memberships.filter(
+        makerspace_id__in=makerspace_ids, status="active",
+    ).select_related("assigned_role")
+    return any(action in actions_for_membership(row) for row in memberships) or bool(
+        _org_scope_for_action(user, action) & makerspace_ids
+    )
+
+
 def can(actor, action, makerspace_id=None):
     """True if `actor` may perform `action` within `makerspace_id`.
 
@@ -233,10 +244,12 @@ def archived_makerspace_ids():
 
 
 def _actor_refused(actor):
-    """Tenant-dump stubs never become principals through later field edits."""
+    """Refuse inactive or suspended accounts and permanent tenant-dump stubs."""
     return bool(
         actor is None
         or not getattr(actor, "is_authenticated", False)
+        or not actor.is_active
+        or actor.access_status == User.AccessStatus.SUSPENDED
         or getattr(actor, "is_tenant_dump_stub", False)
     )
 

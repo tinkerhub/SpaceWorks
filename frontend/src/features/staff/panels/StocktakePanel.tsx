@@ -36,7 +36,7 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
   const [createContainerId, setCreateContainerId] = useState("");
   // Apply skips lines whose item changed since the count; the list only comes back on the
   // apply response (and in the audit log), so it is kept here after the list refetches.
-  const [skipped, setSkipped] = useState<{ id: number; lines: SkippedLine[] } | null>(null);
+  const [skipped, setSkipped] = useState<{ id: number; lines: SkippedLine[]; remainsApproved: boolean } | null>(null);
   const [applyTarget, setApplyTarget] = useState<StocktakeRow | null>(null);
   // Below sm each stocktake is a card with its actions under it (QueuesList pattern).
   const phone = useMediaQuery("(max-width: 639.98px)");
@@ -61,7 +61,10 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
     onError: (error) => showToast(errorText(error, "Couldn't start the stocktake"), { tone: "error" }),
   });
   const action = useMutation({
-    mutationFn: (path: string) => staffRequest<StocktakeRow & { skipped_lines?: SkippedLine[] }>(path, { method: "POST", body: JSON.stringify({}) }),
+    mutationFn: (path: string) => staffRequest<StocktakeRow & { skipped_lines?: SkippedLine[] }>(
+      path.endsWith("/apply-adjustments") ? `${path}?result_version=2` : path,
+      { method: "POST", body: JSON.stringify({}) },
+    ),
     onSuccess: (data, path) => {
       queryClient.invalidateQueries({ queryKey: ["stocktakes", makerspace.id] });
       // The detail (status, lines) changes on every transition, not just on a new count.
@@ -70,11 +73,12 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
       queryClient.invalidateQueries({ queryKey: ["dashboard", makerspace.id] });
       if (path.endsWith("/apply-adjustments")) {
         setApplyTarget(null);
-        invalidateInventoryViews(queryClient, makerspace.id, makerspace.slug);
+        if (data?.status !== "approved") invalidateInventoryViews(queryClient, makerspace.id, makerspace.slug);
         const lines = data?.skipped_lines ?? [];
-        setSkipped(lines.length ? { id: data.id, lines } : null);
+        setSkipped(lines.length ? { id: data.id, lines, remainsApproved: data.status === "approved" } : null);
         if (lines.length) {
-          showToast(`Adjustments applied; ${lines.length} ${lines.length === 1 ? "line was" : "lines were"} skipped`, { tone: "warning" });
+          const outcome = data.status === "approved" ? "No adjustments applied" : "Adjustments applied";
+          showToast(`${outcome}; ${lines.length} ${lines.length === 1 ? "line was" : "lines were"} skipped`, { tone: "warning" });
           return;
         }
       }
@@ -116,7 +120,8 @@ export function StocktakePanel({ makerspace }: { makerspace: Makerspace }) {
             title={`Stocktake #${skipped.id}: ${skipped.lines.length} counted ${skipped.lines.length === 1 ? "line was" : "lines were"} not applied`}
             action={<Button size="sm" onClick={() => setSkipped(null)}>Dismiss</Button>}
           >
-            <p>These items changed after they were counted. Everything else was applied; recount these in a new stocktake.</p>
+            <p>{skipped.remainsApproved ? "This stocktake remains approved. Review the skipped lines below."
+              : "Review the skipped lines below. Recount those items in a new stocktake."}</p>
             <ul className="mt-1 list-disc pl-5">
               {skipped.lines.map((line) => <li key={line.line_id}>{line.label || `Line #${line.line_id}`}: {line.reason}</li>)}
             </ul>

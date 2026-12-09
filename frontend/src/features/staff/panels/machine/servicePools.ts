@@ -1,11 +1,19 @@
+import type { QueryClient } from "@tanstack/react-query";
 import type { PrinterPool } from "../../../../generated/api";
-import type { Machine, MeteringUnit } from "../../machinesApi";
+import type { Machine, MachineTypeCapabilityConfig, MeteringUnit } from "../../machinesApi";
 
 export type PoolUnit = "grams" | "milliliters" | "millimeters" | "count";
 
 export const poolQueryKey = (makerspaceId: number) => ["machine-service-pools", makerspaceId];
 export const poolPath = (makerspaceId: number) =>
   `/admin/makerspaces/${makerspaceId}/machine-service/consumable-pools`;
+
+export function refreshPoolViews(client: QueryClient, makerspaceId: number) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: poolQueryKey(makerspaceId) }),
+    client.invalidateQueries({ queryKey: ["public-service-types"] }),
+  ]);
+}
 
 export const unitLabels: Record<MeteringUnit, string> = {
   weight: "grams",
@@ -73,6 +81,20 @@ export function usablePools(
         (pool.machine_type_id === null || pool.machine_type_id === machine.machine_type.id)
       )
     ),
+  );
+}
+
+export function printerStartPools(pools: PrinterPool[], payload: unknown, typeConfig: Pick<MachineTypeCapabilityConfig, "accepted_materials" | "accepted_colours">) {
+  const preference = payload as { requested_material?: string; requested_color?: string; no_filament_preference?: boolean } | null;
+  const matches = (value: string | undefined, expected?: string) => !expected || value?.toLowerCase() === expected.toLowerCase();
+  const allowed = (value: string | undefined, choices?: string[]) =>
+    !choices || choices.some((choice) => matches(value, choice));
+  return pools.filter((pool) =>
+    pool.is_active && Number(pool.remaining_grams) > 0 &&
+    allowed(pool.material, typeConfig.accepted_materials) && allowed(pool.color, typeConfig.accepted_colours) &&
+    (preference?.no_filament_preference || (
+      matches(pool.material, preference?.requested_material) && matches(pool.color, preference?.requested_color)
+    )),
   );
 }
 

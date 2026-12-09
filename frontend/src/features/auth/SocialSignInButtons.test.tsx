@@ -113,6 +113,7 @@ describe("SocialSignInButtons", () => {
         "member@example.test",
         "main-space",
         expect.any(Function),
+        undefined,
       ),
     );
   });

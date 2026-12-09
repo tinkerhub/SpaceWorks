@@ -2,13 +2,15 @@
 
 from django.contrib.auth.hashers import make_password
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from django.utils.crypto import get_random_string
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.accounts import rbac
 from apps.accounts.models import User
-from apps.makerspaces import limits
+from apps.makerspaces import limits, role_services
 from apps.makerspaces.models import Makerspace, MakerspaceMembership, MakerspaceRole
+from apps.makerspaces.servability import is_servable
 
 
 def _is_superadmin_only_membership(membership):
@@ -52,16 +54,22 @@ def attach_staff_membership(
 ):
     """Create or attach a user to a role, rolling all writes back on failure."""
     actor_is_superadmin = actor.is_superuser or actor.role == User.Role.SUPERADMIN
-    is_break_glass = (
-        actor_is_superadmin
-        and not makerspace.superadmin_access_enabled
-        and role.legacy_role == MakerspaceMembership.Role.SPACE_MANAGER
-    )
     with transaction.atomic():
         makerspace = Makerspace.objects.select_for_update().get(pk=makerspace.pk)
-        role = MakerspaceRole.objects.select_for_update().get(
-            pk=role.pk, makerspace=makerspace
+        if not is_servable(makerspace):
+            raise ValidationError({"makerspace_id": "Makerspace is archived."})
+        role = get_object_or_404(
+            MakerspaceRole.objects.select_for_update(), pk=role.pk, makerspace=makerspace,
         )
+        if not role.granted_actions:
+            raise ValidationError({"role_id": "Select a staff role with at least one action."})
+        is_break_glass = (
+            actor_is_superadmin
+            and not makerspace.superadmin_access_enabled
+            and role.legacy_role == MakerspaceMembership.Role.SPACE_MANAGER
+        )
+        if not is_break_glass:
+            role_services.can_assign_role(actor, makerspace, role)
         legacy_role = role.legacy_role or MakerspaceMembership.Role.CUSTOM
         user_defaults = {
             "email": email,
@@ -100,6 +108,10 @@ def attach_staff_membership(
             user, created = User.objects.get_or_create(
                 username=username, defaults=user_defaults
             )
+            if not created:
+                # A restoration can activate this account between discovery and attachment.
+                # Read its standing under the same makerspace-before-user lock order.
+                user = User.objects.select_for_update(no_key=True).get(pk=user.pk)
             if not actor_is_superadmin:
                 # `of=("self",)` because `assigned_role` is nullable: select_related makes
                 # it a LEFT OUTER JOIN, and Postgres refuses FOR UPDATE on the nullable

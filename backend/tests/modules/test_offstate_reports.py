@@ -160,7 +160,7 @@ def test_asset_units_off_hides_retained_assets_and_on_restores_them():
     assert hidden.status_code == 200, hidden.data
     assert hidden.data["assets"] == 0
     assert aggregate_off.status_code == 200, aggregate_off.data
-    assert aggregate_off.data["assets"] == 0
+    assert [row["assets"] for row in aggregate_off.data["results"] if row["makerspace_id"] == space.pk] == [0]
 
     _enable(space, "asset_units")
     visible = client.get(makerspace_url)
@@ -169,4 +169,4 @@ def test_asset_units_off_hides_retained_assets_and_on_restores_them():
     assert visible.status_code == 200, visible.data
     assert visible.data["assets"] == 1
     assert aggregate_on.status_code == 200, aggregate_on.data
-    assert aggregate_on.data["assets"] == 1
+    assert [row["assets"] for row in aggregate_on.data["results"] if row["makerspace_id"] == space.pk] == [1]

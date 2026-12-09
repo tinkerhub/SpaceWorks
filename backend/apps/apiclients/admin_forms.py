@@ -74,6 +74,10 @@ class ApiClientAdminForm(forms.ModelForm):
 
 
 _TEXT_SETTINGS = ("telegram_group_chat_id", "smtp_host", "smtp_username", "smtp_from_email")
+ADMIN_INTEGRATION_FIELDS = frozenset((
+    *_TEXT_SETTINGS, "smtp_port", "smtp_use_tls", "smtp_use_ssl",
+    "telegram_bot_token", "smtp_password",
+))
 
 
 def save_makerspace_settings(makerspace, form):

@@ -86,6 +86,14 @@ class PublicEventListView(APIView):
         return Response(PublicEventSerializer(events, many=True).data)
 
 
+
+def _public_retry_status(status):
+    if status in (EventRegistration.Status.PENDING_APPROVAL, EventRegistration.Status.WAITLISTED):
+        return status
+    # Email-only duplicates and already-attended members get the same success shape.
+    return EventRegistration.Status.REGISTERED
+
+
 class PublicEventRegistrationView(APIView):
     permission_classes = [IsAuthenticated]
     throttle_classes = [ClientTierRateThrottle]
@@ -131,11 +139,12 @@ class PublicEventRegistrationView(APIView):
                 event,
                 member=request.user,
                 actor=request.user,
+                require_member_eligibility=True,
                 **registration_data,
             )
         except DuplicateRegistration as exc:
             return Response(
-                {'status': exc.fresh_status},
+                {'status': _public_retry_status(exc.fresh_status)},
                 status=status.HTTP_201_CREATED,
             )
         return Response(

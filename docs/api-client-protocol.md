@@ -70,7 +70,10 @@ Rules that are easy to get wrong:
 - **An unregistered route is denied before any wildcard is considered.** `public:*` cannot
   authorize a route the registry does not know, and neither can `legacy:v1`.
 - **`legacy:v1` is frozen.** It authorizes exactly the routes it covered at cutover. Routes
-  added later are never absorbed into it.
+  added later are never absorbed into it. The booking and machine-service eligibility `GET`
+  routes and authenticated `GET /api/v1/public/<slug>/tools/return-access` require
+  `public:read` or `public:*`. Clients with existing submission authority can still
+  check eligibility by posting an empty body to the submission route with `?eligibility=true`.
 - Tenant staff may grant exactly `public:read` and `public:write`. Public wildcards,
   every admin scope, `reports:read`, and `legacy:v1` require a global superadmin; a
   superadmin acting through membership in a makerspace hidden from global access is
@@ -89,6 +92,13 @@ after it, only the new one does. A second rotation replaces the single retained 
 secret rather than adding to it, so rotating twice inside the window invalidates the oldest
 immediately. There is no way for a client to ask for the old secret to be used — switch when
 convenient inside the window.
+
+For concurrent-safe rotation, read `ETag` from `GET /api/v1/admin/api-clients/<pk>` and send
+that value unchanged in the optional `If-Match` header on the rotation. The response returns
+the new `ETag` and the one-time secret. The comparison runs under the client row lock. If the
+first response is lost, retrying with the original tag returns `412 api_client_changed`
+and preserves the first rotation's grace window. A fresh tag is required for a deliberate
+second rotation. Preserve the returned secret in your credential store before switching callers.
 
 ## Enforcement staging
 

@@ -1,7 +1,9 @@
 from decimal import Decimal
+from unittest.mock import Mock
 
 import pytest
 
+from apps.payments import reconciliation
 from apps.payments.models import Payment
 from apps.tenant_migration.tenant_dump_cross_tenant import PAYMENT_CLEARED_VALUES
 from tests.return_helpers import authenticated_client, make_member, make_space
@@ -62,15 +64,15 @@ def test_each_restored_terminal_payment_is_readable_secret_free_and_provider_ine
         provider_calls.append((args, kwargs))
         raise AssertionError("a restored terminal payment reached a provider")
 
+    close_checkout = Mock(wraps=reconciliation.expire_checkout_best_effort)
+    monkeypatch.setattr(reconciliation, "expire_checkout_best_effort", close_checkout)
+    monkeypatch.setattr("apps.payments.provider_closure.source_for_payment", provider_called)
     monkeypatch.setattr(
-        "apps.payments.reconciliation.source_for_payment", provider_called
-    )
-    monkeypatch.setattr(
-        "apps.payments.reconciliation.stripe_client.expire_checkout_session",
+        "apps.payments.provider_closure.stripe_client.expire_checkout_session",
         provider_called,
     )
     monkeypatch.setattr(
-        "apps.payments.reconciliation.stripe_client.cancel_payment_intent",
+        "apps.payments.provider_closure.stripe_client.cancel_payment_intent",
         provider_called,
     )
     monkeypatch.setattr(
@@ -85,8 +87,10 @@ def test_each_restored_terminal_payment_is_readable_secret_free_and_provider_ine
     assert listed.status_code == 200
     row = next(item for item in listed.data["results"] if item["id"] == payment.pk)
     assert row["status"] == status
+    assert row["subject_label"] == "Imported historical booking"
     assert Decimal(row["amount"]) == Decimal("42.75")
     assert row["currency"] == "inr"
+    assert row.keys().isdisjoint(PAYMENT_CLEARED_VALUES)
     assert reconciled.status_code == 409
     assert reconciled.data["code"] == "payment_terminal"
     payment.refresh_from_db()
@@ -94,4 +98,5 @@ def test_each_restored_terminal_payment_is_readable_secret_free_and_provider_ine
     assert payment.provider == Payment.Provider.RAZORPAY
     for field_name, expected in PAYMENT_CLEARED_VALUES.items():
         assert getattr(payment, field_name) == expected
+    close_checkout.assert_not_called()
     assert provider_calls == []

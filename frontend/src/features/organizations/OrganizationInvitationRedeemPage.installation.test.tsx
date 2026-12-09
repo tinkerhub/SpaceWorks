@@ -37,6 +37,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const path = new URL(String(input), "http://localhost").pathname.replace(/^\/api\/v1/, "");
     calls.push({ path, init });
+    if (path === "/config") return json({});
     if (path === "/auth/refresh") return json({}, 401);
     if (path === "/auth/login") {
       const surface = JSON.parse(String(init.body)).surface;

@@ -13,6 +13,8 @@ it("only accepted wholly unissued rows offer Cancel, including defensive handlin
     { ...requestA, id: 2, requester_username: "Already issued", items: requestA.items.map((item) => ({ ...item, issued_quantity: 1 })) },
     { ...requestA, id: 3, requester_username: "Returned borrower", status: "returned" },
     { ...requestA, id: 4, requester_username: "Pending borrower", status: "pending_approval" },
+    { ...requestA, id: 5, requester_username: "Issue photo recorded", issue_evidence_id: 51 },
+    { ...requestA, id: 6, requester_username: "Issue time recorded", issued_at: "2026-11-27T10:00:00Z" },
   ];
   hardwareHttp((call) => call.path.includes("/accepted-requests") ? json(page([requestA, ...ineligible])) : undefined, []);
   mountHardware(cancelPanel());

@@ -8,7 +8,10 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import PermissionDenied as PolicyPermissionDenied
 
+from apps.boxes.models import Box
 from apps.boxes.services import box_write_makerspace
+from apps.hardware_requests.box_holding import BOX_HOLDING_STATUSES
+from apps.hardware_requests.models import HardwareRequest, PublicToolLoan
 from apps.makerspaces.models import Makerspace
 from config.admin_source_gate import admin_tenant_write
 
@@ -37,8 +40,9 @@ class BoxLifecycleMixin:
         with admin_tenant_write([obj.makerspace_id]), transaction.atomic():
             self._admit_box_delete(request, obj.makerspace_id)
             fresh = get_object_or_404(
-                self.get_queryset(request), pk=obj.pk, makerspace_id=obj.makerspace_id,
+                self.get_queryset(request).select_for_update(of=("self",)), pk=obj.pk, makerspace_id=obj.makerspace_id,
             )
+            _require_no_holds([fresh.pk])
             return super().delete_model(request, fresh)
 
     def delete_queryset(self, request, queryset):
@@ -50,6 +54,11 @@ class BoxLifecycleMixin:
             for makerspace_id in makerspace_ids:
                 self._admit_box_delete(request, makerspace_id)
             surviving = self.get_queryset(request).filter(pk__in=[pk for pk, _ in selected])
+            locked_ids = list(
+                Box.objects.select_for_update().filter(pk__in=surviving.values("pk"))
+                .order_by("pk").values_list("pk", flat=True)
+            )
+            _require_no_holds(locked_ids)
             return super().delete_queryset(request, surviving)
 
     def _admit_box_delete(self, request, makerspace_id):
@@ -57,3 +66,12 @@ class BoxLifecycleMixin:
             box_write_makerspace(request.user, makerspace_id, native=True)
         except PolicyPermissionDenied as exc:
             raise PermissionDenied(str(exc.detail)) from exc
+
+
+def _require_no_holds(box_ids):
+    if HardwareRequest.objects.filter(
+        assigned_box_id__in=box_ids, status__in=BOX_HOLDING_STATUSES,
+    ).exists() or PublicToolLoan.objects.filter(
+        container_id__in=box_ids, status=PublicToolLoan.Status.CHECKED_OUT,
+    ).exists():
+        raise PermissionDenied("An active handout or accepted request holds this container.")

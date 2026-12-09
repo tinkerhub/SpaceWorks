@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -22,9 +23,10 @@ function show(node: ReactNode) {
 }
 
 async function confirm(label: string) {
-  fireEvent.click(screen.getByRole("button", { name: `${label}…` }));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: `${label}…` }));
   const dialog = await screen.findByRole("alertdialog");
-  fireEvent.click(within(dialog).getByRole("button", { name: label }));
+  await user.click(within(dialog).getByRole("button", { name: label }));
 }
 
 beforeEach(() => { memberRequest.mockReset(); });
@@ -40,6 +42,7 @@ describe("member event cancellation", () => {
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["member", "lab", "activity"] }));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["member", "lab", "payments"] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["public-events", "lab"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["member", "lab", "partner-events"] });
   });
 
   it.each(["attended", "rejected", "cancelled"])("offers nothing for %s", (status) => {

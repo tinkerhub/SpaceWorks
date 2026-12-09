@@ -26,6 +26,9 @@ import { paymentState } from "./servicePaymentState";
  * permission check. Nothing on this screen is trusted to enforce anything.
  */
 
+type HandoverJob = MachineServiceRequest;
+const canHandOver = (row: HandoverJob) => row.status === "completed" && row.can_collect !== false;
+
 type Props = { makerspaceId: number; enabled: boolean };
 
 export function HandoverConsole({ makerspaceId, enabled }: Props) {
@@ -33,7 +36,7 @@ export function HandoverConsole({ makerspaceId, enabled }: Props) {
   const notify = useNotify();
   const queryKey = ["machine-service-handover", makerspaceId];
   const paymentsOn = useConsoleModule(makerspaceId, "payments");
-  const waiting = useStaffGet<MachineServiceRequest[]>(
+  const waiting = useStaffGet<HandoverJob[]>(
     queryKey,
     `/admin/makerspaces/${makerspaceId}/machine-service/requests?status=completed`,
     enabled,
@@ -48,8 +51,10 @@ export function HandoverConsole({ makerspaceId, enabled }: Props) {
     invalidateMachineServiceViews(queryClient, makerspaceId),
   ]);
   const collect = useMutation({
-    mutationFn: (row: MachineServiceRequest) =>
-      staffRequest(`/admin/machine-service/requests/${row.id}/collect`, { method: "POST", body: "{}" }),
+    mutationFn: (row: HandoverJob) => {
+      if (!canHandOver(row)) throw new Error("This job is no longer available for handover.");
+      return staffRequest(`/admin/machine-service/requests/${row.id}/collect`, { method: "POST", body: "{}" });
+    },
     onSuccess: async (_result, row) => {
       notify.success(`${row.title} handed over`);
       await refresh();
@@ -57,11 +62,13 @@ export function HandoverConsole({ makerspaceId, enabled }: Props) {
     onError: () => notify.failure("Couldn't mark that job collected. It may have been handed over already."),
   });
   const recordPayment = useMutation({
-    mutationFn: (row: MachineServiceRequest) =>
-      staffRequest(`/admin/machine-service/requests/${row.id}/record-manual-payment`, {
+    mutationFn: (row: HandoverJob) => {
+      if (row.can_record_payment === false) throw new Error("Payment settlement access is required.");
+      return staffRequest(`/admin/machine-service/requests/${row.id}/record-manual-payment`, {
         method: "POST",
         body: "{}",
-      }),
+      });
+    },
     onSuccess: async (_result, row) => {
       notify.success(`Payment recorded for ${row.title}`);
       invalidatePaymentViews(queryClient, makerspaceId);
@@ -76,7 +83,7 @@ export function HandoverConsole({ makerspaceId, enabled }: Props) {
 
   if (!enabled) return null;
 
-  const rows = waiting.data ?? [];
+  const rows = waiting.isError ? [] : waiting.data ?? [];
   // The Payment column only when a charge can exist, or one already does.
   const showPayment = paymentsOn || rows.some((row) => showPaymentChip(row, false));
   const jobSummary = (row: MachineServiceRequest) => {
@@ -95,9 +102,9 @@ export function HandoverConsole({ makerspaceId, enabled }: Props) {
   // handout-only desk role may mark a job collected but is refused 403 on recording cash.
   // Hiding "Hand over" behind a pending payment stranded exactly that role until another
   // staff member settled.
-  const jobActions = (row: MachineServiceRequest, justify: "start" | "end") => {
+  const jobActions = (row: HandoverJob, justify: "start" | "end") => {
     const manualPayment =
-      row.status === "completed" && row.payment?.status === "pending"
+      row.can_record_payment !== false && row.status === "completed" && row.payment?.status === "pending"
         ? row.payment
         : null;
     const busy = (collect.isPending && collect.variables?.id === row.id) || (recordPayment.isPending && recordPayment.variables?.id === row.id);
@@ -108,9 +115,11 @@ export function HandoverConsole({ makerspaceId, enabled }: Props) {
             Record payment · {formatMoney(manualPayment.amount, manualPayment.currency)}
           </Button>
         ) : null}
-        <Button size="sm" disabled={busy} loading={collect.isPending && collect.variables?.id === row.id} onClick={() => collect.mutate(row)}>
-          Hand over
-        </Button>
+        {canHandOver(row) ? (
+          <Button size="sm" disabled={busy} loading={collect.isPending && collect.variables?.id === row.id} onClick={() => collect.mutate(row)}>
+            Hand over
+          </Button>
+        ) : null}
       </div>
     );
   };
@@ -120,7 +129,10 @@ export function HandoverConsole({ makerspaceId, enabled }: Props) {
       <PageHeader title="Awaiting collection" description={showPayment ? "Finished jobs waiting at the desk. Settle anything owed, then hand the job over." : "Finished jobs waiting at the desk, ready to hand over."} />
 
       {waiting.isError ? (
-        <EmptyState tone="error" title="Couldn't load finished jobs." description="Check your connection and reload the page." />
+        <div className="grid gap-2">
+          <EmptyState tone="error" title="Couldn't load finished jobs." description={waiting.error.message} />
+          <Button size="sm" className="justify-self-start" onClick={() => void waiting.refetch()}>Retry loading finished jobs</Button>
+        </div>
       ) : null}
       {!waiting.isLoading && !waiting.isError && rows.length === 0 ? (
         <EmptyState title="Nothing is waiting to be handed over." description="Jobs appear here as soon as they are marked complete." />

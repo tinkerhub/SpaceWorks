@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { ToastProvider } from "../../components/ui";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -29,9 +31,10 @@ function renderPage(user: StaffAuthUser = admin) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><StaffOrganizationPage user={user} onSignOut={vi.fn()} /></MemoryRouter>
+      <MemoryRouter><ToastProvider><StaffOrganizationPage user={user} onSignOut={vi.fn()} /></ToastProvider></MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 beforeEach(() => {
@@ -51,6 +54,15 @@ beforeEach(() => {
       { id: 8, organization_id: 7, governance_actions: [], granted_actions: [], expires_at: "2026-12-01T00:00:00Z", redeemed_at: null, revoked_at: null, created_by_id: 3, redeemed_by_id: null, created_at: "2026-11-20T00:00:00Z", state: "active" },
     ]));
     if (url === "/admin/organization-invitations/8/") return Promise.resolve(undefined);
+    if (url === "/admin/events/5/") {
+      return Promise.resolve({
+        id: 5, makerspace_id: 22, title: "Robot sumo", location: "Hall B", status: "published", capacity: 20,
+        starts_at: "2026-12-05T10:00:00Z", ends_at: "2026-12-05T12:00:00Z", description: "",
+        timezone_name: "UTC", payment_amount: "0.00", registration_requires_approval: false,
+        registration_cutoff_at: null, registration_cutoff_lead_minutes: null, custom_form: null, is_public: true,
+        ...(init?.body ? JSON.parse(String(init.body)) : {}),
+      });
+    }
     if (url.startsWith("/admin/organized-events/")) return Promise.resolve(page([
       { id: 5, title: "Robot sumo", location: "Hall B", starts_at: "2026-12-05T10:00:00Z", status: "published", capacity: 20, registration_counts: { registered: 4 } },
     ]));
@@ -90,13 +102,17 @@ describe("StaffOrganizationPage", () => {
   });
 
   it("saves the profile and refreshes it", async () => {
-    renderPage();
+    const user = userEvent.setup();
+    const client = renderPage();
+    client.setQueryData(["public-organization", "robotics"], {});
     const name = await screen.findByLabelText("Name");
-    fireEvent.change(name, { target: { value: "Robotics Society" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await user.clear(name);
+    await user.type(name, "Robotics Society");
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
     await waitFor(() => expect(staffRequest).toHaveBeenCalledWith("/admin/organizations/7/", expect.objectContaining({ method: "PATCH" })));
     const [, init] = staffRequest.mock.calls.find(([url, options]) => url === "/admin/organizations/7/" && options?.method === "PATCH")!;
     expect(JSON.parse(String(init.body))).toMatchObject({ name: "Robotics Society" });
+    await waitFor(() => expect(client.getQueryState(["public-organization", "robotics"])?.isInvalidated).toBe(true));
   });
 
   it("creates an invitation and shows its link exactly once, then revokes an open one", async () => {
@@ -121,4 +137,30 @@ describe("StaffOrganizationPage", () => {
     expect(screen.queryByText("Profile")).not.toBeInTheDocument();
     expect(staffRequest.mock.calls.some(([url]) => String(url).startsWith("/admin/organizations/"))).toBe(false);
   });
+});
+
+it("lets an organisation-only event manager open and edit the event at its host", async () => {
+  const user = userEvent.setup();
+  renderPage({ ...base, organizations: [{ id: 7, name: "Robotics Club", slug: "robotics", governance_actions: [], organizes_events: true }] });
+  await user.click(await screen.findByRole("button", { name: "Robot sumo" }));
+  const title = await screen.findByLabelText("Title");
+  await user.clear(title);
+  await user.type(title, "Robot finals");
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(staffRequest).toHaveBeenCalledWith("/admin/events/5/", {
+    method: "PATCH", body: JSON.stringify({ title: "Robot finals" }),
+  }));
+  expect(staffRequest.mock.calls.some(([path]) => String(path).includes("/makerspace/22/"))).toBe(false);
+});
+
+it("keeps the invitation link selectable when clipboard access fails", async () => {
+  const user = userEvent.setup();
+  vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("Blocked"));
+  renderPage();
+  await user.click(await screen.findByRole("button", { name: "Create invitation link" }));
+  const link = await screen.findByLabelText("Invitation link");
+  await user.click(screen.getByRole("button", { name: "Copy link" }));
+  expect(await screen.findByText(/Couldn't copy the link/)).toBeVisible();
+  expect((link as HTMLInputElement).value).toContain("raw-token-once");
+  expect(screen.queryByText("Link copied")).toBeNull();
 });

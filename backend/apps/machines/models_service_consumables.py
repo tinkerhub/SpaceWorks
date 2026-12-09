@@ -129,6 +129,7 @@ class ServiceRequestConsumption(models.Model):
     class Outcome(models.TextChoices):
         COMPLETED = "completed", "Completed"
         FAILED = "failed", "Failed"
+        CANCELLED = "cancelled", "Cancelled"
 
     service_request = models.ForeignKey(MachineServiceRequest, on_delete=models.PROTECT, related_name="consumptions")
     machine_consumable = models.ForeignKey("machines.MachineConsumable", on_delete=models.PROTECT, related_name="service_request_consumptions")

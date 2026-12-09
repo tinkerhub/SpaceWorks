@@ -239,6 +239,7 @@ def rows(response):
 
 
 def register_machine(space, manager):
+    """Register equipment and explicitly publish it for public service intake."""
     client = authenticated_client(manager)
     kind = client.post(
         reverse("admin-machine-types", kwargs={"makerspace_id": space.pk}),
@@ -254,7 +255,12 @@ def register_machine(space, manager):
         format="json",
     )
     assert machine.status_code == 201, machine.data
-    return kind.data["id"], machine.data["id"]
+    machine_id = machine.data["id"]
+    published = client.patch(
+        reverse("admin-machine-publicity", args=[machine_id]), {"is_public": True}, format="json",
+    )
+    assert published.status_code == 200, published.data
+    return kind.data["id"], machine_id
 
 
 def scope_machine_manager_to(space, manager, type_id):

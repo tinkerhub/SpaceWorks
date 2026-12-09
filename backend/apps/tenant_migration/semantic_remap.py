@@ -65,10 +65,12 @@ def _remap_audit(row, pk_map):
     ):
         model = apps.get_model(disposition.target_model_label)
         row["target_id"] = str(pk_map.lookup(model, row["target_id"]))
-    row["meta"] = _remap_audit_dict(row["action"], row["meta"], pk_map, "")
+    row["meta"] = _remap_audit_meta(row["action"], row["meta"], pk_map, "")
 
 
-def _remap_audit_dict(action, value, pk_map, prefix):
+def _remap_audit_meta(action, value, pk_map, prefix):
+    if isinstance(value, list):
+        return [_remap_audit_meta(action, item, pk_map, f"{prefix}[]") for item in value]
     if not isinstance(value, dict):
         return value
     output = {}
@@ -79,8 +81,8 @@ def _remap_audit_dict(action, value, pk_map, prefix):
         rule = AUDIT_META_REFERENCES.get((action, path))
         if rule:
             child = _remap_audit_value(rule, child, pk_map)
-        elif isinstance(child, dict):
-            child = _remap_audit_dict(action, child, pk_map, path)
+        else:
+            child = _remap_audit_meta(action, child, pk_map, path)
         output[str(output_key)] = child
     return output
 

@@ -58,10 +58,17 @@ def webhook_destination(space, client, *, actor, channel, monkeypatch, settings)
         assert audit.actor_id == actor.pk
         assert audit.makerspace_id == space.pk
         assert (audit.target_type, audit.target_id) == (
-            "makerspaces.makerspace", str(space.pk)
+            NotificationDestination._meta.label_lower, str(destination.pk)
         )
         # Exact metadata also prevents plaintext or encrypted credential leakage.
-        assert audit.meta == {"channel": channel, "label": "Contract room"}
+        assert audit.meta == {
+            "before": None,
+            "after": {
+                "channel": channel, "label": "Contract room", "is_active": True,
+                "scope": {"machine_type_ids": [], "machine_ids": [], "category_ids": []},
+                "credential_set": True,
+            },
+        }
     else:
         assert response.status_code == 400
         assert not destinations.exists()

@@ -633,7 +633,7 @@ def test_accept_and_reject_send_contact_email(django_capture_on_commit_callbacks
         ["rejected@example.com"],
         ["status-email-admin@e.com"],
     ]
-    assert "accepted" in mailoutbox[0].subject  # "Accepted" everywhere (DECISIONS.md #11)
+    assert "accepted" in mailoutbox[0].subject  # "Accepted" everywhere (owner decision)
     assert "accepted" in mailoutbox[1].subject
     assert "rejected" in mailoutbox[2].subject
     assert "Not available today." in mailoutbox[2].body

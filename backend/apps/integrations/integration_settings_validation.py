@@ -27,6 +27,15 @@ SECRET_FIELDS = (
 )
 
 
+def integration_audit_values(instance, fields):
+    return {
+        field + "_set" if field in SECRET_FIELDS else field: (
+            bool(getattr(instance, field)) if field in SECRET_FIELDS else getattr(instance, field)
+        )
+        for field in fields
+    }
+
+
 class SecretStorageUnavailable(APIException):
     status_code = 503
     default_code = "secret_storage_unavailable"

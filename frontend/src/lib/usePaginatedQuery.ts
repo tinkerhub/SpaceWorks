@@ -17,6 +17,7 @@ type Options = {
   path: string;
   pageSize?: number;
   enabled?: boolean;
+  retry?: (failureCount: number, error: Error) => boolean;
   /** Optional server-side `?search` term. Changing it resets to page 1. */
   search?: string;
   /**
@@ -53,6 +54,7 @@ export function usePaginatedQuery<T>(options: Options) {
     queryKey: [...key, page, pageSize, trimmedSearch],
     queryFn: () => staffRequest<Paginated<T>>(url),
     enabled,
+    retry: options.retry,
     placeholderData: keepPreviousData,
   });
 

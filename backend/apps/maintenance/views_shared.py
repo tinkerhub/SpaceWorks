@@ -71,11 +71,14 @@ def resolve_log(actor, pk):
 
 def resolve_document(actor, pk, *, manage=False):
     machines = access.scope_machines_for_actor(actor, Machine.objects.all())
+    documents = MaintenanceLogDocument.objects.filter(log__machine__in=machines)
+    if not manage:
+        documents = documents.filter(delete_requested=False)
     document = get_object_or_404(
-        MaintenanceLogDocument.objects.select_related(
+        documents.select_related(
             "log", "log__machine", "log__machine__makerspace",
             "log__machine__machine_type",
-        ).filter(log__machine__in=machines),
+        ),
         pk=pk,
     )
     require_module(document.log.machine.makerspace, "maintenance")

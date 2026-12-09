@@ -66,12 +66,20 @@ class Box(models.Model):
                 node = node.parent
 
 
+class CaptureSource(models.TextChoices):
+    UNSPECIFIED = "unspecified", "Unspecified"
+    CAMERA = "camera", "Camera"
+    MANUAL = "manual", "Manual entry"
+    LIST = "list", "List selection"
+
+
 class BoxScan(models.Model):
-    """Immutable record of a physical box QR scan."""
+    """Immutable record of a container selection or physical box QR scan."""
 
     class Context(models.TextChoices):
         ISSUE = "issue", "Issue"
         RETURN = "return", "Return"
+        ASSIGNMENT = "assignment", "Assignment"
 
     makerspace = models.ForeignKey(
         Makerspace,
@@ -99,6 +107,10 @@ class BoxScan(models.Model):
         related_name="+",
     )
     context = models.CharField(max_length=20, choices=Context.choices)
+    capture_source = models.CharField(
+        max_length=11, choices=CaptureSource.choices,
+        default=CaptureSource.UNSPECIFIED, db_default=CaptureSource.UNSPECIFIED,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     def save(self, *args, **kwargs):
@@ -177,6 +189,10 @@ class QrScanEvent(models.Model):
         on_delete=models.PROTECT,
         related_name="scan_events",
     )
+    target_type_at_scan = models.CharField(
+        max_length=20, choices=QrCode.TargetType.choices, null=True,
+    )
+    target_id_at_scan = models.PositiveIntegerField(null=True)
     request = models.ForeignKey(
         "hardware_requests.HardwareRequest",
         null=True,
@@ -190,6 +206,10 @@ class QrScanEvent(models.Model):
         related_name="+",
     )
     context = models.CharField(max_length=32, choices=Context.choices)
+    capture_source = models.CharField(
+        max_length=11, choices=CaptureSource.choices,
+        default=CaptureSource.UNSPECIFIED, db_default=CaptureSource.UNSPECIFIED,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -207,6 +227,10 @@ class QrScanEvent(models.Model):
     def save(self, *args, **kwargs):
         if self.pk is not None:
             raise RuntimeError("QrScanEvent rows are immutable.")
+        if self.qr_code_id is not None:
+            qr = self.qr_code
+            self.target_type_at_scan = qr.target_type
+            self.target_id_at_scan = qr.target_id
         return super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):

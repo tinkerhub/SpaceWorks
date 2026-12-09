@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MaintenanceDocuments } from "./MaintenanceDocuments";
@@ -109,8 +110,12 @@ it("current download and confirmed deletion keep actual IDs and invalidation", a
   const net = http(respond);
   const view = mountStaff(<MaintenanceDocuments {...props} />);
   const invalidate = vi.spyOn(view.client, "invalidateQueries");
-  fireEvent.click(screen.getByRole("button", { name: "Download" }));
-  await waitFor(() => expect(window.open).toHaveBeenCalledWith("https://private.test/current", "_blank", "noopener,noreferrer"));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Download" }));
+  const link = await screen.findByRole("link", { name: "Open file" });
+  expect(link).toHaveAttribute("href", "https://private.test/current");
+  expect(link).toHaveAttribute("target", "_blank");
+  expect(window.open).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
   fireEvent.click(await screen.findByRole("button", { name: "Delete attachment" }));
   await waitFor(() => expect(net.calls.some((call) => call.path === "/admin/maintenance/log-documents/81/" && call.method === "DELETE")).toBe(true));

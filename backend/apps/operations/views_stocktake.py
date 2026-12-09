@@ -1,6 +1,7 @@
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import generics, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -142,12 +143,24 @@ class StocktakeApplyAdjustmentsView(APIView):
         "the count (reserved/issued unit, moved stock, item converted to unit tracking, unknown "
         "condition): those are skipped and "
         "listed in `skipped_lines` with a reason. A malformed line still refuses the whole apply.",
+        parameters=[
+            OpenApiParameter(
+                "result_version", str, OpenApiParameter.QUERY, enum=["1", "2"], default="1",
+                description="Version 1 finalizes the session as applied even if every line was skipped. "
+                "Version 2 leaves a session with only skipped lines approved.",
+            ),
+        ],
         request=EmptySerializer,
         responses={200: StocktakeApplyResultSerializer, **REVIEW_ERROR_RESPONSES},
     )
     def post(self, request, pk, *args, **kwargs):
         stocktake = _stocktake_for_action(request.user, pk, rbac.Action.VIEW_INVENTORY)
-        applied = services.apply_stocktake_adjustments(request.user, stocktake)
+        result_version = request.query_params.get("result_version", "1")
+        if result_version not in {"1", "2"}:
+            raise ValidationError({"result_version": "Choose 1 or 2."})
+        applied = services.apply_stocktake_adjustments(
+            request.user, stocktake, keep_approved_if_all_skipped=result_version == "2",
+        )
         return Response(StocktakeApplyResultSerializer(applied, context={"request": request}).data)
 
 

@@ -20,6 +20,7 @@ from apps.hardware_requests.serializers import (
 )
 from apps.hardware_requests.view_helpers import (
     ACTION_ERROR_RESPONSES,
+    ERROR_401,
     ERROR_503,
     handover_surface_module,
     request_queryset,
@@ -47,7 +48,7 @@ class AssignBoxView(APIView):
         updated = workflow.assign_box(
             request.user,
             hardware_request,
-            serializer.validated_data["box_code"],
+            **serializer.validated_data,
         )
         return Response(AdminRequestSerializer(updated).data)
 
@@ -61,10 +62,14 @@ class IssueRequestView(APIView):
         description=(
             "Issue photo evidence is always required, with an asset QR scan for each "
             "individually tracked unit. A container is optional; if one is assigned, "
-            "its issue scan is required before issuing."
+            "its issue scan is required before issuing. Provide issue_quantities and "
+            "short_reason to issue fewer sound units and release the remaining reservation. "
+            "At least one unit must be issued. Send the confirmed expected_box_id and "
+            "expected_assignment_revision together to detect reassignment. A container "
+            "selected from a list needs physical label confirmation when confirming its revision."
         ),
         request=IssueRequestSerializer,
-        responses={200: AdminRequestSerializer, **ACTION_ERROR_RESPONSES, 503: ERROR_503},
+        responses={200: AdminRequestSerializer, **ACTION_ERROR_RESPONSES, 401: ERROR_401, 503: ERROR_503},
     )
     def post(self, request, pk, *args, **kwargs):
         hardware_request = _scoped_action_request(
@@ -81,6 +86,13 @@ class IssueRequestView(APIView):
             serializer.validated_data["remark"],
             asset_qr_payloads=serializer.validated_data["asset_qr_payloads"],
             rejects=serializer.validated_data["rejects"],
+            issue_quantities=serializer.validated_data["issue_quantities"],
+            short_reason=serializer.validated_data["short_reason"],
+            **{
+                key: serializer.validated_data[key]
+                for key in ("expected_box_id", "expected_assignment_revision", "box_code", "capture_source")
+                if key in serializer.validated_data
+            },
         )
         return Response(AdminRequestSerializer(updated).data)
 
@@ -95,9 +107,9 @@ class ReturnRequestView(APIView):
             "Only reviewed requests may be returned here. Public self-checkout and "
             "staff direct loans must use their respective tool/direct loan return flows. "
             "Return photo evidence, a remark and item outcomes are always required. "
-            "For a loan with an assigned container, box_code must match that container. "
-            "For a loan without one, omit box_code or send an empty string; "
-            "a nonempty code is rejected."
+            "For an assigned container, send its QR as box_code with camera or manual "
+            "capture_source, or its box_id with list provenance. For a loan without a "
+            "container, omit the container fields."
         ),
         request=ReturnRequestSerializer,
         responses={200: AdminRequestSerializer, **ACTION_ERROR_RESPONSES, 503: ERROR_503},
@@ -117,6 +129,8 @@ class ReturnRequestView(APIView):
             serializer.validated_data["remark"],
             serializer.validated_data["box_code"],
             serializer.validated_data["resolutions"],
+            box_id=serializer.validated_data.get("box_id"),
+            capture_source=serializer.validated_data["capture_source"],
         )
         return Response(AdminRequestSerializer(updated).data)
 

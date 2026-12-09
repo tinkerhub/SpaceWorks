@@ -40,5 +40,5 @@ def new_charges_allowed_locked(makerspace):
     from apps.makerspaces.models import Makerspace
 
     with transaction.atomic():
-        locked = Makerspace.objects.select_for_update().get(pk=makerspace.pk)
+        locked = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace.pk)
         return module_enabled(locked, "payments")

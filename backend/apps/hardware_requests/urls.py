@@ -2,6 +2,7 @@ from django.urls import path
 
 from apps.hardware_requests import cron_views, timeline_views, views
 from apps.hardware_requests.own_request_history import OwnRequestsView
+from apps.hardware_requests.self_checkout_views import PublicToolReturnAccessView
 
 app_name = "hardware_requests"
 
@@ -30,6 +31,11 @@ urlpatterns = [
         "public/<slug:makerspace_slug>/tools/checkout",
         views.PublicToolCheckoutView.as_view(),
         name="public-tool-checkout",
+    ),
+    path(
+        "public/<slug:makerspace_slug>/tools/return-access",
+        PublicToolReturnAccessView.as_view(),
+        name="public-tool-return-access",
     ),
     path(
         "public/<slug:makerspace_slug>/tools/return",
@@ -125,6 +131,11 @@ urlpatterns = [
         "guest-admin/makerspace/<int:makerspace_id>/active-loans",
         views.ActiveLoansView.as_view(),
         name="guest-admin-active-loans",
+    ),
+    path(
+        "guest-admin/requests/<int:pk>/issue",
+        views.IssueRequestView.as_view(),
+        name="guest-admin-request-issue",
     ),
     path(
         "guest-admin/requests/<int:pk>/return",

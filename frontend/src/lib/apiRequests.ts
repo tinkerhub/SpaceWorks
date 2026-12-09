@@ -1,5 +1,5 @@
 import { API_URL, API_V1_URL } from "./apiConfig";
-import { messageForStatus, StructuredApiError } from "./apiErrors";
+import { isGatewayClientRejection, messageForStatus, StructuredApiError } from "./apiErrors";
 import { readApiResponse, requireCurrentSession, type ApiResponseOwner } from "./apiResponses";
 import {
   authHeaders,
@@ -125,7 +125,8 @@ async function tenantPublicRequestWithRetry<T>(
       // A signed-in member who reloaded holds no access token until the refresh cookie is
       // exchanged; without this every account-only public action would 401 after a reload.
       const unauthorized = error instanceof StructuredApiError && error.status === 401;
-      if (!unauthorized) throw error;
+      // The gateway checks the API client before the signed-in account.
+      if (!unauthorized || isGatewayClientRejection(error)) throw error;
       const refreshed = await refreshAccessToken();
       requireCurrentSession(owner);
       if (refreshed) return await request(publicCredentials, owner);
@@ -210,11 +211,14 @@ async function authenticatedResponse<T>(
   options: RequestInit,
   includePublicCredentials: boolean,
   kind: "json" | "blob",
+  receiveHeaders?: (headers: Headers) => void,
 ): Promise<T> {
   const owner = { generation: getSessionGeneration() };
   try {
     const response = await staffFetch(path, options, includePublicCredentials, owner);
-    return await readApiResponse<T>(response, owner, kind, kind === "json");
+    const data = await readApiResponse<T>(response, owner, kind);
+    receiveHeaders?.(response.headers);
+    return data;
   } finally {
     // Network failures also belong to their dispatch session. Preserve genuine 401s
     // after our own expiry, but never publish an outcome under a newer account.
@@ -239,6 +243,12 @@ export function staffRequest<T>(
   options: RequestInit = {},
 ): Promise<T> {
   return authenticatedResponse<T>(path, options, false, "json");
+}
+
+export async function staffResponseHeaders(path: string): Promise<Headers> {
+  let result = new Headers();
+  await authenticatedResponse(path, {}, false, "json", (headers) => { result = headers; });
+  return result;
 }
 
 export function memberRequest<T>(

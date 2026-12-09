@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { RepeatOffendersTable } from "./AccountabilityPanelSections";
+import { RepeatOffendersTable, RestrictionsList } from "./AccountabilityPanelSections";
 
 const offender = {
   requester_id: 3, username: "asha", access_status: "active", restriction_reason: "",
@@ -29,4 +29,18 @@ describe("RepeatOffendersTable", () => {
     expect(screen.getByRole("button", { name: "Restrict…" })).toBeVisible();
     expect(screen.queryByText(/Only a platform admin/)).toBeNull();
   });
+});
+
+
+it("hides restrict and restore for a requester the server says the platform admin cannot manage", () => {
+  const protectedRow = { ...offender, can_manage_access: false };
+  render(<>
+    <RepeatOffendersTable rows={[protectedRow]} truncated={false} isSuperadmin hasAnonymous={false}
+      restorePending={false} onRestrict={() => {}} onRestore={() => {}} />
+    <RestrictionsList rows={[{ ...protectedRow, access_status: "restricted" }]} isSuperadmin
+      restorePending={false} onRestore={() => {}} />
+  </>);
+  expect(screen.getAllByText("asha")).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: "Restrict…" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Restore access" })).toBeNull();
 });

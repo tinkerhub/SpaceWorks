@@ -14,6 +14,7 @@ from apps.admin_api.serializers_memberships import (
 )
 from apps.admin_api.serializers_payment_summary import scoped_payment_context
 from apps.admin_api.services_staff import attach_staff_membership
+from apps.admin_api.services_user_access import can_reset_user_password
 from apps.admin_api.views_roles import ERRORS, _makerspace
 from apps.audit import services as audit
 from apps.makerspaces import role_services
@@ -44,6 +45,11 @@ class MembershipListCreateView(APIView):
             Payment.SubjectType.MAKERSPACE_MEMBERSHIP,
             [membership.pk for membership in memberships],
         )
+        managed_scope = rbac.makerspaces_for_action(request.user, rbac.Action.MANAGE_MAKERSPACE)
+        context["password_reset_eligibility"] = {
+            row.user_id: can_reset_user_password(request.user, row.user, managed_scope=managed_scope)
+            for row in memberships
+        }
         return Response(
             MembershipListSerializer(
                 memberships,
@@ -72,7 +78,6 @@ class MembershipListCreateView(APIView):
             # same manager acquires (actor-membership, makerspace) vs (makerspace,
             # actor-membership) and deadlocks (P2).
             makerspace = Makerspace.objects.select_for_update().get(pk=makerspace.pk)
-            role_services.can_assign_role(request.user, makerspace, role)
             previous_role_id = (
                 MakerspaceMembership.objects.filter(
                     makerspace=makerspace, user__username=data["username"]
@@ -90,6 +95,7 @@ class MembershipListCreateView(APIView):
                 last_name=data.get("last_name", ""),
                 password=data.get("password", ""),
             )
+            role = membership.assigned_role
             audit.record(
                 request.user,
                 (
@@ -103,6 +109,7 @@ class MembershipListCreateView(APIView):
                     "role_id": role.id,
                     "role_slug": role.slug,
                     "previous_role_id": previous_role_id,
+                    "granted_actions": sorted(role.granted_actions),
                 },
             )
         membership = (

@@ -1,5 +1,5 @@
-from types import SimpleNamespace
 import uuid
+from types import SimpleNamespace
 
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -9,16 +9,37 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.apiclients.throttling import ClientTierRateThrottle
-from apps.checkin.principal import resolve_request_principal
 from apps.checkin.throttles import CheckinMidUploadThrottle
-from apps.hardware_requests import checkin_submit
 from apps.machines.models import MachineServiceRequest
-from apps.machines.public_printer_service import public_pools, public_queues, public_status, resolve_queue, stage_upload, submit_request
-from apps.machines.public_printer_service_serializers import PublicPrinterPoolSerializer, PublicPrinterQueueSerializer, PublicPrinterStatusSerializer, PublicPrinterSubmitResponseSerializer, PublicPrinterSubmitSerializer, PublicPrinterUploadSerializer
+from apps.machines.public_printer_service import (
+    printer_retry_input,
+    public_pools,
+    public_queues,
+    public_status,
+    resolve_queue,
+    stage_upload,
+    submit_request,
+)
+from apps.machines.public_printer_service_serializers import (
+    PublicPrinterPoolSerializer,
+    PublicPrinterQueueSerializer,
+    PublicPrinterStatusSerializer,
+    PublicPrinterSubmitResponseSerializer,
+    PublicPrinterSubmitSerializer,
+    PublicPrinterUploadSerializer,
+)
+from apps.machines.public_service_catalog import resolve_public_service_type
+from apps.machines.public_service_checkin import CheckinServiceAdmission
+from apps.machines.public_service_serializers import (
+    PublicPrinterUploadResponseSerializer,
+)
+from apps.machines.views_public_service import (
+    SERVICE_SUBMIT_ERRORS,
+    authorize_public_account,
+    require_public_machine_requester,
+)
 from apps.makerspaces.lookup import get_public_makerspace
 from apps.makerspaces.platform import module_enabled
-from apps.machines.views_public_service import SERVICE_SUBMIT_ERRORS, require_public_machine_requester
-from apps.machines.public_service_serializers import PublicPrinterUploadResponseSerializer
 from apps.makerspaces.request_access import checkin_requests_allowed
 
 
@@ -88,21 +109,16 @@ class PublicPrinterUploadView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        actor, authorize = request.user, authorize_public_account
         if checkin_submission:
-            checkin_mid = checkin_submit.require_mid(data)
-            resolve_queue(makerspace, data.get("queue_id"))
-        else:
-            checkin_mid = None
-        principal = resolve_request_principal(
-            makerspace,
-            request,
-            mid=checkin_mid,
-            typed_name=data.get("name", ""),
-            view=self,
-            throttles=(CheckinMidUploadThrottle,),
+            admission = CheckinServiceAdmission(makerspace, request.user, data)
+            queue = resolve_queue(makerspace, data.get("queue_id"))
+            resolve_public_service_type(makerspace, queue.machine_type_id)
+            actor, authorize = admission.verify(request, self, throttles=(CheckinMidUploadThrottle,))
+        return Response(
+            stage_upload(makerspace, data, actor, authorize=authorize),
+            status=status.HTTP_201_CREATED,
         )
-        actor = principal.user if principal is not None else request.user
-        return Response(stage_upload(makerspace, data, actor), status=status.HTTP_201_CREATED)
 
 
 class PublicPrinterRequestView(APIView):
@@ -112,6 +128,8 @@ class PublicPrinterRequestView(APIView):
 
     @extend_schema(
         tags=["Public machine service"],
+        description="Submit a public print job. A matching check-in retry with the same idempotency_key "
+        "returns the existing job without another roster fetch.",
         auth=[{"jwtAuth": []}, {}],
         request=PublicPrinterSubmitSerializer,
         responses={
@@ -136,20 +154,18 @@ class PublicPrinterRequestView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        actor, authorize, retry = request.user, authorize_public_account, None
         if checkin_submission:
-            checkin_mid = checkin_submit.require_mid(data)
-            resolve_queue(makerspace, data.get("queue_id"))
-        else:
-            checkin_mid = None
-        principal = resolve_request_principal(
-            makerspace,
-            request,
-            mid=checkin_mid,
-            typed_name=data.get("name", ""),
-            view=self,
-        )
-        actor = principal.user if principal is not None else request.user
-        row = submit_request(makerspace, data, actor)
+            admission = CheckinServiceAdmission(makerspace, request.user, data)
+            retry = admission.retry(printer_retry_input(data))
+            if retry is not None and (existing := retry.find()) is not None:
+                return Response(
+                    PublicPrinterSubmitResponseSerializer(existing).data, status=status.HTTP_201_CREATED,
+                )
+            queue = resolve_queue(makerspace, data.get("queue_id"))
+            resolve_public_service_type(makerspace, queue.machine_type_id)
+            actor, authorize = admission.verify(request, self)
+        row = submit_request(makerspace, data, actor, retry=retry, authorize=authorize)
         return Response(PublicPrinterSubmitResponseSerializer(row).data, status=status.HTTP_201_CREATED)
 
 

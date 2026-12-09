@@ -4,8 +4,9 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.accounts import rbac
 from apps.inventory import public_image_storage
-from apps.machines import services
+from apps.machines import role_scope, services
 from apps.machines.models import (
     Machine,
     MachineDocument,
@@ -111,6 +112,8 @@ class MachineSerializer(serializers.ModelSerializer):
     can_delegate = serializers.SerializerMethodField()
     can_retire = serializers.SerializerMethodField()
     can_unretire = serializers.SerializerMethodField()
+    can_publish = serializers.SerializerMethodField()
+    can_assign_service = serializers.SerializerMethodField()
     # Retained through Phase 0A because the current frontend still reads it.
     can_manage = serializers.SerializerMethodField()
 
@@ -138,6 +141,8 @@ class MachineSerializer(serializers.ModelSerializer):
             'can_delegate',
             'can_retire',
             'can_unretire',
+            'can_publish',
+            'can_assign_service',
             'can_manage',
             'created_at',
             'updated_at',
@@ -240,6 +245,20 @@ class MachineSerializer(serializers.ModelSerializer):
 
     def get_can_unretire(self, obj) -> bool:
         return self._capabilities(obj)['can_unretire']
+
+    def get_can_assign_service(self, obj) -> bool:
+        ids = self.context.get('service_machine_ids')
+        if ids is not None:
+            return obj.pk in ids
+        actor = getattr(self.context.get('request'), 'user', None)
+        return actor is not None and role_scope.covers_machine(actor, obj)
+
+    def get_can_publish(self, obj) -> bool:
+        actor = getattr(self.context.get('request'), 'user', None)
+        allowed = self.context.get('can_manage_machines')
+        if allowed is None:
+            allowed = actor is not None and rbac.can(actor, rbac.Action.MANAGE_MACHINES, obj.makerspace_id)
+        return allowed and self.get_can_assign_service(obj)
 
     def get_can_manage(self, obj) -> bool:
         return self._capabilities(obj)['can_edit']

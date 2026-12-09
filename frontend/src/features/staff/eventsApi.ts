@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { ApiPath } from "../../generated/api";
+import { useSubmissionKey } from "../../lib/submissionKey";
 import { staffRequest } from "../../lib/api";
 import { invalidateEventViews } from "./eventInvalidation";
 import { organizedEventKeys } from "./organizedEventsApi";
@@ -69,11 +70,12 @@ export function useEventInvalidation(makerspaceId: number, eventId?: number) {
 
 export function useCreateEvent(makerspaceId: number) {
   const queryClient = useQueryClient();
+  const key = useSubmissionKey();
   return useMutation({
     mutationFn: (payload: EventPayload) => staffRequest<StaffEvent>(
       staffPath(EVENT_LIST_PATH, { makerspace_id: makerspaceId }),
-      { method: "POST", body: JSON.stringify(payload) },
-    ), onSuccess: async (created) => { await Promise.all([
+      { method: "POST", body: JSON.stringify(payload), headers: { "Idempotency-Key": key.forPayload(makerspaceId, payload) } },
+    ), onSuccess: async (created) => { key.clear(); await Promise.all([
       queryClient.invalidateQueries({ queryKey: eventKeys.list(makerspaceId) }),
       queryClient.invalidateQueries({ queryKey: eventKeys.detail(created.id) }),
       queryClient.invalidateQueries({ queryKey: organizedEventKeys.all }),

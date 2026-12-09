@@ -109,21 +109,22 @@ it("current failure remains visible after lock release and explicit retry succee
 });
 
 it("assign and issue both serialize their click-time bodies before the first stage pauses", async () => {
-  const net = hardwareHttp();
+  const net = hardwareHttp((call) => call.path.endsWith("/assign-box") ? json({ id: 1, assigned_box_id: 31, assignment_revision: 101 }) : undefined);
   const view = mountHardware(<Harness />);
   act(() => { actions.openModal(actions.setAssignIssueRow, requestA); });
-  const values = { boxCode: "BOX-A", evidenceId: 71, remark: "Original issue", rejects: [{ item_id: 21, broken: 1, disposition: "needs_fix" as const }], assetQrPayloads: ["UNIT-1"] };
+  const values = { boxCode: "BOX-A", evidenceId: 71, remark: "Original issue", rejects: [{ item_id: 21, broken: 1, disposition: "needs_fix" as const }], assetQrPayloads: ["UNIT-1"], issueQuantities: { 21: 1 }, shortReason: "Original shortfall" };
   onlineManager.setOnline(false);
   act(() => { void actions.submitAssignIssue(values); });
   values.boxCode = "BOX-B"; values.evidenceId = 999; values.remark = "Later issue";
   values.rejects[0].broken = 2; values.assetQrPayloads.push("LATE-UNIT");
+  values.issueQuantities[21] = 2; values.shortReason = "Later shortfall";
   await paused(view.client);
   await resume(view.client);
   await screen.findByText("Request #1 issued.");
   expect(net.writes().map((call) => ({ path: call.path, body: call.body }))).toEqual([
     { path: "/admin/requests/1/assign-box", body: { box_code: "BOX-A" } },
     { path: "/admin/requests/1/issue", body: { evidence_id: 71, remark: "Original issue",
-      rejects: [{ item_id: 21, broken: 1, disposition: "needs_fix" }], asset_qr_payloads: ["UNIT-1"] } },
+      rejects: [{ item_id: 21, broken: 1, disposition: "needs_fix" }], asset_qr_payloads: ["UNIT-1"], issue_quantities: { 21: 1 }, short_reason: "Original shortfall", expected_box_id: 31, expected_assignment_revision: 101 } },
   ]);
 });
 
@@ -134,7 +135,7 @@ it.each(["actor", "visit"])("committed assignment after %s departure refreshes o
   const invalidate = vi.spyOn(view.client, "invalidateQueries");
   const clear = vi.spyOn(view.client, "clear");
   act(() => { actions.openModal(actions.setAssignIssueRow, requestA); });
-  act(() => { void actions.submitAssignIssue({ boxCode: "BOX-A", evidenceId: 71, remark: "Keep", rejects: [], assetQrPayloads: ["UNIT-1", "UNIT-2"] }); });
+  act(() => { void actions.submitAssignIssue({ boxCode: "BOX-A", evidenceId: 71, remark: "Keep", rejects: [], assetQrPayloads: ["UNIT-1", "UNIT-2"], issueQuantities: { 21: 2 }, shortReason: "" }); });
   await waitFor(() => expect(net.calls.some((call) => call.path.endsWith("/assign-box"))).toBe(true));
   if (departure === "actor") login("B");
   view.rerender(<Harness key="B" />);

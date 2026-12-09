@@ -3,13 +3,16 @@ from unittest.mock import Mock
 
 import pytest
 from django.contrib.auth import get_user_model
-from django.db import close_old_connections, connection
+from django.db import connection, connections
 
+from apps.audit.models import AuditLog
 from apps.evidence import storage as evidence_storage
 from apps.evidence.finalization import charge_storage_once
 from apps.evidence.models import EvidencePhoto, EvidenceUploadFinalization
 from apps.inventory import public_image_storage
 from apps.makerspaces.models import Makerspace
+from tests.atomic_publication.store import png
+from tests.inventory_lending_evidence_helpers import uploaded_images
 
 
 def _photo(slug="post-finalize"):
@@ -23,32 +26,11 @@ def _photo(slug="post-finalize"):
     )
 
 
-def _fake_evidence_store(monkeypatch, objects):
-    copied = []
-
-    def validate(key):
-        data = objects.get(key)
-        if data is None:
-            raise evidence_storage.EvidenceObjectValidationError("missing", "missing")
-        return evidence_storage.EvidenceValidationResult(
-            size=len(data), content_type="image/png"
-        )
-
-    def copy(source, destination):
-        copied.append((source, destination))
-        objects[destination] = objects[source]
-
-    monkeypatch.setattr(evidence_storage, "validate_evidence_object", validate)
-    monkeypatch.setattr(evidence_storage, "copy_object", copy)
-    monkeypatch.setattr(evidence_storage, "delete_object", objects.pop)
-    return copied
-
-
 @pytest.mark.django_db
 def test_post_presign_targets_staging_and_replay_cannot_replace_final(
     monkeypatch, settings
 ):
-    settings.STORAGE_PRESIGN_METHOD = "post"
+    store = uploaded_images(monkeypatch, settings)
     photo = _photo()
 
     class FakePublicClient:
@@ -65,91 +47,87 @@ def test_post_presign_targets_staging_and_replay_cannot_replace_final(
     upload = evidence_storage.presigned_upload(photo.object_key, "image/png")
     assert upload["fields"]["key"] != photo.object_key
 
-    objects = {upload["fields"]["key"]: b"original-image"}
-    copied = _fake_evidence_store(monkeypatch, objects)
+    staged_key = upload["fields"]["key"]
+    original = png("blue")
+    store.seed(staged_key, original, "image/png")
     first = evidence_storage.finalize_upload(photo, max_bytes=500)
 
-    assert first.size == len(b"original-image")
-    assert objects == {photo.object_key: b"original-image"}
-    assert copied == [(evidence_storage.staging_key(photo.object_key), photo.object_key)]
+    assert first.size == len(original)
+    assert set(store.objects) == {photo.object_key}
+    assert store.objects[photo.object_key][:2] == (original, "image/png")
 
     # The still-valid POST can only recreate staging. Idempotent finalization cleans
     # that replay and never copies it over the accepted final object.
-    objects[upload["fields"]["key"]] = b"replacement-image"
+    store.seed(staged_key, png("red"), "image/png")
     second = evidence_storage.finalize_upload(photo, max_bytes=500)
 
     assert second == first
-    assert objects == {photo.object_key: b"original-image"}
-    assert len(copied) == 1
+    assert set(store.objects) == {photo.object_key}
+    assert store.objects[photo.object_key][:2] == (original, "image/png")
+    copies = [(args["CopySource"]["Key"], args["Key"]) for op, args in store.calls if op == "copy"]
+    assert copies == [(staged_key, photo.object_key)]
     state = EvidenceUploadFinalization.objects.get(evidence=photo)
     assert state.status == EvidenceUploadFinalization.Status.FINALIZED
 
 
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_post_finalization_promotes_exactly_once(monkeypatch, settings):
-    settings.STORAGE_PRESIGN_METHOD = "post"
+    store = uploaded_images(monkeypatch, settings)
     photo = _photo("post-concurrent")
     staged_key = evidence_storage.staging_key(photo.object_key)
-    objects = {staged_key: b"concurrent-image"}
-    objects_lock = threading.Lock()
+    original = png()
+    store.seed(staged_key, original, "image/png")
     copy_started = threading.Event()
-    contender_checked = threading.Event()
+    contender_claiming = threading.Event()
     release_copy = threading.Event()
-    copied = []
+    copy = store.copy_object
 
-    def validate(key):
-        with objects_lock:
-            data = objects.get(key)
-        if data is None:
-            if threading.current_thread().name == "contender" and key == photo.object_key:
-                contender_checked.set()
-            raise evidence_storage.EvidenceObjectValidationError("missing", "missing")
-        return evidence_storage.EvidenceValidationResult(
-            size=len(data), content_type="image/png"
-        )
-
-    def copy(source, destination):
-        assert connection.in_atomic_block is False
-        copied.append((source, destination))
+    def pause_copy(**kwargs):
+        assert connection.in_atomic_block
         copy_started.set()
-        assert release_copy.wait(timeout=2)
-        with objects_lock:
-            objects[destination] = objects[source]
+        assert release_copy.wait(timeout=10)
+        return copy(**kwargs)
 
-    def delete(key):
-        with objects_lock:
-            objects.pop(key, None)
-
-    monkeypatch.setattr(evidence_storage, "validate_evidence_object", validate)
-    monkeypatch.setattr(evidence_storage, "copy_object", copy)
-    monkeypatch.setattr(evidence_storage, "delete_object", delete)
+    monkeypatch.setattr(store, "copy_object", pause_copy)
     results = []
     errors = []
 
-    def run():
-        close_old_connections()
+    def run(*, contender=False):
+        def before_claim(execute, sql, params, many, context):
+            if contender and 'FROM "evidence_evidencephoto"' in sql and "FOR UPDATE" in sql:
+                contender_claiming.set()
+            return execute(sql, params, many, context)
+
         try:
             current = EvidencePhoto.objects.get(pk=photo.pk)
-            results.append(evidence_storage.finalize_upload(current, max_bytes=500))
+            with connection.execute_wrapper(before_claim):
+                results.append(evidence_storage.finalize_upload(current, max_bytes=500))
         except Exception as exc:  # pragma: no cover - asserted below
             errors.append(exc)
         finally:
-            close_old_connections()
+            connections.close_all()
 
-    owner = threading.Thread(target=run, name="owner")
-    contender = threading.Thread(target=run, name="contender")
+    owner = threading.Thread(target=run, daemon=True)
+    contender = threading.Thread(target=run, kwargs={"contender": True}, daemon=True)
     owner.start()
-    assert copy_started.wait(timeout=2)
-    contender.start()
-    assert contender_checked.wait(timeout=2)
-    release_copy.set()
-    owner.join(timeout=3)
-    contender.join(timeout=3)
+    try:
+        assert copy_started.wait(timeout=5), errors
+        contender.start()
+        assert contender_claiming.wait(timeout=5), errors
+    finally:
+        release_copy.set()
+        owner.join(timeout=6)
+        if contender.ident is not None:
+            contender.join(timeout=6)
 
+    assert not owner.is_alive() and not contender.is_alive()
     assert errors == []
-    assert len(results) == 2
-    assert copied == [(staged_key, photo.object_key)]
-    assert objects == {photo.object_key: b"concurrent-image"}
+    assert results == [evidence_storage.EvidenceValidationResult(len(original), "image/png")] * 2
+    copies = [(args["CopySource"]["Key"], args["Key"]) for op, args in store.calls if op == "copy"]
+    assert copies == [(staged_key, photo.object_key)]
+    assert set(store.objects) == {photo.object_key}
+    assert store.objects[photo.object_key][:2] == (original, "image/png")
+    assert AuditLog.objects.filter(action="evidence.upload_finalized", target_id=str(photo.pk)).count() == 1
 
 
 @pytest.mark.django_db

@@ -47,6 +47,8 @@ ALWAYS_OMITTED = {
     ),
     ("bookings.BookableSpace", "public_token"): "Source bearer/status token.",
     ("bookings.Booking", "public_token"): "Source bearer/status token.",
+    ("boxes.QrScanEvent", "target_type_at_scan"): "Unverified source-local scan target.",
+    ("boxes.QrScanEvent", "target_id_at_scan"): "Unverified source-local scan target.",
     ("events.Event", "public_token"): "Source bearer/status token.",
     ("events.EventSeries", "public_token"): "Source bearer/status token.",
     ("events.EventRegistration", "checkin_token"): "Source check-in bearer token.",
@@ -54,6 +56,7 @@ ALWAYS_OMITTED = {
     ("events.EventRegistration", "email_hash_generation"): "Deployment-local key generation.",
     ("checkin.CheckinIdentity", "mid_exact_hash"): "Deployment-local blind index.",
     ("checkin.CheckinIdentity", "mid_hash_generation"): "Deployment-local key generation.",
+    ("checkin.CheckinIdentity", "roster_binding"): "Source roster verification is not target authority.",
     ("evidence.EvidenceObjectRetentionState", "claim_token"): (
         "Transient object-expiry claim credential."
     ),
@@ -61,12 +64,17 @@ ALWAYS_OMITTED = {
         "Projection provenance is rebuilt from the canonical series collaboration."
     ),
     ("hardware_requests.HardwareRequest", "public_token"): "Source bearer/status token.",
+    ("hardware_requests.HardwareRequest", "checkin_roster_binding"): (
+        "Source roster verification does not carry across deployments."
+    ),
     ("integrations.NotificationDestination", "webhook_url"): "Encrypted webhook credential.",
     ("machines.Machine", "camera_feed_url"): "May embed camera credentials.",
     ("machines.Machine", "legacy_print_printer_id"): "Retired cutover provenance.",
     ("machines.MachineConsumableAdjustment", "legacy_filament_adjustment_id"): "Retired cutover provenance.",
     ("machines.MachineConsumablePool", "legacy_filament_spool_id"): "Retired cutover provenance.",
     ("machines.MachineServiceRequest", "public_token"): "Source bearer/status token.",
+    ("machines.MachineServiceRequest", "idempotency_input_digest"): "Source request replay state.",
+    ("machines.MachineServiceRequest", "idempotency_scope_digest"): "Source request replay state.",
     ("machines.MachineServiceRequest", "legacy_print_request_id"): "Retired cutover provenance.",
     ("machines.MachineUsageEntry", "legacy_manual_print_log_id"): "Retired cutover provenance.",
     ("machines.ServiceQueue", "legacy_print_bucket_id"): "Retired cutover provenance.",

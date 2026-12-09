@@ -1,4 +1,4 @@
-import type { PublicRequestStatus } from "../../types/inventory";
+import type { PublicRequestStatus } from "../../generated/api";
 
 export function HardwareRequestItems({ items }: { items: PublicRequestStatus["items"] }) {
   return <ul className="divide-y divide-line">

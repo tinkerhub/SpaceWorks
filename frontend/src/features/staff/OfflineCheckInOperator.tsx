@@ -3,7 +3,6 @@ import { Download, RefreshCw, ScanLine } from "lucide-react";
 
 import { Button, Callout, Card, ConfirmDialog, EmptyState, StatusChip, useToast } from "../../components/ui";
 import QrScanner from "../../components/ui/QrScanner";
-import { StructuredApiError } from "../../lib/api";
 import type {
   OfflineRoster,
   OfflineRosterRegistration,
@@ -12,7 +11,9 @@ import type {
 } from "./eventCheckInOfflineApi";
 import {
   applySyncResults,
+  isSyncConflict,
   loadOfflineState,
+  offlineCheckInWindowError,
   pruneExpiredOfflineStates,
   queueOfflineCheckIn,
   saveOfflineRoster,
@@ -20,6 +21,8 @@ import {
   type OfflineCheckInState,
 } from "./eventCheckInOfflineStore";
 import { formatDateTime } from "../../lib/format";
+
+const SYNC_BATCH_LIMIT = 200;
 
 export function OfflineCheckInOperator({
   scope,
@@ -34,7 +37,7 @@ export function OfflineCheckInOperator({
   onSynchronized?: () => void | Promise<void>;
   autoDownload?: boolean;
 }) {
-  const [state, setState] = useState<OfflineCheckInState | null>(null);
+  const [state, setState] = useState<OfflineCheckInState | null>();
   const [resolved, setResolved] = useState<OfflineRosterRegistration | null>(null);
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,20 +48,22 @@ export function OfflineCheckInOperator({
   const { showToast } = useToast();
 
   const refresh = useCallback(async () => {
-    await pruneExpiredOfflineStates();
-    setState(await loadOfflineState(scope));
+    try {
+      await pruneExpiredOfflineStates();
+      setState(await loadOfflineState(scope));
+    } catch {
+      setError("Couldn't load offline data from this device.");
+    }
   }, [scope]);
 
   const downloadNow = useCallback(async () => {
     setBusy(true); setError(null);
     try {
       setState(await saveOfflineRoster(scope, await download()));
+      setResolved(null);
       showToast("Roster saved on this device", { tone: "success" });
     }
     catch (cause) {
-      if (cause instanceof StructuredApiError && [400, 403, 410].includes(cause.status)) {
-        await wipeOfflineState(scope); setState(null);
-      }
       const message = cause instanceof Error ? cause.message : "Couldn't download roster.";
       showToast(message, { tone: "error" });
       setError(message);
@@ -80,15 +85,15 @@ export function OfflineCheckInOperator({
     };
   }, [refresh]);
   useEffect(() => {
-    if (autoDownload && !state && !busy && !autoAttempted) {
+    if (autoDownload && online && state === null && !busy && !autoAttempted) {
       setAutoAttempted(true);
       void downloadNow();
     }
-  }, [autoAttempted, autoDownload, busy, downloadNow, state]);
+  }, [autoAttempted, autoDownload, busy, downloadNow, online, state]);
 
   function handleScan(value: string) {
     setScanning(false); setError(null);
-    if (!state || Date.now() > Date.parse(state.roster.expires_at)) {
+    if (!state || Date.now() + (state.clockOffsetMs ?? 0) > Date.parse(state.roster.expires_at)) {
       setError("The offline roster expired. Download it again."); return;
     }
     const match = state.roster.registrations.find(
@@ -99,49 +104,68 @@ export function OfflineCheckInOperator({
   }
 
   async function confirm() {
-    if (!resolved || !state) return;
-    const now = new Date();
-    if (now > new Date(state.roster.scan_closes_at)) {
-      setError("The event check-in window has closed."); return;
+    if (!resolved || !state || busy) return;
+    const now = Date.now() + (state.clockOffsetMs ?? 0);
+    const windowError = offlineCheckInWindowError(state, now);
+    if (windowError) {
+      setError(windowError); return;
     }
     const operation: QueuedCheckIn = {
       operation_id: crypto.randomUUID(),
       checkin_token: resolved.checkin_token,
-      reported_occurred_at: now.toISOString(),
+      reported_occurred_at: new Date(now).toISOString(),
     };
+    setBusy(true); setError(null);
     try {
-      setState(await queueOfflineCheckIn(scope, operation));
-      showToast(`${resolved.name} checked in — queued to sync`, { tone: "success" });
+      setState(await queueOfflineCheckIn(scope, state.roster.lease_token, operation));
+      showToast(`Attendance for ${resolved.name} queued to sync`, { tone: "success" });
       setResolved(null);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Couldn't queue attendance.";
       showToast(message, { tone: "error" });
       setError(message);
-    }
-  }
-
-  async function syncNow() {
-    if (!state?.operations.length) return;
-    setBusy(true); setError(null);
-    try {
-      const response = await synchronize(state.roster, state.operations);
-      setState(await applySyncResults(scope, response.results, response.recorded_at));
-      showToast("Check-ins synced", { tone: "success" });
-      await onSynchronized?.();
-    } catch (cause) {
-      if (cause instanceof StructuredApiError && [400, 403, 410].includes(cause.status)) {
-        await wipeOfflineState(scope); setState(null);
-      }
-      const message = cause instanceof Error ? cause.message : "Couldn't sync check-ins.";
-      showToast(message, { tone: "error" });
-      setError(message);
     } finally { setBusy(false); }
   }
 
+  async function syncNow() {
+    if (!state?.operations.length || busy || !online) return;
+    setBusy(true); setError(null);
+    let total = 0;
+    let conflicts = 0;
+    try {
+      for (let start = 0; start < state.operations.length; start += SYNC_BATCH_LIMIT) {
+        const batch = state.operations.slice(start, start + SYNC_BATCH_LIMIT);
+        const response = await synchronize(state.roster, batch);
+        setState(await applySyncResults(scope, state.roster.lease_token, response.results, response.recorded_at));
+        total += response.results.length;
+        conflicts += response.results.filter(isSyncConflict).length;
+        if (response.results.length < batch.length) throw new Error("Some check-ins are still queued. Try syncing again.");
+      }
+      if (conflicts) {
+        showToast(`${total - conflicts} synced, ${conflicts} need review`, { tone: "warning" });
+      } else {
+        showToast("Check-ins synced", { tone: "success" });
+      }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Couldn't sync check-ins.";
+      showToast(message, { tone: "error" });
+      setError(message);
+    } finally {
+      setBusy(false);
+      if (total) void onSynchronized?.();
+    }
+  }
+
   async function wipe() {
-    await wipeOfflineState(scope);
-    setState(null); setResolved(null); setScanning(false); setError(null);
-    showToast("Attendee data wiped from this device", { tone: "success" });
+    setBusy(true);
+    try {
+      await wipeOfflineState(scope);
+      setState(null); setResolved(null); setScanning(false); setError(null);
+      setConfirmWipe(false);
+      showToast("Attendee data wiped from this device", { tone: "success" });
+    } catch {
+      showToast("Couldn't wipe attendee data. Try again.", { tone: "error" });
+    } finally { setBusy(false); }
   }
 
   return (
@@ -154,7 +178,7 @@ export function OfflineCheckInOperator({
           </div>
           <p className="mt-1 text-caption text-ink-muted">Attendee names are encrypted on this device.</p>
         </div>
-        <Button size="sm" startIcon={<Download />} loading={busy} onClick={downloadNow}>
+        <Button size="sm" startIcon={<Download />} disabled={busy || !online || Boolean(state?.operations.length)} onClick={downloadNow}>
           {state ? "Refresh roster" : "Download roster"}
         </Button>
       </div>
@@ -166,10 +190,11 @@ export function OfflineCheckInOperator({
             <div className="rounded-md bg-subtle px-3 py-2"><dt className="text-caption text-ink-muted">Last sync</dt><dd className="text-ink">{state.lastSyncedAt ? formatDateTime(state.lastSyncedAt) : "Never"}</dd></div>
           </dl>
           <p className="text-caption text-ink-muted">Keep this page open while disconnected. Closing or reloading cannot reopen it offline in this release.</p>
+          {state.operations.length ? <p className="text-caption text-ink-muted">Sync queued check-ins before refreshing the roster.</p> : null}
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" startIcon={<ScanLine />} onClick={() => setScanning(true)}>Scan offline</Button>
+            <Button variant="primary" disabled={busy} startIcon={<ScanLine />} onClick={() => setScanning(true)}>Scan offline</Button>
             <Button startIcon={<RefreshCw />} disabled={!online || busy || !state.operations.length} onClick={syncNow}>Sync now</Button>
-            <Button variant="danger" onClick={() => setConfirmWipe(true)}>Wipe attendee data…</Button>
+            <Button variant="danger" disabled={busy} onClick={() => setConfirmWipe(true)}>Wipe attendee data…</Button>
           </div>
           <p aria-live="polite" className="sr-only">{state.operations.length} queued check-ins. {state.conflicts.length} conflicts.</p>
           {state.conflicts.length ? (
@@ -186,7 +211,7 @@ export function OfflineCheckInOperator({
           <p className="text-label text-ink">{resolved.name}</p>
           <p className="text-body-ui text-ink-muted">Waiver: {resolved.host_waiver_state.replace(/_/g, " ")}</p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" onClick={confirm}>Confirm attendance</Button>
+            <Button variant="primary" disabled={busy} onClick={confirm}>Confirm attendance</Button>
             <Button onClick={() => setResolved(null)}>Cancel</Button>
           </div>
         </div>
@@ -199,8 +224,9 @@ export function OfflineCheckInOperator({
         message="The roster and any check-ins not yet synced are removed from this device. Sync first if you can. This can't be undone."
         confirmLabel="Wipe data"
         tone="danger"
+        pending={busy}
         onCancel={() => setConfirmWipe(false)}
-        onConfirm={() => { setConfirmWipe(false); void wipe(); }}
+        onConfirm={() => { void wipe(); }}
       />
     </Card>
   );

@@ -137,7 +137,13 @@ def redeem_invitation(token, *, actor):
     if invitation is None:
         raise Http404()
     organization = Organization.objects.select_for_update().get(pk=invitation.organization_id)
-    locked_actor = User.objects.select_for_update().get(pk=actor.pk)
+    users = {
+        user.pk: user
+        for user in User.objects.select_for_update(no_key=True)
+        .filter(pk__in={actor.pk, invitation.created_by_id} - {None})
+        .order_by("pk")
+    }
+    locked_actor = users[actor.pk]
     if (
         not locked_actor.is_active
         or locked_actor.access_status != User.AccessStatus.ACTIVE
@@ -164,7 +170,7 @@ def redeem_invitation(token, *, actor):
     creator_membership = by_user.get(invitation.created_by_id)
     if invitation.created_by_id is None:
         raise InvitationGrantChanged()
-    creator = User.objects.select_for_update().filter(pk=invitation.created_by_id).first()
+    creator = users.get(invitation.created_by_id)
     if (
         creator is None
         or not creator.is_active
@@ -173,6 +179,8 @@ def redeem_invitation(token, *, actor):
     ):
         raise InvitationGrantChanged()
     held_governance, held_grants = _authority_actions(creator, creator_membership)
+    if governance.MANAGE_ORGANIZATION_MEMBERS not in held_governance:
+        raise InvitationGrantChanged()
     if not set(invitation.governance_actions).issubset(held_governance):
         raise InvitationGrantChanged()
     if not set(invitation.granted_actions).issubset(held_grants):
@@ -181,6 +189,10 @@ def redeem_invitation(token, *, actor):
     membership = by_user.get(locked_actor.pk)
     if membership is not None and membership.status == OrganizationMembership.Status.SUSPENDED:
         raise MembershipSuspended()
+    before = {
+        "governance_actions": sorted(membership.governance_actions or []) if membership else [],
+        "granted_actions": sorted(membership.granted_actions or []) if membership else [],
+    }
     if membership is None:
         membership = OrganizationMembership.objects.create(
             organization=organization,
@@ -207,6 +219,14 @@ def redeem_invitation(token, *, actor):
         locked_actor,
         "organization.invitation_redeemed",
         target=invitation,
-        meta={"organization_id": organization.pk, "membership_id": membership.pk},
+        meta={
+            "organization_id": organization.pk,
+            "membership_id": membership.pk,
+            "before": before,
+            "after": {
+                "governance_actions": membership.governance_actions,
+                "granted_actions": membership.granted_actions,
+            },
+        },
     )
     return membership

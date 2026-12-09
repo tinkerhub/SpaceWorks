@@ -14,11 +14,11 @@ from apps.machines.models import (
     MachineServiceRequest,
     MachineType,
     ServiceQueue,
+    ServiceRequestFile,
 )
 from apps.machines.printer_capabilities import PRINTER_CONFIG
 from apps.makerspaces.models import Makerspace, MakerspaceMembership
 from apps.makerspaces.request_access import MODE_CHECKED_IN, MODE_DISABLED
-
 
 pytestmark = pytest.mark.django_db
 
@@ -30,9 +30,12 @@ def _space(slug, *, mode=MODE_CHECKED_IN):
         # `printing` as well as `machine_service`: the 3D-printer surfaces gained their own
         # module gate, and that check runs BEFORE authentication, so without it even the
         # unauthenticated cases return 400 "printing is disabled" instead of 401.
-        enabled_modules=["machine_service", "printing"],
+        # Public intake also requires the machines module and a published target.
+        enabled_modules=["machines", "machine_service", "printing"],
         public_request_mode=mode,
         checkin_space_id=1 if mode == MODE_CHECKED_IN else None,
+        checkin_api_url="https://roster.example.test/checkin",
+        checkin_required_purpose="Working on a project",
     )
 
 
@@ -64,6 +67,9 @@ def _printer_queue(space):
             "capability_config": PRINTER_CONFIG,
         },
     )
+    Machine.objects.create(
+        makerspace=space, machine_type=printer_type, name="Public printer", is_public=True,
+    )
     return ServiceQueue.objects.create(
         makerspace=space,
         machine_type=printer_type,
@@ -77,7 +83,7 @@ def test_checked_in_walk_in_can_submit_a_machine_service_request():
         makerspace=space, slug="laser", name="Laser"
     )
     machine = Machine.objects.create(
-        makerspace=space, machine_type=machine_type, name="Laser cutter"
+        makerspace=space, machine_type=machine_type, name="Laser cutter", is_public=True,
     )
 
     with _roster(_entry()):
@@ -130,9 +136,9 @@ def test_checked_in_walk_in_owns_their_staged_printer_upload():
     with (
         _roster(_entry()),
         patch(
-            "apps.machines.views_public_printer_service.stage_upload",
-            return_value={"file_id": 17, "upload": {}},
-        ) as stage_upload,
+            "apps.machines.service_storage.presigned_upload",
+            return_value={"url": "https://objects.example.test/upload", "fields": {}},
+        ) as presign,
     ):
         response = APIClient().post(
             reverse("public-printer-service-upload", args=[space.slug]),
@@ -148,7 +154,10 @@ def test_checked_in_walk_in_owns_their_staged_printer_upload():
 
     assert response.status_code == 201, response.content
     identity = CheckinIdentity.objects.get(makerspace=space)
-    assert stage_upload.call_args.args[2].pk == identity.user_id
+    staged = ServiceRequestFile.objects.get(pk=response.data["file_id"])
+    assert staged.owner_user_id == identity.user_id
+    assert staged.queue_id == queue.pk
+    presign.assert_called_once()
 
 
 @pytest.mark.parametrize(
@@ -180,7 +189,7 @@ def test_mid_throttle_is_charged_only_after_the_roster_verifies_the_name(monkeyp
         makerspace=space, slug="router", name="Router"
     )
     machine = Machine.objects.create(
-        makerspace=space, machine_type=machine_type, name="CNC router"
+        makerspace=space, machine_type=machine_type, name="CNC router", is_public=True,
     )
     order = []
 

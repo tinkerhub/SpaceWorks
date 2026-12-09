@@ -1,7 +1,11 @@
 """Public service input and output allowlists; printer fields reuse their validator."""
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
+from django.conf import settings
 
+from apps.machines.print_uploads import SCREENSHOT_MIME_BY_EXT
+
+from apps.machines.models import MachineServiceRequest
 from apps.machines.printer_capabilities import is_printer_type
 from apps.machines.public_printer_service_serializers import (
     PublicPrinterPoolSerializer, PublicPrinterStatusSerializer,
@@ -14,6 +18,10 @@ PRINTER_INPUT_FIELDS = frozenset({
     "project_brief", "preferred_settings", "material", "color", "consumable_pool_id",
     "estimated_filament_grams", "quantity",
 })
+
+
+class PublicMachineServiceEligibilitySerializer(serializers.Serializer):
+    eligible = serializers.BooleanField(read_only=True)
 
 
 class PublicMachineServiceSubmitSerializer(PublicPrinterSubmitSerializer):
@@ -64,16 +72,19 @@ class PublicMachineServiceUploadResponseSerializer(PublicPrinterUploadResponseSe
 
 class PublicMachineServiceSubmitResponseSerializer(serializers.Serializer):
     public_token = serializers.UUIDField()
-    status = serializers.CharField()
+    status = serializers.ChoiceField(choices=MachineServiceRequest.Status.choices)
 
 
 class PublicMachineServiceStatusSerializer(PublicPrinterStatusSerializer):
     """Same PII-free lifecycle allowlist, with the kernel's actual status."""
 
+    status = serializers.ChoiceField(choices=MachineServiceRequest.Status.choices)
+
 
 class PublicServiceFilePolicySerializer(serializers.Serializer):
     allowed_extensions = serializers.ListField(child=serializers.CharField())
     allowed_mimes = serializers.ListField(child=serializers.CharField())
+    screenshot_mimes = serializers.DictField(child=serializers.CharField(), required=False)
     max_bytes = serializers.IntegerField()
 
 
@@ -94,7 +105,14 @@ class PublicMachineServiceTypeSerializer(serializers.Serializer):
     @extend_schema_field(PublicServiceFilePolicySerializer)
     def get_file_policy(self, obj):
         policy = public_type_policy(obj)
-        return PublicServiceFilePolicySerializer(policy).data
+        result = PublicServiceFilePolicySerializer(policy).data
+        if is_printer_type(obj):
+            result["screenshot_mimes"] = {
+                extension: mime for extension, mime in SCREENSHOT_MIME_BY_EXT.items()
+                if extension in policy.allowed_extensions and mime in policy.allowed_mimes
+                and extension in settings.PRINT_ALLOWED_SCREENSHOT_EXT and mime in settings.PRINT_ALLOWED_SCREENSHOT_MIME
+            }
+        return result
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_materials(self, obj):

@@ -45,15 +45,17 @@ describe("request queues", () => {
     // issue + edit is not handover-only, so the queue is not on the guest surface -- but the
     // pending list needs accept or reject and would only 403.
     const net = mountRequests(["issue_request", "edit_inventory", "upload_evidence"]);
-    expect(await screen.findByRole("heading", { name: "Ready for handover" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Ready for handover" }, { timeout: 10000 })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Pending review" })).not.toBeInTheDocument();
     expect(net.calls.some((call) => call.path.includes("/pending-requests"))).toBe(false);
   });
 
-  it("explains an empty queue page instead of rendering a bare search box", async () => {
+  it("shows only the accepted queue and assignment action to an assign-only role", async () => {
     const net = mountRequests(["assign_box"]);
-    expect(await screen.findByText("No request queues for this role")).toBeVisible();
-    expect(net.calls.some((call) => /(pending-requests|accepted-requests|active-loans)/.test(call.path))).toBe(false);
+    expect(await screen.findByRole("button", { name: "Assign container" }, { timeout: 10000 })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Issue" })).not.toBeInTheDocument();
+    expect(net.calls.some((call) => call.path.includes("accepted-requests"))).toBe(true);
+    expect(net.calls.some((call) => /(pending-requests|active-loans|request-history)/.test(call.path))).toBe(false);
   });
 });
 

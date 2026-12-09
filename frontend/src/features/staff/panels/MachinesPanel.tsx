@@ -101,8 +101,7 @@ export function MachinesPanel({
   // redirect loop and the flash-redirect at the same time.
   const soleType = reachableTypes.length === 1 ? reachableTypes[0] : null;
   const shownType = selectedType ?? (requestedTypeId === null ? soleType : null);
-  const queueEnabled = canManage && machineServiceEnabled && !!shownType &&
-    (!isBuiltinPrinterType(shownType) || printingEnabled);
+  const queueEnabled = canManage && machineServiceEnabled && !!shownType;
   const poolsEnabled = canManage && machineServiceEnabled && (!queueView || queueEnabled);
   const poolQuery = useStaffGet<PrinterPool[]>(poolQueryKey(makerspaceId), poolPath(makerspaceId), poolsEnabled);
   const pools = poolsEnabled ? poolQuery.data ?? [] : [];
@@ -190,7 +189,7 @@ export function MachinesPanel({
 
       {shownType && queueView ? (
         !queueEnabled ? (
-          <EmptyState title="Requests unavailable" description="Managing requests requires machine management access and the service module. The built-in printer also requires printing to be enabled." action={<Link className={buttonClasses({ variant: "secondary" })} to={hrefFor(shownType)}>Machines &amp; stock</Link>} />
+          <EmptyState title="Requests unavailable" description="Managing requests requires machine management access and the service module." action={<Link className={buttonClasses({ variant: "secondary" })} to={hrefFor(shownType)}>Machines &amp; stock</Link>} />
         ) : isBuiltinPrinterType(shownType) ? (
           <PrinterServiceConsole key={shownType.id} makerspaceId={makerspaceId} canManage={canManage} printingEnabled={printingEnabled} reportsEnabled={reportsEnabled} machineType={shownType} machines={typeMachines} pools={[...legacyPools, ...typePools]} draft={draftFor(shownType.id)} setDraft={(update) => setDraft(shownType.id, update)} />
         ) : (
@@ -227,7 +226,7 @@ export function MachinesPanel({
 
       {/* Manual runs belong to machine_service, even when printer requests are disabled. */}
       {shownType && !queueView && canManage && machineServiceEnabled && !printingEnabled && isBuiltinPrinterType(shownType) ? (
-        <PrinterServiceConsole key={`manual-${shownType.id}`} makerspaceId={makerspaceId} canManage={canManage} printingEnabled={false} reportsEnabled={false} machineType={shownType} machines={typeMachines} pools={[...legacyPools, ...typePools]} draft={draftFor(shownType.id)} setDraft={(update) => setDraft(shownType.id, update)} />
+        <PrinterServiceConsole key={`manual-${shownType.id}`} makerspaceId={makerspaceId} canManage={canManage} printingEnabled={false} showQueue={false} reportsEnabled={false} machineType={shownType} machines={typeMachines} pools={[...legacyPools, ...typePools]} draft={draftFor(shownType.id)} setDraft={(update) => setDraft(shownType.id, update)} />
       ) : null}
 
       {/* The settings block. Rendered on the index AND beneath a sole type's page, which is

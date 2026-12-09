@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from apps.audit.models import AuditLog
 from apps.events import services
-from apps.events.models import EventCheckInEvent
+from apps.events.models import Event, EventCheckInEvent
 from tests.events.checkin_helpers import (
     client_for,
     make_event,
@@ -98,7 +98,7 @@ def test_sync_records_reported_and_server_times_without_attendee_pii_in_audit():
     client = client_for(staff)
     roster = client.get(roster_url(event)).data
     operation_id = uuid4()
-    occurred_at = timezone.now() - timedelta(minutes=8)
+    occurred_at = timezone.now()
 
     response = client.post(
         sync_url(event),
@@ -127,6 +127,33 @@ def test_sync_records_reported_and_server_times_without_attendee_pii_in_audit():
     assert audit.meta["recorded_at"] == history.recorded_at.isoformat()
     assert member.email not in str(audit.meta)
     assert member.phone not in str(audit.meta)
+
+
+def test_rescheduled_event_uses_the_legacy_expired_lease_status():
+    space = make_space()
+    enable_offline(space)
+    event = make_event(space)
+    row = register(event, make_member(space))
+    client = client_for(make_staff(space))
+    roster = client.get(roster_url(event))
+    assert roster.status_code == 200, roster.data
+    Event.objects.filter(pk=event.pk).update(
+        starts_at=event.starts_at + timedelta(minutes=1),
+        ends_at=event.ends_at + timedelta(minutes=1),
+    )
+    operation_id = uuid4()
+
+    response = client.post(sync_url(event), {
+        "lease_token": roster.data["lease_token"],
+        "operations": [{
+            "operation_id": str(operation_id),
+            "checkin_token": str(row.checkin_token),
+            "reported_occurred_at": timezone.now().isoformat(),
+        }],
+    }, format="json")
+    assert response.status_code == 410, response.data
+    assert "detail" in response.data
+    assert not EventCheckInEvent.objects.filter(operation_id=operation_id).exists()
 
 
 def test_sync_is_idempotent_and_rejects_stale_registration_and_event_state():

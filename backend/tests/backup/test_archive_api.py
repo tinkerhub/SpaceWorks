@@ -10,6 +10,7 @@ from apps.accounts.models import User
 from apps.audit.models import AuditLog
 from apps.backup.models import ARCHIVE_PURGE_WARNING, BackupArchive
 from apps.makerspaces.models import Makerspace, MakerspaceMembership
+from tests.tenant_migration.source_gate_helpers import close_gate
 
 
 pytestmark = pytest.mark.django_db
@@ -70,6 +71,7 @@ def test_deployment_archive_is_superadmin_only(monkeypatch):
 
 def test_archive_download_token_is_bound_short_lived_and_single_use(monkeypatch):
     admin = User.objects.create_superuser(username="download-super", password="secret")
+    close_gate(Makerspace.objects.create(name="Frozen", slug="frozen-for-download"), admin)
     archive = BackupArchive.objects.create(
         scope=BackupArchive.Scope.DEPLOYMENT,
         requested_by=admin,

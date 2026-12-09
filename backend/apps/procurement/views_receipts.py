@@ -18,6 +18,7 @@ from apps.document_storage_quota import charge_metadata
 from apps.makerspaces.guards import require_module, require_module_locked
 from apps.procurement import access, storage
 from apps.procurement.models import ToBuyItem, ToBuyReceipt
+from apps.procurement.receipt_audit import removed_receipt_metadata
 from apps.procurement.serializers import (
     ToBuyReceiptFinalizeSerializer,
     ToBuyReceiptPresignSerializer,
@@ -162,9 +163,12 @@ class ToBuyReceiptListCreateView(APIView):
                         "procurement.receipt_added",
                         makerspace=item.makerspace,
                         target=receipt,
-                        meta=(charge_metadata(
-                            receipt, makerspace_id=makerspace.pk, size_bytes=result.size,
-                        ) if charged is True else None),
+                        meta={
+                            "to_buy_item_id": item.pk, "size_bytes": result.size,
+                            **(charge_metadata(
+                                receipt, makerspace_id=makerspace.pk, size_bytes=result.size,
+                            ) if charged is True else {}),
+                        },
                     )
             except DocumentChargeProofUnavailable:
                 return storage_unavailable_response()
@@ -222,6 +226,7 @@ class ToBuyReceiptDeleteView(APIView):
                     "procurement.receipt_removed",
                     makerspace=item.makerspace,
                     target=receipt,
+                    meta=removed_receipt_metadata(receipt),
                 )
                 receipt._storage_guard = guard
                 receipt.delete()

@@ -131,6 +131,7 @@ def issue_download_token(job, actor):
             "download_token_consumed_at", "download_issued_to", "updated_at",
         ))
         meta = _row_count_meta(locked)
+        meta["expires_at"] = locked.download_token_expires_at.isoformat()
         if locked.fidelity == Fidelity.PORTABLE.value:
             try:
                 format_version = locked.migration_export.format_version
@@ -147,45 +148,65 @@ def issue_download_token(job, actor):
     return raw, locked.download_token_expires_at
 
 
+def download_candidate(job_id, raw_token, *, lock=False):
+    rows = DataExportJob.objects.select_related("makerspace")
+    if lock:
+        rows = rows.select_for_update(of=("self",))
+    job = rows.filter(pk=job_id).first()
+    now = timezone.now()
+    valid = bool(
+        job and job.status == DataExportJob.Status.AVAILABLE
+        and job.expires_at > now
+        and job.download_token_digest
+        and job.download_token_consumed_at is None
+        and job.download_token_expires_at and job.download_token_expires_at > now
+        and hmac.compare_digest(job.download_token_digest, _token_digest(raw_token))
+    )
+    if not valid:
+        raise DownloadTokenError("The download link is invalid, expired, or already used.")
+    return job
+
+
+@transaction.atomic
 def consume_download_token(job_id, raw_token):
-    failure = None
-    claimed = None
-    with transaction.atomic():
-        job = (
-            DataExportJob.objects.select_for_update()
-            .select_related("makerspace")
-            .filter(pk=job_id)
-            .first()
-        )
-        now = timezone.now()
-        valid = bool(
-            job and job.status == DataExportJob.Status.AVAILABLE
-            and job.expires_at > now
-            and job.download_token_digest
-            and job.download_token_consumed_at is None
-            and job.download_token_expires_at and job.download_token_expires_at > now
-            and hmac.compare_digest(job.download_token_digest, _token_digest(raw_token))
-        )
-        if not valid:
-            failure = DownloadTokenError("The download link is invalid, expired, or already used.")
-        else:
-            job.download_token_consumed_at = now
-            job.save(update_fields=("download_token_consumed_at", "updated_at"))
-            meta = _row_count_meta(job)
-            if job.fidelity == Fidelity.PORTABLE.value:
-                try:
-                    format_version = job.migration_export.format_version
-                except ObjectDoesNotExist:
-                    format_version = 0
-                meta.update(export_id=str(job.pk), format_version=format_version)
+    from apps.tenant_migration.gate_runtime import assert_write_allowed
+
+    candidate = download_candidate(job_id, raw_token)
+    assert_write_allowed(candidate.makerspace_id)
+    job = download_candidate(job_id, raw_token, lock=True)
+    job.download_token_consumed_at = timezone.now()
+    job.save(update_fields=("download_token_consumed_at", "updated_at"))
+    meta = _row_count_meta(job)
+    meta.update(issuer_id=job.download_issued_to_id, expires_at=job.download_token_expires_at.isoformat())
+    if job.fidelity == Fidelity.PORTABLE.value:
+        try:
+            format_version = job.migration_export.format_version
+        except ObjectDoesNotExist:
+            format_version = 0
+        meta.update(export_id=str(job.pk), format_version=format_version)
+    audit.record(None, "data_export.download_claimed", makerspace=job.makerspace, target=job, meta=meta)
+    return job
+
+
+def open_download(job_id, raw_token):
+    from apps.tenant_migration.gate_runtime import boundary_tenant_write
+
+    candidate = download_candidate(job_id, raw_token)
+    with boundary_tenant_write(candidate.makerspace_id):
+        try:
+            body = storage.open_archive(candidate.object_key)
+        except storage.ExportStorageError:
             audit.record(
-                job.download_issued_to, "data_export.downloaded",
-                makerspace=job.makerspace, target=job, meta=meta,
+                None, "data_export.download_open_failed", makerspace=candidate.makerspace,
+                target=candidate, meta={"expires_at": candidate.download_token_expires_at.isoformat()},
             )
-            claimed = job
-    if failure:
-        raise failure
-    return claimed
+            raise
+        try:
+            job = consume_download_token(job_id, raw_token)
+        except Exception:
+            body.close()
+            raise
+    return job, body
 
 
 def invalidate_download_tokens_after_restore():

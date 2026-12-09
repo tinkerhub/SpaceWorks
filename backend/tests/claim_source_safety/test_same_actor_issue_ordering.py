@@ -143,8 +143,9 @@ def test_same_actor_native_winner_freshly_refuses_physical_issue(
     assert all(item.claim.revoked_at is not None for item in lab.credentials)
     assert list(memberships.values()) == memberships_before
     assert User.objects.filter(pk=lab.actor.pk).values().get() == actor_before
-    for action in ("member.walk_in_transitioned", "user.password_changed"):
-        event = AuditLog.objects.get(action=action, target_type="accounts.user",
-                                     target_id=str(lab.user.pk))
-        assert event.actor_id == lab.actor.pk
-        assert event.makerspace_id is None
+    event = AuditLog.objects.get(
+        action="user.password_changed", target_type="accounts.user", target_id=str(lab.user.pk),
+    )
+    assert event.actor_id == lab.actor.pk
+    assert event.makerspace_id is None
+    assert event.meta == {"via": "control", "usable": True}

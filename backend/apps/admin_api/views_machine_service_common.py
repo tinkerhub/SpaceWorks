@@ -12,9 +12,10 @@ from apps.admin_api.serializers_machine_service import MachineServiceRequestSeri
 from apps.hardware_requests.exceptions import ErrorSerializer
 from apps.machines import role_scope
 from apps.machines.models import MachineServiceRequest
+from apps.machines.service_request_policy import service_jobs_enabled
 from apps.makerspaces.guards import require_module
 from apps.makerspaces.models import Makerspace
-
+from apps.payments.models import Payment
 
 SERVICE_ERRORS = {
     400: OpenApiResponse(ErrorSerializer, description="Invalid service request input."),
@@ -81,11 +82,7 @@ def _machine_partition_q(actor, makerspace_id):
     scope = role_scope.manage_scope_for(actor, makerspace_id)
     if scope is role_scope.EXEMPT:
         return None
-    return role_scope.scope_q_for(
-        scope,
-        machine_id_paths=role_scope.SERVICE_REQUEST_MACHINE_PATHS,
-        type_id_paths=role_scope.SERVICE_REQUEST_TYPE_PATHS,
-    )
+    return role_scope.service_request_scope_q(scope)
 
 
 def _manage_queryset(actor, makerspace_id):
@@ -175,6 +172,51 @@ def _query_int(request, name):
         raise ValidationError({name: "Must be an integer."}) from exc
 
 
-def _response(row, code=status.HTTP_200_OK):
+def _serializer_context(actor, makerspace, rows):
+    ids = [row.pk for row in rows]
+    manageable_ids = set()
+    enabled_ids = set()
+    file_request_ids = set()
+    roots = {}
+    if ids and rbac.can(actor, rbac.Action.MANAGE_MACHINES, makerspace.pk):
+        manageable = _manage_queryset(actor, makerspace.pk)
+        manageable_ids = set(manageable.filter(pk__in=ids).values_list("pk", flat=True))
+        enabled = service_jobs_enabled(manageable, makerspace)
+        enabled_ids = set(enabled.filter(pk__in=manageable_ids).values_list("pk", flat=True))
+        root_ids = {row.reprint_of_id for row in rows if row.pk in enabled_ids and row.reprint_of_id}
+        visible = rbac.scope_by_makerspace(
+            actor, enabled,
+            makerspace_field="makerspace_id",
+        )
+        file_request_ids = set(
+            visible.filter(pk__in=enabled_ids | root_ids).values_list("pk", flat=True)
+        )
+        roots = {row.pk: row for row in _base_queryset().filter(pk__in=root_ids & file_request_ids)}
+    payments = Payment.objects.filter(
+        makerspace=makerspace,
+        subject_type=Payment.SubjectType.MACHINE_SERVICE_REQUEST,
+        subject_id__in=ids,
+    )
+    # Manual settlement also requires MANAGE_MACHINES and the assigned job's
+    # machine scope in Payment reconciliation. The direct-collect union grants neither.
+    return {
+        "manageable_request_ids": manageable_ids,
+        "enabled_request_ids": enabled_ids,
+        "file_request_ids": file_request_ids,
+        "reprint_file_roots": roots,
+        "can_collect": rbac.can(actor, rbac.Action.COLLECT_SERVICE_REQUEST, makerspace.pk),
+        "payments_by_subject_id": {payment.subject_id: payment for payment in payments},
+        "closed_checkout_subjects": {
+            (Payment.SubjectType.MACHINE_SERVICE_REQUEST, row.pk, row.makerspace_id)
+            for row in rows
+            if row.status == MachineServiceRequest.Status.CANCELLED
+        },
+    }
+
+
+def _response(row, actor, code=status.HTTP_200_OK):
     row = _base_queryset().get(pk=row.pk)
-    return Response(MachineServiceRequestSerializer(row).data, status=code)
+    return Response(
+        MachineServiceRequestSerializer(row, context=_serializer_context(actor, row.makerspace, [row])).data,
+        status=code,
+    )

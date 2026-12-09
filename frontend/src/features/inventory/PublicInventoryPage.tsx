@@ -10,6 +10,7 @@ import { Button, Chip, Field, PageHeader, Pagination, SearchInput } from "../../
 import { featureEnabled } from "../../lib/features";
 import { useModules } from "../../lib/modules";
 import type { Product, RequestCartItem } from "../../types/inventory";
+import { MAX_REQUEST_LINES, MAX_REQUEST_QUANTITY } from "./borrowRequestLimits";
 import { ProductCard } from "./ProductCard";
 import { ProductQuickViewModal } from "./ProductQuickViewModal";
 import { CatalogFilters, EmptyState, ErrorState, LoadingState, type View } from "./PublicInventoryParts";
@@ -19,13 +20,6 @@ import { useMakerspacePublic } from "./useMakerspacePublic";
 import { usePublicCategories, usePublicInventory } from "./usePublicInventory";
 
 const PAGE_SIZE = 24;
-
-function maxQuantity(product: Product): number {
-  if (product.availability?.mode === "exact_count" && typeof product.availability.count === "number") {
-    return product.availability.count;
-  }
-  return 99;
-}
 
 export function PublicInventoryPage() {
   const space = useMakerspacePublic();
@@ -53,10 +47,10 @@ function PublicInventoryContent({ space }: { space: ReturnType<typeof useMakersp
   const selectedCount = selectedItems.reduce((total, item) => total + item.quantity, 0);
 
   function incrementItem(product: Product) {
-    if (product.availability?.label === "Unavailable") return;
     setCart((current) => {
       const existing = current[product.id];
-      const quantity = Math.min((existing?.quantity ?? 0) + 1, maxQuantity(product));
+      if (!existing && Object.keys(current).length >= MAX_REQUEST_LINES) return current;
+      const quantity = Math.min((existing?.quantity ?? 0) + 1, MAX_REQUEST_QUANTITY);
       return { ...current, [product.id]: { productId: product.id, name: product.name, quantity } };
     });
   }
@@ -116,6 +110,7 @@ function PublicInventoryContent({ space }: { space: ReturnType<typeof useMakersp
                 <Button type="submit" className="shrink-0">Search</Button>
               </form>
               <CatalogFilters categories={categories} view={view} onSelect={selectView} />
+              {selectedItems.length >= MAX_REQUEST_LINES ? <p role="status" className="text-caption text-ink-muted">You can request up to {MAX_REQUEST_LINES} different items at a time.</p> : null}
             </div>
 
             {inventoryQuery.isLoading ? <LoadingState /> : null}
@@ -130,6 +125,7 @@ function PublicInventoryContent({ space }: { space: ReturnType<typeof useMakersp
                       key={product.id}
                       product={product}
                       quantity={cart[product.id]?.quantity ?? 0}
+                      cartFull={selectedItems.length >= MAX_REQUEST_LINES}
                       onDecrement={() => decrementItem(product)}
                       onIncrement={() => incrementItem(product)}
                       onOpenDetails={() => setSelectedProduct(product)}
@@ -145,6 +141,7 @@ function PublicInventoryContent({ space }: { space: ReturnType<typeof useMakersp
             <PublicRequestPanel
               items={selectedItems}
               makerspaceSlug={makerspaceSlug}
+              makerspaceId={bootstrap?.makerspace.id}
               onClear={(admitted) => setCart((current) => {
                 if (!admitted) return {};
                 // Preserve any selection made after the admitted request body.
@@ -158,6 +155,7 @@ function PublicInventoryContent({ space }: { space: ReturnType<typeof useMakersp
               selfCheckout={featureEnabled(bootstrap?.features ?? [], "inventory.self_checkout")}
               memberAccountsOn={moduleEnabled("member_accounts")}
               memberAreaHref={`${space.header.homePath.replace(/\/+$/, "")}/member`}
+              checkoutHref={`${space.header.homePath.replace(/\/+$/, "")}/checkout`}
               requestStatusHref={`${space.header.homePath.replace(/\/+$/, "")}/request`}
             />
           </div>
@@ -171,6 +169,7 @@ function PublicInventoryContent({ space }: { space: ReturnType<typeof useMakersp
         onClose={() => setSelectedProduct(null)}
         cart={selectedProduct && moduleEnabled("request_workflow") ? {
           quantity: cart[selectedProduct.id]?.quantity ?? 0,
+          cartFull: selectedItems.length >= MAX_REQUEST_LINES,
           onDecrement: () => decrementItem(selectedProduct),
           onIncrement: () => incrementItem(selectedProduct),
         } : undefined}

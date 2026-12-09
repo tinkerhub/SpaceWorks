@@ -8,6 +8,7 @@ from apps.inventory.models import InventoryProduct
 
 class NeedsFixQuantityForm(forms.Form):
     quantity = forms.IntegerField(required=True, min_value=1)
+    expected_source = forms.IntegerField(required=False, min_value=0, widget=forms.HiddenInput)
 
 
 def drf_messages(exc):

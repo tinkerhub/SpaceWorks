@@ -1,8 +1,11 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { StructuredApiError } from "../../lib/apiErrors";
+import { newSubmissionKey } from "../../lib/submissionKey";
+import { getSessionGeneration } from "../../lib/apiSession";
 import { useToast } from "../../components/ui";
 import { useAuthActionOwner, type AuthAction } from "../auth/useAuthActionOwner";
-import { PrintDetailsForm, initialForm, optional, printQuantity, type FormState } from "../printing/PublicPrintRequestForm";
+import { DEFAULT_SCREENSHOT_MIMES, PrintDetailsForm, initialForm, optional, printQuantity, type FormState } from "../printing/PublicPrintRequestForm";
 import { uploadPrintFilesBounded, type PublicPrintUploadItem } from "../printing/PublicPrintUploads";
 import { uploadToStorage } from "../printing/publicApi";
 import { presignServiceUpload, submitServiceRequest, type ServiceIdentity, type ServiceType } from "./publicApi";
@@ -24,6 +27,7 @@ type Snapshot = {
   slug: string;
   body: Parameters<typeof submitServiceRequest>[1];
   requester: ServiceIdentity;
+  fingerprint: string;
   typeId: number;
   printer: boolean;
   policy: ServiceType["file_policy"];
@@ -33,6 +37,21 @@ type Snapshot = {
   complete: Props["onSuccess"];
   release: Props["onPendingChange"];
 };
+type StagedSubmission = Pick<Snapshot, "fingerprint" | "files" | "body">;
+
+function screenshotMimes(policy: ServiceType["file_policy"]): Record<string, string> {
+  return (policy as ServiceType["file_policy"] & { screenshot_mimes?: Record<string, string> }).screenshot_mimes
+    ?? Object.fromEntries(Object.entries(DEFAULT_SCREENSHOT_MIMES).filter(([extension, mime]) =>
+      policy.allowed_extensions.some((item) => item.replace(/^\./, "").toLowerCase() === extension) &&
+      policy.allowed_mimes.includes(mime),
+    ));
+}
+
+function screenshotContentType(file: File, policy: ServiceType["file_policy"]): string | undefined {
+  const extension = /\.([^.]+)$/.exec(file.name.toLowerCase())?.[1];
+  const expected = extension && screenshotMimes(policy)[extension];
+  return expected && (!file.type || file.type === expected) ? expected : undefined;
+}
 
 export function ServiceRequestForm(props: Props) {
   const scope = JSON.stringify([props.slug, props.type.id, props.type.is_printer,
@@ -53,11 +72,26 @@ function ServiceRequestDraft({ slug, type, identity, identityReady, identityStep
   const [uploadProgress, setUploadProgress] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const stagedSubmission = useRef<StagedSubmission | null>(null);
   const admitted = useRef<Snapshot | null>(null);
 
   function isCurrent(snapshot: Snapshot) { return owner.isCurrent(snapshot.action) && snapshot.isVisitCurrent(); }
   function requireCurrent(snapshot: Snapshot) {
     if (!isCurrent(snapshot)) throw new Error("This service submission is no longer current.");
+  }
+  async function submitStaged(snapshot: Snapshot, staged: StagedSubmission) {
+    try {
+      return await submitServiceRequest(snapshot.slug, staged.body);
+    } catch (error) {
+      // A field-specific rejection confirms the staged uploads must be replaced.
+      // An uncertain outcome still needs the exact original body and key to replay.
+      if (isCurrent(snapshot) && stagedSubmission.current === staged && staged.files.length > 0
+        && error instanceof StructuredApiError && error.status === 400
+        && ("file_id" in error.body || "file_ids" in error.body || "queue_id" in error.body)) {
+        stagedSubmission.current = null;
+      }
+      throw error;
+    }
   }
   function release(snapshot: Snapshot) {
     if (admitted.current !== snapshot) return;
@@ -74,12 +108,21 @@ function ServiceRequestDraft({ slug, type, identity, identityReady, identityStep
     mutationFn: async (snapshot: Snapshot) => {
       requireCurrent(snapshot);
       const { files, policy } = snapshot;
+      const { fingerprint } = snapshot;
+      const previous = stagedSubmission.current;
+      if (previous?.fingerprint === fingerprint && previous.files.length === files.length &&
+        files.every(({ file, kind }, index) => previous.files[index].file === file && previous.files[index].kind === kind)) {
+        return submitStaged(snapshot, previous);
+      }
       if (snapshot.invalidPool) {
         throw new Error("Your selected filament is no longer available. Choose another.");
       }
-      for (const { file } of files) {
+      for (const { file, kind } of files) {
         if (file.size > policy.max_bytes) {
           throw new Error(`${file.name} exceeds the ${Math.floor(policy.max_bytes / 1024 / 1024)} MB file limit.`);
+        }
+        if (kind === "screenshot" && !screenshotContentType(file, policy)) {
+          throw new Error(`${file.name} is not a supported screenshot. Use an allowed image or PDF format.`);
         }
         if (!snapshot.printer && !policy.allowed_extensions.some((extension) =>
           file.name.toLowerCase().endsWith(extension.startsWith(".") ? extension.toLowerCase() : `.${extension.toLowerCase()}`),
@@ -90,7 +133,7 @@ function ServiceRequestDraft({ slug, type, identity, identityReady, identityStep
         requireCurrent(snapshot);
         const staged = await presignServiceUpload(snapshot.slug, {
           machine_type_id: snapshot.typeId, queue_id: queueId, kind,
-          filename: file.name, content_type: file.type || "application/octet-stream", ...snapshot.requester,
+          filename: file.name, content_type: kind === "screenshot" ? screenshotContentType(file, policy)! : file.type || "application/octet-stream", ...snapshot.requester,
         });
         requireCurrent(snapshot);
         if (!Number.isInteger(staged.queue_id) || staged.queue_id <= 0 || (queueId !== undefined && queueId !== staged.queue_id)) {
@@ -104,13 +147,20 @@ function ServiceRequestDraft({ slug, type, identity, identityReady, identityStep
       }, (message) => { if (isCurrent(snapshot)) setUploadProgress(message); }, 1);
       // Serial uploads pin the first queue; even the no-file path checks before dispatch.
       requireCurrent(snapshot);
-      return submitServiceRequest(snapshot.slug, { ...snapshot.body, queue_id: queueId, file_ids: fileIds });
+      const body = { ...snapshot.body, queue_id: queueId, file_ids: fileIds, idempotency_key: newSubmissionKey() };
+      const staged = { fingerprint, files, body };
+      stagedSubmission.current = staged;
+      return submitStaged(snapshot, staged);
     },
     onSuccess: (response, snapshot) => {
       if (!isCurrent(snapshot)) return;
+      stagedSubmission.current = null;
       const persistence = saveRequestCapability(snapshot.slug, "machine", response.public_token);
       queryClient.invalidateQueries({ queryKey: serviceTypesKey(snapshot.slug) });
       queryClient.invalidateQueries({ queryKey: ["public-service-status", snapshot.slug, response.public_token] });
+      if (snapshot.requester.checkin_mid === undefined) {
+        void queryClient.invalidateQueries({ queryKey: ["my-requests", snapshot.slug, getSessionGeneration(), "machine"] });
+      }
       setForm(initialForm);
       setModelFiles([]);
       setScreenshotFiles([]);
@@ -132,6 +182,7 @@ function ServiceRequestDraft({ slug, type, identity, identityReady, identityStep
   return <PrintDetailsForm
     mode={type.is_printer ? "printer" : "generic"}
     serviceLabels
+    screenshotAccept={Object.keys(screenshotMimes(type.file_policy)).map((extension) => `.${extension}`).join(",")}
     attachmentAccept={type.file_policy.allowed_extensions.map((extension) => extension.startsWith(".") ? extension : `.${extension}`).join(",")}
     form={form}
     updateField={(key, value) => setForm((current) => ({ ...current, [key]: value }))}
@@ -149,7 +200,7 @@ function ServiceRequestDraft({ slug, type, identity, identityReady, identityStep
       if (!action) return;
       const pool = type.consumable_pools.find((option) => String(option.id) === form.consumablePoolId);
       const snapshot: Snapshot = {
-        action, slug, requester: { ...identity }, typeId: type.id, printer: type.is_printer,
+        action, slug, requester: { ...identity }, fingerprint: JSON.stringify([form, website, identity]), typeId: type.id, printer: type.is_printer,
         policy: { ...type.file_policy, allowed_extensions: [...type.file_policy.allowed_extensions],
           allowed_mimes: [...type.file_policy.allowed_mimes] },
         invalidPool: Boolean(form.consumablePoolId && !pool), isVisitCurrent, complete: onSuccess, release: onPendingChange,

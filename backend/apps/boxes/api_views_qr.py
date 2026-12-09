@@ -28,6 +28,7 @@ from apps.boxes.serializers import (
     qr_target_payload,
 )
 from apps.boxes.rebind import preflight_rebind, rebind_qr_target
+from apps.boxes.issue_preview import preview_issue_asset
 from apps.boxes.services import create_box_with_qr, revoke_qr_code
 from apps.hardware_requests.exceptions import ErrorSerializer
 from apps.inventory.models import InventoryAsset, InventoryProduct, TrackingMode
@@ -177,7 +178,9 @@ class QrResolveView(QrPermissionMixin, APIView):
             "`payload` is the raw 32-char lowercase hex token printed on the label "
             "(Python `uuid4().hex`, e.g. `3f9a1c2b4d5e6f7081920a1b2c3d4e5f`) - it is the "
             "value stored as `QrCode.payload` (and `Box.code` for boxes), not a URL or JSON. "
-            "Resolving a QR also records an immutable scanner-lookup scan event."
+            "Resolving a QR records an immutable scanner-lookup event. With issue_request_id, "
+            "preview only an available asset on that accepted request using its issue grant. "
+            "The preview records no scan."
         ),
         request=QrResolveSerializer,
         responses={200: QrResolveResultSerializer, **QR_WRITE_ERRORS},
@@ -186,7 +189,10 @@ class QrResolveView(QrPermissionMixin, APIView):
     def post(self, request, *args, **kwargs):
         serializer = QrResolveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        qr = qr_for_action(request.user, rbac.Action.VIEW_INVENTORY, payload=serializer.validated_data["payload"], status=QrCode.Status.ACTIVE)
+        data = serializer.validated_data
+        if "issue_request_id" in data:
+            return Response(preview_issue_asset(request, data["issue_request_id"], data["payload"]))
+        qr = qr_for_action(request.user, rbac.Action.VIEW_INVENTORY, payload=data["payload"], status=QrCode.Status.ACTIVE)
         require_module(qr.makerspace, "scanner")
         require_qr_request_scope(request, [qr.makerspace_id])
         qr_target_payload(qr)  # Unlocked target ownership preflight.

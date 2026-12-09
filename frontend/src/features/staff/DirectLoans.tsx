@@ -1,9 +1,14 @@
 import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Button, Card, CardHeader, ErrorText, Field, Pagination, Textarea } from "../../components/ui";
+import { MAX_HARDWARE_QR_BATCH } from "../../lib/hardwareQrBatch";
+import { countedHandoutDraft } from "./directLoanIssueDraft";
 import { getSessionGeneration } from "../../lib/apiSession";
 import { useDirectLoanMutation } from "./useDirectLoanMutation";
 import { usePaginatedQuery } from "../../lib/usePaginatedQuery";
+import { DirectLoanBorrowerSearch } from "./DirectLoanBorrowerSearch";
+import { fetchDirectLoanRoster } from "./directLoanRoster";
 import { DirectLoanBorrower } from "./DirectLoanBorrower";
 import { DirectLoanItems } from "./DirectLoanItems";
 import { DirectLoanList, type DirectLoan } from "./DirectLoanList";
@@ -13,7 +18,7 @@ import {
   FIRST_LINE,
   listResults,
   type ContainerResponse,
-  type DirectLoanMemberResponse,
+  type DirectLoanMember,
   type LineDraft,
   type ProductOption,
   type ScannedPayload,
@@ -26,13 +31,22 @@ import { Panel, type Makerspace, useStaffGet } from "./panels/shared";
 // Issuing needs ISSUE_DIRECT_LOAN and taking a handout back needs RETURN_REQUEST
 // (`CanReturnDirectLoan`); the list takes either. A role holding only the first gets no
 // Return; a return-only role gets the list and Return but no new-handout form.
+type Loan = DirectLoan & { partial_return_supported?: boolean; matching_return_scan_required?: boolean };
 type Access = { canIssue: boolean; canReturn: boolean; canViewEvidence: boolean };
 export function DirectLoans({ makerspace, canIssue = true, canReturn = true, canViewEvidence = true }: { makerspace: Makerspace } & Partial<Access>) {
-  return <DirectLoanVisit key={`${makerspace.id}:${getSessionGeneration()}`} makerspace={makerspace} access={{ canIssue, canReturn, canViewEvidence }} />;
+  return <DirectLoanVisit key={`${makerspace.id}:${getSessionGeneration()}:${canIssue}:${canReturn}:${canViewEvidence}`} makerspace={makerspace} access={{ canIssue, canReturn, canViewEvidence }} />;
 }
 
 function DirectLoanVisit({ makerspace, access }: { makerspace: Makerspace; access: Access }) {
-  const { canReturn } = access;
+  const canReturn = access.canReturn && access.canViewEvidence;
+  const showIssue = access.canIssue && access.canViewEvidence;
+  // Claim-code issuance has its own authorization and can work without evidence access.
+  const showClaims = access.canIssue && moduleEnabled(makerspace.enabled_modules, "member_accounts");
+  const client = useQueryClient();
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [borrowerPage, setBorrowerPage] = useState(1);
+  const [selectedBorrower, setSelectedBorrower] = useState<DirectLoanMember>();
   const [borrowerId, setBorrowerId] = useState("");
   const [lineRows, setLineRows] = useState<LineDraft[]>([FIRST_LINE]);
   const [scanned, setScanned] = useState<ScannedPayload[]>([]);
@@ -43,7 +57,7 @@ function DirectLoanVisit({ makerspace, access }: { makerspace: Makerspace; acces
   // Bumped to remount the photo upload and item picker (clearing their local state).
   const [formKey, setFormKey] = useState(0);
   const [returnVisit, setReturnVisit] = useState(0);
-  const [returningLoan, setReturningLoan] = useState<DirectLoan | null>(null);
+  const [returningLoan, setReturningLoan] = useState<Loan | null>(null);
   const [returnEvidenceId, setReturnEvidenceId] = useState<number | null>(null);
   const [returnNotes, setReturnNotes] = useState("");
   const [returnQrPayload, setReturnQrPayload] = useState("");
@@ -63,35 +77,42 @@ function DirectLoanVisit({ makerspace, access }: { makerspace: Makerspace; acces
     setReturnNotes("");
     setReturnQrPayload("");
   };
-  const products = useStaffGet<{ results: ProductOption[] }>(["inventory-all", makerspace.id], `/admin/makerspace/${makerspace.id}/inventory?page_size=1000`, access.canIssue);
+  const products = useStaffGet<{ results: ProductOption[] }>(["inventory-all", makerspace.id], `/admin/makerspace/${makerspace.id}/inventory?page_size=1000`, showIssue);
   // Fetch ALL containers (distinct cache key from the shared ["containers"] entry so a
   // truncated first page can't leak in): the dropdown + the scan membership check both
   // need the complete list, else a valid container past page one falsely reads as "not found".
   // The `containers` module guards that endpoint: without it there is nothing to pick.
   const containersOn = moduleEnabled(makerspace.enabled_modules, "containers");
-  const containers = useStaffGet<ContainerResponse>(["containers-all", makerspace.id], `/admin/makerspace/${makerspace.id}/containers?page_size=1000`, containersOn && access.canIssue);
-  // A DRF ListAPIView answers with the paginated envelope, not a bare array; listResults
-  // unwraps both, so `.map` can never take the whole panel down.
-  const members = useStaffGet<DirectLoanMemberResponse>(["direct-loan-members", makerspace.id], `/admin/makerspace/${makerspace.id}/direct-loan-members?page_size=1000`, access.canIssue);
-  const memberOptions = listResults(members.data);
+  const containers = useStaffGet<ContainerResponse>(["containers-all", makerspace.id], `/admin/makerspace/${makerspace.id}/containers?page_size=1000`, containersOn && showIssue);
+  const members = useQuery({
+    queryKey: ["direct-loan-members", makerspace.id, "picker", borrowerPage, search],
+    // An unfiltered roster refresh is shared with the walk-in creation flow.
+    queryFn: (context) => fetchDirectLoanRoster(makerspace.id, borrowerPage, search, search ? context.signal : undefined),
+    enabled: showIssue || showClaims,
+  });
+  const rosterPage = listResults(members.data);
+  const borrowerCount = members.data?.count ?? rosterPage.length;
+  const memberOptions = selectedBorrower && !rosterPage.some((member) => member.user_id === selectedBorrower.user_id)
+    ? [selectedBorrower, ...rosterPage]
+    : rosterPage;
   const containerOptions = listResults(containers.data);
   const activeProducts = (products.data?.results ?? []).filter((product) => !product.is_archived);
   const productById = new Map(activeProducts.map((product) => [product.id, product]));
-  const loans = usePaginatedQuery<DirectLoan>({
+  const loans = usePaginatedQuery<Loan>({
     key: ["direct-loans", makerspace.id],
     path: `/admin/makerspace/${makerspace.id}/direct-loans`,
     resetKey: String(makerspace.id),
   });
 
   const pastedQrPayloads = qrPayloads.split("\n").map((value) => value.trim()).filter(Boolean);
-  const validManualLines = lineRows.filter((line) => {
-    const product = productById.get(Number(line.productId));
-    return Boolean(product) && product?.tracking_mode !== "individual" && Number(line.quantity) > 0;
-  });
+  const qrBatch = Array.from(new Set([...scanned.map((item) => item.payload), ...pastedQrPayloads]));
+  const qrOverLimit = qrBatch.length > MAX_HARDWARE_QR_BATCH;
+  const { items, errors: lineErrors } = countedHandoutDraft(lineRows, productById);
+  const invalidLines = Object.keys(lineErrors).length > 0;
   // An individually tracked product picked in a manual line is never sent: its units are
   // handed out by scanning their QR codes. Say so instead of dropping the line silently.
   const unitTrackedLines = lineRows.filter((line) => productById.get(Number(line.productId))?.tracking_mode === "individual");
-  const hasIssueContent = validManualLines.length > 0 || scanned.length > 0 || pastedQrPayloads.length > 0 || Boolean(containerId);
+  const hasIssueContent = items.length > 0 || qrBatch.length > 0 || Boolean(containerId);
 
   const issue = useDirectLoanMutation(`issue:${makerspace.id}:${formKey}`, makerspace, "Handout issued.", "Couldn't issue the handout.", resetIssueForm);
   const returnLoan = useDirectLoanMutation(`return:${makerspace.id}:${returningLoan?.id}:${returnVisit}`, makerspace, "Return recorded.", "Couldn't record the return.", resetReturnState);
@@ -100,13 +121,13 @@ function DirectLoanVisit({ makerspace, access }: { makerspace: Makerspace; acces
     issue.submit(`/admin/makerspace/${makerspace.id}/direct-loans`, {
       borrower_id: Number(borrowerId), evidence_id: issueEvidenceId, remark: issueRemark.trim(),
       container_id: containerId ? Number(containerId) : null,
-      qr_payloads: Array.from(new Set([...scanned.map((item) => item.payload), ...pastedQrPayloads])),
-      items: validManualLines.map((line) => ({ product_id: Number(line.productId), quantity: Number(line.quantity) })),
+      qr_payloads: qrBatch,
+      items,
     });
   };
-  const canIssue = Boolean(borrowerId) && hasIssueContent && issueEvidenceId !== null && !issue.isPending;
+  const canIssue = showIssue && !invalidLines && !qrOverLimit && Boolean(borrowerId) && hasIssueContent && issueEvidenceId !== null && !issue.isPending;
 
-  const openReturnModal = (loan: DirectLoan) => {
+  const openReturnModal = (loan: Loan) => {
     if (!returnLoan.editable()) return;
     returnLoan.cancel();
     setReturnVisit((value) => value + 1);
@@ -119,28 +140,45 @@ function DirectLoanVisit({ makerspace, access }: { makerspace: Makerspace; acces
     setReturnVisit((value) => value + 1);
     resetReturnState();
   };
-  const submitReturn = (resolutions: DirectLoanResolution[]) => {
-    if (!returnLoan.editable() || !returningLoan || returnEvidenceId === null || !returnNotes.trim()) return;
-    if (returningLoan.return_scan_required && !returnQrPayload.trim()) return;
+  const submitReturn = (resolutions: DirectLoanResolution[], partial?: true) => {
+    if (!canReturn || !returnLoan.editable() || !returningLoan || returnEvidenceId === null || !returnNotes.trim()) return;
+    const scanRequired = partial
+      ? returningLoan.matching_return_scan_required ?? returningLoan.return_scan_required
+      : returningLoan.return_scan_required;
+    if ((partial && !returningLoan.partial_return_supported) || (scanRequired && !returnQrPayload.trim())) return;
     returnLoan.submit(`/admin/direct-loans/${returningLoan.id}/return`, {
-      evidence_id: returnEvidenceId, notes: returnNotes.trim(), qr_payload: returnQrPayload.trim(), resolutions,
+      evidence_id: returnEvidenceId, notes: returnNotes.trim(), qr_payload: !partial || scanRequired ? returnQrPayload.trim() : "", resolutions,
+      ...(partial ? { allow_partial: true } : {}),
     });
   };
-  // Waivers and the member wording belong to `membership`; claim codes redeem into a member
-  // sign-in, so they need `member_accounts`. Neither may show on a space without them.
   const membershipOn = moduleEnabled(makerspace.enabled_modules, "membership");
-  const claimCodesOn = moduleEnabled(makerspace.enabled_modules, "member_accounts");
+  const rosterControls = {
+    value: searchInput, count: borrowerCount, page: borrowerPage, disabled: issue.isPending,
+    onChange: setSearchInput,
+    onSearch: () => {
+      if (!issue.editable()) return;
+      setSearch(searchInput.trim());
+      setBorrowerPage(1);
+    },
+    onPage: (page: number) => { if (issue.editable()) setBorrowerPage(page); },
+  };
   const missing = [
     !borrowerId ? (membershipOn ? "choose the borrowing member" : "choose the borrower") : null,
     !hasIssueContent ? `add at least one item${containersOn ? ", QR code or container" : " or QR code"}` : null,
     issueEvidenceId === null ? "upload an issue photo" : null,
+    invalidLines ? "correct the item quantities" : null,
+    qrOverLimit ? `use no more than ${MAX_HARDWARE_QR_BATCH} QR codes` : null,
   ].filter(Boolean);
 
   return (
     <Panel title="Direct handout" description={access.canIssue ? `Lend tools to ${membershipOn ? "a member" : "someone"} at the desk, with a photo of what went out.` : "Take back tools lent from the desk."}>
       <div className="grid gap-8">
-        {access.canIssue ? <Card as="section" padding="lg" className="grid gap-6">
+        {!access.canViewEvidence && (access.canIssue || access.canReturn) ? (
+          <p className="text-body-ui text-ink-muted">Uploading an evidence photo requires evidence access. Ask a Space Manager for that permission.</p>
+        ) : null}
+        {showIssue ? <Card as="section" padding="lg" className="grid gap-6">
           <CardHeader className="mb-0" title="New handout" description={`Every handout needs ${membershipOn ? "a member" : "a borrower"}, what's going out and an issue photo.`} />
+          <DirectLoanBorrowerSearch label="Search people" {...rosterControls} />
           <DirectLoanBorrower
             key={`borrower-${formKey}`}
             disabled={issue.isPending}
@@ -150,7 +188,12 @@ function DirectLoanVisit({ makerspace, access }: { makerspace: Makerspace; acces
             loading={members.isLoading}
             error={members.error}
             borrowerId={borrowerId}
-            onBorrowerChange={(id) => { if (issue.editable()) setBorrowerId(id); }}
+            onBorrowerChange={(id) => {
+              if (!issue.editable()) return;
+              setSelectedBorrower(memberOptions.find((member) => String(member.user_id) === id)
+                ?? client.getQueryData<DirectLoanMember>(["direct-loan-members", makerspace.id, "person", Number(id)]));
+              setBorrowerId(id);
+            }}
             membershipOn={membershipOn}
           />
           <DirectLoanItems
@@ -163,6 +206,7 @@ function DirectLoanVisit({ makerspace, access }: { makerspace: Makerspace; acces
             containersLoading={containers.isLoading}
             containerId={containerId}
             onContainerChange={(id) => { if (issue.editable()) setContainerId(id); }}
+            lineErrors={lineErrors}
             lines={lineRows}
             setLines={(value) => { if (issue.editable()) setLineRows(value); }}
             scanned={scanned}
@@ -195,10 +239,16 @@ function DirectLoanVisit({ makerspace, access }: { makerspace: Makerspace; acces
           </div>
         </Card> : null}
         <div className="grid gap-3">
-          <DirectLoanList loans={loans.results} loading={loans.isLoading} error={loans.error} onReturn={canReturn ? openReturnModal : undefined} canIssue={access.canIssue} canViewEvidence={access.canViewEvidence} />
-          <Pagination page={loans.page} totalPages={loans.totalPages} onChange={loans.setPage} count={loans.count} pageSize={loans.pageSize} />
+          <DirectLoanList loans={loans.results} loading={loans.isLoading} error={loans.error} onRetry={() => void loans.refetch()} onReturn={canReturn ? openReturnModal : undefined} canIssue={showIssue} canViewEvidence={access.canViewEvidence} />
+          {!loans.error ? <Pagination page={loans.page} totalPages={loans.totalPages} onChange={loans.setPage} count={loans.count} pageSize={loans.pageSize} /> : null}
         </div>
-        {claimCodesOn && access.canIssue ? <MemberClaimCodes makerspaceId={makerspace.id} members={memberOptions} membershipOn={membershipOn} /> : null}
+        {showClaims ? (
+          <div className="grid gap-3">
+            <DirectLoanBorrowerSearch label="Search walk-ins for claim codes" {...rosterControls} />
+            {!showIssue ? <ErrorText message={members.error?.message} /> : null}
+            <MemberClaimCodes key={`${search}:${borrowerPage}`} makerspaceId={makerspace.id} members={rosterPage} membershipOn={membershipOn} />
+          </div>
+        ) : null}
       </div>
       <DirectLoanReturnModal
         key={returnVisit}

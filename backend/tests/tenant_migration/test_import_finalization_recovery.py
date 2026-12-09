@@ -1,12 +1,14 @@
 from contextlib import nullcontext
 from datetime import timedelta
+from unittest.mock import Mock
 
 import pytest
 from django.conf import settings
 from django.utils import timezone
 
+from apps.audit.models import AuditLog
 from apps.operations.management.commands.run_scheduled_tasks import SCHEDULED_TASKS
-from apps.tenant_migration import import_finalization, object_promotion
+from apps.tenant_migration import import_finalization, materialization_failure, object_promotion
 from apps.tenant_migration.import_job_cleanup import (
     FINALIZATION_SWEEP_LEASE_NAME,
     FINALIZATION_SWEEP_LEASE_DURATION,
@@ -104,9 +106,10 @@ def test_finalization_sweep_is_registered_in_both_schedulers():
     assert FINALIZATION_SWEEP_LEASE_NAME != "resume-expired-tenant-import-finalizations"
 
 
-def test_materialization_failure_annotates_inner_failed_status(monkeypatch):
+def test_materialization_failure_is_recorded_once_by_inner_boundary(monkeypatch, tmp_path):
     actor = superadmin("failure-detail")
     job = TenantImportJob.objects.create(
+        actor=actor,
         source_archive_digest="f" * 64,
         status=TenantImportJob.Status.MATERIALIZING,
         archive_path="unused-in-test.age",
@@ -115,19 +118,18 @@ def test_materialization_failure_annotates_inner_failed_status(monkeypatch):
 
     monkeypatch.setattr(
         "apps.tenant_migration.import_staging.decrypted_archive",
-        lambda _path: nullcontext((None, ())),
+        lambda _path: nullcontext((tmp_path, ())),
     )
 
-    def fail_after_inner_status_change(*_args, **_kwargs):
-        TenantImportJob.objects.filter(pk=job.pk).update(
-            status=TenantImportJob.Status.FAILED
-        )
+    def fail_preparing_objects(_archive, _job):
         raise RuntimeError("injected materialization failure")
 
     monkeypatch.setattr(
-        "apps.tenant_migration.materialization.materialize_tenant",
-        fail_after_inner_status_change,
+        "apps.tenant_migration.materialization.prepare_import_objects",
+        fail_preparing_objects,
     )
+    rollback = Mock(wraps=materialization_failure.rollback_import_objects)
+    monkeypatch.setattr(materialization_failure, "rollback_import_objects", rollback)
 
     with pytest.raises(RuntimeError, match="injected materialization failure"):
         run_import_job(job.pk, actor_id=actor.pk)
@@ -136,6 +138,25 @@ def test_materialization_failure_annotates_inner_failed_status(monkeypatch):
     assert job.status == TenantImportJob.Status.FAILED
     assert job.failure_code == "materialization_failed"
     assert job.failure_detail == "injected materialization failure"
+    assert job.terminal_at is not None
+    events = AuditLog.objects.filter(
+        action="tenant_migration.import_failed",
+        target_type="tenant_migration.tenantimportjob",
+        target_id=str(job.pk),
+    )
+    event = events.get()
+    assert event.actor_id == actor.pk
+    assert event.meta == {
+        "before": "materializing",
+        "after": "failed",
+        "failure_code": "materialization_failed",
+    }
+
+    redelivery = run_import_job(job.pk, actor_id=actor.pk)
+    assert redelivery.status == TenantImportJob.Status.FAILED
+    assert redelivery.terminal_at == job.terminal_at
+    assert list(events.values_list("pk", flat=True)) == [event.pk]
+    rollback.assert_called_once_with(job)
 
 
 def test_completion_audit_failure_preserves_finalizing_job_and_objects(

@@ -17,11 +17,8 @@ from apps.accounts.models import User
 from apps.admin_api.permissions import active_user
 from apps.audit import services as audit
 from apps.makerspaces.domain_verification import is_self_host
-from apps.makerspaces.models import (
-    Makerspace,
-    MakerspaceMembership,
-    MakerspaceRole,
-)
+from apps.makerspaces.models import Makerspace
+from apps.makerspaces.role_services import _locked_actor_actions
 from apps.makerspaces.platform import staff_payment_settings_url
 from apps.makerspaces.servability import is_servable
 from apps.payments.connect import (
@@ -63,37 +60,19 @@ def _redirect(makerspace=None, outcome="failed"):
 
 
 def _lock_callback_authority(makerspace_id, actor_id):
-    makerspace = Makerspace.objects.select_for_update().get(pk=makerspace_id)
-    actor = User.objects.select_for_update().get(pk=actor_id)
-
-    membership_snapshot = MakerspaceMembership.objects.filter(
-        makerspace_id=makerspace_id,
-        user_id=actor_id,
-    ).values_list("assigned_role_id", flat=True).first()
-    if membership_snapshot:
-        MakerspaceRole.objects.select_for_update().get(pk=membership_snapshot)
-    membership = (
-        MakerspaceMembership.objects.select_for_update(of=("self",))
-        .select_related("assigned_role")
-        .filter(makerspace_id=makerspace_id, user_id=actor_id)
-        .first()
-    )
-    if membership and membership.assigned_role_id != membership_snapshot:
-        return makerspace, actor, False
+    makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace_id)
+    actor = User.objects.get(pk=actor_id)
 
     authorized = bool(
         is_servable(makerspace)
         and active_user(actor)
-        and (
-            (
-                (actor.is_superuser or actor.role == User.Role.SUPERADMIN)
-                and makerspace.superadmin_access_enabled
-            )
-            or rbac.Action.MANAGE_MAKERSPACE
-            in rbac.actions_for_membership(membership)
-        )
+        and rbac.Action.MANAGE_MAKERSPACE in _locked_actor_actions(actor, makerspace)
     )
-    return makerspace, actor, authorized
+    locked_actor = User.objects.select_for_update(no_key=True).get(pk=actor_id)
+    authorized = authorized and active_user(locked_actor) and (
+        locked_actor.role == actor.role and locked_actor.is_superuser == actor.is_superuser
+    )
+    return makerspace, locked_actor, authorized
 
 
 class StripeConnectCallbackView(APIView):
@@ -173,6 +152,7 @@ class StripeConnectCallbackView(APIView):
                 merchant, _ = MakerspacePaymentSettings.objects.get_or_create(
                     makerspace=makerspace
                 )
+                merchant = MakerspacePaymentSettings.objects.select_for_update().get(pk=merchant.pk)
                 if merchant.connect_account_id != account_id:
                     if merchant.connect_account_id and account_has_pending_payments(
                         merchant.connect_account_id
@@ -223,7 +203,7 @@ class StripeConnectCallbackView(APIView):
                     )
                 merchant.connect_account_assigned_at = timezone.now()
                 merchant.save(update_fields=["connect_account_assigned_at"])
-                update_account_status(merchant, account)
+                update_account_status(merchant, account, actor=actor)
                 audit.record(
                     actor,
                     "payments.connect_onboarded",

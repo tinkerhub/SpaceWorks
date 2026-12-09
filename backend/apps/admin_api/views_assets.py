@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Case, Value, When
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import generics
@@ -59,7 +60,7 @@ class InventoryAssetListView(generics.ListAPIView):
         return (
             InventoryAsset.objects.select_related("product", "box", "makerspace")
             .filter(product=product)
-            .order_by("asset_tag", "id")
+            .order_by(Case(When(status=InventoryAsset.Status.RETIRED, then=Value(1)), default=Value(0)), "asset_tag", "id")
         )
 
 
@@ -89,25 +90,10 @@ class InventoryAssetDetailView(APIView):
         require_module(asset.makerspace_id, "staff_admin")
         require_module(asset.makerspace_id, "asset_units")
         require_action(request.user, rbac.Action.EDIT_INVENTORY, asset.makerspace_id)
-        if asset.product.tracking_mode != TrackingMode.INDIVIDUAL:
-            raise ValidationError("Asset edits are only for individual-tracked products.")
-        if asset.status in {InventoryAsset.Status.ISSUED, InventoryAsset.Status.RESERVED}:
-            raise ValidationError("Cannot edit an asset that is currently issued or reserved.")
-
-        serializer = InventoryAssetAdminUpdateSerializer(
-            asset,
-            data=request.data,
-            partial=True,
-        )
-        serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             # Allow an issue's audit FK checks while waiting for its asset lock.
             require_module_locked(asset.makerspace_id, "asset_units", no_key=True)
-            locked_asset = (
-                InventoryAsset.objects.select_for_update(of=("self",))
-                .select_related("product", "makerspace")
-                .get(pk=asset.pk)
-            )
+            locked_asset = availability.lock_asset_for_inventory_edit(asset, request.user)
             # Re-check under the row lock: the asset may have been issued/reserved
             # (or otherwise changed) between the initial read and acquiring the lock.
             if locked_asset.product.tracking_mode != TrackingMode.INDIVIDUAL:
@@ -117,19 +103,38 @@ class InventoryAssetDetailView(APIView):
                 InventoryAsset.Status.RESERVED,
             }:
                 raise ValidationError("Cannot edit an asset that is currently issued or reserved.")
-            serializer.instance = locked_asset
-            asset = serializer.save()
-            audit.record(
-                request.user,
-                "inventory.asset_updated",
-                makerspace=asset.makerspace,
-                target=asset,
-                meta={
-                    "product_id": asset.product_id,
-                    "fields": sorted(serializer.validated_data.keys()),
-                },
+            serializer = InventoryAssetAdminUpdateSerializer(
+                locked_asset, data=request.data, partial=True,
             )
-        return Response(InventoryAssetAdminSerializer(asset).data)
+            serializer.is_valid(raise_exception=True)
+            fields = sorted(
+                field for field, value in serializer.validated_data.items()
+                if getattr(locked_asset, field) != value
+            )
+            before = _asset_edit_snapshot(locked_asset)
+            saved = serializer.save() if fields else locked_asset
+            if fields:
+                audit.record(
+                    request.user,
+                    "inventory.asset_updated",
+                    makerspace=saved.makerspace,
+                    target=saved,
+                    meta={
+                        "product_id": saved.product_id,
+                        "fields": fields,
+                        "before": before,
+                        "after": _asset_edit_snapshot(saved),
+                    },
+                )
+            data = InventoryAssetAdminSerializer(saved).data
+        return Response(data)
+
+
+def _asset_edit_snapshot(asset):
+    return {
+        "box_id": asset.box_id,
+        "public_self_checkout_enabled": asset.public_self_checkout_enabled,
+    }
 
 
 class InventoryAssetStatusActionView(APIView):
@@ -163,7 +168,6 @@ class InventoryAssetStatusActionView(APIView):
         serializer = InventoryAssetStatusActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         action = serializer.validated_data["action"]
-        _validate_asset_fix_action(asset, action)
         target_status = (
             InventoryAsset.Status.MAINTENANCE
             if action == "shelve"
@@ -174,21 +178,13 @@ class InventoryAssetStatusActionView(APIView):
             with transaction.atomic():
                 # Keep joined product/makerspace reads from taking stronger locks.
                 require_module_locked(asset.makerspace_id, "asset_units", no_key=True)
-                locked_asset = (
-                    InventoryAsset.objects.select_for_update(of=("self",))
-                    .select_related("product", "makerspace")
-                    .get(pk=asset.pk)
-                )
+                locked_asset = availability.lock_asset_for_inventory_edit(asset, request.user)
                 _validate_asset_fix_action(locked_asset, action)
-                availability.move_asset_status(locked_asset, target_status)
-                audit.record(
-                    request.user,
-                    f"inventory.asset_needs_fix_{action}",
-                    makerspace=locked_asset.makerspace,
-                    target=locked_asset,
-                    meta={"product_id": locked_asset.product_id, "asset_tag": locked_asset.asset_tag},
+                updated = availability.move_asset_status(
+                    locked_asset, target_status, actor=request.user,
+                    audit_action=f"inventory.asset_needs_fix_{action}",
                 )
+                data = InventoryAssetAdminSerializer(updated).data
         except availability.InsufficientStock as exc:
             raise ValidationError(str(exc)) from exc
-        locked_asset.refresh_from_db()
-        return Response(InventoryAssetAdminSerializer(locked_asset).data)
+        return Response(data)

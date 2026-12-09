@@ -37,7 +37,8 @@ beforeEach(() => {
     if (path.endsWith("/checkin/lookup")) return Promise.resolve([JSON.parse(String(options.body)).name === "bea typed" ? nextPerson : rosterMatch]);
     return operations(slug, path, options);
   });
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+  vi.stubGlobal("fetch", vi.fn(async (input) => String(input).endsWith("/auth/me")
+    ? Response.json({ access_status: "active" }) : new Response(null, { status: 204 })));
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -51,7 +52,7 @@ describe("dedicated public checkout page ownership", () => {
     fireEvent.click(screen.getByRole("button", { name: "Check out 1 tool" }));
     await waitFor(() => expect(operations).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: scope === "maker" ? "Visit B" : "New session" }));
-    expect(screen.getByLabelText("Issue photo")).toBeDisabled();
+    expect(await screen.findByLabelText("Issue photo")).toBeDisabled();
     expect(screen.queryByRole("list", { name: "Pending tools" })).not.toBeInTheDocument();
     await confirmPerson("bea typed"); scan("tool-b"); await uploadPhoto();
     fireEvent.click(screen.getByRole("button", { name: "Check out 1 tool" }));
@@ -119,7 +120,23 @@ describe("dedicated public checkout page ownership", () => {
     await waitFor(() => expect(operations).toHaveBeenCalledTimes(1));
     expect(operations.mock.calls[0][1]).toBe("/public/a/tools/return");
     expect(JSON.parse(operations.mock.calls[0][2].body)).toEqual({ payload: "tool-b", evidence_id: 92,
-      remark: "Returned clean", name: rosterMatch.name, checkin_mid: rosterMatch.mid });
+      remark: "Returned clean", report_problem: false, problem_note: "", name: rosterMatch.name, checkin_mid: rosterMatch.mid });
+  });
+
+  it("requires a problem description and includes it in the standalone return", async () => {
+    mountCheckout(); await confirmPerson();
+    fireEvent.click(screen.getByRole("radio", { name: "Return" }));
+    await uploadPhoto("Return photo");
+    fireEvent.change(screen.getByLabelText("Return condition notes"), { target: { value: "Returned at the desk" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Report a problem with this tool" }));
+    expect(screen.getByRole("button", { name: "Scan QR" })).toBeDisabled();
+    expect(screen.getByText(/return all tools on that loan together/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText("What's wrong?"), { target: { value: "  Bent tip  " } });
+    scan("tool-b");
+    await waitFor(() => expect(operations).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(operations.mock.calls[0][2].body)).toMatchObject({
+      payload: "tool-b", evidence_id: 92, report_problem: true, problem_note: "Bent tip",
+    });
   });
 
   it.each(["mode", "person"] as const)("a new %s hides the previous dedicated result/error and cannot reuse evidence", async (transition) => {

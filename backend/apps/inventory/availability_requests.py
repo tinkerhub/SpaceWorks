@@ -2,9 +2,11 @@ from django.db import connection
 
 from apps.inventory.availability_types import InsufficientStock
 from apps.inventory.models import InventoryAsset, InventoryProduct, TrackingMode
+from apps.inventory.stock_audit import stock_snapshot
 
 
-def reserve_for_request(request):
+def reserve_for_request(request, *, balance_deltas=None):
+    """Reserve approved stock and optionally populate the audit's product deltas."""
     if not connection.in_atomic_block:
         raise RuntimeError("reserve_for_request must be called inside transaction.atomic().")
 
@@ -25,6 +27,7 @@ def reserve_for_request(request):
                 required_by_product.get(item.product_id, 0) + item.accepted_quantity
             )
 
+    before = {}
     for product_id in sorted(required_by_product):
         quantity = required_by_product[product_id]
         product = products[product_id]
@@ -42,6 +45,8 @@ def reserve_for_request(request):
                 f"requested {quantity}, available {product.available_quantity}."
             )
 
+        if balance_deltas is not None:
+            before[product_id] = stock_snapshot(product)
         product.available_quantity -= quantity
         product.reserved_quantity += quantity
         product.save(
@@ -51,6 +56,7 @@ def reserve_for_request(request):
                 "updated_at",
             ]
         )
+    _append_balance_deltas(balance_deltas, before, products)
 
 
 def assert_individual_assets_available(product, required_qty):
@@ -89,13 +95,19 @@ REJECT_NEEDS_FIX = "needs_fix"  # park on the to-be-fixed shelf (stays in total)
 REJECT_REMOVE = "remove"  # scrap it out of inventory entirely (total drops)
 
 
-def issue_items(request, rejects_by_item=None, rejected_assets_by_item=None):
+def issue_items(
+    request, rejects_by_item=None, rejected_assets_by_item=None, *,
+    issue_quantities=None, balance_deltas=None,
+):
     """Move each accepted item out of `reserved`.
 
     `rejects_by_item` maps HardwareRequestItem.id -> (broken, disposition) for units
     rejected as broken at handover. Broken units leave `reserved`; with disposition
     'needs_fix' they go to the needs-fix shelf (stays within total), with 'remove' they
-    are scrapped (total drops). The rest of the accepted quantity is issued normally.
+    are scrapped (total drops). By default the rest is issued. Optional
+    `issue_quantities` maps item IDs to the units actually handed over. Unissued,
+    unbroken units return to available stock. Returns released quantities by item ID.
+    If provided, `balance_deltas` receives locked product snapshots for audit.
 
     `rejected_assets_by_item` maps an individual-tracked item id -> [(asset, disposition,
     ...)] for specific broken units (caller holds their locks, rows still AVAILABLE).
@@ -106,6 +118,7 @@ def issue_items(request, rejects_by_item=None, rejected_assets_by_item=None):
     if not connection.in_atomic_block:
         raise RuntimeError("issue_items must be called inside transaction.atomic().")
 
+    issue_quantities = issue_quantities or {}
     rejects_by_item = rejects_by_item or {}
     rejected_assets_by_item = rejected_assets_by_item or {}
     items = list(request.items.order_by("product_id"))
@@ -117,10 +130,13 @@ def issue_items(request, rejects_by_item=None, rejected_assets_by_item=None):
         .order_by("pk")
     }
 
+    if issue_quantities.keys() - {item.pk for item in items}:
+        raise InsufficientStock("Issue quantities must refer to items on this request.")
+
+    released_by_item = {}
+    before = {}
     for item in items:
         accepted = item.accepted_quantity
-        if accepted <= 0:
-            continue
 
         unit_rejects = list(rejected_assets_by_item.get(item.id, ()))
         broken, disposition = rejects_by_item.get(item.id, (0, REJECT_NEEDS_FIX))
@@ -133,7 +149,15 @@ def issue_items(request, rejects_by_item=None, rejected_assets_by_item=None):
             raise InsufficientStock(
                 f"Cannot reject {broken} as broken: only {accepted} accepted."
             )
-        issued = accepted - broken
+        issued = issue_quantities.get(item.pk, accepted - broken)
+        if type(issued) is not int or not 0 <= issued <= accepted - broken:
+            raise InsufficientStock(
+                f"Cannot issue {issued}: only {accepted - broken} accepted units remain after rejects."
+            )
+        if not accepted:
+            continue
+        released = accepted - broken - issued
+        released_by_item[item.pk] = released
 
         product = products[item.product_id]
         if product.reserved_quantity < accepted:
@@ -142,9 +166,12 @@ def issue_items(request, rejects_by_item=None, rejected_assets_by_item=None):
                 f"requested {accepted}, reserved {product.reserved_quantity}."
             )
 
+        if balance_deltas is not None and product.pk not in before:
+            before[product.pk] = stock_snapshot(product)
         product.reserved_quantity -= accepted
         product.issued_quantity += issued
-        update_fields = ["reserved_quantity", "issued_quantity", "updated_at"]
+        product.available_quantity += released
+        update_fields = ["reserved_quantity", "issued_quantity", "available_quantity", "updated_at"]
         shelved = 0 if disposition == REJECT_REMOVE else broken
         if unit_rejects:
             shelved = _reject_units(product, unit_rejects)
@@ -160,6 +187,8 @@ def issue_items(request, rejects_by_item=None, rejected_assets_by_item=None):
         item.issued_quantity = issued
         item.needs_fix_quantity = shelved
         item.save(update_fields=["issued_quantity", "needs_fix_quantity"])
+    _append_balance_deltas(balance_deltas, before, products)
+    return released_by_item
 
 
 def _reject_units(product, unit_rejects):
@@ -179,62 +208,8 @@ def _reject_units(product, unit_rejects):
     return shelved
 
 
-def _require_quantity_fix_action(product):
-    if product.tracking_mode == TrackingMode.INDIVIDUAL:
-        raise InsufficientStock(
-            "Individual stock is derived from unit assets. Open the inventory item's "
-            "individual units to change their status; quantity-based repair, shelve "
-            "and scrap actions are unavailable."
-        )
-
-
-def repair_from_needs_fix(product, quantity):
-    """Move repaired units off the to-be-fixed shelf back into available stock."""
-    if not connection.in_atomic_block:
-        raise RuntimeError("repair_from_needs_fix must be called inside transaction.atomic().")
-    locked = InventoryProduct.objects.select_for_update().get(pk=product.pk)
-    _require_quantity_fix_action(locked)
-    if quantity <= 0 or locked.needs_fix_quantity < quantity:
-        raise InsufficientStock(
-            f"Cannot repair {quantity}: only {locked.needs_fix_quantity} on the shelf."
-        )
-    locked.needs_fix_quantity -= quantity
-    locked.available_quantity += quantity
-    locked.save(update_fields=["needs_fix_quantity", "available_quantity", "updated_at"])
-    return locked
-
-def move_available_to_needs_fix(product, quantity):
-    """Move available units out of circulation onto the to-be-fixed shelf."""
-    if not connection.in_atomic_block:
-        raise RuntimeError("move_available_to_needs_fix must be called inside transaction.atomic().")
-    locked = InventoryProduct.objects.select_for_update().get(pk=product.pk)
-    _require_quantity_fix_action(locked)
-    if quantity <= 0 or locked.available_quantity < quantity:
-        raise InsufficientStock(
-            f"Cannot move {quantity}: only {locked.available_quantity} available."
-        )
-    locked.available_quantity -= quantity
-    locked.needs_fix_quantity += quantity
-    locked.save(update_fields=["available_quantity", "needs_fix_quantity", "updated_at"])
-    return locked
-
-def scrap_from_needs_fix(product, quantity):
-    """Remove unrepairable units from the to-be-fixed shelf and from inventory (total drops)."""
-    if not connection.in_atomic_block:
-        raise RuntimeError("scrap_from_needs_fix must be called inside transaction.atomic().")
-    locked = InventoryProduct.objects.select_for_update().get(pk=product.pk)
-    _require_quantity_fix_action(locked)
-    if quantity <= 0 or locked.needs_fix_quantity < quantity:
-        raise InsufficientStock(
-            f"Cannot scrap {quantity}: only {locked.needs_fix_quantity} on the shelf."
-        )
-    locked.needs_fix_quantity -= quantity
-    locked.total_quantity -= quantity
-    locked.save(update_fields=["needs_fix_quantity", "total_quantity", "updated_at"])
-    return locked
-
-
-def return_items(request, resolutions):
+def return_items(request, resolutions, *, balance_deltas=None):
+    """Settle returned stock and optionally populate the audit's product deltas."""
     if not connection.in_atomic_block:
         raise RuntimeError("return_items must be called inside transaction.atomic().")
 
@@ -247,6 +222,7 @@ def return_items(request, resolutions):
         .order_by("pk")
     }
 
+    before = {}
     for resolution in resolutions:
         item = resolution["item"]
         returned = resolution["returned"]
@@ -263,6 +239,8 @@ def return_items(request, resolutions):
                 f"returning {quantity}, issued {product.issued_quantity}."
             )
 
+        if balance_deltas is not None and product.pk not in before:
+            before[product.pk] = stock_snapshot(product)
         product.issued_quantity -= quantity
         product.available_quantity += returned
         product.damaged_quantity += damaged
@@ -286,4 +264,13 @@ def return_items(request, resolutions):
                 "damaged_quantity",
                 "missing_quantity",
             ]
+        )
+    _append_balance_deltas(balance_deltas, before, products)
+
+
+def _append_balance_deltas(balance_deltas, before, products):
+    if balance_deltas is not None:
+        balance_deltas.extend(
+            {"product_id": pk, "before": before[pk], "after": stock_snapshot(products[pk])}
+            for pk in sorted(before)
         )

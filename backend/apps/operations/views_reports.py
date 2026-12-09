@@ -7,9 +7,11 @@ from rest_framework.views import APIView
 from apps.accounts import rbac
 from apps.admin_api.permissions import IsActiveStaff, require_action
 from apps.makerspaces.guards import require_module
+from apps.makerspaces.origin_scope import NO_STAFF_ORIGIN_SCOPE, staff_origin_scope
 from apps.operations.report_applicability import applicable_fields, report_applicable, require_report_applicable
 from apps.operations.report_scope import eligible_makerspaces
 from apps.operations import accountability, reports
+from apps.operations.serializers_accountability import AccountabilityReportSerializer
 from apps.operations.org_report_strategies import STRATEGIES
 from apps.operations.report_registry import REPORT_DEFINITIONS
 from apps.operations.report_exports import _csv_response, _xlsx_cell, _xlsx_response
@@ -130,11 +132,11 @@ class AggregateReportCatalogView(APIView):
 
 class AccountabilityReportView(APIView):
     permission_classes = [IsActiveStaff]
-    serializer_class = GenericObjectSerializer
+    serializer_class = AccountabilityReportSerializer
 
     @extend_schema(
         tags=["Analytics"], summary="Requester accountability dashboard",
-        request=None, responses={200: OpenApiTypes.OBJECT, **ERROR_RESPONSES},
+        request=None, responses={200: AccountabilityReportSerializer, **ERROR_RESPONSES},
     )
     def get(self, request, makerspace_id, *args, **kwargs):
         makerspace = _makerspace_for_inventory_view(
@@ -142,7 +144,10 @@ class AccountabilityReportView(APIView):
         )
         require_action(request.user, rbac.Action.VIEW_AUDIT, makerspace.id)
         require_module(makerspace, "reports")
-        return Response(accountability.accountability_data(makerspace.id))
+        # Restrict and restore are deployment-wide actions; a tenant-origin
+        # session cannot reach their global routes.
+        actor = request.user if staff_origin_scope(request) is NO_STAFF_ORIGIN_SCOPE else None
+        return Response(accountability.accountability_data(makerspace.id, actor=actor))
 
 
 class AggregateAnalyticsView(APIView):
@@ -159,11 +164,11 @@ class AggregateAnalyticsView(APIView):
     )
     def get(self, request, report_key="summary", *args, **kwargs):
         _require_superadmin(request.user)
-        reports.validate_report_key(report_key)
+        definition = reports.validate_report_key(report_key)
         return Response(reports.report_data(
             report_key, limit=_limit_param(request), date_range=_date_range(request),
             report_filters=_report_filters(request, report_key),
-            grain=_grain_param(request, reports.validate_report_key(report_key)),
+            grain=_grain_param(request, definition),
         ))
 
 
@@ -220,12 +225,12 @@ class AggregateReportExportView(APIView):
     )
     def get(self, request, report_key, *args, **kwargs):
         _require_superadmin(request.user)
-        reports.validate_report_key(report_key, for_export=True)
+        definition = reports.validate_report_key(report_key, for_export=True)
         fmt = _export_format(request)
         rows = reports.report_rows(
             report_key, date_range=_date_range(request),
             report_filters=_report_filters(request, report_key),
-            grain=_grain_param(request, reports.validate_report_key(report_key)),
+            grain=_grain_param(request, definition),
         )
         return _xlsx_response(rows, f"{report_key}.xlsx") if fmt == "xlsx" else _csv_response(rows, f"{report_key}.csv")
 
@@ -246,6 +251,8 @@ def _export_format(request):
 
 
 def _report_filters(request, report_key):
+    if report_key == "procurement-performance":
+        return {"actor": request.user}
     if report_key != "payment-reconciliation":
         return {}
     serializer = PaymentReportFilterSerializer(data=request.query_params)

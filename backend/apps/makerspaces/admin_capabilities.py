@@ -1,10 +1,12 @@
 """Superadmin-only structured capability controls for Makerspace admin."""
 
 from django import forms
+from django.http import HttpResponseBadRequest
 
 from apps.audit import services as audit
 from apps.makerspaces.capabilities import FEATURE_DEFINITIONS, validate_capabilities
 from apps.makerspaces.admin_images import MakerspaceAdminForm as ImageMakerspaceAdminForm
+from apps.makerspaces.module_install import ModuleInstallError, assert_modules_can_be_removed
 from apps.makerspaces.module_registry import MODULES
 from apps.makerspaces.request_access import effective_policy
 
@@ -121,6 +123,12 @@ class MakerspaceAdminForm(ImageMakerspaceAdminForm):
             modules, features = validate_capabilities(modules, features)
         except Exception as exc:
             raise forms.ValidationError(exc.messages) from exc
+        if self.instance.pk:
+            removed_modules = set(self.capability_before["modules"]) - set(modules)
+            try:
+                assert_modules_can_be_removed(self.instance, removed_modules)
+            except ModuleInstallError as exc:
+                raise forms.ValidationError(str(exc)) from exc
         added_modules = set(modules) - set(self.capability_before["modules"])
         if self.instance.pk and added_modules:
             from apps.makerspaces.models import ModulePurgeReceipt
@@ -147,14 +155,15 @@ class MakerspaceCapabilityAdminMixin:
         if request.method == "POST" and object_id is not None:
             raw = str(object_id)
             if not (0 < len(raw) <= 10 and raw.isascii() and raw.isdecimal() and raw[0] != "0"):
-                from django.http import HttpResponseBadRequest
-
                 return HttpResponseBadRequest("A bounded makerspace ID is required.")
             maker_id = int(raw)
             validate_maker_id(maker_id)
             # Enter before ModelAdmin opens its form transaction or saves a row.
-            with boundary_tenant_write(maker_id):
-                return super().changeform_view(request, object_id, form_url, extra_context)
+            try:
+                with boundary_tenant_write(maker_id):
+                    return super().changeform_view(request, object_id, form_url, extra_context)
+            except ModuleInstallError as exc:
+                return HttpResponseBadRequest(str(exc))
         return super().changeform_view(request, object_id, form_url, extra_context)
 
     def save_model(self, request, obj, form, change):
@@ -167,7 +176,8 @@ class MakerspaceCapabilityAdminMixin:
             # authority. No fresh shared connection is acquired after row locks.
             assert_boundary_held(obj.pk)
             locked = Makerspace.objects.select_for_update().get(pk=obj.pk)
-            enabling_modules(locked, obj.enabled_modules)
+            assert_modules_can_be_removed(locked, set(locked.enabled_modules) - set(obj.enabled_modules))
+            enabling_modules(locked, obj.enabled_modules, actor=request.user)
         super().save_model(request, obj, form, change)
         before = getattr(form, "capability_before", {"modules": [], "features": []})
         after = {

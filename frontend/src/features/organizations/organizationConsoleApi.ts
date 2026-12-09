@@ -61,11 +61,12 @@ function useRefreshOrganizations() {
 }
 
 export function useUpdateOrganizationProfile(id: number) {
+  const client = useQueryClient();
   const refresh = useRefreshOrganizations();
   return useMutation({
     mutationFn: (body: PatchedOrganizationProfileUpdate) =>
       staffRequest<OrganizationDetail>(`/admin/organizations/${id}/`, { method: "PATCH", body: JSON.stringify(body) }),
-    onSuccess: refresh,
+    onSuccess: () => Promise.all([refresh(), client.invalidateQueries({ queryKey: ["public-organization"] })]),
   });
 }
 

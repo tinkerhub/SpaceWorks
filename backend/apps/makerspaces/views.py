@@ -75,6 +75,7 @@ TenantBootstrapSerializer = inline_serializer(
                 "base_url": serializers.CharField(),
                 "publishable_key": serializers.CharField(),
                 "inventory_path": serializers.CharField(),
+                "submission_eligibility_get": serializers.BooleanField(required=False),
             },
         ),
     },

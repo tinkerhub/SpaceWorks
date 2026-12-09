@@ -48,12 +48,12 @@ def test_fresh_real_promotion_is_skipped_without_retention_blocker_then_issue_su
 
     def paused_copy(**kwargs):
         assert kwargs["CopySource"]["Key"] == f"staging/{evidence.object_key}"
-        assert not connection.in_atomic_block and connection.get_autocommit()
+        assert connection.in_atomic_block and not connection.get_autocommit()
         # The actual validator has already HEADed/GETed and decoded staged PNG.
         assert any(call == "get" and args["Key"] == kwargs["CopySource"]["Key"]
                    for call, args in lab.store.calls)
         reached.set()
-        assert release.wait(12), "Outside-DB promotion checkpoint was not released"
+        assert release.wait(12), "Fenced promotion checkpoint was not released"
         return real_copy(**kwargs)
 
     monkeypatch.setattr(lab.store, "copy_object", paused_copy)

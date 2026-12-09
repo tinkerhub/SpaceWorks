@@ -140,6 +140,9 @@ TARGET_FIELD_PROJECTION = {
     ("makerspaces.Makerspace", "checkin_provider_name"): TargetField(
         "", reason="Borrower copy names the target roster, not the source's."
     ),
+    ("hardware_requests.HardwareRequest", "checkin_roster_binding"): TargetField(
+        "", reason="The source roster binding cannot establish target request history."
+    ),
     ("makerspaces.Makerspace", "membership_policy"): TargetField(
         "request", allow_superadmin_override=True,
         reason="Open admission is a target grant, not a portable preference.",
@@ -204,6 +207,11 @@ TARGET_FIELD_PROJECTION = {
 
 
 ROW_POLICIES = {
+    "maintenance.MaintenanceLogDocument": RowPolicy(
+        RowDisposition.DROP,
+        "Pending deletion is source-local intent; the target must not restore the attachment.",
+        condition=("delete_requested", True),
+    ),
     "machines.MachineOperator": RowPolicy(
         RowDisposition.PRESERVE_LIVE,
         "Owner decision 22: preserve the exact live machine grant and provenance.",

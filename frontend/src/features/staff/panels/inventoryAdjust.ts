@@ -85,6 +85,7 @@ export function previewLine({ before, after }: { before: Counts; after: Counts }
 /** Why the adjustment cannot be applied yet, or null when it can. */
 export function adjustProblem(deltas: Deltas | null, after: Counts | null): string | null {
   if (!deltas || !after) return "Enter whole numbers.";
+  if (Object.values(deltas).some((delta) => Math.abs(delta) > 1_000_000)) return "Adjust each count by at most 1,000,000 units.";
   if (!deltas.delta_available && !deltas.delta_damaged && !deltas.delta_lost) return "Nothing changes yet.";
   const negative = (["available", "damaged", "lost"] as const).find((bucket) => after[bucket] < 0);
   return negative ? `That would leave ${negative} below zero.` : null;
@@ -101,5 +102,19 @@ export function adjustPayload(form: AdjustmentForm, product: AdminProduct) {
     expected_available: product.available_quantity,
     expected_damaged: product.damaged_quantity,
     expected_lost: product.lost_quantity,
+  };
+}
+
+export function needsFixPayload(action: "shelve" | "repair" | "scrap", quantity: number, stock: {
+  needs_fix_quantity?: number | null;
+  available_quantity?: number | null;
+}) {
+  const { needs_fix_quantity, available_quantity } = stock;
+  return {
+    action, quantity,
+    ...(typeof needs_fix_quantity === "number" && typeof available_quantity === "number" ? {
+      expected_needs_fix: needs_fix_quantity,
+      expected_available: available_quantity,
+    } : {}),
   };
 }

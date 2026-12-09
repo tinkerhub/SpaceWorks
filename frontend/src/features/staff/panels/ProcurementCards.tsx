@@ -1,17 +1,18 @@
 import { Button, Chip } from "../../../components/ui";
 import { withCurrency } from "../paymentsApi";
-import { formatDateTime, groupProcurementRows, ItemLink, MoveState, ProcurementStatus, type ToBuyItem } from "./ProcurementPanelRows";
+import { canMovePurchase, formatDateTime, groupProcurementRows, ItemLink, MoveState, ProcurementStatus, type ToBuyItem } from "./ProcurementPanelRows";
 
 /**
  * The To Buy list below sm: one card per item, grouped by machine type like the table, with
  * every column of the 1080px table kept as a labelled line and Move / Edit under the item.
  */
-export function ProcurementCards({ rows, makerspaceSlug, currency, onEdit, onMove }: {
+export function ProcurementCards({ rows, makerspaceSlug, currency, onEdit, onMove, printingEnabled }: {
   rows: ToBuyItem[];
   makerspaceSlug: string;
   currency: string;
   onEdit: (item: ToBuyItem) => void;
   onMove: (item: ToBuyItem) => void;
+  printingEnabled?: boolean;
 }) {
   return (
     <div className="grid gap-5">
@@ -20,7 +21,7 @@ export function ProcurementCards({ rows, makerspaceSlug, currency, onEdit, onMov
           <h3 className="text-label text-ink-secondary">{group.label}</h3>
           <ul aria-label={group.label} className="grid gap-3">
             {group.rows.map((item) => {
-              const movable = item.status === "received" && !item.moved_to_inventory_at;
+              const movable = canMovePurchase(item, printingEnabled);
               return (
                 <li key={item.id} className="grid min-w-0 gap-3 rounded-lg border border-line bg-canvas p-4 [overflow-wrap:anywhere]">
                   <div className="grid min-w-0 gap-1.5">

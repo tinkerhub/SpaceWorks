@@ -35,6 +35,7 @@ export const blankManualUsage: ServiceDraft["manual"] = {
 export function ManualUsage({ draft, setDraft, machines, pools, machineNoun, unitLabel, hasPool, pending, canEdit = () => !pending, onSubmit, rows, price }: Props) {
   const manual = draft.manual;
   const noun = machineNoun.toLowerCase();
+  const validMachine = machines.some((machine) => String(machine.id) === manual.machine_id);
   const update = (patch: Partial<typeof manual>) => {
     if (canEdit()) setDraft((current) => canEdit() ? ({ ...current, manual: { ...current.manual, ...patch } }) : current);
   };
@@ -42,11 +43,12 @@ export function ManualUsage({ draft, setDraft, machines, pools, machineNoun, uni
     <div className="grid gap-4">
       {/* Top-aligned, not bottom: a helper line under one field (Price) would otherwise push
           its label above its neighbours'. */}
-      <form className="grid items-start gap-3 rounded-lg border border-line bg-subtle p-4 sm:grid-cols-2 md:grid-cols-4" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
+      <form className="grid items-start gap-3 rounded-lg border border-line bg-subtle p-4 sm:grid-cols-2 md:grid-cols-4" onSubmit={(event) => { event.preventDefault(); if (validMachine && !pending) onSubmit(); }}>
         <fieldset disabled={pending} className="contents">
           <Field label={machineNoun}>
             <Dropdown aria-label={`Manual usage ${noun}`} value={manual.machine_id} onChange={(event) => update({ machine_id: event.target.value, consumable_pool_id: "" })}>
               <option value="" disabled>Choose a {noun}</option>
+              {manual.machine_id && !validMachine ? <option value={manual.machine_id} disabled>Previously selected {noun} is unavailable</option> : null}
               {machines.map((machine) => <option key={machine.id} value={String(machine.id)}>{machine.name}</option>)}
             </Dropdown>
           </Field>
@@ -94,7 +96,7 @@ export function ManualUsage({ draft, setDraft, machines, pools, machineNoun, uni
             <Input aria-label="Manual usage note" value={manual.note} onChange={(event) => update({ note: event.target.value })} />
           </Field>
           <div className="flex justify-end sm:col-span-2 md:col-span-4">
-            <Button type="submit" loading={pending} loadingLabel="Logging…" disabled={!manual.machine_id || !manual.duration_minutes}>Log usage</Button>
+            <Button type="submit" loading={pending} loadingLabel="Logging…" disabled={!validMachine || !manual.duration_minutes}>Log usage</Button>
           </div>
         </fieldset>
       </form>

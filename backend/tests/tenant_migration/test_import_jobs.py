@@ -161,6 +161,8 @@ def test_scrub_terminal_job_keeps_digest_and_aggregate_only():
 
 
 def test_cleanup_removes_only_expired_pre_tenant_jobs_and_is_idempotent():
+    from apps.audit.models import AuditLog
+
     now = timezone.now()
     expired = make_job(expires_at=now - timedelta(seconds=1))
     live = make_job(
@@ -180,6 +182,22 @@ def test_cleanup_removes_only_expired_pre_tenant_jobs_and_is_idempotent():
     assert not TenantImportJob.objects.filter(pk=expired.pk).exists()
     assert TenantImportJob.objects.filter(pk=live.pk).exists()
     assert TenantImportJob.objects.filter(pk=materialized.pk).exists()
+    entry = AuditLog.objects.get(action="tenant_migration.import_expired", target_id=str(expired.pk))
+    assert entry.meta["before"]["job_retained"] is True
+    assert entry.meta["after"]["job_retained"] is False
+
+
+def test_cleanup_skips_an_expired_job_owned_by_an_import_worker():
+    from apps.tenant_migration.import_boundary import import_job_lock
+
+    now = timezone.now()
+    job = make_job(
+        status=TenantImportJob.Status.MATERIALIZING, expires_at=now - timedelta(seconds=1),
+    )
+    with import_job_lock(job.pk) as owned:
+        assert owned
+        assert cleanup_expired_import_jobs(now=now) == 0
+    assert TenantImportJob.objects.filter(pk=job.pk, status=TenantImportJob.Status.MATERIALIZING).exists()
 
 
 def test_cleanup_unlinks_deleted_and_terminal_target_archives_after_commit(tmp_path):

@@ -14,6 +14,7 @@ from apps.hardware_requests.models import HardwareRequest, PublicToolLoan
 from apps.inventory.models import InventoryAsset, InventoryProduct, TrackingMode
 from apps.makerspaces.models import Makerspace, MakerspaceMembership, MakerspaceRole
 from apps.presence import services as presence
+from tests.inventory_lending_evidence_helpers import uploaded_images
 from tests.return_helpers import make_issue_evidence, make_return_evidence
 from tests.handout_roles import make_handout_member
 
@@ -545,22 +546,25 @@ def test_direct_return_rejects_other_makerspace_evidence():
 
 
 @override_settings(API_CLIENT_AUTH_REQUIRED=False)
-def test_direct_return_rejects_not_uploaded_evidence(monkeypatch):
+def test_direct_return_rejects_not_uploaded_evidence(monkeypatch, settings):
     makerspace = make_space("direct-return-not-uploaded")
     admin = make_admin(makerspace)
     client, loan, _product = issue_direct_product_loan(makerspace, admin)
     evidence = make_return_evidence(makerspace, admin)
-    allow_uploaded(monkeypatch, exists=False)
+    uploaded_images(monkeypatch, settings)
 
     response = client.post(
         f"/api/v1/admin/direct-loans/{loan.id}/return",
-        return_body(evidence),
+        return_body(evidence, loan=loan),
         format="json",
     )
 
     assert response.status_code == 409
     assert response.data["code"] == "evidence_not_uploaded"
     assert response.data["detail"] == "Return evidence has not been uploaded."
+    loan.refresh_from_db()
+    assert loan.status == PublicToolLoan.Status.CHECKED_OUT
+    assert loan.return_evidence_id is None
 
 
 @override_settings(API_CLIENT_AUTH_REQUIRED=False)

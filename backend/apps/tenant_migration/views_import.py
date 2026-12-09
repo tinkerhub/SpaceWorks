@@ -12,6 +12,8 @@ from apps.admin_api.permissions import require_makerspace_superadmin_access
 from apps.audit import services as audit
 from apps.makerspaces.models import Makerspace
 
+from .import_boundary import import_job_lock
+from .import_execution import record_import_failure
 from .import_visibility import scope_import_target_makerspaces
 from .models_import_job import TenantImportJob
 from .serializers import (
@@ -136,16 +138,18 @@ class TenantImportRunView(MigrationAPIView):
                 str(job.pk), request.user.pk, serializer.validated_data["target_identity"]
             )
         except Exception:
-            TenantImportJob.objects.filter(pk=job.pk).update(
-                status=TenantImportJob.Status.FAILED,
-                failure_code="worker_unavailable",
-                failure_detail="The tenant import worker is unavailable.",
-                terminal_at=timezone.now(),
-            )
-            return Response(
-                {"detail": "The tenant import worker is unavailable.", "code": "worker_unavailable"},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
+            with import_job_lock(job.pk) as owned:
+                failed = owned and record_import_failure(
+                    job.pk, actor=request.user, code="worker_unavailable",
+                    detail="The tenant import worker is unavailable.",
+                    states={TenantImportJob.Status.MATERIALIZING},
+                )
+            if failed:
+                return Response(
+                    {"detail": "The tenant import worker is unavailable.", "code": "worker_unavailable"},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            job.refresh_from_db()
         return Response(ImportJobSerializer(job).data, status=status.HTTP_202_ACCEPTED)
 
 

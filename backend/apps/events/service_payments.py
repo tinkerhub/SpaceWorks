@@ -1,37 +1,40 @@
 """Event charging boundary; payment failures never affect registration."""
 
-import logging
-
 from django.db import IntegrityError, transaction
 
 from apps.payments.availability import online_payments_enabled
 from apps.payments.models import MakerspacePaymentSettings, Payment
-from apps.payments.reconciliation import cancel_pending
-from apps.payments.refunds import mark_refund_due, release_for_cancelled_subject
+from apps.payments.recovery import record_charge_failure, release_with_recovery
 from apps.payments.services import create_checkout, create_payment
-
-logger = logging.getLogger(__name__)
 
 
 def create_for_registered_registration(registration, actor):
+    event = registration.event
+    currency = None
     try:
-        event = registration.event
-        member = registration.member
-        if (
-            member is None
-            or event.payment_amount <= 0
-            or not online_payments_enabled(event.makerspace, "events")
-        ):
-            return None
-        payment = _get_or_create(registration, actor or member)
-        if payment.status == Payment.Status.PENDING:
-            _schedule_checkout(payment)
-        return payment
+        with transaction.atomic():
+            member = registration.member
+            if (
+                member is None
+                or event.payment_amount <= 0
+                or not online_payments_enabled(event.makerspace, "events")
+            ):
+                return None
+            currency = MakerspacePaymentSettings.for_makerspace(event.makerspace).default_currency
+            payment = _get_or_create(registration, actor or member, currency=currency)
+            if payment.status == Payment.Status.PENDING:
+                _schedule_checkout(payment)
+            return payment
     except Exception:
+        record_charge_failure(
+            makerspace=event.makerspace, subject=registration,
+            subject_type=Payment.SubjectType.EVENT_REGISTRATION, actor=actor,
+            amount=event.payment_amount, currency=currency,
+        )
         return None
 
 
-def _get_or_create(registration, created_by):
+def _get_or_create(registration, created_by, *, currency, amount=None):
     event = registration.event
     lookup = {
         "makerspace": event.makerspace,
@@ -41,9 +44,6 @@ def _get_or_create(registration, created_by):
     existing = Payment.objects.filter(**lookup).first()
     if existing is not None:
         return existing
-    currency = MakerspacePaymentSettings.for_makerspace(
-        event.makerspace
-    ).default_currency
     try:
         with transaction.atomic():
             # Routing is stamped now because a purge may later clear the registration's
@@ -60,7 +60,7 @@ def _get_or_create(registration, created_by):
                     or registration.registered_via_makerspace
                     or event.makerspace
                 ),
-                amount=event.payment_amount,
+                amount=event.payment_amount if amount is None else amount,
                 currency=currency,
                 created_by=created_by,
                 subject_label=event.title,
@@ -80,26 +80,12 @@ def _schedule_checkout(payment):
 
 
 def cancel_for_registration(registration, actor):
-    """Cancel a pending charge, or mark a settled one refund-owed (never a gateway refund).
-
-    Savepointed so a payment failure cannot poison the registration transaction; logged,
-    not raised -- the cancellation itself must still succeed.
-    """
-    try:
-        with transaction.atomic():
-            return release_for_cancelled_subject(
-                makerspace=registration.event.makerspace,
-                subject_type=Payment.SubjectType.EVENT_REGISTRATION,
-                subject_id=registration.pk,
-                actor=actor,
-                reason="registration_cancelled",
-            )
-    except Exception:
-        logger.exception(
-            "event_registration_payment_release_failed",
-            extra={"registration_id": registration.pk},
-        )
-        return None
+    """Release a registration charge in a savepoint and audit failures for repair."""
+    return release_with_recovery(
+        makerspace=registration.event.makerspace, subject=registration,
+        subject_type=Payment.SubjectType.EVENT_REGISTRATION,
+        actor=actor, reason="registration_cancelled",
+    )
 
 
 PAID_STATUSES = (
@@ -109,7 +95,7 @@ PAID_STATUSES = (
 
 
 def cancel_for_event(event, actor):
-    """Cancel every registrant's pending charge when the whole event is cancelled.
+    """Release each registrant's charge, retaining paid and failed follow-up history.
 
     Returns ``(cancelled_payment_ids, paid_count)``. Paid rows are never refunded
     automatically -- they are marked refund-owed (``refund_due_at``) so the staff Payments
@@ -125,37 +111,20 @@ def cancel_for_event(event, actor):
         subject_type=Payment.SubjectType.EVENT_REGISTRATION,
         subject_id__in=EventRegistration.objects.filter(event=event).values("pk"),
     )
+    charges = list(rows.order_by("pk"))
+    registrations = EventRegistration.objects.in_bulk(payment.subject_id for payment in charges)
     cancelled = []
-    for payment in rows.filter(status=Payment.Status.PENDING).order_by("pk"):
-        try:
-            with transaction.atomic():
-                result = cancel_pending(
-                    makerspace=event.makerspace,
-                    subject_type=Payment.SubjectType.EVENT_REGISTRATION,
-                    subject_id=payment.subject_id,
-                    actor=actor,
-                )
-        except Exception:
-            logger.warning(
-                "event_cancel_payment_cancel_failed",
-                extra={"event_id": event.pk, "payment_id": payment.pk},
-                exc_info=True,
-            )
+    for payment in charges:
+        if payment.status != Payment.Status.PENDING and payment.status not in PAID_STATUSES:
             continue
+        result = release_with_recovery(
+            makerspace=event.makerspace, subject=registrations[payment.subject_id],
+            subject_type=Payment.SubjectType.EVENT_REGISTRATION,
+            actor=actor, reason="event_cancelled",
+        )
         if result is not None and result.status == Payment.Status.CANCELED:
             cancelled.append(result.pk)
-    paid = rows.filter(status__in=PAID_STATUSES)
-    for payment in paid.filter(refund_due_at__isnull=True).order_by("pk"):
-        try:
-            with transaction.atomic():
-                mark_refund_due(payment, actor=actor, reason="event_cancelled")
-        except Exception:
-            logger.warning(
-                "event_cancel_refund_due_failed",
-                extra={"event_id": event.pk, "payment_id": payment.pk},
-                exc_info=True,
-            )
-    return cancelled, paid.count()
+    return cancelled, rows.filter(status__in=PAID_STATUSES).count()
 
 
 def registration_event_cancelled(registration_id):

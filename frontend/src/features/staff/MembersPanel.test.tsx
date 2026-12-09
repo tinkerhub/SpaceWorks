@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MembersPanel } from "./MembersPanel";
@@ -82,6 +83,20 @@ describe("MembersPanel", () => {
   beforeEach(() => {
     staffRequest.mockReset();
     mockApi(roster.results);
+  });
+
+  it("sends an invitation with the displayed first assignable role", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+
+    await user.click(screen.getByRole("tab", { name: "Requests" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Invite role" })).toHaveTextContent("Member"));
+    await user.type(screen.getByRole("textbox", { name: "Invite email" }), "new@example.test");
+    await user.click(screen.getByRole("button", { name: "Send invite" }));
+
+    await waitFor(() => expect(staffRequest).toHaveBeenCalledWith("/admin/makerspace/3/membership-invitations", {
+      method: "POST", body: JSON.stringify({ invite_email: "new@example.test", role_id: 1 }),
+    }));
   });
 
   it("offers waiver, referral and verification controls (the tab renders only with membership on)", async () => {

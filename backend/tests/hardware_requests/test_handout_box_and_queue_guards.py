@@ -47,7 +47,7 @@ def test_direct_handout_refuses_container_issued_on_reviewed_request(status):
     )
 
     assert response.status_code == 409
-    assert response.data["detail"] == "That container is already out on an issued request."
+    assert response.data["detail"] == "That container is assigned to an open request."
     assert PublicToolLoan.objects.count() == 0
     product.refresh_from_db()
     assert product.available_quantity == 3

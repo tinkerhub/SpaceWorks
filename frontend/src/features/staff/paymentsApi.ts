@@ -24,6 +24,8 @@ export type PaymentRow = {
   subject_type: (typeof PAYMENT_SUBJECTS)[number][0];
   subject_id: number;
   subject_label: string;
+  /** Server-derived subject authority for offline, waive and refund actions. */
+  can_reconcile?: boolean;
   status: (typeof PAYMENT_STATUSES)[number][0];
   amount: string;
   currency: string;
@@ -31,9 +33,16 @@ export type PaymentRow = {
   refund_due_at: string | null;
   /** Set once staff have recorded paying that refund back. No gateway refund is made. */
   refunded_at: string | null;
+  late_refund_due_at?: string | null;
+  late_refunded_at?: string | null;
   created_at: string;
   updated_at: string;
 };
+
+export function canReconcilePayment(row: PaymentRow) {
+  // Older deployments omit the projection and still authorize every write on the API.
+  return row.can_reconcile !== false;
+}
 
 /** A pseudo-status for the filter: charges with a refund still owed (`?refund_owed=true`). */
 export const REFUND_OWED_FILTER = "refund_owed";
@@ -44,7 +53,10 @@ export function paymentListKey(makerspaceId: number, status: string, subject: st
 
 export function paymentListPath(makerspaceId: number, status: string, subject: string) {
   const query = new URLSearchParams();
-  if (status === REFUND_OWED_FILTER) query.set("refund_owed", "true");
+  if (status === REFUND_OWED_FILTER) {
+    query.set("refund_owed", "true");
+    query.set("include_late_refunds", "true");
+  }
   else if (status) query.set("status", status);
   if (subject) query.set("subject_type", subject);
   const suffix = query.toString();
@@ -65,9 +77,10 @@ export function reconcilePayment(
   });
 }
 
-export function markPaymentRefunded(makerspaceId: number, paymentId: number) {
+export function markPaymentRefunded(makerspaceId: number, paymentId: number, receipt: "regular" | "late") {
+  const action = receipt === "late" ? "mark-late-refunded" : "mark-refunded";
   return staffRequest<PaymentRow>(
-    `/admin/makerspace/${makerspaceId}/payments/${paymentId}/mark-refunded`,
+    `/admin/makerspace/${makerspaceId}/payments/${paymentId}/${action}`,
     { method: "POST" },
   );
 }
@@ -110,6 +123,15 @@ export { formatMoney } from "../../lib/money";
 
 /** The cached `/auth/me` payload; the staff session seeds it on sign-in. */
 export const staffMeKey = ["staff", "me"] as const;
+
+/** Observe the identity already loaded by the staff session. */
+export function useStaffIdentity() {
+  return useQuery({
+    queryKey: staffMeKey,
+    queryFn: () => staffRequest<StaffAuthUser>("/auth/me"),
+    enabled: false,
+  }).data;
+}
 
 /**
  * The makerspace's payment currency, upper-cased, or "" while it is unknown. Every staff

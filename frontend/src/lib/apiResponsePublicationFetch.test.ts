@@ -15,6 +15,7 @@ describe.each(publicationCases)("$name successful fetch publication", ({ request
     const held = heldResponse();
     const response = jsonResponse(200, oldData);
     const json = vi.spyOn(response, "json");
+    const text = vi.spyOn(response, "text");
     const blob = vi.spyOn(response, "blob");
     fetchMock.mockImplementationOnce(held.send);
     const rejection = expectSessionChanged(request());
@@ -24,6 +25,7 @@ describe.each(publicationCases)("$name successful fetch publication", ({ request
     await rejection;
 
     expect(json).not.toHaveBeenCalled();
+    expect(text).not.toHaveBeenCalled();
     expect(blob).not.toHaveBeenCalled();
     expectUnchangedCredentials(transition.token, expired, transition.logout ? 2 : 1);
   });
@@ -42,13 +44,15 @@ describe.each(noContentCases)("$name bodyless publication", ({ request }) => {
     expectUnchangedCredentials(transition.token, expired, transition.logout ? 2 : 1);
   });
 
-  it("returns undefined for a current 204 without trying to decode it", async () => {
+  it("returns null for a current 204 without trying to decode it", async () => {
     const response = jsonResponse(204);
     const json = vi.spyOn(response, "json");
+    const text = vi.spyOn(response, "text");
     const blob = vi.spyOn(response, "blob");
     fetchMock.mockResolvedValueOnce(response);
-    await expect(request()).resolves.toBeUndefined();
+    await expect(request()).resolves.toBeNull();
     expect(json).not.toHaveBeenCalled();
+    expect(text).not.toHaveBeenCalled();
     expect(blob).not.toHaveBeenCalled();
     expectUnchangedCredentials(accessToken("old-access"), expired, 1);
   });

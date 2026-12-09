@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
 
 import { KIOSK_TARGETS, KioskHeader } from "../../components/chrome/KioskHeader";
 import { PublicContainer, PublicShell } from "../../components/chrome/PublicShell";
 import { Button, Card, ConfirmDialog, ErrorText, Field, Input, PageHeader, useToast } from "../../components/ui";
+import { StructuredApiError } from "../../lib/api";
 import { useMakerspacePublic } from "../inventory/useMakerspacePublic";
 import {
   downloadStationRoster,
@@ -16,6 +17,10 @@ import { OfflineCheckInOperator } from "../staff/OfflineCheckInOperator";
 
 export function EventCheckInStationPage() {
   const { stationToken = "" } = useParams();
+  return <EventCheckInStation key={stationToken} stationToken={stationToken} />;
+}
+
+function EventCheckInStation({ stationToken }: { stationToken: string }) {
   const space = useMakerspacePublic();
   const { showToast } = useToast();
   const scope = `station:${stationToken}`;
@@ -25,27 +30,61 @@ export function EventCheckInStationPage() {
   const [error, setError] = useState<string | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
   const [exiting, setExiting] = useState(false);
+  const [needsRevocation, setNeedsRevocation] = useState(false);
+  const session = useRef({ expiresAt: null as number | null });
 
   async function submit(event: FormEvent) {
     event.preventDefault(); setPending(true); setError(null);
-    try { await startStationSession(stationToken, pin); setPin(""); setActive(true); showToast("Station unlocked", { tone: "success" }); }
+    try { await startStationSession(stationToken, pin); session.current = { expiresAt: null }; setPin(""); setActive(true); showToast("Station unlocked", { tone: "success" }); }
     catch { setError("The station credential is invalid or outside its event window."); showToast("Station stayed locked", { tone: "error" }); }
     finally { setPending(false); }
+  }
+
+  async function downloadRoster() {
+    const current = session.current;
+    const roster = await downloadStationRoster(stationToken);
+    const remaining = Date.parse(roster.sync_deadline) - Date.parse(roster.server_time);
+    // The station cookie expires at the sync deadline. Use server time to avoid kiosk clock skew.
+    if (current.expiresAt === null && remaining >= 0) current.expiresAt = performance.now() + remaining;
+    return roster;
+  }
+
+  async function revokeSession() {
+    try {
+      await endStationSession(stationToken);
+    } catch (error) {
+      // 1.0.0 refuses an expired cookie with the same 403 it uses for other refusals.
+      const expiresAt = session.current.expiresAt;
+      const expired = expiresAt !== null && performance.now() > expiresAt;
+      if (!expired || !(error instanceof StructuredApiError) || error.status !== 403 || error.detail !== "Invalid station request.") {
+        setNeedsRevocation(true);
+        return;
+      }
+    }
+    setNeedsRevocation(false);
+    showToast("Attendee data wiped and station locked", { tone: "success" });
   }
 
   async function exit() {
     setExiting(true);
     try {
       await wipeOfflineState(scope);
-      try { await endStationSession(stationToken); } catch { /* cookie still expires server-bound */ }
       setConfirmExit(false);
-      setActive(false); setPin("");
-      showToast("Station data wiped and locked", { tone: "success" });
+      setActive(false);
+      setPin("");
+      setNeedsRevocation(true);
+      await revokeSession();
     } catch {
       showToast("Couldn't wipe this station. Try again.", { tone: "error" });
     } finally {
       setExiting(false);
     }
+  }
+
+  async function retryRevocation() {
+    setExiting(true);
+    await revokeSession();
+    setExiting(false);
   }
 
   return (
@@ -60,7 +99,11 @@ export function EventCheckInStationPage() {
           description={active ? "Scan or search guests to check them in. Changes sync when the station is online." : "Enter the eight-digit PIN provided by the event organiser."}
           actions={active ? <Button variant="danger" onClick={() => setConfirmExit(true)}>Wipe data and lock station…</Button> : undefined}
         />
-        {!active ? (
+        {needsRevocation ? <Card className="mt-8 space-y-3">
+          <p role="status">Attendee data was wiped from this device.</p>
+          {exiting ? null : <ErrorText message="The station session could not be revoked. Retry when the station is online." />}
+          <Button loading={exiting} onClick={() => { void retryRevocation(); }}>Retry station lock</Button>
+        </Card> : !active ? (
           <Card className="mt-8">
             <form className="grid gap-4" onSubmit={submit}>
               <Field label="Station PIN" helperText="Eight digits, from the organiser's check-in desk.">
@@ -84,7 +127,7 @@ export function EventCheckInStationPage() {
           </Card>
         ) : (
           <section className="mt-8" aria-label="Check-in">
-            <OfflineCheckInOperator scope={scope} autoDownload download={() => downloadStationRoster(stationToken)} synchronize={(roster, operations) => syncStationRoster(stationToken, roster, operations)} />
+            <OfflineCheckInOperator scope={scope} autoDownload download={downloadRoster} synchronize={(roster, operations) => syncStationRoster(stationToken, roster, operations)} />
           </section>
         )}
         <ConfirmDialog

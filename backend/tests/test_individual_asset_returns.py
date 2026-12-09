@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from apps.boxes.models import QrScanEvent
+from apps.boxes.models import CaptureSource, QrCode, QrScanEvent
 from apps.evidence.models import EvidencePhoto
 from apps.hardware_requests.models import HardwareRequestItemAsset, ReturnEvent
 from apps.inventory.models import InventoryAsset
@@ -77,6 +77,7 @@ def test_exact_individual_return_flips_selected_asset_only(monkeypatch):
     assets = _issue_assets(monkeypatch, admin, hardware_request, issue_evidence, quantity=3)
     evidence = make_return_evidence(makerspace, admin)
     item = hardware_request.items.get()
+    qr = QrCode.objects.get(makerspace=makerspace, target_type=QrCode.TargetType.ASSET, target_id=assets[1].pk)
     payload = return_payload(hardware_request, evidence, remark="One damaged.")
     payload["resolutions"] = [
         {
@@ -84,7 +85,10 @@ def test_exact_individual_return_flips_selected_asset_only(monkeypatch):
             "returned": 0,
             "damaged": 1,
             "missing": 0,
-            "assets": [{"asset_id": assets[1].id, "outcome": "damaged"}],
+            "assets": [{
+                "asset_id": assets[1].id, "outcome": "damaged",
+                "capture_source": CaptureSource.MANUAL, "qr_payload": qr.payload,
+            }],
         }
     ]
 
@@ -95,7 +99,8 @@ def test_exact_individual_return_flips_selected_asset_only(monkeypatch):
     assert InventoryAsset.objects.get(pk=assets[1].pk).status == InventoryAsset.Status.DAMAGED
     assert InventoryAsset.objects.get(pk=assets[2].pk).status == InventoryAsset.Status.ISSUED
     assert item.asset_links.get(asset=assets[1]).outcome == HardwareRequestItemAsset.Outcome.DAMAGED
-    assert QrScanEvent.objects.filter(context=QrScanEvent.Context.RETURN, request=hardware_request).count() == 1
+    scan = QrScanEvent.objects.get(context=QrScanEvent.Context.RETURN, request=hardware_request)
+    assert (scan.qr_code_id, scan.capture_source) == (qr.pk, CaptureSource.MANUAL)
     hardware_request.refresh_from_db()
     assert hardware_request.status == "partially_returned"
 

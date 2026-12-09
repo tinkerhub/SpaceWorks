@@ -30,7 +30,8 @@ describe.each(publicationCases)("$name decoded success publication", ({ request,
     const requestPromise = request();
     await body.entered;
     body.resolve(value);
-    await expect(requestPromise).resolves.toBe(value);
+    if (kind === "blob") await expect(requestPromise).resolves.toBe(value);
+    else await expect(requestPromise).resolves.toEqual(value);
     expectUnchangedCredentials(accessToken("old-access"), expired, 1);
   });
 });

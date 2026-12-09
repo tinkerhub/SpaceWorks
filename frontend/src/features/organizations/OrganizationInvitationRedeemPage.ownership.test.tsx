@@ -23,7 +23,7 @@ beforeEach(() => {
   staffRequest.mockReset().mockImplementation((path: string) => Promise.resolve(
     path === "/auth/login" ? invitationLogin : invitationRedeemed,
   ));
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { headers: { "Content-Type": "application/json" } })));
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 

@@ -103,7 +103,14 @@ describe.each(surfaces)("$name captured document batch", (surface) => {
     const net = http(responder);
     const view = mountStaff(surface.ui(1, changed));
     fireEvent.click(await screen.findByRole("button", { name: "View" }));
-    await waitFor(() => expect(window.open).toHaveBeenCalledWith("https://private.test/current", "_blank", "noopener"));
+    if (surface.name === "warranty") {
+      const link = await screen.findByRole("link", { name: "Open document" });
+      expect(link).toHaveAttribute("href", "https://private.test/current");
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    } else {
+      await waitFor(() => expect(window.open).toHaveBeenCalledWith("https://private.test/current", "_blank", "noopener"));
+    }
     expect(net.calls.some((call) => call.path === surface.view)).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: surface.removeButton }));
     fireEvent.click(await screen.findByRole("button", { name: surface.confirm }));
