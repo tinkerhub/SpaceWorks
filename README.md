@@ -8,7 +8,7 @@
 <p><b>Run the space, not spreadsheets.</b> Inventory, machines, events, bookings and members in one self-hosted place, with a trail behind every handover.</p>
 
 <p>
-  <a href="docs/self-hosting.md#upgrade-notes-manual-steps-per-release"><img src="https://img.shields.io/badge/version-1.0.0-006E63?style=flat-square&labelColor=142C2A" alt="Version 1.0.0" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/TinkerHub%20edition-1.0.1%20dev-006E63?style=flat-square&labelColor=142C2A" alt="TinkerHub edition 1.0.1 development" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0--or--later-006E63?style=flat-square&labelColor=142C2A" alt="Licence: AGPL-3.0-or-later" /></a>
 </p>
 
@@ -21,11 +21,12 @@
 
 </div>
 
-> **Looking to use Space Works at your own space?** Start with the official
-> **[SpaceWorks-Labs/SpaceWorks](https://github.com/SpaceWorks-Labs/SpaceWorks)** project and its installation guide.
-> This repository is **TinkerHub's customized edition for TinkerSpace**, including changes for its existing
-> check-in and operational setup. Contributions to this edition belong in
-> **[tinkerhub/SpaceWorks](https://github.com/tinkerhub/SpaceWorks)**.
+> **Hosting Space Works at your own makerspace?** Follow the
+> **[official installer on `main`](https://github.com/SpaceWorks-Labs/SpaceWorks/blob/main/README.md#install-in-one-line)**
+> to deploy a [published Space Works release](https://github.com/SpaceWorks-Labs/SpaceWorks/releases/latest).
+> This repository is **TinkerHub's fork for TinkerSpace**, with extensive changes for its check-in roster,
+> staff workflows, and production hosting. Releases for this edition are published by
+> **[tinkerhub/SpaceWorks](https://github.com/tinkerhub/SpaceWorks/releases)**.
 
 **Space Works is free, open-source software for running a makerspace.** It manages the space's
 inventory, machines, events, bookings and members: what you own, where it is, how much is left, who
@@ -40,7 +41,7 @@ audit scope. Each space turns on only the modules it uses. Space Works started i
 
 Captured from 1.0.0 with synthetic demonstration data in November 2026, in the Space Works design system.
 GitHub shows the dark captures when your theme is dark. The [screenshot gallery](docs/screenshots/README.md)
-lists every capture, including the October 2026 set from before the design system.
+lists the light and dark versions.
 
 <table>
 <tr>
@@ -59,9 +60,8 @@ lists every capture, including the October 2026 set from before the design syste
 
 ## Quick start
 
-**Running Space Works at your own space?** Use the official
-[SpaceWorks-Labs/SpaceWorks](https://github.com/SpaceWorks-Labs/SpaceWorks) installer and its current
-guide. It installs the official release, not this edition.
+**Running Space Works at your own space?** Follow the [official quick start on `main`](https://github.com/SpaceWorks-Labs/SpaceWorks/blob/main/README.md#quick-start)
+to install the latest published Space Works release.
 
 **Working on this edition?** You need Git, Docker and a recent Docker Compose plugin; Docker supplies the
 application toolchains. Clone with submodules, because the design system at
@@ -233,16 +233,16 @@ dormant on a self-hosted deployment.
 
 ## Hosting
 
-Space Works is built to be **self-hosted on your own server**. For a new makerspace, follow the official
-[SpaceWorks-Labs/SpaceWorks](https://github.com/SpaceWorks-Labs/SpaceWorks) installation guide. This
-edition's release archives, images and host scripts must come from a compatible release of this edition;
-do not combine an upstream image with this checkout's host scripts.
+Space Works is built to be **self-hosted on your own server**. The
+[official hosting guide on `main`](https://github.com/SpaceWorks-Labs/SpaceWorks/blob/main/docs/README-HOSTING.md#hosting)
+covers independent makerspaces. Keep the release archive, container images, and host scripts from the same
+published edition and release.
 
 TinkerSpace runs this edition on one server: a push to `main` passes CI, publishes release images, and a
 self-hosted runner on the server backs up the database, pulls the new images, migrates, restarts and
 rolls back if the readiness check fails. The runbook is [Deploy on AWS EC2](docs/deploy-ec2.md).
 
-| Read this | When you want to |
+| Docs for this edition | When you want to |
 | --- | --- |
 | [Self-hosting guide](docs/self-hosting.md) | The production reference: Compose, HTTPS, environment, backups and per-release upgrade notes |
 | [Deploy on AWS EC2](docs/deploy-ec2.md) | Install this edition on one Ubuntu server with automatic redeploys from `main` |
@@ -330,8 +330,10 @@ accent second, and one bold moment per layout.
 - **Type.** Open-licence fonts only: Outfit for headings and text, Unbounded for one short accent per
   layout. The design system's display face, Gilroy, is not shipped, because its licence forbids
   redistributing the font. GitHub controls Markdown body fonts here; the app loads the approved fonts.
-- **Logo.** The app renders the design system's logo masters as supplied; the browser favicon stays the
-  Tinker Space mark.
+- **Logo and banners.** The light and dark README banners and the app's horizontal wordmarks match
+  the official `dev` assets. See the upstream
+  [brand guide and logo masters](https://github.com/SpaceWorks-Labs/SpaceWorks/tree/dev/docs/brand).
+  The browser tab uses the Tinker Space mark.
 - **Voice.** Clear, warm and specific.
 
 Read [DESIGN.md](DESIGN.md) for how the app uses the system and [design provenance](docs/design-provenance.md)
@@ -348,7 +350,7 @@ for versions and licences.
 | [Development](.github/DEVELOPMENT.md) and [repository workflow](docs/DEV-WORKFLOW.md) | Run from source and run the tests |
 | [Source map](docs/SOURCE-MAP.md), [invariants](docs/INVARIANTS.md) and [project status](docs/PROJECT-STATUS.md) | Find the code and the rules you must not break |
 | [Project history](docs/PROJECT-HISTORY.md) and [changelog](CHANGELOG.md) | See when and why things changed |
-| [Screenshot gallery](docs/screenshots/README.md) and [production-readiness audit](docs/audits/2026-10-29/CHANGE-REPORT.md) | See captures and the latest verification record |
+| [Screenshot gallery](docs/screenshots/README.md) | See the public and staff pages in light and dark themes |
 
 ## Contribute to this edition
 
@@ -366,9 +368,10 @@ behavioural test, or clarify documentation. You do not need to understand every 
 6. Open a focused pull request against `dev`, explaining the problem, resulting behaviour and validation.
    Use the [pull request template](.github/PULL_REQUEST_TEMPLATE.md).
 
-For work on the general product, contribute to
-[SpaceWorks-Labs/SpaceWorks](https://github.com/SpaceWorks-Labs/SpaceWorks) instead. For issues specific
-to TinkerSpace's setup, use this repository. Report security concerns through the
+For improvements that apply to other makerspaces, forward the focused change and its tests in a
+pull request to [the official `dev` branch](https://github.com/SpaceWorks-Labs/SpaceWorks/tree/dev)
+and link the related TinkerHub issue or pull request. This repository handles TinkerSpace-specific work.
+Report security concerns through the
 [security policy](.github/SECURITY.md), not in a public issue. **No CLA is required**: by opening a pull
 request you agree your contribution is offered under the project's AGPL-3.0-or-later licence
 (inbound = outbound).
