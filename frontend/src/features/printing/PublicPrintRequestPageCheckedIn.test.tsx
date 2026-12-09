@@ -29,7 +29,7 @@ const {
 
 vi.mock("../../lib/api", async () => {
   const actual = await vi.importActual<typeof import("../../lib/api")>("../../lib/api");
-  return { ...actual, getAccessToken, refreshAccessToken };
+  return { ...actual, publicV1Request: vi.fn(async () => ({ access_status: "active" })),  getAccessToken, refreshAccessToken };
 });
 
 vi.mock("./publicApi", async () => ({

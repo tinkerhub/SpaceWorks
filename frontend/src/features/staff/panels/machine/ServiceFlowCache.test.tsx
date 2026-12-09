@@ -27,8 +27,9 @@ describe.each<ConsoleKind>(["generic", "printer"])("%s machine detail refresh", 
     await screen.findByText("Job A", { exact: true });
     const cachedKey = machineKeys.detail(11);
     const initialKey = machineKeys.detail(12);
-    const unrelatedKeys = [["machine", 11, "history"], ["machine", "11"], ["machine-details", 11], ["members", 1]];
-    for (const key of [cachedKey, ...unrelatedKeys]) {
+    const auditKeys = [["audit", "makerspace=1&page=2"], ["audit", "page=1"]];
+    const unrelatedKeys = [["machine", 11, "history"], ["machine", "11"], ["machine-details", 11], ["members", 1], ["audit", "makerspace=2&page=1"]];
+    for (const key of [cachedKey, ...auditKeys, ...unrelatedKeys]) {
       view.client.setQueryDefaults(key, { gcTime: Infinity, staleTime: Infinity });
       view.client.setQueryData(key, key === cachedKey ? { ...old, id: 11 } : { marker: "warm unrelated cache" });
     }
@@ -43,6 +44,9 @@ describe.each<ConsoleKind>(["generic", "printer"])("%s machine detail refresh", 
       fireEvent.click(screen.getByRole("button", { name: operation === "queue" ? "Mark as failed" : "Log usage" }));
       await waitFor(() => expect(net.writes()).toHaveLength(1));
       await waitFor(() => expect(view.client.getQueryState(cachedKey)?.isInvalidated).toBe(true));
+      await waitFor(() => {
+        for (const key of auditKeys) expect(view.client.getQueryState(key)?.isInvalidated).toBe(true);
+      });
       // The active initial read must be cancelled even though it has no cached data yet.
       await waitFor(() => expect(detailReads).toBe(2));
       // Success settlement waits for cancellation, but not the fresh detail network response.

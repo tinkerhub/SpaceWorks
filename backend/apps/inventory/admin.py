@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.contrib import messages
 from django.contrib.admin.helpers import ACTION_CHECKBOX_NAME
 from django.core.exceptions import ObjectDoesNotExist, ValidationError as DjangoValidationError
+from django.db import transaction
 from django.template.response import TemplateResponse
 from django.urls import path
 from rest_framework.exceptions import PermissionDenied as DRFPermissionDenied
@@ -15,17 +16,18 @@ from unfold.contrib.filters.admin import (
     RelatedDropdownFilter,
 )
 
-from apps.inventory import availability
+from apps.inventory import archive_quota, availability
 from apps.inventory import admin_assets  # noqa: F401
 from apps.inventory.admin_bulk_import import bulk_import_view
 from apps.inventory.admin_forms import InventoryProductAdminForm
 from apps.inventory.admin_quantity_actions import InventoryQuantityActionsMixin
 from apps.inventory.admin_image_uploads import PublicImageAdminMixin
 from apps.inventory.models import Category, InventoryProduct
+from apps.inventory.stock_audit import stock_snapshot
 from apps.operations import services as operations_services
 from apps.operations.serializers import AssetGenerateSerializer
 from config.admin_access import SuperuserOnlyModelAdmin
-from config.admin_audit import AdminAuditMixin
+from config.admin_audit import AdminAuditMixin, record_admin_save
 
 
 @admin.register(Category)
@@ -43,10 +45,29 @@ class CategoryAdmin(AdminAuditMixin, SuperuserOnlyModelAdmin, ModelAdmin):
         return fields if obj is None else (*fields, "makerspace")
 
 
+class ProductFieldSaveMixin:
+    def save_model(self, request, obj, form, change):
+        if not change:
+            return super().save_model(request, obj, form, change)
+
+        fields = {
+            field.name for field in obj._meta.concrete_fields
+            if field.name in form.changed_data and field.name in form.fields
+        } - set(availability.AVAILABILITY_OWNED_FIELDS) - {"makerspace", "code_letter"}
+        image_changed = (
+            form.cleaned_data.get("clear_image")
+            or "image_upload" in getattr(request, "_prepared_storage_images", {})
+        )
+        if image_changed:
+            fields.add(self.image_field)
+        if fields:
+            obj.save(update_fields=[*sorted(fields), "updated_at"])
+
+
 @admin.register(InventoryProduct)
 class InventoryProductAdmin(
-    AdminAuditMixin, InventoryQuantityActionsMixin, PublicImageAdminMixin,
-    SuperuserOnlyModelAdmin, ModelAdmin,
+    InventoryQuantityActionsMixin, PublicImageAdminMixin,
+    ProductFieldSaveMixin, SuperuserOnlyModelAdmin, ModelAdmin,
 ):
     form = InventoryProductAdminForm
     image_field = "image_key"
@@ -96,6 +117,29 @@ class InventoryProductAdmin(
         # Its assets and QR codes stay in the original space; moving it would split them.
         tenancy = ("makerspace",) if obj is not None else ()
         return (*super().get_readonly_fields(request, obj), *owned, *tenancy)
+
+    @transaction.atomic
+    def save_model(self, request, obj, form, change):
+        detail = {}
+        changed = form.changed_data
+        if change:
+            locked = archive_quota.lock_product(obj, unarchiving=False)
+            # Category codes belong to the row currently under lock, not the stale form object.
+            obj._loaded_category_id = locked.category_id
+            obj.code_letter = locked.code_letter
+            if "is_archived" in changed and locked.is_archived != obj.is_archived:
+                detail = {
+                    "before": {"is_archived": locked.is_archived, **stock_snapshot(locked)},
+                    "after": {"is_archived": obj.is_archived, **stock_snapshot(locked)},
+                }
+        else:
+            detail = {"after": {"is_archived": obj.is_archived, **stock_snapshot(obj)}}
+        super().save_model(request, obj, form, change)
+        if changed or not change:
+            record_admin_save(
+                request.user, obj, created=not change, changed_fields=changed,
+                makerspace=obj.makerspace, detail=detail,
+            )
 
     def has_delete_permission(self, request, obj=None):
         # Its assets (and their QR history) cascade from the product; archive it instead.

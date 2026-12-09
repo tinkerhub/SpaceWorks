@@ -12,8 +12,9 @@ from tests.backup.recovery_test_support import repo_root, require_linux_root
 
 
 def inventory():
-    data = json.loads((repo_root() / "docs/audits/2026-10-29/evidence/recovery-final-source-freeze.json").read_bytes())
-    files = data["pinned_runtime_copy_files"]
+    # Pin the installer input independently of the manifests generated at runtime.
+    manifest = Path(__file__).with_name("fixtures") / "recovery-runtime-inventory.json"
+    files = json.loads(manifest.read_bytes())
     assert len(files) == 60 and len({item["path"] for item in files}) == 60
     assert any(item["path"] == "scripts/provision-runtime-image.py" and item["installed_mode"] == "0644" for item in files)
     return files

@@ -3,6 +3,7 @@ from django.db.models import Count
 
 from apps.inventory.models import InventoryAsset, InventoryProduct, TrackingMode
 from apps.inventory.availability_types import InsufficientStock
+from apps.inventory.stock_audit import stock_snapshot
 
 
 def adjust_quantities(
@@ -13,6 +14,7 @@ def adjust_quantities(
     bucket negative (raises InsufficientStock)."""
     with transaction.atomic():
         locked = InventoryProduct.objects.select_for_update().get(pk=product.pk)
+        before = stock_snapshot(locked)
         available = locked.available_quantity + delta_available
         damaged = locked.damaged_quantity + delta_damaged
         lost = locked.lost_quantity + delta_lost
@@ -64,6 +66,8 @@ def adjust_quantities(
                 "delta_damaged": delta_damaged,
                 "delta_lost": delta_lost,
                 "reason": reason,
+                "before": before,
+                "after": stock_snapshot(locked),
             },
         )
     return locked
@@ -123,6 +127,7 @@ def move_available_to_triage_bucket(product, quantity, *, outcome, reason, actor
         raise InsufficientStock(
             f"Cannot move {quantity}: only {locked.available_quantity} available."
         )
+    before = stock_snapshot(locked)
     locked.available_quantity -= quantity
     locked.needs_fix_quantity += quantity
     locked.total_quantity = (
@@ -165,6 +170,8 @@ def move_available_to_triage_bucket(product, quantity, *, outcome, reason, actor
             "delta_lost": 0,
             "target_bucket": "needs_fix",
             "reason": reason,
+            "before": before,
+            "after": stock_snapshot(locked),
         },
     )
     return locked

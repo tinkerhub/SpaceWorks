@@ -18,6 +18,7 @@ from apps.hardware_requests.models import (
     RequesterAccountability,
     ReturnEvent,
 )
+from apps.hardware_requests.stock_audit import product_changes, product_snapshot
 from apps.hardware_requests.workflow_errors import InvalidTransition, RequestValidationError
 from apps.hardware_requests.workflow_utils import locked_request
 from apps.inventory import availability
@@ -57,6 +58,12 @@ def cancel_request(actor, request, reason):
 
         # Box ownership is released BEFORE products are locked, matching issuance.
         previous_box_id = clear_unissued_assignment(locked)
+        request_items = list(locked.items.order_by("pk"))
+        items = [
+            {"item_id": item.pk, "product_id": item.product_id, "released": item.accepted_quantity}
+            for item in request_items if item.accepted_quantity
+        ]
+        before = product_snapshot(locked.makerspace_id, {item.product_id for item in request_items}, lock=True)
         availability.release_request_reservation(locked)
         locked.status = HardwareRequest.Status.CANCELLED
         locked.cancellation_reason = reason.strip()
@@ -65,7 +72,13 @@ def cancel_request(actor, request, reason):
         locked.save(update_fields=[
             "status", "cancellation_reason", "closed_by", "closed_at", "updated_at",
         ])
-        meta = {"reason_recorded": True}
+        meta = {
+            "reason_recorded": True,
+            "items": items,
+            "stock": product_changes(locked.makerspace_id, before),
+            "before": {"status": HardwareRequest.Status.ACCEPTED},
+            "after": {"status": locked.status},
+        }
         if previous_box_id is not None:
             meta["previous_box_id"] = previous_box_id
         audit.record(

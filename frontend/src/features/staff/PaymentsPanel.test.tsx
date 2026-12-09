@@ -1,5 +1,6 @@
 ﻿import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StructuredApiError } from "../../lib/api";
@@ -65,6 +66,35 @@ async function confirmWaive() {
 }
 
 describe("PaymentsPanel", () => {
+  it("uses server subject authority for row and bulk actions, including refunds", async () => {
+    const allowedPending = { ...payment, can_reconcile: true };
+    const deniedPending = { ...payment, id: 42, subject_label: "Unmanaged booking", can_reconcile: false };
+    const due = { ...payment, status: "paid_online" as const, refund_due_at: "2026-07-21T10:00:00Z" };
+    const deniedRefund = { ...due, id: 43, subject_label: "Unmanaged refund", can_reconcile: false };
+    const allowedRefund = { ...due, id: 44, subject_label: "Managed refund", can_reconcile: true };
+    staffRequest.mockImplementation(async (_path: string, options?: RequestInit) => options?.method === "POST"
+      ? allowedPending : page([allowedPending, deniedPending, deniedRefund, allowedRefund]));
+    const user = userEvent.setup();
+    renderPanel();
+    await screen.findByText("Unmanaged booking");
+
+    const row = (name: string) => within(screen.getByRole("row", { name: new RegExp(name) }));
+    expect(row("Unmanaged booking").getByRole("checkbox")).toBeDisabled();
+    expect(row("Unmanaged booking").queryByRole("button", { name: /mark offline|waive/i })).toBeNull();
+    expect(row("Unmanaged refund").queryByRole("button", { name: "Mark refunded" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Select all eligible payments" }));
+    expect(screen.getByText("1 selected")).toBeVisible();
+    await user.click(within(screen.getByText("1 selected").parentElement!).getByRole("button", { name: "Waive…" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Waive payment" }));
+    await waitFor(() => expect(staffRequest).toHaveBeenCalledWith("/admin/makerspace/7/payments/bulk/waive", {
+      method: "POST", body: JSON.stringify({ ids: [41] }),
+    }));
+    await user.click(row("Laser cutter booking").getByRole("button", { name: "Mark offline" }));
+    await waitFor(() => expect(staffRequest).toHaveBeenCalledWith("/admin/makerspace/7/payments/41/mark-offline", { method: "POST" }));
+    await user.click(row("Managed refund").getByRole("button", { name: "Mark refunded" }));
+    await waitFor(() => expect(staffRequest).toHaveBeenCalledWith("/admin/makerspace/7/payments/44/mark-refunded", { method: "POST" }));
+  });
+
   it("renders all four subject filter choices", async () => {
     renderPanel();
     await waitForPayment();
@@ -167,5 +197,37 @@ describe("PaymentsPanel pagination and refunds", () => {
       "/admin/makerspace/7/payments/41/mark-refunded", { method: "POST" },
     ));
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["payments", 7] }));
+  });
+
+  it("closes a late online receipt even after the regular refund is closed", async () => {
+    const owed = { ...payment, status: "paid_offline" as const,
+      refund_due_at: "2026-07-21T10:00:00Z", refunded_at: "2026-07-22T10:00:00Z",
+      late_refund_due_at: "2026-07-23T10:00:00Z", late_refunded_at: null };
+    staffRequest.mockResolvedValue(page([owed]));
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Mark online receipt refunded" }));
+    await waitFor(() => expect(staffRequest).toHaveBeenCalledWith(
+      "/admin/makerspace/7/payments/41/mark-late-refunded", { method: "POST" },
+    ));
+  });
+
+  it("keeps late refund retries off the regular receipt after the API rolls back", async () => {
+    const owed = { ...payment, status: "paid_offline" as const, refund_due_at: "2026-07-21T10:00:00Z",
+      late_refund_due_at: "2026-07-23T10:00:00Z", late_refunded_at: null };
+    staffRequest.mockImplementation(async (_path: string, options?: RequestInit) => {
+      if (options?.method === "POST") throw new StructuredApiError(404, { detail: "Route not found" });
+      return page([owed]);
+    });
+    const { queryClient } = renderPanel();
+    const late = await screen.findByRole("button", { name: "Mark online receipt refunded" });
+    expect(screen.getByRole("button", { name: "Mark refunded" })).toBeEnabled();
+    fireEvent.click(late);
+    await waitFor(() => expect(queryClient.getMutationCache().getAll().slice(-1)[0]?.state.status).toBe("error"));
+    await waitFor(() => expect(late).toBeEnabled());
+    fireEvent.click(late);
+    await waitFor(() => expect(staffRequest.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([
+      ["/admin/makerspace/7/payments/41/mark-late-refunded", { method: "POST" }],
+      ["/admin/makerspace/7/payments/41/mark-late-refunded", { method: "POST" }],
+    ]));
   });
 });

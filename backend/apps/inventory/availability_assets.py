@@ -3,6 +3,7 @@ from django.db.models import Count
 
 from apps.inventory.availability_types import InsufficientStock
 from apps.inventory.models import InventoryAsset, InventoryProduct, TrackingMode
+from apps.inventory.stock_audit import stock_snapshot
 
 
 ASSET_QUANTITY_BUCKETS = {
@@ -64,7 +65,37 @@ def reconcile_individual_product_from_assets(product):
     return product
 
 
-def move_asset_status(asset, new_status):
+def lock_asset_for_inventory_edit(asset, actor):
+    """Lock only the asset admitted by the previous tenant/product lookup."""
+    from django.http import Http404
+    from rest_framework.exceptions import PermissionDenied
+
+    from apps.accounts import rbac
+    from apps.accounts.models import User
+    from apps.admin_api.permissions import active_user
+    from apps.makerspaces.guards import require_module
+
+    locked = InventoryAsset.objects.select_for_update(of=("self",)).select_related(
+        "product", "makerspace",
+    ).filter(
+        pk=asset.pk,
+        makerspace_id=asset.makerspace_id,
+        product_id=asset.product_id,
+        product__makerspace_id=asset.makerspace_id,
+    ).first()
+    if locked is None:
+        raise Http404
+    current_actor = User.objects.filter(pk=actor.pk).first()
+    if not active_user(current_actor) or not rbac.can(
+        current_actor, rbac.Action.EDIT_INVENTORY, locked.makerspace_id,
+    ):
+        raise PermissionDenied("Edit inventory permission required.")
+    require_module(locked.makerspace, "staff_admin")
+    require_module(locked.makerspace, "asset_units")
+    return locked
+
+
+def move_asset_status(asset, new_status, *, actor=None, audit_action=None):
     """Move one serialized asset between product quantity buckets.
 
     The caller must already be inside transaction.atomic() and hold the asset row
@@ -82,7 +113,10 @@ def move_asset_status(asset, new_status):
             "Asset status transition is not backed by inventory quantity buckets."
         )
 
-    product = InventoryProduct.objects.select_for_update().get(pk=asset.product_id)
+    product = InventoryProduct.objects.select_for_update().get(
+        pk=asset.product_id, makerspace_id=asset.makerspace_id,
+    )
+    before = stock_snapshot(product) if audit_action else None
     reconcile_individual_product_from_assets(product)
     old_value = getattr(product, old_bucket)
     if old_value < 1:
@@ -94,6 +128,17 @@ def move_asset_status(asset, new_status):
     product.save(update_fields=[old_bucket, new_bucket, "updated_at"])
     asset.status = new_status
     asset.save(update_fields=["status", "updated_at"])
+    if audit_action:
+        from apps.audit import services as audit
+
+        audit.record(
+            actor, audit_action, makerspace=asset.makerspace, target=asset,
+            meta={
+                "product_id": product.pk, "asset_tag": asset.asset_tag,
+                "before": {"status": old_status, **before},
+                "after": {"status": new_status, **stock_snapshot(product)},
+            },
+        )
     return asset
 
 
@@ -119,11 +164,7 @@ def retire_asset(asset, actor):
     if not connection.in_atomic_block:
         raise RuntimeError("retire_asset must be called inside transaction.atomic().")
     qrs = lock_active_asset_qrs(asset.makerspace_id, [asset.pk])
-    locked = (
-        InventoryAsset.objects.select_for_update(of=("self",))
-        .select_related("product", "makerspace")
-        .get(pk=asset.pk)
-    )
+    locked = lock_asset_for_inventory_edit(asset, actor)
     tag = locked.asset_tag
     if locked.product.tracking_mode != TrackingMode.INDIVIDUAL:
         raise InsufficientStock("Only units of individually tracked items can be retired.")
@@ -138,7 +179,10 @@ def retire_asset(asset, actor):
         lambda _qr: f"Unit {tag} is on an open loan. Retire it after it is returned.",
     )
 
-    product = InventoryProduct.objects.select_for_update().get(pk=locked.product_id)
+    product = InventoryProduct.objects.select_for_update().get(
+        pk=locked.product_id, makerspace_id=locked.makerspace_id,
+    )
+    before = stock_snapshot(product)
     reconcile_individual_product_from_assets(product)
     if locked.status == InventoryAsset.Status.AVAILABLE and product.available_quantity < 1:
         raise InsufficientStock(
@@ -161,6 +205,9 @@ def retire_asset(asset, actor):
             "previous_status": previous_status,
             "revoked_qr_ids": revoked,
             "total_quantity": product.total_quantity,
+            "new_status": locked.status,
+            "before": before,
+            "after": stock_snapshot(product),
         },
     )
     return locked

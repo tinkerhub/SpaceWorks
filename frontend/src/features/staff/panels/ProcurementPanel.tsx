@@ -41,6 +41,7 @@ import { ProcurementMoveModal } from "./ProcurementMoveModal";
 import { errorText, Panel, type Makerspace, useStaffGet } from "./shared";
 import { formatMoney, useMakerspaceCurrency, withCurrency } from "../paymentsApi";
 import { formatNumber } from "../../../lib/format";
+import { moduleEnabled } from "../../../lib/modules";
 
 type StatusFilter = "all" | ToBuyStatus;
 type UpdateVariables = { id: number; payload: { status: ToBuyStatus; vendor_name: string; actual_unit_cost: number | null } };
@@ -65,6 +66,7 @@ export function ProcurementPanel({
   const [moveTarget, setMoveTarget] = useState<ToBuyItem | null>(null);
   const [editId, setEditId] = useState<number | null>(null);
   const currency = useMakerspaceCurrency(makerspace.id);
+  const printingEnabled = moduleEnabled(makerspace.enabled_modules, "printing");
   const base = `/procurement/makerspace/${makerspace.id}/to-buy`;
   const statusParam = statusFilter === "all" ? "" : `&status=${statusFilter}`;
   const queryKey = ["procurement", makerspace.id, statusFilter];
@@ -109,7 +111,7 @@ export function ProcurementPanel({
 
   const update = useMutation({
     mutationFn: (vars: UpdateVariables) =>
-      staffRequest(`/procurement/to-buy/${vars.id}`, {
+      staffRequest(`/procurement/to-buy/${vars.id}?strict_lifecycle=true`, {
         method: "PATCH",
         body: JSON.stringify(vars.payload),
       }),
@@ -122,7 +124,7 @@ export function ProcurementPanel({
   });
 
   const remove = useMutation({
-    mutationFn: (id: number) => staffRequest(`/procurement/to-buy/${id}`, { method: "DELETE" }),
+    mutationFn: (id: number) => staffRequest(`/procurement/to-buy/${id}?strict_lifecycle=true`, { method: "DELETE" }),
     onSuccess: () => {
       setEditId(null);
       showToast("Item deleted.", { tone: "success" });
@@ -192,6 +194,7 @@ export function ProcurementPanel({
           currency={currency}
           onEdit={(item) => { update.reset(); setEditId(item.id); }}
           onMove={setMoveTarget}
+          printingEnabled={printingEnabled}
           onAdd={openCreate}
         />
       </div>
@@ -204,6 +207,8 @@ export function ProcurementPanel({
         requiresMachineType={requiresMachineType}
         typeOptions={typeOptions}
         typesLoading={machineTypes.isLoading}
+        typesError={machineTypes.error}
+        retryTypes={() => void machineTypes.refetch()}
         currency={currency}
         pending={create.isPending}
         error={create.error}
@@ -215,6 +220,7 @@ export function ProcurementPanel({
         savePending={update.isPending}
         saveError={update.error}
         deletePending={remove.isPending}
+        printingEnabled={printingEnabled}
         onClose={() => setEditId(null)}
         onSave={(draft) => { if (editing) saveDraft(editing.id, draft); }}
         onDelete={() => { if (editing) remove.mutate(editing.id); }}
@@ -226,7 +232,7 @@ export function ProcurementPanel({
   );
 }
 
-function ProcurementTable({ rows, items, filtered, makerspaceSlug, currency, onEdit, onMove, onAdd }: {
+function ProcurementTable({ rows, items, filtered, makerspaceSlug, currency, onEdit, onMove, onAdd, printingEnabled }: {
   rows: ToBuyItem[];
   items: UseQueryResult<ToBuyItem[], Error>;
   filtered: boolean;
@@ -235,6 +241,7 @@ function ProcurementTable({ rows, items, filtered, makerspaceSlug, currency, onE
   onEdit: (item: ToBuyItem) => void;
   onMove: (item: ToBuyItem) => void;
   onAdd: () => void;
+  printingEnabled: boolean;
 }) {
   // Below sm the 1080px table becomes grouped cards (QueuesList pattern).
   const phone = useMediaQuery("(max-width: 639.98px)");
@@ -255,7 +262,7 @@ function ProcurementTable({ rows, items, filtered, makerspaceSlug, currency, onE
       />
     );
   }
-  if (phone) return <ProcurementCards rows={rows} makerspaceSlug={makerspaceSlug} currency={currency} onEdit={onEdit} onMove={onMove} />;
+  if (phone) return <ProcurementCards rows={rows} makerspaceSlug={makerspaceSlug} currency={currency} onEdit={onEdit} onMove={onMove} printingEnabled={printingEnabled} />;
   return (
     <Table label="To Buy items" className="min-w-[1080px]" containerClassName="max-h-[36rem] overflow-y-auto">
       <THead className="sticky top-0 z-[1]">
@@ -266,17 +273,17 @@ function ProcurementTable({ rows, items, filtered, makerspaceSlug, currency, onE
       </THead>
       <TBody>
         {groupProcurementRows(rows).map((group) => (
-          <GroupRows key={group.key} label={group.label} rows={group.rows} makerspaceSlug={makerspaceSlug} onEdit={onEdit} onMove={onMove} />
+          <GroupRows key={group.key} label={group.label} rows={group.rows} makerspaceSlug={makerspaceSlug} onEdit={onEdit} onMove={onMove} printingEnabled={printingEnabled} />
         ))}
       </TBody>
     </Table>
   );
 }
 
-function GroupRows({ label, rows, makerspaceSlug, onEdit, onMove }: { label: string; rows: ToBuyItem[]; makerspaceSlug: string; onEdit: (item: ToBuyItem) => void; onMove: (item: ToBuyItem) => void }) {
+function GroupRows({ label, rows, makerspaceSlug, onEdit, onMove, printingEnabled }: { label: string; rows: ToBuyItem[]; makerspaceSlug: string; onEdit: (item: ToBuyItem) => void; onMove: (item: ToBuyItem) => void; printingEnabled: boolean }) {
   return <>
     <tr className="bg-subtle"><th scope="rowgroup" className="border-b border-line px-4 py-2 text-left text-label text-ink-secondary" colSpan={HEADERS.length + 1}>{label}</th></tr>
-    {rows.map((item) => <ProcurementRow key={item.id} item={item} makerspaceSlug={makerspaceSlug} onEdit={() => onEdit(item)} onMove={() => onMove(item)} />)}
+    {rows.map((item) => <ProcurementRow key={item.id} item={item} makerspaceSlug={makerspaceSlug} onEdit={() => onEdit(item)} onMove={() => onMove(item)} printingEnabled={printingEnabled} />)}
   </>;
 }
 

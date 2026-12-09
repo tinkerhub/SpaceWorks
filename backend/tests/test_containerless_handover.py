@@ -1,22 +1,22 @@
 """Reviewed handovers keep their evidence/stock trail with or without a container."""
 
 from types import SimpleNamespace
-from unittest.mock import Mock
 
 import pytest
 
 from apps.audit.models import AuditLog
-from apps.boxes.models import BoxScan, QrCode, QrScanEvent
+from apps.boxes.models import BoxScan, CaptureSource, QrCode, QrScanEvent
 from apps.evidence.models import EvidenceUploadFinalization
 from apps.hardware_requests.models import (
     HardwareRequest, HardwareRequestItem, HardwareRequestItemAsset, ReturnEvent,
 )
 from apps.inventory.models import InventoryAsset, TrackingMode
 from tests.handout_roles import make_handout_member
-from tests.return_helpers import make_print_manager, make_return_evidence, return_url
+from tests.inventory_lending_evidence_helpers import assert_only_photo_finalized, photo, uploaded_images
+from tests.return_helpers import make_print_manager, return_url
 from tests.test_issue import (
     active_loans_url, assign_box_url, authenticated_client, issue_payload, issue_url,
-    make_box, make_issue_evidence, make_member, make_product, make_space, make_user,
+    make_box, make_member, make_product, make_space, make_user,
 )
 
 pytestmark = pytest.mark.django_db
@@ -24,10 +24,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def accepted(request, monkeypatch, settings):
-    settings.STORAGE_PRESIGN_METHOD = "post"
-    exists = Mock(return_value=True)
-    monkeypatch.setattr("apps.evidence.storage.object_exists", exists)
-    monkeypatch.setattr("apps.evidence.storage.delete_object", Mock())
+    store = uploaded_images(monkeypatch, settings)
     mode = getattr(request, "param", TrackingMode.QUANTITY)
     space = make_space("containerless")
     reviewer = make_member("reviewer", space)
@@ -63,7 +60,7 @@ def accepted(request, monkeypatch, settings):
     assert_stock(product, 0, 2, 0)
     return SimpleNamespace(
         space=space, actor=actor, product=product, loan=loan, item=item,
-        assets=assets, qrs=qrs, exists=exists, client=authenticated_client(actor),
+        assets=assets, qrs=qrs, store=store, client=authenticated_client(actor),
     )
 
 
@@ -76,7 +73,7 @@ def assert_stock(product, available, reserved, issued):
 
 
 def issue(accepted):
-    evidence = make_issue_evidence(accepted.space, accepted.actor)
+    evidence = photo(accepted, accepted.store, "issue")
     response = accepted.client.post(issue_url(accepted.loan), {
         **issue_payload(evidence), "asset_qr_payloads": [qr.payload for qr in accepted.qrs],
     }, format="json")
@@ -85,10 +82,14 @@ def issue(accepted):
     return evidence
 
 
-def return_data(accepted, evidence, asset=None):
+def return_data(accepted, evidence, *, asset_scan=None):
     resolution = {"item_id": accepted.item.pk, "returned": 1, "damaged": 0, "missing": 0}
-    if asset is not None:
-        resolution["assets"] = [{"asset_id": asset.pk, "outcome": "returned"}]
+    if asset_scan is not None:
+        asset, label = asset_scan
+        resolution["assets"] = [{
+            "asset_id": asset.pk, "outcome": "returned", "capture_source": CaptureSource.CAMERA,
+            "qr_payload": label.payload,
+        }]
     return {"evidence_id": evidence.pk, "remark": "Checked on return.", "resolutions": [resolution]}
 
 
@@ -109,18 +110,18 @@ def domain_snapshot(accepted):
         "events": ReturnEvent.objects.filter(request=accepted.loan).count(),
         "box_scans": BoxScan.objects.filter(request=accepted.loan).count(),
         "qr_scans": QrScanEvent.objects.filter(request=accepted.loan).count(),
-        "audit": AuditLog.objects.count(),
+        "AuditLog": list(AuditLog.objects.order_by("pk").values()),
     }
 
 
 @pytest.mark.parametrize("accepted", [TrackingMode.QUANTITY, TrackingMode.INDIVIDUAL], indirect=True)
 def test_containerless_issue_partial_and_full_return_preserve_traceability(accepted):
-    photo = issue(accepted)
+    issue_photo = issue(accepted)
     loan, item = accepted.loan, accepted.item
     loan.refresh_from_db()
     item.refresh_from_db()
     assert loan.status == HardwareRequest.Status.ISSUED
-    assert loan.issue_evidence_id == photo.pk
+    assert loan.issue_evidence_id == issue_photo.pk
     assert item.issued_quantity == 2
     assert_stock(accepted.product, 0, 0, 2)
     if accepted.assets:
@@ -135,12 +136,13 @@ def test_containerless_issue_partial_and_full_return_preserve_traceability(accep
     loans = accepted.client.get(active_loans_url(accepted.space))
     assert loans.status_code == 200
     assert loans.data["results"][0]["assigned_box_id"] is None
-    photos = [photo]
+    photos = [issue_photo]
     for index, state in enumerate([HardwareRequest.Status.PARTIALLY_RETURNED, HardwareRequest.Status.RETURNED]):
-        evidence = make_return_evidence(accepted.space, accepted.actor)
+        evidence = photo(accepted, accepted.store, "return")
         photos.append(evidence)
         asset = accepted.assets[index] if accepted.assets else None
-        payload = return_data(accepted, evidence, asset)
+        asset_scan = (asset, accepted.qrs[index]) if asset else None
+        payload = return_data(accepted, evidence, asset_scan=asset_scan)
         # Both the omitted and explicit-empty API representations are supported.
         if index:
             payload["box_code"] = ""
@@ -183,7 +185,10 @@ def test_containerless_issue_partial_and_full_return_preserve_traceability(accep
         assert set(logs.filter(action="asset.issued", meta__request_id=loan.pk).values_list("target_id", flat=True)) == {
             str(asset.pk) for asset in accepted.assets
         }
-        assert QrScanEvent.objects.filter(request=loan, context="return").count() == 2
+        scans = QrScanEvent.objects.filter(request=loan, context="return").order_by("pk")
+        assert list(scans.values_list("qr_code_id", "capture_source")) == [
+            (qr.pk, CaptureSource.CAMERA) for qr in accepted.qrs
+        ]
     else:
         assert not HardwareRequestItemAsset.objects.filter(request_item=item).exists()
         assert not QrScanEvent.objects.filter(request=loan).exists()
@@ -193,8 +198,7 @@ def test_containerless_issue_partial_and_full_return_preserve_traceability(accep
 def test_containerless_issue_still_requires_uploaded_evidence(accepted, uploaded):
     payload = {}
     if uploaded is False:
-        payload = issue_payload(make_issue_evidence(accepted.space, accepted.actor))
-        accepted.exists.return_value = False
+        payload = issue_payload(photo(accepted, accepted.store, "issue", uploaded=False))
     before = domain_snapshot(accepted)
     response = accepted.client.post(issue_url(accepted.loan), payload, format="json")
     assert response.status_code == (400 if uploaded is None else 409)
@@ -205,31 +209,32 @@ def test_containerless_issue_still_requires_uploaded_evidence(accepted, uploaded
 
 @pytest.mark.parametrize("accepted", [TrackingMode.INDIVIDUAL], indirect=True)
 def test_containerless_individual_issue_still_requires_scans(accepted):
-    evidence = make_issue_evidence(accepted.space, accepted.actor)
+    evidence = photo(accepted, accepted.store, "issue")
     before = domain_snapshot(accepted)
     response = accepted.client.post(issue_url(accepted.loan), issue_payload(evidence), format="json")
     assert response.status_code == 400
     assert "scanned asset QR" in response.data["detail"]
-    assert domain_snapshot(accepted) == before
+    assert_only_photo_finalized(before, domain_snapshot(accepted), evidence)
 
 
 @pytest.mark.parametrize("invalid", ["no_evidence", "not_uploaded", "blank_remark", "unexpected_box"])
 def test_containerless_return_rejection_does_not_mutate_loan(accepted, invalid):
     issue(accepted)
-    evidence = make_return_evidence(accepted.space, accepted.actor)
+    evidence = photo(accepted, accepted.store, "return", uploaded=invalid != "not_uploaded")
     payload = return_data(accepted, evidence)
     if invalid == "no_evidence":
         del payload["evidence_id"]
-    elif invalid == "not_uploaded":
-        accepted.exists.return_value = False
     elif invalid == "blank_remark":
         payload["remark"] = "   "
-    else:
+    elif invalid == "unexpected_box":
         payload["box_code"] = make_box(accepted.space).code
     before = domain_snapshot(accepted)
     response = accepted.client.post(return_url(accepted.loan), payload, format="json")
     assert response.status_code == (409 if invalid == "not_uploaded" else 400)
-    assert domain_snapshot(accepted) == before
+    if invalid == "unexpected_box":
+        assert_only_photo_finalized(before, domain_snapshot(accepted), evidence)
+    else:
+        assert domain_snapshot(accepted) == before
 
 
 @pytest.mark.parametrize("code", [None, "", "foreign"])
@@ -238,10 +243,10 @@ def test_assigned_container_return_requires_matching_code(accepted, code):
     assigned = accepted.client.post(assign_box_url(accepted.loan), {"box_code": box.code}, format="json")
     assert assigned.status_code == 200
     # This loan is intentionally container-backed; don't use the containerless issue helper.
-    photo = make_issue_evidence(accepted.space, accepted.actor)
-    issued = accepted.client.post(issue_url(accepted.loan), issue_payload(photo), format="json")
+    issue_photo = photo(accepted, accepted.store, "issue")
+    issued = accepted.client.post(issue_url(accepted.loan), issue_payload(issue_photo), format="json")
     assert issued.status_code == 200
-    evidence = make_return_evidence(accepted.space, accepted.actor)
+    evidence = photo(accepted, accepted.store, "return")
     payload = return_data(accepted, evidence)
     if code is not None:
         payload["box_code"] = make_box(make_space("foreign-box")).code if code == "foreign" else code
@@ -249,7 +254,7 @@ def test_assigned_container_return_requires_matching_code(accepted, code):
     rejected = accepted.client.post(return_url(accepted.loan), payload, format="json")
     assert rejected.status_code == 400
     assert rejected.data["code"] == "return_validation_error"
-    assert domain_snapshot(accepted) == before
+    assert_only_photo_finalized(before, domain_snapshot(accepted), evidence)
     payload["box_code"] = box.code
     payload["resolutions"][0]["returned"] = 2
     returned = accepted.client.post(return_url(accepted.loan), payload, format="json")
@@ -267,18 +272,18 @@ def test_containerless_issue_and_return_enforce_authority(accepted, actor_kind, 
     else:
         actor = make_handout_member("foreign-handover", make_space("other-space"))
     client = authenticated_client(actor)
-    evidence = make_issue_evidence(accepted.space, accepted.actor)
+    evidence = photo(accepted, accepted.store, "issue")
     before = domain_snapshot(accepted)
-    accepted.exists.reset_mock()
+    accepted.store.calls.clear()
     denied = client.post(issue_url(accepted.loan), issue_payload(evidence), format="json")
     assert denied.status_code == status
-    accepted.exists.assert_not_called()
+    assert accepted.store.calls == []
     assert domain_snapshot(accepted) == before
     issue(accepted)
-    evidence = make_return_evidence(accepted.space, accepted.actor)
+    evidence = photo(accepted, accepted.store, "return")
     before = domain_snapshot(accepted)
-    accepted.exists.reset_mock()
+    accepted.store.calls.clear()
     denied = client.post(return_url(accepted.loan), return_data(accepted, evidence), format="json")
     assert denied.status_code == status
-    accepted.exists.assert_not_called()
+    assert accepted.store.calls == []
     assert domain_snapshot(accepted) == before

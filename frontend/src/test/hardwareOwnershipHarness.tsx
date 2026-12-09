@@ -18,7 +18,7 @@ export const maker: Makerspace = {
 };
 export const requestA: HardwareRequest = {
   id: 1, status: "accepted", requester_username: "Borrower A", requested_for: "Repair",
-  return_due_at: null, return_reminder_sent_at: null, assigned_box_id: null, assigned_box_label: null,
+  return_due_at: null, return_reminder_sent_at: null, assigned_box_id: null, assigned_box_label: null, assignment_revision: null,
   items: [{ id: 21, product_id: 5, product_name: "Scope", storage_location: "Shelf A", tracking_mode: "individual",
     requires_asset_qr: true, requested_quantity: 2, accepted_quantity: 2, issued_quantity: 0,
     returned_quantity: 0, damaged_quantity: 0, missing_quantity: 0, needs_fix_quantity: 0 }],
@@ -65,6 +65,10 @@ export function hardwareHttp(override?: (call: HttpCall) => Response | Promise<R
     if (call.path === storageUrl) return noContent();
     if (call.path.endsWith("/uploads/evidence-url")) return json(evidenceContract("PUT", 71));
     if (call.path === "/admin/qr/resolve") return json(asset(String(call.body.payload)));
+    if (call.path.endsWith("/assign-box")) {
+      const box = containers.find((option) => option.code === call.body.box_code || option.id === call.body.box_id);
+      return json({ assigned_box_id: box?.id ?? null, assigned_box_label: box?.label, assignment_revision: 101 });
+    }
     if (call.method !== "GET") return json({ id: 81 });
     const path = call.path.split("?")[0];
     if (path.endsWith("/containers")) return json(page(containers));

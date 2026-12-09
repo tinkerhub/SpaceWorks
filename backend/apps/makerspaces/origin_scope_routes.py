@@ -70,9 +70,9 @@ NATIVE_HEADER_GLOBAL_ROUTES = {
     'push-device-list-create',
     'push-device-detail',
 }
-# Only these account-history routes resolve a public slug/code as an authoritative
+# Only these request-history routes resolve a public slug/code as an authoritative
 # tenant target. Other public slug routes retain their existing classifications.
-OWN_REQUEST_HISTORY_ROUTES = {'own-requests', 'public-own-machine-service-requests'}
+REQUEST_HISTORY_SLUG_ROUTES = {'own-requests', 'public-own-machine-service-requests', 'checkin:history'}
 REQUEST_ACTIONS = {
     'request-accept',
     'request-reject',
@@ -81,6 +81,7 @@ REQUEST_ACTIONS = {
     'request-issue',
     'request-return-due',
     'request-return',
+    'guest-admin-request-issue',
     'guest-admin-request-return',
     'request-timeline',
 }
@@ -91,6 +92,7 @@ MACHINE_SERVICE_ACTIONS = {
     'admin-machine-service-request-start',
     'admin-machine-service-request-complete',
     'admin-machine-service-request-fail',
+    'admin-machine-service-request-cancel',
     'admin-machine-service-request-collect',
     'admin-machine-service-request-record-manual-payment',
     'admin-machine-service-request-reprint',
@@ -176,6 +178,10 @@ def authoritative_route_resolution(request, view=None):
 def _authoritative_route_targets(request, view=None):
     match = getattr(request, 'resolver_match', None)
     url_name = getattr(match, 'url_name', '')
+    slug_target_route = (
+        url_name in REQUEST_HISTORY_SLUG_ROUTES
+        or getattr(match, 'view_name', '') in REQUEST_HISTORY_SLUG_ROUTES
+    )
     kwargs = dict(getattr(match, 'kwargs', {}) or {})
     kwargs.update(getattr(view, 'kwargs', {}) or {})
     targets = set()
@@ -186,7 +192,7 @@ def _authoritative_route_targets(request, view=None):
         or (url_name == 'admin-makerspace' and 'pk' in kwargs)
         or url_name in MODEL_LOOKUPS or url_name in TARGET_SET_LOOKUPS
         or url_name in QUERY_SCOPED_ROUTES or url_name in NATIVE_HEADER_GLOBAL_ROUTES
-        or url_name in OWN_REQUEST_HISTORY_ROUTES
+        or slug_target_route
         or url_name in ORIGIN_FILTERED_ROUTES)
     route_value = None
     if registered:
@@ -202,7 +208,7 @@ def _authoritative_route_targets(request, view=None):
         if parsed is not None:
             targets.add(parsed)
 
-    if url_name in OWN_REQUEST_HISTORY_ROUTES:
+    if slug_target_route:
         try:
             targets.add(get_public_makerspace(kwargs.get('makerspace_slug')).pk)
         except Http404:

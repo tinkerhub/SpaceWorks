@@ -14,6 +14,18 @@ SUPPLEMENTAL_AUTHORITY_ENTRIES = (
     *_same("makerspaces.Makerspace", "purge_started_at", D.RESET,
            "Source-local irreversible purge intent; new captures refuse this state."),
     *_same(
+        "boxes.QrScanEvent",
+        "target_type_at_scan target_id_at_scan",
+        D.RESET,
+        "Historical QR targets can outlive a move or deletion; clear both source fields.",
+    ),
+    *_same(
+        "checkin.CheckinIdentity",
+        "roster_binding",
+        D.RESET,
+        "Source roster verification cannot grant standing on the target.",
+    ),
+    *_same(
         "bookings.Booking",
         "public_token",
         D.RESET,
@@ -26,10 +38,28 @@ SUPPLEMENTAL_AUTHORITY_ENTRIES = (
         "Source lending status tokens are regenerated.",
     ),
     *_same(
+        "hardware_requests.HardwareRequest",
+        "checkin_roster_binding",
+        D.RESET,
+        "Source roster verification cannot establish target request history.",
+    ),
+    *_same(
         "machines.MachineServiceRequest",
         "public_token",
         D.RESET,
         "Source machine-service status tokens are regenerated.",
+    ),
+    *_same(
+        "machines.MachineServiceRequest",
+        "idempotency_input_digest idempotency_scope_digest",
+        D.RESET,
+        "Source machine-service request replay state does not travel.",
+    ),
+    *_same(
+        "maintenance.MaintenanceLogDocument",
+        "delete_requested",
+        D.RESET,
+        "Capture refuses pending deletions rather than transferring source cleanup authority.",
     ),
     *_same(
         "payments.MakerspacePaymentSettings",
@@ -42,7 +72,8 @@ SUPPLEMENTAL_AUTHORITY_ENTRIES = (
     ),
     *_same(
         "payments.Payment",
-        "status amount currency provider subject_type subject_id subject_label",
+        "status amount currency provider subject_type subject_id subject_label "
+        "late_capture_fingerprint late_refund_due_at late_refunded_at",
         D.PRESERVE,
         "Terminal payment history remains readable; pending payments refuse the build.",
     ),

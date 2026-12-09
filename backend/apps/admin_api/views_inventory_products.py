@@ -1,3 +1,5 @@
+from django.db import transaction
+from django.db.models import OuterRef, Subquery
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import generics
@@ -23,10 +25,12 @@ from apps.admin_api.serializers_inventory import (
     InventoryQuantityAdjustmentSerializer,
 )
 from apps.audit import services as audit
+from apps.boxes.models import QrCode
 from apps.hardware_requests.exceptions import ErrorSerializer
 from apps.inventory import availability
 from apps.inventory.models import InventoryProduct
-from apps.makerspaces.guards import require_module
+from apps.inventory.stock_audit import stock_snapshot
+from apps.makerspaces.guards import require_module, require_module_locked
 
 
 @extend_schema(tags=["Admin inventory"], summary="List or create inventory products")
@@ -51,13 +55,20 @@ class InventoryListCreateView(generics.ListCreateAPIView):
         qs = (
             InventoryProduct.objects.filter(makerspace_id=makerspace_id)
             .select_related("category", "makerspace")
+            .annotate(active_qr_id=Subquery(
+                QrCode.objects.filter(
+                    makerspace_id=makerspace_id, target_id=OuterRef("pk"),
+                    target_type=QrCode.TargetType.PRODUCT, status=QrCode.Status.ACTIVE,
+                ).values("id")[:1]
+            ))
             .order_by("name")
         )
         return apply_inventory_list_filters(qs, self.request.query_params)
 
+    @transaction.atomic
     def perform_create(self, serializer):
         makerspace_id = self.kwargs["makerspace_id"]
-        require_module(makerspace_id, "staff_admin")
+        require_module_locked(makerspace_id, "staff_admin")
         require_action(self.request.user, rbac.Action.EDIT_INVENTORY, makerspace_id)
         _assert_box_in_makerspace(serializer.validated_data.get("box"), makerspace_id)
         _assert_category_in_makerspace(
@@ -69,6 +80,7 @@ class InventoryListCreateView(generics.ListCreateAPIView):
             "inventory.created",
             makerspace=instance.makerspace,
             target=instance,
+            meta={"before": None, "after": _product_snapshot(instance)},
         )
 
 
@@ -112,7 +124,20 @@ class InventoryDetailView(generics.RetrieveUpdateAPIView):
             require_module(product.makerspace_id, "staff_admin")
         return product
 
+    @transaction.atomic
     def perform_update(self, serializer):
+        product = serializer.instance
+        makerspace_id = product.makerspace_id
+        require_module_locked(
+            makerspace_id, "staff_admin",
+            no_key=serializer.validated_data.get("is_archived") is not False,
+        )
+        require_action(self.request.user, rbac.Action.EDIT_INVENTORY, makerspace_id)
+        serializer.instance = get_object_or_404(
+            InventoryProduct.objects.select_for_update(), pk=product.pk, makerspace_id=makerspace_id,
+        )
+        before = _product_snapshot(serializer.instance)
+        fields = sorted(serializer.validated_data)
         _assert_box_in_makerspace(
             serializer.validated_data.get("box"), serializer.instance.makerspace_id
         )
@@ -125,6 +150,7 @@ class InventoryDetailView(generics.RetrieveUpdateAPIView):
             "inventory.updated",
             makerspace=instance.makerspace,
             target=instance,
+            meta={"fields": fields, "before": before, "after": _product_snapshot(instance)},
         )
 
 
@@ -173,6 +199,20 @@ class InventoryQuantityAdjustmentView(APIView):
         except availability.InsufficientStock as exc:
             raise ValidationError(str(exc)) from exc
         return Response(InventoryProductAdminSerializer(locked).data)
+
+
+def _product_snapshot(product):
+    return {
+        "is_archived": product.is_archived,
+        "tracking_mode": product.tracking_mode,
+        "is_public": product.is_public,
+        "public_self_checkout_enabled": product.public_self_checkout_enabled,
+        "show_public_count": product.show_public_count,
+        "public_availability_mode": product.public_availability_mode,
+        "category_id": product.category_id,
+        "box_id": product.box_id,
+        **stock_snapshot(product),
+    }
 
 
 def _assert_box_in_makerspace(box, makerspace_id):

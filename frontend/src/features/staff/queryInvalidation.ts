@@ -65,10 +65,20 @@ export function invalidatePrintingViews(queryClient: QueryClient, makerspaceId: 
   queryClient.invalidateQueries({ queryKey: ["operations-report"] });
 }
 
+export function invalidateAuditViews(queryClient: QueryClient, makerspaceId: number) {
+  return queryClient.invalidateQueries({
+    queryKey: ["audit"],
+    predicate: ({ queryKey }) => {
+      const scope = new URLSearchParams(String(queryKey[1] ?? "")).get("makerspace");
+      return scope === null || scope === String(makerspaceId);
+    },
+  });
+}
+
 /**
  * A machine-service job moved (accept/start/complete/collect, manual usage). It changes
  * the queues, the front-desk handover list, the print tiles on the dashboard, pool stock
- * (and so the To Buy list), and -- when a count consumable is debited -- product stock.
+ * (and so the To Buy list), the audit log, and product stock when a count consumable is debited.
  */
 export function invalidateMachineServiceViews(queryClient: QueryClient, makerspaceId: number) {
   invalidatePrintingViews(queryClient, makerspaceId);
@@ -78,6 +88,7 @@ export function invalidateMachineServiceViews(queryClient: QueryClient, makerspa
     queryClient.invalidateQueries({ queryKey: ["machine-service-manual", makerspaceId] }),
     queryClient.invalidateQueries({ queryKey: ["machine-service-handover", makerspaceId] }),
     queryClient.invalidateQueries({ queryKey: ["dashboard", makerspaceId] }),
+    invalidateAuditViews(queryClient, makerspaceId),
   ]);
 }
 

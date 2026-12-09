@@ -20,6 +20,7 @@ import {
 import { StructuredApiError } from "../../lib/api";
 import { CollaborationInbox } from "./CollaborationInbox";
 import { EventCreateDialog } from "./EventCreateDialog";
+import { EventPagination } from "./EventPagination";
 import { EventDrawer } from "./EventDrawer";
 import { EventSeriesDrawer } from "./EventSeriesDrawer";
 import { EventSeriesCollaborationInbox } from "./EventSeriesCollaborationInbox";
@@ -42,7 +43,8 @@ function dateRange(event: StaffEvent) {
 export function EventsPanel({ makerspaceId }: { makerspaceId: number }) {
   const [page, setPage] = useState(1);
   const events = useEvents(makerspaceId, page);
-  const series = useEventSeriesList(makerspaceId);
+  const [seriesPage, setSeriesPage] = useState(1);
+  const series = useEventSeriesList(makerspaceId, seriesPage);
   const [view, setView] = useState("events");
   const [creating, setCreating] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -129,6 +131,7 @@ export function EventsPanel({ makerspaceId }: { makerspaceId: number }) {
               </TBody>
             </Table>
           ) : null}
+          <EventPagination label="Series pages" page={seriesPage} query={series} onPage={setSeriesPage} />
         </TabsContent>
       </Tabs>
     </div>

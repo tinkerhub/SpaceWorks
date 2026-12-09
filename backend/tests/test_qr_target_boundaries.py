@@ -97,7 +97,9 @@ def test_http_rbac_origin_and_account_guards_preserve_state(qr_lab, operation, d
         case.home.save(update_fields=["superadmin_access_enabled"])
     before = snapshot()
     response = request_qr(case, operation, qr, **headers)
-    assert response.status_code == (403 if denial in {"origin", "suspended"} else 404)
+    assert response.status_code == {"origin": 403, "suspended": 401}.get(denial, 404)
+    if denial == "suspended":
+        assert response.data == {"detail": "Account access is suspended."}
     assert snapshot() == before
 
 

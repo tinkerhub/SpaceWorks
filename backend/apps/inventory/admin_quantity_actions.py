@@ -7,7 +7,6 @@ from django.contrib.admin.helpers import ACTION_CHECKBOX_NAME
 from django.db import transaction
 from django.template.response import TemplateResponse
 
-from apps.audit import services as audit
 from apps.inventory import availability
 from apps.inventory.admin_forms import NeedsFixQuantityForm
 
@@ -60,13 +59,18 @@ class InventoryQuantityActionsMixin:
         try:
             locked = availability.adjust_manual_quantities(
                 product,
+                expected={
+                    f"{bucket}_quantity": data[f"expected_{bucket}"]
+                    for bucket in ("available", "damaged", "lost")
+                    if data.get(f"expected_{bucket}") is not None
+                },
                 delta_available=data["delta_available"],
                 delta_damaged=data["delta_damaged"],
                 delta_lost=data["delta_lost"],
                 reason=data["reason"],
                 actor=request.user,
             )
-        except availability.InsufficientStock as exc:
+        except (availability.InsufficientStock, availability.StaleStockCount) as exc:
             self.message_user(request, str(exc), level=messages.ERROR)
         else:
             self.message_user(
@@ -120,6 +124,7 @@ class InventoryQuantityActionsMixin:
                 "action_label": action_label,
                 "action_checkbox_name": ACTION_CHECKBOX_NAME,
                 "product": product,
+                "form": NeedsFixQuantityForm(initial={"expected_source": product.needs_fix_quantity}),
             }
             return TemplateResponse(
                 request,
@@ -135,15 +140,11 @@ class InventoryQuantityActionsMixin:
         quantity = form.cleaned_data["quantity"]
         try:
             with transaction.atomic():
-                locked = service(product, quantity)
-                audit.record(
-                    request.user,
-                    f"inventory.needs_fix_{action_label}",
-                    makerspace=locked.makerspace,
-                    target=locked,
-                    meta={"quantity": quantity},
+                locked = service(
+                    product, quantity,
+                    expected_source=form.cleaned_data.get("expected_source"), actor=request.user,
                 )
-        except availability.InsufficientStock as exc:
+        except (availability.InsufficientStock, availability.StaleStockCount) as exc:
             self.message_user(request, str(exc), level=messages.ERROR)
         else:
             self.message_user(

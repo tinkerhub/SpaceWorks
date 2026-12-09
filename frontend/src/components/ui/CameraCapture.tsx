@@ -1,15 +1,6 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useId, useRef, useState } from "react";
 
-import {
-  consumePendingRestore,
-  focusFirstDialogElement,
-  getSnapshot,
-  popDialog,
-  pushDialog,
-  subscribe,
-  trapDialogFocus,
-} from "./dialogFocus";
+import { useDialogLayer } from "./dialogLayer";
 
 type CameraCaptureProps = {
   open: boolean;
@@ -63,13 +54,7 @@ export function CameraCapture({ open, onClose, onCapture, label }: CameraCapture
 
 function OpenCameraCapture({ onClose, onCapture, label }: Omit<CameraCaptureProps, "open">) {
   const titleId = useId();
-  const layerRef = useRef<HTMLDivElement | null>(null);
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  const tokenRef = useRef<symbol | null>(null);
-  const top = useSyncExternalStore(subscribe, getSnapshot);
-  const amTop = top === tokenRef.current;
-  const amTopRef = useRef(amTop);
-  amTopRef.current = amTop;
+  const { active, layerRef, panelRef, portal } = useDialogLayer<HTMLDivElement>(true, () => close());
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const onCloseRef = useRef(onClose);
@@ -89,37 +74,6 @@ function OpenCameraCapture({ onClose, onCapture, label }: Omit<CameraCaptureProp
     stopCamera();
     onCloseRef.current();
   }
-
-  useEffect(() => {
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const token = pushDialog({
-      previousFocus,
-      getPanel: () => panelRef.current,
-      getLayer: () => layerRef.current,
-    });
-    tokenRef.current = token;
-    const panel = panelRef.current;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (!amTopRef.current) return;
-      if (event.key === "Escape") close();
-      if (panel) trapDialogFocus(event, panel);
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      popDialog(token);
-      if (tokenRef.current === token) tokenRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!amTop) return;
-    consumePendingRestore(panelRef.current);
-    const panel = panelRef.current;
-    if (panel && !panel.contains(document.activeElement)) focusFirstDialogElement(panel);
-  }, [amTop]);
 
   useEffect(() => {
     let cancelled = false;
@@ -215,14 +169,14 @@ function OpenCameraCapture({ onClose, onCapture, label }: Omit<CameraCaptureProp
   };
 
   const title = label ?? "Take photo";
-  return createPortal(
+  return portal(
     <div
       ref={layerRef}
-      inert={!amTop}
+      inert={!active}
       className="dialog-overlay fixed inset-0 z-[100] flex items-center justify-center bg-overlay"
-      onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}
+      onMouseDown={(event) => { if (active && event.target === event.currentTarget) close(); }}
     >
-      <div ref={panelRef} role="dialog" aria-modal={amTop ? "true" : undefined} aria-labelledby={titleId} tabIndex={-1} className="dialog-panel flex w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-lg border border-line bg-canvas p-5 shadow-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+      <div ref={panelRef} role="dialog" aria-modal={active ? "true" : undefined} aria-labelledby={titleId} tabIndex={-1} className="dialog-panel flex w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-lg border border-line bg-canvas p-5 shadow-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
         <h2 id={titleId} className="text-lg font-semibold text-ink">{title}</h2>
         <div aria-live="assertive" aria-atomic="true">
           {error ? <p className="text-sm text-danger">{error}</p> : null}
@@ -251,6 +205,5 @@ function OpenCameraCapture({ onClose, onCapture, label }: Omit<CameraCaptureProp
         <button className="desk-button min-h-11 w-full" type="button" onClick={close}>Cancel</button>
       </div>
     </div>,
-    document.body,
   );
 }

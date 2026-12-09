@@ -8,7 +8,7 @@
 <p><b>Run the space, not spreadsheets.</b> Inventory, machines, events, bookings and members in one self-hosted place, with a trail behind every handover.</p>
 
 <p>
-  <a href="docs/self-hosting.md#upgrade-notes-manual-steps-per-release"><img src="https://img.shields.io/badge/version-1.0.0-006E63?style=flat-square&labelColor=142C2A" alt="Version 1.0.0" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/TinkerHub%20edition-1.0.1%20dev-006E63?style=flat-square&labelColor=142C2A" alt="TinkerHub edition 1.0.1 development" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0--or--later-006E63?style=flat-square&labelColor=142C2A" alt="Licence: AGPL-3.0-or-later" /></a>
 </p>
 
@@ -41,7 +41,7 @@ audit scope. Each space turns on only the modules it uses. Space Works started i
 
 Captured from 1.0.0 with synthetic demonstration data in November 2026, in the Space Works design system.
 GitHub shows the dark captures when your theme is dark. The [screenshot gallery](docs/screenshots/README.md)
-lists every capture, including the October 2026 set from before the design system.
+lists the light and dark versions.
 
 <table>
 <tr>
@@ -242,7 +242,7 @@ TinkerSpace runs this edition on one server: a push to `main` passes CI, publish
 self-hosted runner on the server backs up the database, pulls the new images, migrates, restarts and
 rolls back if the readiness check fails. The runbook is [Deploy on AWS EC2](docs/deploy-ec2.md).
 
-| Read this | When you want to |
+| Docs for this edition | When you want to |
 | --- | --- |
 | [Self-hosting guide](docs/self-hosting.md) | The production reference: Compose, HTTPS, environment, backups and per-release upgrade notes |
 | [Deploy on AWS EC2](docs/deploy-ec2.md) | Install this edition on one Ubuntu server with automatic redeploys from `main` |
@@ -350,7 +350,7 @@ for versions and licences.
 | [Development](.github/DEVELOPMENT.md) and [repository workflow](docs/DEV-WORKFLOW.md) | Run from source and run the tests |
 | [Source map](docs/SOURCE-MAP.md), [invariants](docs/INVARIANTS.md) and [project status](docs/PROJECT-STATUS.md) | Find the code and the rules you must not break |
 | [Project history](docs/PROJECT-HISTORY.md) and [changelog](CHANGELOG.md) | See when and why things changed |
-| [Screenshot gallery](docs/screenshots/README.md) and [production-readiness audit](docs/audits/2026-10-29/CHANGE-REPORT.md) | See captures and the latest verification record |
+| [Screenshot gallery](docs/screenshots/README.md) | See the public and staff pages in light and dark themes |
 
 ## Contribute to this edition
 

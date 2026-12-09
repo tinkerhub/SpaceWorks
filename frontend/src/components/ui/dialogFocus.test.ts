@@ -23,7 +23,6 @@ function pushLayer(layer: HTMLElement, previousFocus: HTMLElement | null = null)
   layer.append(panel);
   const token = pushDialog({
     previousFocus,
-    getPanel: () => panel,
     getLayer: () => layer,
   });
   tokens.push(token);
@@ -87,7 +86,6 @@ describe("dialog focus store", () => {
     topLayer.append(topPanel);
     const top = pushDialog({
       previousFocus: null,
-      getPanel: () => topPanel,
       getLayer: () => topLayer,
     });
     tokens.push(top);

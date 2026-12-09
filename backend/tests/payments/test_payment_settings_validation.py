@@ -5,6 +5,7 @@ from cryptography.fernet import Fernet
 from django.contrib import admin
 from rest_framework.test import APIClient
 
+from apps.audit.models import AuditLog
 from apps.payments.models import MakerspacePaymentSettings, Payment
 from tests.payments.test_machine_payments import service_request
 from tests.return_helpers import make_member, make_space
@@ -194,9 +195,8 @@ def test_api_rejects_malformed_default_currency():
 
     assert response.status_code == 400
     assert "default_currency" in response.data
-    assert MakerspacePaymentSettings.objects.get(
-        makerspace=makerspace
-    ).default_currency == "inr"
+    assert not MakerspacePaymentSettings.objects.filter(makerspace=makerspace).exists()
+    assert not AuditLog.objects.filter(makerspace=makerspace, action="payments.settings_updated").exists()
 
 
 @pytest.mark.parametrize(

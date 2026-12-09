@@ -6,6 +6,7 @@ from django.apps import apps
 from django.db import connection, transaction
 
 from apps.audit.keys import advance_attestation_cutover
+from apps.audit import services as audit
 from apps.encryption.models import PiiMakerspaceWriteFence
 from apps.encryption.write_fence import fence_operation
 
@@ -187,6 +188,11 @@ def materialize_tenant(
             locked_job.materialization_report = _report_for(result)
             locked_job.save(
                 update_fields=("status", "materialization_report", "updated_at")
+            )
+            audit.record(
+                locked_job.actor, "tenant_migration.import_finalizing",
+                makerspace=target, target=locked_job,
+                meta={"before": TenantImportJob.Status.MATERIALIZING, "after": locked_job.status},
             )
         promoted = promote_import_objects(locked_job)
         finalize_import_job(locked_job, actor=locked_job.actor)

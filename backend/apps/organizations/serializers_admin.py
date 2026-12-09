@@ -160,6 +160,7 @@ class OrganizationInvitationRedeemSerializer(serializers.Serializer):
 class OrganizationInvitationRedeemedSerializer(serializers.Serializer):
     membership = OrganizationMembershipSerializer()
     user = UserPayloadSerializer
+    staff_sign_in_available = serializers.BooleanField(required=False)
 
 
 class OrganizationListSerializer(serializers.Serializer):

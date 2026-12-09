@@ -14,7 +14,7 @@ from unfold.admin import TabularInline
 
 from apps.audit import services as audit
 from apps.makerspaces import limits
-from apps.makerspaces.models import MakerspaceMembership, MakerspaceRole
+from apps.makerspaces.models import Makerspace, MakerspaceMembership, MakerspaceRole
 from apps.makerspaces.servability import is_servable
 from config.admin_source_gate import source_gate_refusal
 
@@ -71,9 +71,17 @@ class StaffMembershipForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        if self.instance.pk is None:
-            self._adopt_hidden_row(cleaned)
         makerspace = cleaned.get("makerspace") or getattr(self.instance, "makerspace", None)
+        if makerspace is not None and self.has_changed():
+            makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace.pk)
+            if self.instance.pk is None:
+                self._adopt_hidden_row(cleaned)
+                previous = self.instance
+            else:
+                previous = MakerspaceMembership.objects.select_for_update().get(pk=self.instance.pk)
+            self.instance._staff_membership_before = (
+                _membership_snapshot(previous) if previous.pk else None
+            )
         if makerspace is not None and not makerspace.superadmin_access_enabled:
             # A hard-hidden makerspace has withdrawn superadmin authority; recovery there
             # goes through the audited break-glass path, not a raw row edit.
@@ -90,7 +98,14 @@ class StaffMembershipForm(forms.ModelForm):
         # Only a newly picked role is a grant; editing another field of a revoked row
         # must not quietly reactivate it.
         if role is not None and (self.instance.pk is None or "assigned_role" in self.changed_data):
-            if self.instance.pk is None or self.instance.status != "active":
+            role = MakerspaceRole.objects.select_for_update().filter(
+                pk=role.pk, makerspace=makerspace,
+            ).first()
+            if role is None or not role.granted_actions:
+                raise forms.ValidationError("Select a staff role with at least one action.")
+            cleaned["assigned_role"] = role
+            before = getattr(self.instance, "_staff_membership_before", None)
+            if before is None or before["status"] != "active":
                 self._check_new_staff(makerspace)
             # RBAC reads `assigned_role`; `role` is the legacy mirror older readers still
             # use, and the staff API keeps the two in step the same way.
@@ -153,6 +168,13 @@ class StaffMembershipInline(TabularInline):
         return super().get_queryset(request).filter(makerspace__superadmin_access_enabled=True)
 
 
+def _membership_snapshot(membership):
+    return {
+        "assigned_role_id": membership.assigned_role_id,
+        "legacy_role": membership.role, "status": membership.status,
+    }
+
+
 def audit_staff_membership(actor, membership, *, created):
     audit.record(
         actor,
@@ -160,9 +182,12 @@ def audit_staff_membership(actor, membership, *, created):
         makerspace=membership.makerspace,
         target=membership.user,
         meta={
+            "membership_id": membership.pk,
             "role_id": membership.assigned_role_id,
             "role_slug": getattr(membership.assigned_role, "slug", None),
             "via": "control",
+            "before": getattr(membership, "_staff_membership_before", None),
+            "after": _membership_snapshot(membership),
         },
     )
 

@@ -53,6 +53,8 @@ class SpaceWorksJWTAuthentication(JWTAuthentication):
         user, token = authenticated
         if user.is_tenant_dump_stub:
             raise AuthenticationFailed("Account is not available.")
+        if user.access_status == User.AccessStatus.SUSPENDED:
+            raise AuthenticationFailed("Account access is suspended.")
         validate_auth_generation(token)
         from apps.backup.recovery import assert_principal_allowed
 

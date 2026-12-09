@@ -50,4 +50,11 @@ describe("EventFeedbackPanel open window", () => {
     renderPanel("cancelled", new Date(Date.now() - HOUR).toISOString());
     expect(await screen.findByRole("button", { name: "Open responses" })).toBeDisabled();
   });
+
+  it("requires at least one saved question before opening", async () => {
+    staffRequest.mockResolvedValue({ survey: { ...CLOSED_SURVEY, questions: [] } });
+    renderPanel("completed", new Date(Date.now() - HOUR).toISOString());
+    expect(await screen.findByRole("button", { name: "Open responses" })).toBeDisabled();
+    expect(screen.getByText("Save at least one question before opening responses.")).toBeVisible();
+  });
 });

@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { staffRequest, staffRequestBlob } from "../../lib/api";
 import { eventKeys } from "./eventsApiTypes";
 
+export const EVENT_BADGE_BATCH_LIMIT = 200;
+
 export type BadgeTemplate = {
   version: number;
   paper_size: "A4" | "LETTER" | "custom";

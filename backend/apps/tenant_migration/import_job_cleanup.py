@@ -7,6 +7,7 @@ from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
+from apps.audit import services as audit
 from apps.operations.models import PeriodicTaskRun
 
 from .archive_retention import schedule_import_archive_unlink
@@ -26,7 +27,7 @@ DEFAULT_CLEANUP_BATCH_SIZE = 100
 logger = logging.getLogger(__name__)
 
 
-from .import_boundary import import_writer
+from .import_boundary import import_job_lock, import_writer
 
 @import_writer
 def cleanup_expired_import_jobs(*, now=None, batch_size=DEFAULT_CLEANUP_BATCH_SIZE):
@@ -35,38 +36,54 @@ def cleanup_expired_import_jobs(*, now=None, batch_size=DEFAULT_CLEANUP_BATCH_SI
     if not _claim_named_cleanup_lease(CLEANUP_LEASE_NAME, cleanup_at):
         return 0
 
-    candidates = list(
-        TenantImportJob.objects.filter(expires_at__lte=cleanup_at)
-        .filter(
-            Q(target_makerspace__isnull=True)
-            | (
-                Q(status__in=TenantImportJob.TERMINAL_STATUSES)
-                & ~Q(archive_path="")
-            )
-        )
-        .order_by("expires_at", "pk")
-        .values("pk", "target_makerspace_id", "archive_path")[:batch_size]
+    eligible = TenantImportJob.objects.filter(expires_at__lte=cleanup_at).filter(
+        Q(target_makerspace__isnull=True)
+        | (Q(status__in=TenantImportJob.TERMINAL_STATUSES) & ~Q(archive_path=""))
     )
-    delete_ids = [row["pk"] for row in candidates if row["target_makerspace_id"] is None]
-    retained = [row for row in candidates if row["target_makerspace_id"] is not None]
+    candidates = list(
+        eligible
+        .order_by("expires_at", "pk")
+        .values_list("pk", flat=True)[:batch_size]
+    )
+    cleaned = 0
+    for job_id in candidates:
+        with import_job_lock(job_id) as owned:
+            if not owned:
+                continue
+            job = eligible.filter(pk=job_id).first()
+            if job is None:
+                continue
+            # Object-storage cleanup is external I/O and stays outside the deletion transaction.
+            if job.target_makerspace_id is None:
+                from .object_import import rollback_import_objects
 
-    # Object-storage cleanup is external I/O and stays outside the deletion transaction.
-    if delete_ids:
-        from .object_import import rollback_import_objects
+                rollback_import_objects(job)
+            cleaned += _expire_import_job(eligible, job_id)
+    return cleaned
 
-        for job in TenantImportJob.objects.filter(pk__in=delete_ids):
-            rollback_import_objects(job)
 
-    with transaction.atomic():
-        for row in retained:
-            updated = TenantImportJob.objects.filter(
-                pk=row["pk"], archive_path=row["archive_path"]
-            ).update(archive_path="", updated_at=timezone.now())
-            if updated:
-                schedule_import_archive_unlink(row["archive_path"], row["pk"])
+@transaction.atomic
+def _expire_import_job(eligible, job_id):
+    job = eligible.select_for_update().filter(pk=job_id).first()
+    if job is None:
+        return False
+    deleting = job.target_makerspace_id is None
+    audit.record(
+        None, "tenant_migration.import_expired", makerspace=job.target_makerspace, target=job,
+        meta={
+            "status": job.status,
+            "before": {"archive_retained": bool(job.archive_path), "job_retained": True},
+            "after": {"archive_retained": False, "job_retained": not deleting},
+        },
+    )
+    if deleting:
         # The post_delete receiver schedules these paths only after this commit.
-        TenantImportJob.objects.filter(pk__in=delete_ids).delete()
-    return len(candidates)
+        job.delete()
+    else:
+        schedule_import_archive_unlink(job.archive_path, job.pk)
+        job.archive_path = ""
+        job.save(update_fields=["archive_path", "updated_at"])
+    return True
 
 
 @import_writer

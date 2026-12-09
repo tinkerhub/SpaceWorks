@@ -196,7 +196,13 @@ def test_payments_off_still_lets_the_webhook_settle_an_existing_charge(monkeypat
     event = {
         "id": "evt_offstate",
         "type": "checkout.session.completed",
-        "data": {"object": {"id": "cs_offstate", "payment_status": "paid"}},
+        "data": {"object": {
+            "id": "cs_offstate",
+            "payment_status": "paid",
+            "payment_intent": "pi_offstate",
+            "amount_total": 1250,
+            "currency": "usd",
+        }},
     }
     uninstall_module(space, "payments")
     monkeypatch.setattr("apps.payments.views.construct_event", lambda *_args: event)

@@ -26,6 +26,7 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
   const [headers, setHeaders] = useState<string[]>([]);
   const [sourceRows, setSourceRows] = useState<RawRow[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const sampleRequest = useRef(0);
   const [mapping, setMapping] = useState<Mapping>({});
   const [mappingOpen, setMappingOpen] = useState(false);
   const [jobId, setJobId] = useState<number | null>(null);
@@ -53,11 +54,13 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
         body: JSON.stringify({ rows }),
       }),
     onMutate: () => setJobId(null),
-    onSuccess: (_result, { apply, source, rev }) => {
-      // An applied import changes inventory, so the old preview no longer describes a re-apply.
-      markPreviewed(source, apply ? null : rev);
-      if (apply) refreshInventory();
-      showToast(apply ? "Import applied" : "Preview ready", { tone: "success" });
+    onSuccess: (result, { apply, source, rev }) => {
+      markPreviewed(source, !apply && result.valid ? rev : null);
+      if (apply) {
+        if (announceApply(result, showToast)) refreshInventory();
+      } else {
+        showToast(result.valid ? "Preview ready" : "Preview contains errors", { tone: result.valid ? "success" : "warning" });
+      }
     },
     onError: (failure, { apply }) => showToast(errorText(failure, apply ? "Couldn't apply the import" : "Couldn't preview the import"), { tone: "error" }),
   });
@@ -69,6 +72,7 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
       body.append("mapping", JSON.stringify(mapping));
       return staffRequest<BulkImportJob>(`/admin/makerspace/${makerspace.id}/inventory/import/jobs`, { method: "POST", body });
     },
+    onMutate: () => setJobId(null),
     onSuccess: (job, { rev }) => { jobRevisions.current.set(job.id, rev); setJobId(job.id); },
     onError: (failure) => showToast(errorText(failure, "Couldn't start the import"), { tone: "error" }),
   });
@@ -78,9 +82,12 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
     enabled: jobId !== null,
     refetchInterval: (query) => (isRunning(query.state.data as BulkImportJob | undefined) ? 1000 : false),
   });
-  const activeJob = jobQuery.data ?? jobMutation.data;
+  const activeJob = jobQuery.data?.id === jobId ? jobQuery.data
+    : jobMutation.data?.id === jobId ? jobMutation.data : undefined;
   const pending = syncMutation.isPending || jobMutation.isPending || isRunning(activeJob);
-  const result = activeJob?.result && Object.keys(activeJob.result).length ? activeJob.result : syncMutation.data;
+  const syncRun = syncMutation.variables;
+  const result = activeJob ? activeJob.result
+    : !jobMutation.isPending && syncRun && syncRun.rev === revision[syncRun.source] ? syncMutation.data : undefined;
 
   // A file job finishes on the server; react once when it settles.
   useEffect(() => {
@@ -90,9 +97,15 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
       showToast(activeJob.error || "Import job failed", { tone: "error" });
       return;
     }
-    markPreviewed("table", activeJob.mode === "apply" ? null : jobRevisions.current.get(activeJob.id) ?? null);
-    if (activeJob.mode === "apply") refreshInventory();
-    showToast(activeJob.mode === "apply" ? "Import applied" : "Preview ready", { tone: "success" });
+    const summary = activeJob.result?.summary;
+    const canApply = activeJob.result?.valid || (summary?.create ?? 0) + (summary?.update ?? 0) > 0;
+    markPreviewed("table", activeJob.mode === "preview" && canApply ? jobRevisions.current.get(activeJob.id) ?? null : null);
+    if (activeJob.mode === "apply") {
+      if (announceApply(activeJob.result, showToast)) refreshInventory();
+    } else {
+      showToast(activeJob.result?.valid ? "Preview ready" : "Preview contains errors",
+        { tone: activeJob.result?.valid ? "success" : "warning" });
+    }
     // Keyed on the job only: the settled-id set makes this fire once per job.
   }, [activeJob]);
 
@@ -137,7 +150,15 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
     setMappingOpen(true);
     setError("");
   };
-  const hasData = Boolean(sourceRows.length || selectedFile);
+  const changeTableSource = () => {
+    setSourceRows([]);
+    setHeaders([]);
+    setMapping({});
+    setMappingOpen(false);
+    setJobId(null);
+    bump("table");
+  };
+  const hasData = sourceRows.length > 0;
   const tableReady = hasData && previewed.table === revision.table;
   const jsonReady = previewed.json === revision.json;
 
@@ -154,12 +175,27 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
                 disabled={pending}
                 onChange={(event) => {
                   const file = event.target.files?.[0];
-                  if (file) { setSelectedFile(file); bump("table"); parseFileSample(file).then(loadRows).catch((exc: Error) => setError(exc.message)); }
+                  if (!file) return;
+                  const request = ++sampleRequest.current;
+                  changeTableSource();
+                  setSelectedFile(file);
+                  setTableText("");
+                  parseFileSample(file).then((rows) => {
+                    if (sampleRequest.current === request) loadRows(rows);
+                  }).catch((exc: Error) => {
+                    if (sampleRequest.current === request) setError(exc.message);
+                  });
+                  event.currentTarget.value = "";
                 }}
               />
             </Field>
             <Field label="Or paste a table">
-              <Textarea rows={5} value={tableText} onChange={(event) => { setSelectedFile(null); setTableText(event.target.value); bump("table"); }} />
+              <Textarea rows={5} value={tableText} disabled={jobMutation.isPending || isRunning(activeJob)} onChange={(event) => {
+                sampleRequest.current += 1;
+                changeTableSource();
+                setSelectedFile(null);
+                setTableText(event.target.value);
+              }} />
             </Field>
             <div className="flex flex-wrap gap-2.5">
               <Button disabled={pending || !tableText.trim()} onClick={() => { setSelectedFile(null); loadRows(parseDelimited(tableText)); }}>Map pasted table</Button>
@@ -167,6 +203,7 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
               <Button variant={tableReady ? "secondary" : "primary"} disabled={pending || !hasData} onClick={() => run(false)}>Preview</Button>
               <Button variant={tableReady ? "primary" : "secondary"} disabled={pending || !tableReady} onClick={() => run(true)}>Apply import</Button>
             </div>
+            {tableText.trim() && !hasData ? <p className="text-caption text-ink-muted">Map the current pasted table before previewing.</p> : null}
             {hasData && !tableReady ? <p className="text-caption text-ink-muted">Preview the current data and mapping to enable Apply import.</p> : null}
           </div>
         </Card>
@@ -187,7 +224,7 @@ export function BulkImport({ makerspace }: { makerspace: Makerspace }) {
         <ErrorText message={error} />
         {syncMutation.error ? <ErrorText message={syncMutation.error.message} /> : null}
         {jobMutation.error ? <ErrorText message={jobMutation.error.message} /> : null}
-        {jobQuery.error ? <ErrorText message={jobQuery.error.message} /> : null}
+        {jobQuery.error ? <div><ErrorText message={jobQuery.error.message} /><Button onClick={() => void jobQuery.refetch()}>Retry job status</Button></div> : null}
         {activeJob?.status === "failed" ? <ErrorText message={activeJob.error || "Import job failed."} /> : null}
         {result ? <ImportSummary result={result} /> : null}
       </div>
@@ -207,4 +244,16 @@ type Source = "table" | "json";
 
 function isRunning(job?: BulkImportJob) {
   return job?.status === "pending" || job?.status === "running";
+}
+
+function announceApply(result: (ImportResult & { partial?: boolean }) | undefined, showToast: ReturnType<typeof useToast>["showToast"]) {
+  const created = result?.created ?? 0;
+  const updated = result?.updated ?? 0;
+  if (!result?.applied || created + updated === 0) {
+    showToast("No inventory items imported", { tone: "warning" });
+    return false;
+  }
+  showToast(`Import ${result.partial ? "partially applied" : "applied"}. ${created} created, ${updated} updated.`,
+    { tone: result.partial ? "warning" : "success" });
+  return true;
 }

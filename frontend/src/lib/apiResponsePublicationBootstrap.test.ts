@@ -59,7 +59,7 @@ it("caches a current decoded bootstrap and uses that key on the next tenant requ
   await body.entered;
   expect(tenantPublishableKeys.has(slug)).toBe(false);
   body.resolve(bootstrap);
-  await expect(pending).resolves.toBe(bootstrap);
+  await expect(pending).resolves.toEqual(bootstrap);
   expect(tenantPublishableKeys.get(slug)).toBe("pk_obsolete");
 
   fetchMock.mockResolvedValueOnce(jsonResponse(200, { results: [] }));

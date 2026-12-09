@@ -17,6 +17,18 @@ afterEach(endHardwareTest);
 const issueCalls = (calls: HttpCall[]) => calls.filter((call) => call.method === "POST" && call.path.endsWith("/direct-loans"));
 const issueButton = () => screen.getByRole("button", { name: "Issue direct handout" });
 
+it("blocks a pasted batch beyond 50 distinct QR codes before posting", async () => {
+  const net = hardwareHttp();
+  mountHardware(<DirectLoans makerspace={maker} />);
+  await readyDirect();
+  setValue("QR payloads", Array.from({ length: 51 }, (_, index) => `QR-${index}`).join("\n"));
+  expect(issueButton()).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Scan QR" })).toBeDisabled();
+  expect(screen.getByText(/use no more than 50 QR codes/)).toBeVisible();
+  fireEvent.click(issueButton());
+  expect(issueCalls(net.calls)).toHaveLength(0);
+});
+
 it("paused actual issue captures borrower/items/QR/container/evidence/remark and fences all same-tick edits", async () => {
   const net = hardwareHttp();
   const view = mountHardware(<DirectLoans makerspace={maker} />);

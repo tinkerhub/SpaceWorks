@@ -7,8 +7,9 @@ from rest_framework import serializers
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from apps.admin_api.permissions import active_user
+from apps.accounts import rbac
 from apps.accounts.models import User
+from apps.admin_api.permissions import active_user
 from apps.hardware_requests.exceptions import ErrorSerializer
 from apps.makerspaces.guards import require_member_self_service, require_module
 from apps.makerspaces.membership_services import request_membership
@@ -19,6 +20,7 @@ from apps.makerspaces.serializers_memberships import (
     MemberWaiverResponseSerializer,
     MyMembershipsSerializer,
 )
+from apps.makerspaces.platform import module_enabled
 from apps.makerspaces.servability import servable_queryset
 from apps.makerspaces.waiver_services import accept_waiver
 from apps.makerspaces.waiver_state import acceptance_on_file, current_acceptance
@@ -78,6 +80,10 @@ class MyMembershipsView(APIView):
                          "actions": sorted(membership.assigned_role.granted_actions) if membership.assigned_role_id else [],
                          "can_refer": membership.can_refer,
                          "can_verify": membership.can_verify,
+                         "can_verify_members": module_enabled(membership.makerspace, "membership") and (
+                             (membership.status == "active" and membership.can_verify)
+                             or rbac.can(request.user, rbac.Action.MANAGE_MAKERSPACE, membership.makerspace_id)
+                         ),
                          "verified_at": membership.verified_at,
                          "referrals_enabled": membership.makerspace.referrals_enabled,
                          "waiver_accepted": acceptance_on_file(membership),

@@ -60,7 +60,18 @@ def test_legacy_declared_size_never_becomes_accounted_bytes(lab, observed):
     expected = len(observed) if observed is not None else 0
     assert lab.home.storage_bytes_used == expected
     assert f"total={expected} bytes" in output
-    assert proof_snapshot(evidence) == before  # no proof minting or legacy flag repair
+    proofs, audit_rows = proof_snapshot(evidence)
+    assert (proofs, audit_rows[:-1]) == before  # no proof minting or legacy flag repair
+    event = audit_rows[-1]
+    assert event["action"] == "makerspace.storage_recomputed"
+    assert event["actor_id"] is None
+    assert event["makerspace_id"] == lab.home.pk
+    assert (event["target_type"], event["target_id"]) == ("makerspaces.makerspace", str(lab.home.pk))
+    assert event["meta"]["before"] == {"storage_bytes_used": 777}
+    assert event["meta"]["after"] == {"storage_bytes_used": expected}
+    assert event["meta"]["initiator"] == "system"
+    assert event["meta"]["breakdown"]["evidence"] == expected
+    assert sum(event["meta"]["breakdown"].values()) == expected
     assert [(name, args["Key"]) for name, args in lab.store.calls] == [
         ("head", evidence.object_key),
     ]

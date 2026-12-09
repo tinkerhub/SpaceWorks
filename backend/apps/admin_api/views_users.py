@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 
 from apps.accounts import rbac
 from apps.accounts.models import User
-from apps.admin_api.permissions import IsActiveStaff
+from apps.admin_api.permissions import IsActiveStaff, staff_list_makerspace_filter
 from apps.admin_api.services_staff import attach_staff_membership
 from apps.admin_api.serializers_users import (
     AuditLogSerializer,
@@ -134,6 +134,8 @@ class StaffListCreateView(generics.ListCreateAPIView):
                 target=membership.user,
                 meta={
                     "membership_role": target_role,
+                    "role_id": membership.assigned_role_id,
+                    "granted_actions": sorted(membership.assigned_role.granted_actions),
                     **({} if created else {"previous_role_id": previous_role_id}),
                 },
             )
@@ -185,22 +187,39 @@ class MembershipRevokeView(APIView):
                 raise Http404
             if rbac.Action.MANAGE_MAKERSPACE in rbac.actions_for_membership(membership):
                 raise PermissionDenied("Only a superadmin can revoke a Space Manager membership.")
-        assigned_role = membership.assigned_role
         # Revoke, never delete: the shared service ends presence sessions, cancels pending
         # dues and open membership requests, keeps the row (and its PROTECT-referenced
         # history) and re-checks the Space Manager guard under the makerspace-first locks,
         # so a concurrent promotion still cannot slip past it.
         with transaction.atomic():
-            membership_services.revoke_membership(actor, membership)
+            makerspace = Makerspace.objects.select_for_update(no_key=True).get(
+                pk=membership.makerspace_id,
+            )
+            if is_superadmin and not makerspace.superadmin_access_enabled:
+                raise Http404
+            if not is_superadmin and not rbac.can(actor, rbac.Action.MANAGE_MAKERSPACE, makerspace.pk):
+                raise Http404
+            membership = MakerspaceMembership.objects.select_for_update(of=("self",)).select_related(
+                "assigned_role", "user",
+            ).filter(pk=pk, makerspace=makerspace).first()
+            if membership is None:
+                raise Http404
+            before = membership.status
+            assigned_role = membership.assigned_role
+            revoked = membership_services.revoke_membership(actor, membership)
+            if before == revoked.status:
+                return Response(status=204)
             audit.record(
                 actor,
                 "staff.membership_revoked",
-                makerspace=membership.makerspace,
+                makerspace=makerspace,
                 target=membership.user,
                 meta={
                     "membership_role": membership.role,
                     "assigned_role_id": assigned_role.id if assigned_role else None,
                     "assigned_role_name": assigned_role.name if assigned_role else None,
+                    "before": {"status": before},
+                    "after": {"status": revoked.status},
                 },
             )
         return Response(status=204)
@@ -212,6 +231,7 @@ class AuditLogPagination(PageNumberPagination):
 
 @extend_schema(tags=["Admin users"], summary="List audit log entries", parameters=[
     OpenApiParameter("makerspace", int, OpenApiParameter.QUERY), OpenApiParameter("action", str, OpenApiParameter.QUERY),
+    OpenApiParameter("makerspace_id", int, OpenApiParameter.QUERY),
     OpenApiParameter("target_type", str, OpenApiParameter.QUERY), OpenApiParameter("target_id", str, OpenApiParameter.QUERY),
 ])
 class AuditLogListView(generics.ListAPIView):
@@ -226,7 +246,7 @@ class AuditLogListView(generics.ListAPIView):
         archived = rbac.archived_makerspace_ids()
         if archived:
             queryset = queryset.exclude(makerspace_id__in=archived)
-        makerspace_id = self.request.query_params.get("makerspace")
+        makerspace_id = staff_list_makerspace_filter(self.request)
         action = self.request.query_params.get("action")
         target_type, target_id = (
             self.request.query_params.get("target_type"),

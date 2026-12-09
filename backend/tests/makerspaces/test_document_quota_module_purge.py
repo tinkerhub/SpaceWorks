@@ -27,6 +27,7 @@ def test_api_charge_becomes_exact_obligation_and_strict_purge_refunds_once(docum
     event_uuid = str(receipt_doc.event.event_uuid)
     assert UUID(event_uuid).int and str(UUID(event_uuid)) == event_uuid
     assert receipt_doc.event.meta == {
+        "to_buy_item_id": case.target.pk, "size_bytes": len(receipt_doc.body),
         "version": 1, "bytes": len(receipt_doc.body),
         "accounting_database_id": str(case.database_identity.database_uuid),
         "storage_origin": storage_origins()["private"],

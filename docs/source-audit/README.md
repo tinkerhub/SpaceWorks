@@ -32,6 +32,12 @@ not supply approval. Even a passing ledger covers only that snapshot, not live
 deployment checks.
 
 The final audit report and mandatory final Codex uncommitted review remain
-required. Real feature/security findings remain production blockers independently
-of this optional certification. The [review sequence and reassessment rules](../audits/2026-10-29/evidence/source-review-segmentation.md)
-describe the remaining work.
+required. Real feature and security findings remain production blockers independently
+of this optional certification.
+
+Freeze the candidate checkout before discovery. Review each lexical owner in the
+context of its callers, including inputs with no discovered primitive. Record the
+purpose, authorization, storage or runtime boundary, disposition and reviewer in
+a report for each reviewed owner and site. Bind those reports to the normalized
+ledger and reconcile it against the frozen corpus. Source changes invalidate the
+previous fingerprints and require reassessment of the affected context.

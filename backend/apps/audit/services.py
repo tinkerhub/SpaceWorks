@@ -75,7 +75,7 @@ def _sanitize_meta(value, *, key=None):
     return _fingerprint(*sensitive) if sensitive else value
 
 
-def record(actor, action, *, makerspace=None, target=None, target_type="", meta=None):
+def record(actor, action, *, makerspace=None, target=None, target_type="", meta=None, using=None):
     target_id = ""
     if isinstance(target, models.Model):
         target_type = target._meta.label_lower
@@ -109,7 +109,10 @@ def record(actor, action, *, makerspace=None, target=None, target_type="", meta=
     row_mac = None
     if audit_mac_configured():
         try:
-            mac_key = get_audit_mac_key(makerspace_id)
+            if using:
+                mac_key = get_audit_mac_key(makerspace_id, using=using)
+            else:
+                mac_key = get_audit_mac_key(makerspace_id)
         except AuditMacKeyUnavailable:
             logger.critical(
                 "audit_mac_key_unavailable",
@@ -128,7 +131,8 @@ def record(actor, action, *, makerspace=None, target=None, target_type="", meta=
                 created_at=created_at,
             )
 
-    return AuditLog.objects.create(
+    rows = AuditLog.objects.db_manager(using) if using else AuditLog.objects
+    return rows.create(
         actor_id=actor_id,
         action=action,
         target_type=target_type,

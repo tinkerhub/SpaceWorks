@@ -1,6 +1,7 @@
 import { apiGet, tenantPublicRequest } from "../../lib/api";
 import type {
   CheckinMatch as GeneratedCheckinMatch,
+  PublicRequestStatus,
   PublicToolCheckout,
   PublicToolScan,
 } from "../../generated/api";
@@ -10,7 +11,6 @@ import type {
   Product,
   PublicCategory,
   PublicToolLoan,
-  PublicRequestStatus,
   RequestSubmitResponse,
 } from "../../types/inventory";
 
@@ -158,4 +158,25 @@ export async function lookupCheckin(
     `/public/${slug}/checkin/lookup`,
     { method: "POST", body: JSON.stringify({ name }) },
   );
+}
+
+type CheckinHistoryItem = {
+  product_name: string;
+  requested_quantity: number;
+  accepted_quantity: number;
+  issued_quantity: number;
+  returned_quantity: number;
+};
+
+type CheckinHistory = {
+  groups: {
+    status: string;
+    results: { status: string; created_at: string; items: CheckinHistoryItem[] }[];
+  }[];
+};
+
+export function fetchCheckinHistory(slug: string, mid: number, name: string, signal: AbortSignal) {
+  return tenantPublicRequest<CheckinHistory>(slug, `/public/${encodeURIComponent(slug)}/checkin/history`, {
+    method: "POST", body: JSON.stringify({ checkin_mid: mid, name }), signal, cache: "no-store",
+  });
 }

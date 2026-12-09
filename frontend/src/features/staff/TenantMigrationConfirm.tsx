@@ -11,7 +11,7 @@ export type MigrationConfirm =
 
 const copy: Record<MigrationConfirm["kind"], (name: string) => { title: string; message: string; label: string; typed: boolean }> = {
   quiesce: (name) => ({ title: `Quiesce ${name}?`, message: `This freezes source writes to ${name} before cutover.`, label: `Quiesce ${name}`, typed: false }),
-  archive: (name) => ({ title: `Archive ${name}?`, message: `This source cutover of ${name} cannot be undone from this screen.`, label: `Archive ${name}`, typed: true }),
+  archive: (name) => ({ title: `Archive ${name} or retrieve its receipt?`, message: `A quiesced source will be archived. A source already archived under this pairing returns its signed receipt.`, label: `Archive ${name}`, typed: true }),
   recover: (name) => ({ title: `Recover archived source ${name}?`, message: `Use this only after the target of ${name} is aborted.`, label: `Recover ${name}`, typed: false }),
   activate: (name) => ({ title: `Activate ${name}?`, message: `This target cutover of ${name} cannot be undone from this screen.`, label: `Activate ${name}`, typed: true }),
   abort: (name) => ({ title: `Abort ${name}?`, message: `Imported target objects of ${name} will be rolled back.`, label: `Abort ${name}`, typed: false }),

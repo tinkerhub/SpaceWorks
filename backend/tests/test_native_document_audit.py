@@ -30,8 +30,8 @@ def document_case(qr_lab, request):
     if request.param == "to-buy":
         model, name = ToBuyItem, "procurement_tobuyitem"
         changes = {"makerspace": qr_lab.home.pk, "kind": "hardware", "name": "Audit drill",
-                   "quantity": "1", "status": "requested", "vendor_name": "Private vendor"}
-        edited = {"vendor_name": "Changed private vendor", "status": "ordered"}
+                   "quantity": "1", "status": ToBuyItem.Status.REQUESTED, "vendor_name": "Private vendor"}
+        edited = {"vendor_name": "Changed private vendor", "status": ToBuyItem.Status.APPROVED}
         required = {"makerspace", "kind", "name", "vendor_name"}
     else:
         model, name = Warranty, "warranty_warranty"
@@ -58,8 +58,10 @@ def add(case):
     return case.model.objects.get()
 
 
-def assert_audit(case, obj, action, fields=None):
-    row = AuditLog.objects.get(action=action, target_type=obj._meta.label_lower, target_id=str(obj.pk))
+def assert_audit(case, obj, action, fields=None, *, after_pk=0):
+    row = AuditLog.objects.get(
+        action=action, target_type=obj._meta.label_lower, target_id=str(obj.pk), pk__gt=after_pk,
+    )
     assert (row.actor_id, row.makerspace_id) == (case.actor.pk, case.lab.home.pk)
     assert set(row.meta) == {"model", "changed_fields", "detail"}
     assert row.meta["model"] == obj._meta.label_lower and row.meta["detail"] == {}
@@ -98,10 +100,14 @@ def test_actual_native_add_and_edit_audits_identify_actor_tenant_target_and_fiel
     obj.refresh_from_db()
     for key, value in case.edited.items():
         assert getattr(obj, key) == value
-    assert_audit(case, obj, "control.object_updated", case.edited)
+    edited_audit = assert_audit(case, obj, "control.object_updated", case.edited)
     if case.model is ToBuyItem:
-        # Procurement's post-save status stamping still runs after the audit mixin.
+        url, data = native_form(case.client, case.name, obj, status=ToBuyItem.Status.ORDERED)
+        assert case.client.post(url, data).status_code == 302
+        obj.refresh_from_db()
+        assert obj.status == ToBuyItem.Status.ORDERED
         assert obj.purchaser_id == case.actor.pk and obj.ordered_at is not None
+        assert_audit(case, obj, "control.object_updated", {"status"}, after_pk=edited_audit.pk)
 
 
 def test_native_noop_save_suppresses_audit_even_if_admin_updates_timestamp(document_case):

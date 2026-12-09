@@ -7,9 +7,11 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import UntypedToken
 
 from apps.accounts import audit_events
+from apps.accounts.models import User
 from apps.accounts.models_devices import (
     DeviceRefreshFamily,
     DeviceRefreshToken,
@@ -59,21 +61,29 @@ def rotate_device_refresh(raw):
     jti = claims.get("jti")
     family_id = claims.get("device_family_id")
     grant_id = claims.get("device_grant_id")
-    if not all((jti, family_id, grant_id)):
+    user_id = claims.get(api_settings.USER_ID_CLAIM)
+    if not all((jti, family_id, grant_id, user_id)):
         raise AuthenticationFailed("Invalid device refresh token.")
 
     replay = False
     result = None
     with transaction.atomic():
+        # Password rotation owns the user row before retiring refresh families.
+        # Refresh takes the same lock first, then acquires its family/token rows.
+        user = User.objects.select_for_update().filter(
+            **{api_settings.USER_ID_FIELD: user_id}
+        ).first()
+        if user is None:
+            raise AuthenticationFailed("Invalid device refresh token.")
         row = (
             DeviceRefreshToken.objects.select_for_update()
-            .select_related("family__grant__registration", "family__user")
-            .filter(jti=jti, token_fingerprint=token_fingerprint(raw))
+            .select_related("family__grant__registration")
+            .filter(jti=jti, token_fingerprint=token_fingerprint(raw), family__user=user)
             .first()
         )
         if row is None or str(row.family_id) != str(family_id):
             raise AuthenticationFailed("Invalid device refresh token.")
-        family, grant, user = row.family, row.family.grant, row.family.user
+        family, grant = row.family, row.family.grant
         unusable = bool(
             row.rotated_at or row.blacklisted_at or family.revoked_at
             or str(grant.pk) != str(grant_id)

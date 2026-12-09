@@ -1,3 +1,4 @@
+import hashlib
 import secrets
 from datetime import timedelta
 
@@ -5,7 +6,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import generics, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
@@ -20,7 +21,7 @@ from apps.admin_api.api_key_request_views import (
 )
 from apps.admin_api.permissions import IsActiveStaff
 from apps.apiclients.models import ApiClient
-from apps.apiclients.services import sync_makerspace_origins
+from apps.apiclients.services import client_audit_state, sync_makerspace_origins
 from apps.audit import services as audit
 from apps.hardware_requests.exceptions import ErrorSerializer
 from apps.makerspaces import limits
@@ -28,6 +29,13 @@ from apps.makerspaces.models import Makerspace
 
 
 ERRORS = {401: ErrorSerializer, 403: ErrorSerializer, 404: ErrorSerializer}
+ETAG_HEADER = OpenApiParameter("ETag", str, OpenApiParameter.HEADER, response=[200])
+
+
+def _client_etag(client):
+    version = hashlib.sha256(bytes(client.secret_encrypted))
+    version.update(client.updated_at.isoformat().encode("ascii"))
+    return f'"{version.hexdigest()}"'
 
 
 def _visible_makerspace(actor, makerspace_id):
@@ -87,7 +95,9 @@ class ApiClientListCreateView(generics.ListCreateAPIView):
         serializer.is_valid(raise_exception=True)
         try:
             with transaction.atomic():
-                limits.check_quota(makerspace, "api_clients", adding=1)
+                makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace.pk)
+                _visible_makerspace(request.user, makerspace.pk)
+                limits.check_quota(makerspace, "api_clients", adding=1, no_key=True)
                 client, secret = ApiClient.issue(
                     label=serializer.validated_data["label"],
                     makerspace=makerspace,
@@ -99,28 +109,25 @@ class ApiClientListCreateView(generics.ListCreateAPIView):
                         "rate_limit_tier", "standard"
                     ),
                 )
+                client.is_active = serializer.validated_data.get("is_active", True)
+                client.save(update_fields=["is_active", "updated_at"])
+                sync_makerspace_origins(makerspace)
+                audit.record(
+                    request.user, "api_client.created", makerspace=makerspace, target=client,
+                    meta={
+                        "before": None, "after": client_audit_state(client),
+                        "scopes": client.scopes, "allowed_origins": client.allowed_origins,
+                    },
+                )
         except DjangoValidationError as exc:
             raise ValidationError(getattr(exc, "message_dict", exc.messages)) from exc
-        client.is_active = serializer.validated_data.get("is_active", True)
-        client.save(update_fields=["is_active", "updated_at"])
-        sync_makerspace_origins(makerspace)
         data = self.get_serializer(client).data
         data["client_secret"] = secret
-        audit.record(
-            request.user,
-            "api_client.created",
-            makerspace=makerspace,
-            target=client,
-            meta={
-                "allowed_origins": client.allowed_origins,
-                "scopes": client.scopes,
-            },
-        )
         return Response(data, status=status.HTTP_201_CREATED)
 
 
 @extend_schema_view(
-    get=extend_schema(responses={200: ApiClientSerializer, **ERRORS}),
+    get=extend_schema(parameters=[ETAG_HEADER], responses={200: ApiClientSerializer, **ERRORS}),
     patch=extend_schema(responses={200: ApiClientSerializer, **ERRORS}),
     delete=extend_schema(responses={204: None, **ERRORS}),
 )
@@ -143,58 +150,65 @@ class ApiClientDetailView(generics.RetrieveUpdateDestroyAPIView):
             raise PermissionDenied()
         return instance
 
-    def perform_update(self, serializer):
-        previous_scopes = list(serializer.instance.scopes)
-        changing_scopes = "scopes" in serializer.validated_data
-        changing_scope_ceiling = (
-            changing_scopes or "client_type" in serializer.validated_data
-        )
-        with transaction.atomic():
-            if changing_scope_ceiling:
-                # Do not join the nullable makerspace FK in this FOR UPDATE query.
-                serializer.instance = ApiClient.objects.select_for_update().get(
-                    pk=serializer.instance.pk
-                )
-                previous_scopes = list(serializer.instance.scopes)
-                makerspace = _related_makerspace(serializer.instance.makerspace_id)
-                serializer.instance.makerspace = makerspace
-                # is_valid() ran before the lock. Check the combined incoming values
-                # against the row state that will actually be persisted.
-                serializer.validate_client_type_scope_ceiling(
-                    serializer.validated_data
-                )
-            else:
-                makerspace = serializer.instance.makerspace
-            reactivating = (
-                not serializer.instance.is_active
-                and serializer.validated_data.get("is_active") is True
-            )
-            if reactivating and makerspace is not None:
-                limits.check_quota(makerspace, "api_clients", adding=1)
-            instance = serializer.save()
-            if changing_scopes and previous_scopes != instance.scopes:
-                audit.record(
-                    self.request.user,
-                    "api_client.scopes_changed",
-                    makerspace=makerspace,
-                    target=instance,
-                    meta={"previous_scopes": previous_scopes, "scopes": instance.scopes},
-                )
-        sync_makerspace_origins(instance.makerspace)
-        audit.record(
-            self.request.user,
-            "api_client.updated",
-            makerspace=instance.makerspace,
-            target=instance,
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        return Response(
+            self.get_serializer(instance).data,
+            headers={"ETag": _client_etag(instance), "Cache-Control": "no-store"},
         )
 
+    def _locked_client(self, original):
+        if original.makerspace_id is not None:
+            get_object_or_404(
+                Makerspace.objects.select_for_update(no_key=True), pk=original.makerspace_id,
+            )
+        # Do not join the nullable makerspace FK in this FOR UPDATE query.
+        client = get_object_or_404(
+            _visible_clients(self.request.user).select_for_update(of=("self",)),
+            pk=original.pk, makerspace_id=original.makerspace_id,
+        )
+        if not rbac.can(self.request.user, rbac.Action.MANAGE_MAKERSPACE, client.makerspace_id):
+            raise PermissionDenied()
+        self.check_object_permissions(self.request, client)
+        return client
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        client = serializer.instance = self._locked_client(serializer.instance)
+        before = client_audit_state(client)
+        makerspace = client.makerspace
+        # is_valid() ran before the lock. Check the combined incoming values
+        # against the row state that will actually be persisted.
+        attrs = serializer.validated_data
+        if {"scopes", "client_type"} & attrs.keys():
+            serializer.validate_client_type_scope_ceiling(attrs)
+        if not client.is_active and attrs.get("is_active") is True and makerspace is not None:
+            limits.check_quota(makerspace, "api_clients", adding=1, no_key=True)
+        instance = serializer.save()
+        after = client_audit_state(instance)
+        if before["scopes"] != after["scopes"]:
+            audit.record(
+                self.request.user, "api_client.scopes_changed", makerspace=makerspace,
+                target=instance,
+                meta={"previous_scopes": before["scopes"], "scopes": after["scopes"]},
+            )
+        if before != after:
+            sync_makerspace_origins(makerspace)
+            audit.record(
+                self.request.user, "api_client.updated", makerspace=makerspace,
+                target=instance, meta={"before": before, "after": after},
+            )
+
+    @transaction.atomic
     def perform_destroy(self, instance):
+        instance = self._locked_client(instance)
         makerspace = instance.makerspace
         audit.record(
             self.request.user,
             "api_client.deleted",
             makerspace=makerspace,
             target=instance,
+            meta={"before": client_audit_state(instance), "after": None},
         )
         instance.delete()
         sync_makerspace_origins(makerspace)
@@ -204,7 +218,18 @@ class ApiClientDetailView(generics.RetrieveUpdateDestroyAPIView):
     tags=["API clients"],
     summary="Rotate API client secret",
     request=None,
-    responses={200: ApiClientCreateResponseSerializer, **ERRORS},
+    parameters=[
+        OpenApiParameter(
+            "If-Match", str, OpenApiParameter.HEADER,
+            description="Client detail ETag. A stale tag refuses the rotation.",
+        ),
+        ETAG_HEADER,
+    ],
+    responses={
+        200: ApiClientCreateResponseSerializer,
+        412: OpenApiResponse(ErrorSerializer, "The API client changed after the supplied ETag."),
+        **ERRORS,
+    },
 )
 class ApiClientRotateSecretView(generics.GenericAPIView):
     serializer_class = ApiClientSerializer
@@ -227,6 +252,12 @@ class ApiClientRotateSecretView(generics.GenericAPIView):
                 raise PermissionDenied()
             client.makerspace = _related_makerspace(client.makerspace_id)
             self.check_object_permissions(request, client)
+            expected = request.headers.get("If-Match")
+            if expected is not None and expected.strip() != _client_etag(client):
+                return Response(
+                    {"detail": "The API client has changed.", "code": "api_client_changed"},
+                    status=status.HTTP_412_PRECONDITION_FAILED,
+                )
             current_secret = client.get_secret()
             raw_secret = secrets.token_urlsafe(32)
             while secrets.compare_digest(raw_secret, current_secret):
@@ -255,4 +286,4 @@ class ApiClientRotateSecretView(generics.GenericAPIView):
             )
         data = ApiClientSerializer(client, context=self.get_serializer_context()).data
         data["client_secret"] = raw_secret
-        return Response(data)
+        return Response(data, headers={"ETag": _client_etag(client), "Cache-Control": "no-store"})

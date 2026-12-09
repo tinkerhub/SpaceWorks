@@ -1,8 +1,6 @@
 import logging
 import uuid
-from datetime import timedelta
 
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -13,6 +11,12 @@ from apps.backup.errors import BackupBuildError
 from apps.backup.full_format import COMPOUND_UNSUPPORTED
 from apps.backup.manifest_dispatch import manifest_kind, verify_signed_manifest
 from apps.backup.models import BackupArchive, DeploymentRecoveryState, RestoreOperation
+from apps.backup.restore_decisions import (
+    _locked_state,
+    decide_restore as decide_restore,
+    expire_restore_decision as expire_restore_decision,
+    record_restore_diff as record_restore_diff,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +50,8 @@ ALLOWED_STAGE_TRANSITIONS = {
 def request_restore(actor, archive, kind):
     if archive.scope != BackupArchive.Scope.DEPLOYMENT:
         raise ValidationError("Only full-deployment archives can be restored by Phase 5A.")
+    if isinstance(archive, BackupArchive):
+        archive = BackupArchive.objects.select_for_update().get(pk=archive.pk)
     manifest = archive.manifest
     try:
         kind_of_manifest = manifest_kind(manifest)
@@ -92,6 +98,7 @@ def claim_restore(restore_id):
     restore.fencing_token = uuid.uuid4()
     restore.supervisor_heartbeat_at = timezone.now()
     restore.save()
+    _audit_stage(restore, RestoreOperation.Stage.REQUESTED)
     return restore
 
 
@@ -111,6 +118,7 @@ def prepare_restore_resume(restore_id, error=""):
     restore.error_detail = str(error)[:500]
     restore.supervisor_heartbeat_at = timezone.now()
     restore.save()
+    audit.record(None, "backup.restore_paused", target=restore, meta={"stage": restore.stage})
     return True
 
 
@@ -148,12 +156,14 @@ def set_stage(restore_id, stage, *, error=""):
                     "makerspace_ids": list(custody.zero_recipient_off_makerspace_ids)
                 },
             )
+    previous = restore.stage
     restore.stage = stage
     restore.supervisor_heartbeat_at = timezone.now()
     restore.error_detail = str(error)[:500]
     if stage in {RestoreOperation.Stage.COMPLETED, RestoreOperation.Stage.FAILED, RestoreOperation.Stage.ABORTED}:
         restore.completed_at = timezone.now()
     restore.save()
+    _audit_stage(restore, previous)
     if returning_to_normal:
         state = _locked_state()
         from apps.makerspaces.purge_receipt_recovery import invalidate_restored_receipts
@@ -183,79 +193,12 @@ def enter_quiescence(restore_id):
     state.mode = DeploymentRecoveryState.Mode.QUIESCED
     state.active_restore = restore
     state.save(update_fields=("mode", "active_restore", "updated_at"))
+    _audit_stage(restore, RestoreOperation.Stage.PREFLIGHT)
     return restore
 
 
-@transaction.atomic
-def record_restore_diff(restore_id, report):
-    restore = RestoreOperation.objects.select_for_update().get(pk=restore_id)
-    state = _locked_state()
-    if restore.stage != RestoreOperation.Stage.QUIESCED or state.mode != DeploymentRecoveryState.Mode.QUIESCED:
-        raise ValidationError("Restore diff can only be recorded while writers are quiesced.")
-    restore.restore_diff = report
-    restore.decision_deadline_at = timezone.now() + timedelta(
-        seconds=settings.BACKUP_DECISION_SECONDS
+def _audit_stage(restore, previous):
+    audit.record(
+        None, "backup.restore_stage_changed", target=restore,
+        meta={"before": previous, "after": restore.stage},
     )
-    restore.save(update_fields=("restore_diff", "decision_deadline_at", "updated_at"))
-    return restore
-
-
-@transaction.atomic
-def decide_restore(actor, restore_id, decision):
-    restore = RestoreOperation.objects.select_for_update().get(pk=restore_id)
-    state = _locked_state()
-    now = timezone.now()
-    if restore.stage != RestoreOperation.Stage.QUIESCED or state.mode != DeploymentRecoveryState.Mode.QUIESCED:
-        raise ValidationError("This restore is not awaiting a decision under quiescence.")
-    if not restore.decision_deadline_at or restore.decision_deadline_at <= now:
-        _abort_locked(restore, state, "The bounded decision window expired.")
-        audit.record(
-            actor,
-            "backup.restore_decision_expired",
-            target=restore,
-            meta={"destructive_effect": False},
-        )
-        return restore
-    if decision not in {RestoreOperation.Decision.PROCEED, RestoreOperation.Decision.RESET, RestoreOperation.Decision.ABORT}:
-        raise ValidationError({"decision": "Choose proceed, reset, or abort."})
-    restore.decision = decision
-    if decision == RestoreOperation.Decision.ABORT:
-        _abort_locked(restore, state, "Aborted by the operator.")
-    else:
-        restore.save(update_fields=("decision", "updated_at"))
-    audit.record(actor, "backup.restore_decided", target=restore, meta={"decision": decision})
-    return restore
-
-
-def _abort_locked(restore, state, reason):
-    restore.decision = RestoreOperation.Decision.ABORT
-    restore.stage = RestoreOperation.Stage.ABORTED
-    restore.error_detail = reason
-    restore.completed_at = timezone.now()
-    restore.save()
-    state.mode = DeploymentRecoveryState.Mode.NORMAL
-    state.active_restore = None
-    state.save(update_fields=("mode", "active_restore", "updated_at"))
-
-
-def _locked_state():
-    DeploymentRecoveryState.objects.get_or_create(pk=1)
-    return DeploymentRecoveryState.objects.select_for_update().get(pk=1)
-
-
-@transaction.atomic
-def expire_restore_decision(restore_id):
-    """The one automatic abort is before effects, under the same decision locks."""
-    restore = RestoreOperation.objects.select_for_update().get(pk=restore_id)
-    state = _locked_state()
-    if (restore.stage != RestoreOperation.Stage.QUIESCED
-            or state.mode != DeploymentRecoveryState.Mode.QUIESCED
-            or state.active_restore_id != restore.pk
-            or restore.decision != RestoreOperation.Decision.PENDING
-            or not restore.decision_deadline_at
-            or restore.decision_deadline_at > timezone.now()):
-        raise ValidationError("A decision timeout cannot abort this restore state.")
-    _abort_locked(restore, state, "The bounded decision window expired.")
-    audit.record(restore.requested_by, "backup.restore_decision_expired", target=restore,
-                 meta={"destructive_effect": False})
-    return restore

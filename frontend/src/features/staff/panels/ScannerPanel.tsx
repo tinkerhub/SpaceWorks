@@ -5,12 +5,14 @@ import { Camera } from "lucide-react";
 import { Button, Callout, Card, CardHeader, ConfirmDialog, ErrorText, Input, useToast } from "../../../components/ui";
 import QrScanner from "../../../components/ui/QrScanner";
 import { staffRequest, type StaffAuthUser } from "../../../lib/api";
+import { moduleEnabled } from "../../../lib/modules";
 import { errorText, Panel, StatusWord, type Makerspace, type Product, useStaffGet } from "./shared";
 import { qrResolveErrorText } from "../evidenceUi";
 import { invalidateInventoryViews, invalidateQrViews } from "../queryInvalidation";
 import { BoxContentsList, MoveAssetForm, RebindForm, targetTitle, type BoxContents, type Rebound, type Resolved, type ResolvedQr } from "./ScannerPanelForms";
 
 type ListResponse<T> = T[] | { results: T[] };
+type RebindProduct = Product & { active_qr_id?: number | null };
 
 function rows<T>(data?: ListResponse<T>) {
   if (!data) return [];
@@ -23,9 +25,10 @@ const HANDOUT_ACTIONS = ["checkout", "return", "direct_handout"];
 // the staff-reachable allowed_actions the backend returns: revoke (MANAGE_QR) and box
 // contents. checkout/return/direct_handout need a borrower identifier, so we point staff
 // to the Direct handout / self-checkout flows instead of faking them here.
-export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
+export function ScannerPanel({ makerspace, isSuperadmin, makerspaces, canManageQr = true }: {
   makerspace: Makerspace;
   isSuperadmin: boolean;
+  canManageQr?: boolean;
   makerspaces: Makerspace[];
 }) {
   const queryClient = useQueryClient();
@@ -48,19 +51,21 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
   const rebindMakerspaceId = resolvedQrMakerspaceId ?? makerspace.id;
   const rebindMakerspace = makerspaces.find((space) => space.id === rebindMakerspaceId) ?? (makerspace.id === rebindMakerspaceId ? makerspace : undefined);
 
-  const products = useStaffGet<ListResponse<Product>>(
+  const products = useStaffGet<ListResponse<RebindProduct>>(
     ["inventory-all", rebindMakerspaceId],
     `/admin/makerspace/${rebindMakerspaceId}/inventory?page_size=1000`,
     showRebind && Boolean(resolvedQrMakerspaceId),
   );
   const destinationProducts = useStaffGet<ListResponse<Product>>(
-    ["inventory-all", destMakerspaceId],
+    ["inventory-all", Number(destMakerspaceId)],
     `/admin/makerspace/${destMakerspaceId}/inventory?page_size=1000`,
     Boolean(destMakerspaceId),
   );
-  const currentUser = useStaffGet<StaffAuthUser>(["staff", "me"], "/auth/me");
+  const currentUser = useStaffGet<StaffAuthUser>(["staff", "me"], "/auth/me", canManageQr);
   // The server refuses to bind a QR to, or move a unit into, an archived item.
-  const productRows = useMemo(() => rows(products.data).filter((product) => !product.is_archived), [products.data]);
+  const productRows = useMemo(() => rows(products.data).filter((product) =>
+    !product.is_archived && product.tracking_mode === "quantity"
+    && (!product.active_qr_id || product.active_qr_id === resolved?.qr.id)), [products.data, resolved?.qr.id]);
   const destinationProductRows = useMemo(() => rows(destinationProducts.data).filter((product) => product.tracking_mode === "individual" && !product.is_archived), [destinationProducts.data]);
 
   const resolve = useMutation({
@@ -97,6 +102,7 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
     onSuccess: (qr) => {
       setConfirmRevoke(false);
       if (resolvedQrMakerspaceId) invalidateQrViews(queryClient, resolvedQrMakerspaceId, resolved?.qr.id);
+      queryClient.invalidateQueries({ queryKey: ["qr-batch"] });
       // Resolve only matches ACTIVE codes, so re-resolving a revoked one 404s and left the
       // stale "active" card up. The revoke response IS the updated QR: show it, and drop
       // the actions a revoked code no longer supports.
@@ -121,6 +127,7 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
     onSuccess: (data) => {
       if (resolvedQrMakerspaceId) invalidateInventoryViews(queryClient, resolvedQrMakerspaceId);
       invalidateQrViews(queryClient, data.qr.makerspace_id ?? data.qr.makerspace, data.qr.id);
+      void queryClient.invalidateQueries({ queryKey: ["qr-batch"] });
       setShowRebind(false);
       setNewName("");
       showToast("QR rebound", { tone: "success" });
@@ -146,6 +153,7 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
       if (resolvedQrMakerspaceId) invalidateInventoryViews(queryClient, resolvedQrMakerspaceId);
       if (destMakerspaceId) invalidateInventoryViews(queryClient, Number(destMakerspaceId));
       invalidateQrViews(queryClient, data.qr.makerspace_id ?? data.qr.makerspace, data.qr.id);
+      queryClient.invalidateQueries({ queryKey: ["qr-batch"] });
       setShowMove(false);
       setDestMakerspaceId("");
       setDestProductId("");
@@ -182,14 +190,17 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
   const actions = resolved?.allowed_actions ?? [];
   const message = (error: unknown) => (error instanceof Error ? error.message : undefined);
   const rebindActions = currentUser.data?.makerspaces.find((item) => item.id === resolvedQrMakerspaceId)?.actions ?? [];
-  const hasRebindPermissions = isSuperadmin || (rebindActions.includes("manage_qr") && rebindActions.includes("edit_inventory"));
+  const canOverrideQrMakerspace = isSuperadmin && rebindMakerspace?.superadmin_access_enabled !== false;
+  const hasRebindPermissions = canManageQr && (canOverrideQrMakerspace || (rebindActions.includes("manage_qr") && rebindActions.includes("edit_inventory")));
   // Rebind UI only targets PRODUCT QRs (the cross-makerspace quantity-product
   // transfer scenario). The form always submits target_type "product", so offering
   // it for an asset QR would silently convert that QR's type - disallow it here.
   const qrActive = resolved?.qr.status === "active";
   const canRebind = Boolean(resolved && target && qrActive && target.type === "product" && hasRebindPermissions);
-  const canMoveAsset = Boolean(resolved && target && qrActive && target.type === "asset" && isSuperadmin);
-  const destinationMakerspaces = makerspaces.filter((space) => space.id !== resolvedQrMakerspaceId);
+  const destinationMakerspaces = makerspaces.filter((space) => space.id !== resolvedQrMakerspaceId
+    && space.superadmin_access_enabled !== false && moduleEnabled(space.enabled_modules, "qr_management"));
+  const canMoveAsset = Boolean(target?.type === "asset" && target.status === "available" && qrActive && canManageQr && canOverrideQrMakerspace
+    && currentUser.data?.staff_context?.scope_kind === "platform" && destinationMakerspaces.length);
   const handoutActions = actions.filter((action) => HANDOUT_ACTIONS.includes(action));
 
   return (
@@ -216,16 +227,16 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
             />
             <div className="grid gap-4">
               <div className="flex flex-wrap gap-2.5">
-                {actions.includes("contents") && target.type === "box" ? (
+                {actions.includes("contents") && target.type === "box" && moduleEnabled(rebindMakerspace?.enabled_modules, "containers") ? (
                   <Button size="sm" loading={loadContents.isPending} onClick={() => loadContents.mutate(target.id)}>View contents</Button>
                 ) : null}
                 {canRebind ? <Button size="sm" aria-expanded={showRebind} onClick={() => setShowRebind((open) => !open)}>Rename & rebind</Button> : null}
                 {canMoveAsset ? <Button size="sm" aria-expanded={showMove} onClick={() => setShowMove((open) => !open)}>Move to makerspace</Button> : null}
-                {actions.includes("revoke") ? (
+                {canManageQr && actions.includes("revoke") ? (
                   <Button size="sm" variant="danger" disabled={revoke.isPending} onClick={() => setConfirmRevoke(true)}>Revoke QR…</Button>
                 ) : null}
               </div>
-              {showRebind ? (
+              {canRebind && showRebind ? (
                 <RebindForm
                   makerspaceName={rebindMakerspace?.name ?? `Makerspace #${rebindMakerspaceId}`}
                   products={productRows}
@@ -272,7 +283,7 @@ export function ScannerPanel({ makerspace, isSuperadmin, makerspaces }: {
       </div>
 
       <ConfirmDialog
-        open={confirmRevoke && Boolean(resolved)}
+        open={canManageQr && confirmRevoke && Boolean(resolved)}
         title="Revoke this QR?"
         message={resolved && target ? `QR #${resolved.qr.id} for ${targetTitle(target)} will stop working. Print a new label to replace it.` : ""}
         confirmLabel="Revoke QR"

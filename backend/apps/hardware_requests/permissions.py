@@ -8,6 +8,7 @@ from apps.makerspaces.origin_scope import staff_origin_scope_allows
 def _active_authenticated(user):
     return bool(
         getattr(user, "is_authenticated", False)
+        and user.is_active
         and user.access_status == User.AccessStatus.ACTIVE
         and not getattr(user, "must_change_password", False)
     )
@@ -42,7 +43,7 @@ class CanViewHandoverQueue(BasePermission):
         ))
 
 
-class CanViewAcceptedRequestQueue(BasePermission):
+class CanViewRequestHistory(BasePermission):
     """Reviewers may cancel accepted requests without gaining active-loan access."""
 
     def has_permission(self, request, view):
@@ -52,6 +53,11 @@ class CanViewAcceptedRequestQueue(BasePermission):
         return bool(rbac.makerspaces_for_actions(
             user, rbac.Action.ISSUE_REQUEST, rbac.Action.REJECT_REQUEST,
         ))
+
+
+class CanViewAcceptedRequestQueue(CanViewRequestHistory):
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) or CanAssignBox().has_permission(request, view)
 
 
 class CanAssignBox(BasePermission):

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
@@ -121,5 +122,20 @@ describe("RoleManager on a space without some modules", () => {
     renderWith([{ ...machineManager, member_count: 1 }, member], true);
     expect(await screen.findByText("Machine Manager")).toBeVisible();
     expect(screen.getByText("Member")).toBeVisible();
+  });
+
+  it("opens protected Member as read-only without loading editing options", async () => {
+    const user = userEvent.setup();
+    renderWith([member], true);
+
+    await user.click(await screen.findByRole("button", { name: "View Member role" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Member role" }));
+    expect(dialog.getByText(/name and capabilities are fixed/)).toBeVisible();
+    expect(dialog.queryByRole("textbox", { name: "Name" })).toBeNull();
+    expect(dialog.queryByRole("checkbox")).toBeNull();
+    expect(dialog.queryByRole("button", { name: "Save role" })).toBeNull();
+    expect(requestedPaths().some((path) => path.includes("role_id=9"))).toBe(false);
+    await user.click(dialog.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

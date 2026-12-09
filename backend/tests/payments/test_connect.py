@@ -359,7 +359,7 @@ def test_connect_checkout_uses_direct_charge_and_snapshots_fee(settings, monkeyp
     )
     monkeypatch.setattr(
         "apps.payments.services.refresh_connected_account",
-        lambda _merchant: merchant,
+        lambda _merchant, **_kwargs: merchant,
     )
     calls = []
 
@@ -543,7 +543,7 @@ def test_connect_payment_keeps_snapshot_after_provider_switch_to_raw(
     merchant.set_stripe_webhook_secret("whsec_raw")
     merchant.save()
     monkeypatch.setattr(
-        "apps.payments.services.refresh_connected_account", lambda _merchant: merchant
+        "apps.payments.services.refresh_connected_account", lambda _merchant, **_kwargs: merchant
     )
     checkout_sources = []
     expiry_sources = []
@@ -621,6 +621,8 @@ def test_connect_webhook_verifies_platform_secret_and_routes_snapshot(
                 "id": "cs_connect_webhook",
                 "payment_status": "paid",
                 "payment_intent": "pi_connect_webhook",
+                "amount_total": 400,
+                "currency": "usd",
             }
         },
     }
@@ -717,7 +719,7 @@ def test_connect_expired_webhook_confirms_checkout_session_is_closed(
     )
     monkeypatch.setattr(
         "apps.payments.services.refresh_connected_account",
-        lambda _merchant: merchant,
+        lambda _merchant, **_kwargs: merchant,
     )
     monkeypatch.setattr(
         "apps.payments.services.stripe_client.create_checkout_session",

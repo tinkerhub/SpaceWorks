@@ -197,3 +197,25 @@ def test_checkout_expiry_failure_is_best_effort(monkeypatch):
     assert row.status == Payment.Status.WAIVED
     assert row.stripe_checkout_session_expired_at is None
     assert AuditLog.objects.filter(action="payment.waived", target_id=str(row.id)).count() == 1
+
+
+def test_list_includes_reconciliation_authority_per_subject_without_hiding_charges():
+    space = make_space("payment-action-eligibility")
+    creator = make_member("payment-action-creator", space)
+    booking = payment(space, creator, Payment.SubjectType.BOOKING, 1)
+    event = payment(space, creator, Payment.SubjectType.EVENT_REGISTRATION, 2)
+    manager = custom_actor(
+        "payment-action-manager", space,
+        [rbac.Action.MANAGE_MAKERSPACE, rbac.Action.MANAGE_BOOKINGS],
+    )
+    client = authenticated_client(manager)
+
+    response = client.get(list_url(space))
+
+    assert response.status_code == 200, response.data
+    assert {row["id"]: row["can_reconcile"] for row in response.data["results"]} == {
+        booking.pk: True,
+        event.pk: False,
+    }
+    assert client.post(action_url(space, event, "waive")).status_code == 403
+    assert client.post(action_url(space, booking, "mark-offline")).status_code == 200

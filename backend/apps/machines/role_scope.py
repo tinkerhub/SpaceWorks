@@ -21,6 +21,7 @@ from .role_scope_queries import (
     scoped_q,
     scoped_related_q,
     scoped_service_requests,
+    service_request_scope_q,
 )
 from .role_scope_resolution import (
     EXEMPT,

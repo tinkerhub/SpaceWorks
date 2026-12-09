@@ -1,22 +1,24 @@
 import secrets
 
 from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.utils import timezone
 from rest_framework.exceptions import ValidationError as DRFValidationError
 from unfold.admin import ModelAdmin
 
-from apps.apiclients.admin_forms import ApiClientAdminForm, save_makerspace_settings
+from apps.apiclients.admin_forms import (
+    ADMIN_INTEGRATION_FIELDS,
+    ApiClientAdminForm,
+    save_makerspace_settings,
+)
 from apps.apiclients.models import ApiClient, ApiClientImportApproval, ApiKeyRequest
-from apps.apiclients.notifications import notify_api_key_request_resolved
-from apps.apiclients.scope_registry import LEGACY_SCOPE
-from apps.apiclients.services import sync_makerspace_origins
-from apps.audit import services as audit
-from apps.makerspaces import limits
+from apps.apiclients.request_resolution import resolve_api_key_request
+from apps.apiclients.services import client_audit_state, sync_makerspace_origins
+from apps.integrations.integration_settings_validation import integration_audit_values
+from apps.makerspaces.models import Makerspace
 from config.admin_access import SuperuserOnlyModelAdmin
-from config.admin_audit import AdminAuditMixin
-
+from config.admin_audit import AdminAuditMixin, record_admin_save
 
 
 @admin.register(ApiClient)
@@ -69,23 +71,60 @@ class ApiClientAdmin(AdminAuditMixin, SuperuserOnlyModelAdmin, ModelAdmin):
     )
 
     # Generate + reveal the secret once at creation.
+    @transaction.atomic
     def save_model(self, request, obj, form, change):
         new_secret = None
         if not change:
             obj.created_by = request.user
             new_secret = secrets.token_urlsafe(32)
             obj.set_secret(new_secret)
+        previous_makerspace_id = (
+            ApiClient.objects.values_list("makerspace_id", flat=True).get(pk=obj.pk)
+            if change else None
+        )
+        ids = {previous_makerspace_id, obj.makerspace_id} - {None}
+        spaces = {
+            space.pk: space for space in
+            Makerspace.objects.select_for_update(no_key=True).filter(pk__in=ids).order_by("pk")
+        }
+        if any(not space.superadmin_access_enabled for space in spaces.values()):
+            raise PermissionDenied
         moved_from = None
-        if change and "makerspace" in form.changed_data:
-            moved_from = ApiClient.objects.get(pk=obj.pk).makerspace
-        super().save_model(request, obj, form, change)
+        before = None
+        if change:
+            locked = ApiClient.objects.select_for_update().get(pk=obj.pk)
+            if locked.makerspace_id != previous_makerspace_id:
+                raise DjangoValidationError("The API client moved. Reload and try again.")
+            before = client_audit_state(locked)
+            changed = set(form.changed_data)
+            for field in obj._meta.concrete_fields:
+                if field.name not in changed:
+                    setattr(obj, field.attname, getattr(locked, field.attname))
+            if locked.makerspace_id != obj.makerspace_id:
+                moved_from = spaces.get(locked.makerspace_id)
+        obj.save()
+        changed_fields = self.audit_changed_fields(form)
+        scope = spaces.get(obj.makerspace_id)
+        settings_detail = {}
         # The settings fields were filled from the OLD makerspace; copying them onto the
         # new one would overwrite its mail and chat config with another space's.
-        if moved_from is None:
-            save_makerspace_settings(obj.makerspace, form)
-        sync_makerspace_origins(obj.makerspace)
+        if scope is not None and (not change or previous_makerspace_id == obj.makerspace_id):
+            fields = sorted(set(changed_fields) & ADMIN_INTEGRATION_FIELDS)
+            old_settings = integration_audit_values(scope, fields)
+            save_makerspace_settings(scope, form)
+            settings_detail = {
+                "settings_before": old_settings,
+                "settings_after": integration_audit_values(scope, fields),
+            } if fields else {}
+        sync_makerspace_origins(scope)
         if moved_from is not None:
             sync_makerspace_origins(moved_from)
+        if not change or changed_fields:
+            record_admin_save(
+                request.user, obj, created=not change, changed_fields=changed_fields,
+                makerspace=self.audit_makerspace(obj),
+                detail={"before": before, "after": client_audit_state(obj), **settings_detail},
+            )
         if new_secret:
             messages.warning(
                 request,
@@ -93,13 +132,21 @@ class ApiClientAdmin(AdminAuditMixin, SuperuserOnlyModelAdmin, ModelAdmin):
             )
 
     def delete_model(self, request, obj):
-        makerspace = obj.makerspace
-        super().delete_model(request, obj)
-        sync_makerspace_origins(makerspace)
+        self.delete_queryset(request, ApiClient.objects.filter(pk=obj.pk))
 
+    @transaction.atomic
     def delete_queryset(self, request, queryset):
-        makerspaces = list({client.makerspace for client in queryset.select_related("makerspace")})
-        super().delete_queryset(request, queryset)
+        ids = set(queryset.values_list("makerspace_id", flat=True)) - {None}
+        makerspaces = list(
+            Makerspace.objects.select_for_update(no_key=True).filter(pk__in=ids).order_by("pk")
+        )
+        if any(not makerspace.superadmin_access_enabled for makerspace in makerspaces):
+            raise PermissionDenied
+        # A concurrently moved client can no longer be deleted under our tenant locks.
+        locked = list(queryset.select_for_update(of=("self",)).order_by("pk"))
+        if any(client.makerspace_id is not None and client.makerspace_id not in ids for client in locked):
+            raise DjangoValidationError("An API client moved. Reload and try again.")
+        super().delete_queryset(request, ApiClient.objects.filter(pk__in=[client.pk for client in locked]))
         for makerspace in makerspaces:
             sync_makerspace_origins(makerspace)
 
@@ -140,26 +187,11 @@ class ApiKeyRequestAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
     def approve_and_issue(self, request, queryset):
         approved_count = 0
         skipped_count = 0
-        for api_key_request in queryset.select_related("makerspace", "requester"):
-            if api_key_request.status != ApiKeyRequest.Status.PENDING:
-                skipped_count += 1
-                continue
-
+        for api_key_request in queryset:
             try:
-                with transaction.atomic():
-                    limits.check_quota(
-                        api_key_request.makerspace,
-                        "api_clients",
-                        adding=1,
-                    )
-                    client, raw_secret = ApiClient.issue(
-                        label=api_key_request.label,
-                        makerspace=api_key_request.makerspace,
-                        allowed_origins=api_key_request.allowed_origins or [],
-                        created_by=request.user,
-                        client_type="server",
-                        scopes=[LEGACY_SCOPE],
-                    )
+                result = resolve_api_key_request(
+                    actor=request.user, candidate=api_key_request, approve=True,
+                )
             except DRFValidationError as exc:
                 self.message_user(
                     request,
@@ -177,35 +209,10 @@ class ApiKeyRequestAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
                     level=messages.ERROR,
                 )
                 continue
-            sync_makerspace_origins(api_key_request.makerspace)
-            api_key_request.status = ApiKeyRequest.Status.APPROVED
-            api_key_request.resolved_by = request.user
-            api_key_request.resolved_at = timezone.now()
-            api_key_request.save(
-                update_fields=[
-                    "status",
-                    "resolved_by",
-                    "resolved_at",
-                    "updated_at",
-                ]
-            )
-            audit.record(
-                request.user,
-                "api_key_request.approved",
-                makerspace=api_key_request.makerspace,
-                target=api_key_request,
-                meta={"api_client_id": client.pk},
-            )
-            audit.record(
-                request.user,
-                "api_client.created",
-                makerspace=client.makerspace,
-                target=client,
-                meta={
-                    "allowed_origins": client.allowed_origins,
-                    "api_key_request_id": api_key_request.pk,
-                },
-            )
+            if result is None:
+                skipped_count += 1
+                continue
+            client, raw_secret = result
             self.message_user(
                 request,
                 (
@@ -214,7 +221,6 @@ class ApiKeyRequestAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
                 ),
                 level=messages.WARNING,
             )
-            notify_api_key_request_resolved(api_key_request)
             approved_count += 1
 
         if approved_count:
@@ -233,29 +239,12 @@ class ApiKeyRequestAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
     def reject_selected(self, request, queryset):
         rejected_count = 0
         skipped_count = 0
-        for api_key_request in queryset.select_related("makerspace", "requester"):
-            if api_key_request.status != ApiKeyRequest.Status.PENDING:
+        for api_key_request in queryset:
+            if resolve_api_key_request(
+                actor=request.user, candidate=api_key_request, approve=False,
+            ) is None:
                 skipped_count += 1
                 continue
-
-            api_key_request.status = ApiKeyRequest.Status.REJECTED
-            api_key_request.resolved_by = request.user
-            api_key_request.resolved_at = timezone.now()
-            api_key_request.save(
-                update_fields=[
-                    "status",
-                    "resolved_by",
-                    "resolved_at",
-                    "updated_at",
-                ]
-            )
-            audit.record(
-                request.user,
-                "api_key_request.rejected",
-                makerspace=api_key_request.makerspace,
-                target=api_key_request,
-            )
-            notify_api_key_request_resolved(api_key_request)
             rejected_count += 1
 
         if rejected_count:

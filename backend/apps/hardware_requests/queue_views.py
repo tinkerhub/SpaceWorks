@@ -8,7 +8,7 @@ from django.conf import settings
 from apps.accounts import rbac
 from apps.hardware_requests.models import HardwareRequest
 from apps.hardware_requests.permissions import (
-    CanReviewRequest, CanViewAcceptedRequestQueue, CanViewHandoverQueue,
+    CanReviewRequest, CanViewAcceptedRequestQueue, CanViewHandoverQueue, CanViewRequestHistory,
 )
 from apps.hardware_requests.serializers import AdminRequestSerializer
 from apps.hardware_requests.view_helpers import (
@@ -100,6 +100,7 @@ class AcceptedRequestsView(generics.ListAPIView):
         require_module(makerspace_id, handover_surface_module(self.request))
         _require_any_action(
             self.request.user, makerspace_id, rbac.Action.ISSUE_REQUEST, rbac.Action.REJECT_REQUEST,
+            rbac.Action.ASSIGN_BOX,
         )
         return (
             request_queryset().select_related("closed_by")
@@ -157,7 +158,7 @@ class ActiveLoansView(generics.ListAPIView):
 
 class RequestHistoryView(generics.ListAPIView):
     # Review-only staff see rejected/cancelled decisions, never returned-loan PII.
-    permission_classes = [CanViewAcceptedRequestQueue]
+    permission_classes = [CanViewRequestHistory]
     serializer_class = AdminRequestSerializer
     filter_backends = [ScopedPiiSearchFilter]
     search_fields = REQUEST_SEARCH_FIELDS

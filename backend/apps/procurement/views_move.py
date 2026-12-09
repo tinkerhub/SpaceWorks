@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.exceptions import PermissionDenied
@@ -39,7 +40,7 @@ class ToBuyMoveBaseView(APIView):
         return item
 
     def serialize_item(self, pk):
-        item = get_object_or_404(receipt_queryset_related(ToBuyItem.objects.all()), pk=pk)
+        item = self.get_item(pk)
         return Response(ToBuyItemSerializer(item).data)
 
 
@@ -47,11 +48,18 @@ class ToBuyMoveBaseView(APIView):
 class ToBuyMoveToInventoryView(ToBuyMoveBaseView):
     @extend_schema(
         summary="Move a received hardware to-buy item into inventory",
-        description="Quantity-tracked stock only. Creating or topping up individual items, or topping up an archived item, returns 400 without changing procurement or stock. Create a zero-stock item in Inventory, verify units and generate them in QR Tools instead.",
+        description=(
+            "Without an idempotency key, post the supplied quantity and close the receipt in one step. "
+            "With a key, post a full or partial delivery up to the order quantity. Subsequent deliveries "
+            "must top up the same product with a new key. Reuse a key to retry a delivery. "
+            "The first posting sets moved_to_inventory_at. The response's inventory_outstanding_quantity "
+            "shows the remaining balance."
+        ),
         request=MoveToInventoryRequestSerializer,
         responses={200: ToBuyItemSerializer, **PROCUREMENT_ERROR_RESPONSES,
                    400: OpenApiResponse(description="Invalid move, individual-tracked create/topup, or topup of an archived item; use Inventory and QR Tools for verified unit stock.")},
     )
+    @transaction.atomic
     def post(self, request, pk, *args, **kwargs):
         item = self.get_item(pk)
         require_module(item.makerspace, "staff_admin")
@@ -64,6 +72,7 @@ class ToBuyMoveToInventoryView(ToBuyMoveBaseView):
             mode=data["mode"],
             product_id=data.get("product_id"),
             quantity=data["quantity"],
+            idempotency_key=data.get("idempotency_key"),
             box_id=data.get("box"),
             category_id=data.get("category"),
             tracking_mode=data.get("tracking_mode"),
@@ -84,6 +93,7 @@ class ToBuyMoveToPrintingView(ToBuyMoveBaseView):
         request=MoveToPrintingRequestSerializer,
         responses={200: ToBuyItemSerializer, **PROCUREMENT_ERROR_RESPONSES},
     )
+    @transaction.atomic
     def post(self, request, pk, *args, **kwargs):
         item = self.get_item(pk)
         require_module(item.makerspace, "printing")

@@ -5,7 +5,7 @@ import { Button, ConfirmDialog, ErrorText, useToast } from "../../../components/
 import { staffRequest } from "../../../lib/api";
 import { errorText } from "./shared";
 
-import { useAuthActionOwner } from "../../auth/useAuthActionOwner";
+import { useAuthActionOwner, type AuthAction } from "../../auth/useAuthActionOwner";
 import { getSessionGeneration } from "../../../lib/apiSession";
 import { admitUpload, uploadBytes, type UploadGuard } from "../../../lib/uploadProtocol";
 import { formatDateTime } from "../../../lib/format";
@@ -41,6 +41,7 @@ function OwnedProcurementReceipts({ itemId, receipts, onChanged }: Props) {
   const [removing, setRemoving] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [error, setError] = useState("");
+  const [receiptLink, setReceiptLink] = useState<{ id: number; url: string; action: AuthAction } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ToBuyReceipt | null>(null);
   const { showToast } = useToast();
 
@@ -101,7 +102,10 @@ function OwnedProcurementReceipts({ itemId, receipts, onChanged }: Props) {
     setError("");
     try {
       const { url } = await staffRequest<{ url: string }>(`/procurement/to-buy/receipts/${receiptId}/url`);
-      if (viewOwner.isCurrent(action)) window.open(url, "_blank", "noopener");
+      if (viewOwner.isCurrent(action)) {
+        setReceiptLink({ id: receiptId, url, action });
+        if (navigator.userActivation?.isActive !== false) window.open(url, "_blank", "noopener");
+      }
     } catch (err) {
       if (!viewOwner.isCurrent(action)) return;
       const message = errorText(err, "Couldn't open receipt.");
@@ -125,6 +129,10 @@ function OwnedProcurementReceipts({ itemId, receipts, onChanged }: Props) {
                 {receipt.uploaded_by_username ? <span className="text-ink-muted"> · {receipt.uploaded_by_username}</span> : null}
               </span>
               <Button size="sm" variant="quiet" onClick={() => openReceipt(receipt.id)}>View</Button>
+              {receiptLink?.id === receipt.id && viewOwner.isCurrent(receiptLink.action) ? (
+                <a className="text-label underline" href={receiptLink.url} target="_blank" rel="noopener noreferrer"
+                  onClick={(event) => { if (!viewOwner.isCurrent(receiptLink.action)) event.preventDefault(); }}>Open receipt</a>
+              ) : null}
               <Button size="sm" variant="danger-quiet" disabled={removing} onClick={() => { if (canRemove()) setDeleteTarget(receipt); }}>Delete…</Button>
             </li>
           ))}

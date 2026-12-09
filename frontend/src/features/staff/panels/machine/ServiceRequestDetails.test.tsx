@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanUploadSession, held, http, json, release, resetUploadSession } from "../../../../test/staffUploadHarness";
@@ -20,6 +21,13 @@ describe("service project details", () => {
     expect(screen.getByRole("link", { name: "Open project source" })).toHaveAttribute("rel", "noopener noreferrer");
     expect(screen.getByRole("link", { name: "Open project source" })).toHaveAttribute("target", "_blank");
     expect(net.calls).toEqual([]);
+  });
+
+  it("uses the attachment ID as the visible and accessible name for legacy unnamed files", () => {
+    mountDetails({ ...detailedJob, files: [{ ...attachment, original_filename: "" }] });
+    expandDetails();
+    expect(screen.getByText("Attachment #81")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Get link for Attachment #81" })).toBeVisible();
   });
 
   it.each([
@@ -132,4 +140,18 @@ describe("on-demand service file URLs", () => {
     expect(screen.queryByText("Private storage unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Use Get file link to retry.")).not.toBeInTheDocument();
   });
+});
+
+
+it("shows printer capability fields and keeps collection-only attachments read-only", async () => {
+  const request = {
+    ...detailedJob, description: "", source_link: "", can_access_files: false,
+    capability_payload: { project_brief: "Print a hinged enclosure", preferred_settings: { notes: "Use a brim" } },
+  };
+  mountDetails(request);
+  await userEvent.setup().click(screen.getByText("Project details & files"));
+  expect(screen.getByText("Print a hinged enclosure")).toBeVisible();
+  expect(screen.getByText("Use a brim")).toBeVisible();
+  expect(screen.getByText("fixture.stl")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /get link/i })).not.toBeInTheDocument();
 });

@@ -51,7 +51,6 @@ describe("equipment and requests in one machine workspace", () => {
 
   it.each([
     { canManage: false }, { machineServiceEnabled: false },
-    { printingEnabled: false },
   ])("direct unavailable queues expose equipment without fetching forbidden service data: %j", async (gates) => {
     const printer = "printingEnabled" in gates;
     const type = queueTypes[printer ? 1 : 0];
@@ -68,6 +67,24 @@ describe("equipment and requests in one machine workspace", () => {
     expect(screen.getByText(`Machines and stock for ${type.name}.`)).toBeVisible();
     expect(screen.queryByRole("link", { name: "Requests" })).not.toBeInTheDocument();
     if (!printer) expect(net.calls.filter((call) => /machine-service|typed-manual-usage/.test(call.path))).toEqual([]);
+  });
+
+  it("keeps printer settlement reachable when printing is disabled", async () => {
+    const net = http((call) => queueRead(call, [
+      { ...serviceJob(), id: 1, title: "Running print", status: "in_progress" },
+      { ...serviceJob(), id: 2, title: "Accepted print", status: "accepted" },
+      { ...serviceJob(), id: 3, title: "Collected next", status: "completed", can_collect: true },
+      { ...serviceJob(), id: 4, title: "Pending print", status: "pending" },
+    ]));
+    const printer = queueTypes[1];
+    mountQueuePanel(`/admin/machines/${printer.id}-${printer.slug}`, { printingEnabled: false });
+    fireEvent.click(await screen.findByRole("link", { name: "Requests" }));
+    expect(await screen.findByText("Running print")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Complete" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Fail…" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Collect" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /^(Accept|Start|Reprint)$/ })).not.toBeInTheDocument();
+    expect(net.calls.some(({ path }) => path.includes(`/machine-service/requests?machine_type_id=${printer.id}`))).toBe(true);
   });
 
   it("uses the ID for tenant and built-in types with an equal slug", async () => {

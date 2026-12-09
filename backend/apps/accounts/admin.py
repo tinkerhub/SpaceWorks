@@ -3,7 +3,6 @@ from django.contrib import admin
 from django.contrib import messages
 from django.contrib.admin.helpers import ACTION_CHECKBOX_NAME
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
-from django.db import transaction
 from django.template.response import TemplateResponse
 from unfold.admin import ModelAdmin
 from unfold.forms import AdminPasswordChangeForm, UserCreationForm
@@ -20,11 +19,7 @@ from apps.accounts.admin_user_control import (
 )
 from apps.accounts.admin_user_image_guards import UserImageDeleteAdminMixin
 from apps.accounts.models import NativeAppRegistration, User
-from apps.accounts.principal_guards import refuse_anonymous_requester_access_mutation
-from apps.admin_api.services_user_access import reset_user_password
-from apps.audit import services as audit
-from apps.makerspaces import limits
-from apps.makerspaces.models import MakerspaceMembership
+from apps.admin_api.services_user_access import change_user_access, reset_user_password
 from config.admin_access import SuperuserOnlyModelAdmin
 
 
@@ -134,7 +129,7 @@ class UserAdmin(
         reason = form.cleaned_data["reason"]
         for user in queryset:
             try:
-                refuse_anonymous_requester_access_mutation(user)
+                change_user_access(request.user, user.pk, status, reason)
             except APIException as exc:
                 self.message_user(
                     request,
@@ -142,18 +137,6 @@ class UserAdmin(
                     level=messages.ERROR,
                 )
             else:
-                user.access_status = status
-                user.restriction_reason = reason
-                user.save(update_fields=["access_status", "restriction_reason"])
-                audit.record(
-                    request.user,
-                    "user.access_restricted",
-                    target=user,
-                    meta={
-                        "status": user.access_status,
-                        "reason": user.restriction_reason,
-                    },
-                )
                 success_count += 1
 
         self.message_user(
@@ -168,21 +151,7 @@ class UserAdmin(
         success_count = 0
         for user in queryset:
             try:
-                with transaction.atomic():
-                    locked = User.objects.select_for_update().get(pk=user.pk)
-                    refuse_anonymous_requester_access_mutation(locked)
-                    if locked.access_status != User.AccessStatus.ACTIVE and locked.is_active:
-                        memberships = MakerspaceMembership.objects.select_related(
-                            "makerspace"
-                        ).filter(user=locked).order_by("makerspace_id")
-                        for membership in memberships:
-                            limits.check_quota(
-                                membership.makerspace, "staff", adding=1
-                            )
-                    locked.access_status = User.AccessStatus.ACTIVE
-                    locked.restriction_reason = ""
-                    locked.save(update_fields=["access_status", "restriction_reason"])
-                    audit.record(request.user, "user.access_restored", target=locked)
+                change_user_access(request.user, user.pk, User.AccessStatus.ACTIVE)
             except APIException as exc:
                 self.message_user(
                     request,

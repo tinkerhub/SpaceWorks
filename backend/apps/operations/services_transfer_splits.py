@@ -2,10 +2,12 @@ from rest_framework.exceptions import ValidationError
 
 from apps.inventory import availability
 from apps.inventory.models import InventoryProduct, TrackingMode
+from apps.inventory.stock_audit import stock_snapshot
 from apps.makerspaces import limits
+from apps.operations.transfer_admission import first_locked_destination
 
 
-def move_quantity_stock(source_product, destination_container, quantity):
+def move_quantity_stock(source_product, destination_container, quantity, locked_ids):
     if source_product.tracking_mode == TrackingMode.INDIVIDUAL:
         raise ValidationError(
             {"product_id": "Individual-tracked products must be moved by asset."}
@@ -15,24 +17,26 @@ def move_quantity_stock(source_product, destination_container, quantity):
             {"quantity": "Cannot transfer more than the available stock."}
         )
 
-    destination_product = _destination_product(source_product, destination_container)
+    destination_product = _destination_product(source_product, destination_container, locked_ids)
     if _can_move_source_row(source_product, destination_product, quantity):
         source_product.box = destination_container
         source_product.save(update_fields=["box", "updated_at"])
-        return source_product, False
+        return source_product, None
 
     if destination_product is None:
         destination_product = _create_destination_product(
             source_product,
             destination_container,
         )
+        locked_ids.add(destination_product.pk)
 
+    before = stock_snapshot(destination_product)
     source_product, destination_product = availability.transfer_available_quantity(
         source_product,
         destination_product,
         quantity,
     )
-    return destination_product, True
+    return destination_product, {"before": before, "after": stock_snapshot(destination_product)}
 
 
 def _can_move_source_row(source_product, destination_product, quantity):
@@ -48,8 +52,8 @@ def _can_move_source_row(source_product, destination_product, quantity):
     )
 
 
-def _destination_product(source_product, destination_container):
-    queryset = InventoryProduct.objects.select_for_update().filter(
+def _destination_product(source_product, destination_container, locked_ids):
+    queryset = InventoryProduct.objects.filter(
         makerspace=source_product.makerspace,
         box=destination_container,
         name__iexact=source_product.name,
@@ -60,7 +64,7 @@ def _destination_product(source_product, destination_container):
         queryset = queryset.filter(category_id=source_product.category_id)
     else:
         queryset = queryset.filter(category__isnull=True)
-    return queryset.exclude(pk=source_product.pk).first()
+    return first_locked_destination(queryset.exclude(pk=source_product.pk), locked_ids)
 
 
 def _create_destination_product(source_product, destination_container):

@@ -92,6 +92,7 @@ class EventRegistrationListView(APIView):
         responses={
             201: EventRegistrationAdminSerializer,
             400: OpenApiResponse(ErrorSerializer, description='Invalid registration.'),
+            404: OpenApiResponse(ErrorSerializer, description='Event or active member not found.'),
             409: EVENT_ERROR_409,
         },
     )
@@ -119,6 +120,7 @@ class EventRegistrationListView(APIView):
             custom_answers=serializer.validated_data.get('custom_answers'),
             actor=request.user,
             staff_registration=True,
+            require_member_eligibility=True,
         )
         context = scoped_payment_context(
             request.user,

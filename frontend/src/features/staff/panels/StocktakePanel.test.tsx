@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 
+import { ToastProvider } from "../../../components/ui";
 import { StocktakePanel } from "./StocktakePanel";
 import type { Makerspace } from "./shared";
 
@@ -47,13 +49,13 @@ function renderPanel(applyResult: Record<string, unknown> = {}) {
       return { count: rows.length, next: null, previous: null, results: rows };
     }
     if (path.includes("/containers")) return { results: [] };
-    if (path.endsWith("/apply-adjustments")) return applyResult;
+    if (path.endsWith("/apply-adjustments?result_version=2")) return applyResult;
     if (path === "/admin/stocktakes/3") return { ...rows[2], lines: detailLines };
     return {};
   });
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <StocktakePanel makerspace={makerspace} />
+      <ToastProvider><StocktakePanel makerspace={makerspace} /></ToastProvider>
     </QueryClientProvider>,
   );
 }
@@ -81,7 +83,7 @@ describe("StocktakePanel review buttons", () => {
     await confirmApply();
     await waitFor(() =>
       expect(staffRequest).toHaveBeenCalledWith(
-        "/admin/stocktakes/3/apply-adjustments",
+        "/admin/stocktakes/3/apply-adjustments?result_version=2",
         expect.objectContaining({ method: "POST" }),
       ),
     );
@@ -127,8 +129,23 @@ describe("StocktakePanel review hints and skipped lines", () => {
 
     expect(await screen.findByText("Stocktake #3: 1 counted line was not applied")).toBeVisible();
     expect(screen.getByText(/SCOPE-1: Only available, damaged, or lost assets/)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    fireEvent.click(within(screen.getByText(/counted line was not applied/).closest('[role="status"]') as HTMLElement)
+      .getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(screen.queryByText(/counted line was not applied/)).toBeNull());
+  });
+
+  it("reports zero adjustments when the server keeps the session approved", async () => {
+    const user = userEvent.setup();
+    renderPanel({
+      id: 3, status: "approved",
+      skipped_lines: [{ line_id: 9, product_id: 11, asset_id: null, label: "Meter", reason: "Count is stale." }],
+    });
+    await user.click(await screen.findByRole("button", { name: "Apply" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply stocktake #3?" });
+    await user.click(within(dialog).getByRole("button", { name: "Apply adjustments" }));
+    expect(await screen.findByText("No adjustments applied; 1 line was skipped")).toBeVisible();
+    expect(screen.getByText(/Meter: Count is stale/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
   });
 });
 
@@ -145,7 +162,7 @@ describe("StocktakePanel apply confirmation", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-    expect(staffRequest).not.toHaveBeenCalledWith("/admin/stocktakes/3/apply-adjustments", expect.anything());
+    expect(staffRequest).not.toHaveBeenCalledWith("/admin/stocktakes/3/apply-adjustments?result_version=2", expect.anything());
   });
 
   it("closes the dialog once the adjustments are applied", async () => {
@@ -154,6 +171,6 @@ describe("StocktakePanel apply confirmation", () => {
     await confirmApply();
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-    expect(staffRequest).toHaveBeenCalledWith("/admin/stocktakes/3/apply-adjustments", expect.objectContaining({ method: "POST" }));
+    expect(staffRequest).toHaveBeenCalledWith("/admin/stocktakes/3/apply-adjustments?result_version=2", expect.objectContaining({ method: "POST" }));
   });
 });

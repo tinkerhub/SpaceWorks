@@ -3,14 +3,16 @@ import zipfile
 
 from rest_framework.exceptions import ValidationError
 
+from apps.boxes.models import QrCode
 from apps.boxes.qr_render import render_qr_label_svg
 
 
 def build_batch_zip(batch) -> bytes:
-    """Export current same-makerspace labels; omit moved QRs and reject empty output."""
+    """Export active same-makerspace labels and reject empty output."""
     items = [
         item for item in batch.items.select_related("qr_code")
         if item.qr_code.makerspace_id == batch.makerspace_id
+        and item.qr_code.status == QrCode.Status.ACTIVE
     ]
     if not items:
         raise ValidationError("This batch has no printable QR labels available.")

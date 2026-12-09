@@ -111,6 +111,7 @@ class QrScanResultSerializer(serializers.Serializer):
 
 class QrResolveSerializer(serializers.Serializer):
     payload = serializers.CharField()
+    issue_request_id = serializers.IntegerField(min_value=1, required=False)
 
 
 class QrResolveResultSerializer(serializers.Serializer):

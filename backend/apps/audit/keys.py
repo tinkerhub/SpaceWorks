@@ -188,7 +188,7 @@ def provision_audit_mac_key(makerspace_id=None):
     return key_row, True
 
 
-def get_audit_mac_key(makerspace_id=None):
+def get_audit_mac_key(makerspace_id=None, *, using=None):
     """Fetch and unwrap a provisioned key without writes, transactions, or row locks."""
     if not audit_mac_configured():
         # Checked BEFORE the cache. A warm process that has already unwrapped a key would
@@ -201,11 +201,12 @@ def get_audit_mac_key(makerspace_id=None):
             "Audit row-MAC attestation is not configured for this deployment."
         )
     scope_id = _scope_id(makerspace_id)
-    cached = audit_mac_key_cache.get(scope_id)
+    cacheable = using is None or using == "default"
+    cached = audit_mac_key_cache.get(scope_id) if cacheable else None
     if cached is not None:
         return cached
     try:
-        key_row = AuditMacKey.objects.only("wrapped_key").get(
+        key_row = AuditMacKey.objects.using(using).only("wrapped_key").get(
             makerspace_id=makerspace_id
         )
     except AuditMacKey.DoesNotExist as exc:
@@ -214,7 +215,8 @@ def get_audit_mac_key(makerspace_id=None):
             f"No audit MAC key has been provisioned for {scope}."
         ) from exc
     key = _unwrap_key(scope_id, key_row.wrapped_key)
-    audit_mac_key_cache.set(scope_id, key)
+    if cacheable:
+        audit_mac_key_cache.set(scope_id, key)
     return key
 
 

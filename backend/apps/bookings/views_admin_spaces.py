@@ -1,5 +1,5 @@
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.pagination import PageNumberPagination
@@ -12,6 +12,8 @@ from apps.bookings.serializers_admin import (
     BookableSpaceAdminSerializer,
     BookableSpaceDeactivateSerializer,
     BookableSpaceListResponseSerializer,
+    BookableSpaceRulesListItemSerializer,
+    BookableSpaceRulesListResponseSerializer,
     BookableSpaceWriteSerializer,
     SpaceImageFinalizeRequestSerializer,
     SpaceImagePresignRequestSerializer,
@@ -44,18 +46,18 @@ class _SpacePagination(PageNumberPagination):
     max_page_size = 200
 
 
-def _visible_makerspace(actor, makerspace_id):
+def _visible_makerspace(actor, makerspace_id, action=rbac.Action.MANAGE_BOOKINGS):
     makerspace = get_object_or_404(
         rbac.scope_by_visibility_or_action(
             actor,
-            rbac.Action.MANAGE_BOOKINGS,
+            action,
             Makerspace.objects.all(),
             field='id',
         ),
         pk=makerspace_id,
     )
     require_module(makerspace, 'bookings')
-    if not rbac.can(actor, rbac.Action.MANAGE_BOOKINGS, makerspace.pk):
+    if not rbac.can(actor, action, makerspace.pk):
         raise PermissionDenied()
     return makerspace
 
@@ -82,21 +84,32 @@ class BookableSpaceListCreateView(APIView):
         tags=['Admin bookings'],
         summary='List bookable spaces in a makerspace',
         request=None,
-        responses={200: BookableSpaceListResponseSerializer, **SCOPED_ERROR_RESPONSES},
+        parameters=[OpenApiParameter("purpose", str, enum=["booking-rules"], description="List editable active booking rules with manage_makerspace authority.")],
+        responses={200: PolymorphicProxySerializer(
+            component_name="BookableSpaceListResult",
+            serializers=[BookableSpaceListResponseSerializer, BookableSpaceRulesListResponseSerializer],
+            resource_type_field_name=None,
+        ), **SCOPED_ERROR_RESPONSES},
     )
     def get(self, request, makerspace_id, *args, **kwargs):
-        makerspace = _visible_makerspace(request.user, makerspace_id)
+        rules_only = request.query_params.get("purpose") == "booking-rules"
+        action = rbac.Action.MANAGE_MAKERSPACE if rules_only else rbac.Action.MANAGE_BOOKINGS
+        makerspace = _visible_makerspace(request.user, makerspace_id, action)
         queryset = rbac.scope_by_action(
             request.user,
-            rbac.Action.MANAGE_BOOKINGS,
+            action,
             BookableSpace.objects.select_related('makerspace').filter(
                 makerspace=makerspace
             ),
             field='makerspace_id',
         ).order_by('name', 'id')
+        serializer = BookableSpaceAdminSerializer
+        if rules_only:
+            queryset = queryset.filter(is_active=True)
+            serializer = BookableSpaceRulesListItemSerializer
         paginator = _SpacePagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        return _page_response(paginator, page, BookableSpaceAdminSerializer)
+        return _page_response(paginator, page, serializer)
 
     @extend_schema(
         tags=['Admin bookings'],

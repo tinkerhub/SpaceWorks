@@ -2,7 +2,6 @@ from datetime import timedelta
 
 import pytest
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
@@ -40,16 +39,32 @@ def test_start_is_idempotent_then_supersedes_and_expiry_is_derived():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_presets_validate_and_revoke_ends_active_session():
+def test_revoke_ends_active_session_started_outside_presets():
     space = Makerspace.objects.create(name="Preset", slug="preset", presence_preset_minutes=[30, 90])
     user, membership = member(space)
-    with pytest.raises(ValidationError):
-        services.start_session(user, space, 60)
-    session = services.start_session(user, space, 30)
+    session = services.start_session(user, space, 60)
     actor = User.objects.create_user(username="root", email="root@example.test", password="password", is_superuser=True)
     membership_services.revoke_membership(actor, membership)
     session.refresh_from_db()
     assert session.end_reason == PresenceSession.EndReason.MEMBERSHIP_REVOKED
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("minutes, status", [(14, 400), (15, 201), (120, 201), (480, 201), (481, 400)])
+def test_legacy_presence_duration_uses_the_range_and_preserves_response(minutes, status):
+    space = Makerspace.objects.create(name="Range", slug="range", presence_preset_minutes=[30, 90])
+    user, _ = member(space)
+    client = APIClient()
+    client.force_authenticate(user)
+    response = client.post(
+        f"/api/v1/public/{space.slug}/presence-sessions", {"duration_minutes": minutes}, format="json",
+    )
+    assert response.status_code == status, response.data
+    if status == 201:
+        assert set(response.data) == {"started_at", "expires_at", "ended_at", "end_reason", "active"}
+        assert response.data["active"] is True
+        session = PresenceSession.objects.get(member=user)
+        assert session.expires_at - session.started_at == timedelta(minutes=minutes)
 
 
 @pytest.mark.django_db

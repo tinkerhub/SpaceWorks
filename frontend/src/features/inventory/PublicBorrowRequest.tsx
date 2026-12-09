@@ -9,6 +9,7 @@ import { useAuthActionOwner } from "../auth/useAuthActionOwner";
 import type { CapabilityOutcome } from "../requests/requestCapabilities";
 import type { CheckinMatch } from "./api";
 import { CheckinIdentityStep } from "./CheckinIdentityStep";
+import { CheckinRequestHistory } from "./CheckinRequestHistory";
 import { PublicBorrowRequestForm } from "./PublicBorrowRequestForm";
 import type { DeskIdentity } from "./PublicRequestHeader";
 
@@ -17,6 +18,7 @@ type Props = {
   items: RequestCartItem[];
   identity: DeskIdentity;
   checkedIn: boolean;
+  showCheckinHistory?: boolean;
   accountLess: boolean;
   ready: boolean;
   onClear: (admitted?: RequestCartItem[]) => void;
@@ -25,7 +27,7 @@ type Props = {
 };
 
 /** Each person gets a fresh draft without clearing the desk-owned completion. */
-export function PublicBorrowRequest({ slug, items, identity, checkedIn, accountLess, ready, onClear, onComplete, onNewDraft }: Props) {
+export function PublicBorrowRequest({ slug, items, identity, checkedIn, showCheckinHistory = true, accountLess, ready, onClear, onComplete, onNewDraft }: Props) {
   const [confirmed, setConfirmed] = useState<CheckinMatch | null>(null);
   const [visit, setVisit] = useState(0);
   const [identityKey, setIdentityKey] = useState(0);
@@ -50,6 +52,7 @@ export function PublicBorrowRequest({ slug, items, identity, checkedIn, accountL
         <div className="mb-4">
           <CheckinIdentityStep key={identityKey} makerspaceSlug={slug} confirmed={confirmed}
             onConfirm={changePerson} disabled={pending} />
+          {confirmed && showCheckinHistory ? <CheckinRequestHistory key={`${slug}-${visit}`} slug={slug} confirmed={confirmed} /> : null}
         </div>
       ) : null}
       <PublicBorrowRequestForm key={visit} owner={owner} slug={slug} items={items} identity={identity}
@@ -69,14 +72,15 @@ export function PublicBorrowRequest({ slug, items, identity, checkedIn, accountL
 export type BorrowCompletion = { response: RequestSubmitResponse; tokenOnly: boolean; persistence?: CapabilityOutcome };
 
 /** Completion stays with the Maker/auth desk, including while its draft tab is unmounted. */
-export function PublicBorrowCompletion({ completion, statusHref, onStart }: {
-  completion: BorrowCompletion; statusHref?: string; onStart: () => void;
+export function PublicBorrowCompletion({ completion, checkedIn = false, statusHref, onStart }: {
+  completion: BorrowCompletion; checkedIn?: boolean; statusHref?: string; onStart: () => void;
 }) {
   const arrive = useDelightTouch("result");
   return (
     <Callout className={cn("mt-4", arrive)} tone="success" role="status" title="Request submitted">
-      <p>{completion.tokenOnly
-        ? "Keep this private reference. Requests made without an account need their private link to check status."
+      <p>{checkedIn
+        ? "Keep this private link to check this request's status later, including after you check out."
+        : completion.tokenOnly ? "Keep this private reference. Requests made without an account need their private link to check status."
         : "It is filed under your account. Staff review it before anything is handed over. Keep this private link to check its status."}</p>
       {completion.response.public_token ? <>
         <p className="mt-2 break-all rounded-md bg-canvas px-2 py-1 font-mono text-xs text-ink">{completion.response.public_token}</p>

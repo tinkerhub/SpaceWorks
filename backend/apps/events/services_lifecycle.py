@@ -47,7 +47,7 @@ def publish(event, *, actor):
     services._validate(locked)
     if locked.ends_at < timezone.now():
         raise EventInvalidTransition("Ended events cannot be published.")
-    require_module_locked(locked.makerspace, "events")
+    require_module_locked(locked.makerspace, "events", no_key=True)
     limits.check_quota(locked.makerspace, "events", adding=1)
     locked.status = Event.Status.PUBLISHED
     locked.save(update_fields=["status", "updated_at"])
@@ -62,6 +62,7 @@ def publish(event, *, actor):
 def cancel(event, *, actor, notify=True):
     services = _boundary()
     locked = services._locked_event(event.pk)
+    require_module_locked(locked.makerspace_id, "events", no_key=True)
     # A DRAFT may be cancelled too (it was never public, so nobody is notified). Series
     # callers only ever pass published dates, so their behaviour is unchanged.
     old_status = locked.status
@@ -82,7 +83,11 @@ def cancel(event, *, actor, notify=True):
         survey.save(update_fields=["is_open", "closed_at", "updated_at"])
         services._audit(
             locked, actor, "event.feedback_survey_closed", survey,
-            {"reason": "event_cancelled"},
+            {
+                "reason": "event_cancelled",
+                "before": {"is_open": True, "closed_at": None},
+                "after": {"is_open": False, "closed_at": now.isoformat()},
+            },
         )
     for certificate in certificates:
         revoke(
@@ -140,7 +145,7 @@ def _delete_draft(event, *, actor, guard):
 
     services = _boundary()
     locked = services._locked_event(event.pk)
-    require_module_locked(locked.makerspace, "events")
+    require_module_locked(locked.makerspace, "events", no_key=True)
     if locked.status != Event.Status.DRAFT:
         raise EventInvalidTransition("Only draft events can be deleted; cancel it instead.")
     if locked.series_id is not None:

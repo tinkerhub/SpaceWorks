@@ -52,7 +52,12 @@ def membership(user, makerspace, role, assigned_role):
     )
 
 
-def test_space_manager_reset_guard_uses_effective_manage_makerspace_action():
+@pytest.mark.parametrize("access_status,is_active", [
+    (User.AccessStatus.ACTIVE, True),
+    (User.AccessStatus.SUSPENDED, True),
+    (User.AccessStatus.ACTIVE, False),
+])
+def test_space_manager_reset_guard_respects_assigned_authority(access_status, is_active):
     makerspace = make_makerspace("l2b-reset")
     actor = make_user("l2b-reset-actor")
     membership(
@@ -65,6 +70,9 @@ def test_space_manager_reset_guard_uses_effective_manage_makerspace_action():
         makerspace, "governance", {rbac.Action.MANAGE_MAKERSPACE}
     )
     custom_governance_peer = make_user("l2b-custom-governance-peer")
+    User.objects.filter(pk=custom_governance_peer.pk).update(
+        access_status=access_status, is_active=is_active,
+    )
     membership(
         custom_governance_peer,
         makerspace,
@@ -85,6 +93,9 @@ def test_space_manager_reset_guard_uses_effective_manage_makerspace_action():
     assert reset_user_password(actor, inventory_peer.pk).user == inventory_peer
 
     default_governance_peer = make_user("l2b-default-governance-peer")
+    User.objects.filter(pk=default_governance_peer.pk).update(
+        access_status=access_status, is_active=is_active,
+    )
     membership(
         default_governance_peer,
         makerspace,
@@ -208,3 +219,29 @@ def test_switcher_includes_custom_event_only_membership():
 
     assert response.status_code == 200
     assert makerspace.id in {row["id"] for row in response.data}
+
+
+def test_membership_list_reports_password_reset_eligibility_without_exposing_other_spaces():
+    local = make_makerspace("reset-local")
+    other = make_makerspace("reset-other")
+    actor = make_user("reset-manager")
+    eligible = make_user("reset-eligible")
+    shared = make_user("reset-shared")
+    manager_role = MakerspaceMembership.Role.SPACE_MANAGER
+    inventory_role = MakerspaceMembership.Role.INVENTORY_MANAGER
+    membership(actor, local, manager_role, seeded_role(local, manager_role))
+    for person in (eligible, shared):
+        membership(person, local, inventory_role, seeded_role(local, inventory_role))
+    membership(shared, other, inventory_role, seeded_role(other, inventory_role))
+    client = APIClient()
+    client.force_authenticate(actor)
+
+    response = client.get(f"/api/v1/admin/makerspaces/{local.pk}/memberships")
+
+    assert response.status_code == 200, response.data
+    by_user = {row["user"]["id"]: row for row in response.data}
+    assert by_user[eligible.pk]["can_reset_password"] is True
+    assert by_user[shared.pk]["can_reset_password"] is False
+    assert by_user[actor.pk]["can_reset_password"] is False
+    assert {row["makerspace_id"] for row in response.data} == {local.pk}
+    assert client.post(reverse("admin-user-reset-password", kwargs={"pk": shared.pk})).status_code == 403

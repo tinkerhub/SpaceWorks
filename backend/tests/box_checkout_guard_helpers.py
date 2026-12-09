@@ -15,7 +15,7 @@ from apps.inventory.models import InventoryAsset, InventoryProduct, TrackingMode
 from apps.makerspaces.models import Makerspace
 from apps.operations.services_qr_assets import generate_assets_with_qr
 from tests.atomic_publication.store import png
-from tests.inventory_lending_evidence_helpers import uploaded_images
+from tests.inventory_lending_evidence_helpers import assert_only_photo_finalized, uploaded_images
 from tests.inventory_lending_helpers import make_lab
 from tests.return_helpers import authenticated_client, make_issue_evidence, make_return_evidence
 from tests.test_box_checkout_integrity import eligible_member
@@ -146,7 +146,7 @@ def assert_refusal(lab, surface, qr, *, detail=SEPARATE_CONTENTS):
     assert response.status_code == 400, response.data
     # An exact generic payload excludes hidden names, IDs, counts and unit details.
     assert response.data == {"detail": detail, "code": "validation_error"}
-    assert snapshot() == before
+    assert_only_photo_finalized(before, snapshot(), evidence)
     assert_png_promoted(lab, evidence)
     assert not HardwareRequest.objects.filter(issue_evidence=evidence).exists()
     return response

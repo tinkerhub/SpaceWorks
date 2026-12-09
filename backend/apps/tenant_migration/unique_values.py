@@ -154,6 +154,9 @@ DEPLOYMENT_GLOBAL_UNIQUE_RULES = {
     ("hardware_requests.ReturnEvent", "field:evidence"): _policy(
         REMAP, "The one-to-one evidence reference is remapped."
     ),
+    ("machines.MachineServiceRequest", "service_req_retry_digest_once"): _policy(
+        NULL, "A source request replay key is omitted and reconstructed as NULL."
+    ),
     ("machines.Machine", "field:legacy_print_printer_id"): _policy(
         NULL, "Retired cutover provenance is omitted and reconstructed as NULL."
     ),

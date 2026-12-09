@@ -41,7 +41,7 @@ const TILES: Tile[] = [
   { key: "overdue_loans", label: "Overdue loans", actionNeeded: true, danger: true, hint: "Past their return date", tab: "accountability" },
   { key: "pending_requests", label: "Pending requests", actionNeeded: true, hint: "Waiting for a review", tab: "requests" },
   { key: "awaiting_issue", label: "Awaiting issue", actionNeeded: true, hint: "Accepted, not handed out yet", tab: "requests" },
-  { key: "open_problem_reports", label: "Problem reports", actionNeeded: true, danger: true, hint: "Open and unresolved", module: "reports", tab: "accountability" },
+  { key: "open_problem_reports", label: "Problem reports", actionNeeded: true, danger: true, hint: "Open and unresolved", tab: "accountability" },
   // Counts available == 0 server-side, a subset of Inventory's "Low stock" filter (<= 20%),
   // so the label stays "Out of stock" and the hint names the filter that shows them.
   { key: "low_stock", label: "Out of stock", actionNeeded: true, danger: true, hint: "Nothing left to lend; see Low stock in Inventory", tab: "inventory" },
@@ -78,6 +78,7 @@ export function DashboardPanel({ makerspace, canManageMakerspace, allowedTabs = 
   );
   const tiles = TILES.filter((tile) => (
     (dashboard.data?.scope_mode !== "machine" || MACHINE_TILE_KEYS.has(tile.key))
+    && (tile.key !== "open_problem_reports" || allowedTabs.includes("accountability"))
     && (tile.key !== "pending_payments" || canManageMakerspace)
     && (!tile.module || moduleEnabled(makerspace.enabled_modules, tile.module))
   ));

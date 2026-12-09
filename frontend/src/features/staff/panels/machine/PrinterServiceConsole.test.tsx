@@ -74,6 +74,49 @@ describe("PrinterServiceConsole", () => {
     expect(reportCall).toContain("machine_type=3d_printer");
   });
 
+  it("puts the submitted print settings in view before staff accept a request", async () => {
+    staffRequest.mockImplementation(async (path: string) => {
+      if (path === "/admin/makerspaces") return machineTestMakerspaces();
+      if (path.includes("machine-service/requests")) return [
+        {
+          id: 13, title: "Outdoor enclosure", status: "pending", planned_grams: "0.00",
+          capability_payload: {
+            project_brief: "Hinged lid",
+            requested_material: "PETG", requested_color: "Blue", quantity: 3, estimated_grams: "12.50",
+            preferred_settings: { notes: "Use supports", infill: "25%" },
+          },
+        },
+        {
+          id: 14, title: "Filament choice left to staff", status: "pending", planned_grams: "0.00",
+          capability_payload: { no_filament_preference: true, requested_material: "PLA", requested_color: "White" },
+        },
+      ];
+      if (path.includes("machine-service-report")) return { printer_metrics: [] };
+      return [];
+    });
+    const machineType = { id: 1, slug: "3d_printer", name: "3D Printer", icon: "", is_builtin: true, managing_action: "", makerspace: null, capability_config: { metering_unit: "weight" as const, requires_booking: false } };
+    render(
+      <QueryClientProvider client={machineConsoleTestClient()}>
+        <PrinterServiceConsole makerspaceId={1} canManage printingEnabled machineType={machineType} machines={[]} pools={[]} draft={blankServiceDraft()} setDraft={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    const specified = within((await screen.findByText("Outdoor enclosure")).closest("article")!);
+    expect(specified.getByRole("heading", { name: "Print settings" })).toBeVisible();
+    expect(specified.getByText("PETG · Blue")).toBeVisible();
+    expect(specified.getByText("3", { selector: "dd" })).toBeVisible();
+    expect(specified.getByText("12.50 g")).toBeVisible();
+    expect(specified.getByText("Filament plan pending")).toBeVisible();
+    expect(specified.getByText("Use supports")).toBeVisible();
+    expect(specified.getByText("25%")).toBeVisible();
+    expect(specified.getByText("Hinged lid")).not.toBeVisible();
+    expect(specified.getByRole("button", { name: "Accept" })).toBeEnabled();
+
+    const unspecified = within(screen.getByText("Filament choice left to staff").closest("article")!);
+    expect(unspecified.getByText("No preference")).toBeVisible();
+    expect(unspecified.getByText("No slicer settings provided.")).toBeVisible();
+  });
+
   it("uses the nested online payment instead of the manual fallback fields", async () => {
     staffRequest.mockImplementation(async (path: string) => {
       if (path === "/admin/makerspaces") return machineTestMakerspaces();
@@ -112,6 +155,7 @@ describe("PrinterServiceConsole", () => {
           planned_grams: "25.00",
           payment_status: "none",
           payment_amount: null,
+          can_record_payment: true,
           payment: { id: 53, status: "pending", amount: "25.00", currency: "inr" },
         },
         {

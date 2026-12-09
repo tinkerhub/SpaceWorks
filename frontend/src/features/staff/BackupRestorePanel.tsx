@@ -1,12 +1,12 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useInRouterContext } from "react-router-dom";
 
 import { Button, Callout, Card, CardHeader, Field, Input, SettingsRow, Switch, useToast } from "../../components/ui";
 import { BackupArchiveTable, formatDate } from "./BackupArchiveTable";
-import { BackupRestoreDecision } from "./BackupRestoreDecision";
+import { activeRestoreStage, BackupRestoreOperation, isRestoreId, restoreDecisionPath } from "./BackupRestoreOperation";
 import {
-  decideRestore,
   getBackupSettings,
-  getRestore,
   issueBackupDownload,
   listDeploymentBackups,
   listRestores,
@@ -27,6 +27,8 @@ export function BackupRestorePanel({ makerspaceId, isSuperadmin, singleTenantLoc
 }) {
   const client = useQueryClient();
   const { showToast } = useToast();
+  const canLink = useInRouterContext();
+  const [followedRestoreId, setFollowedRestoreId] = useState<string>();
   const platform = isSuperadmin && !singleTenantLocked;
   const tenantKey = ["tenant-backups", makerspaceId];
   const deploymentKey = ["deployment-backups"];
@@ -35,8 +37,8 @@ export function BackupRestorePanel({ makerspaceId, isSuperadmin, singleTenantLoc
   const deployment = useQuery({ queryKey: deploymentKey, queryFn: listDeploymentBackups, enabled: platform, refetchInterval: pollArchives });
   const settings = useQuery({ queryKey: ["backup-settings"], queryFn: getBackupSettings, enabled: platform });
   const restores = useQuery({ queryKey: ["restore-operations"], queryFn: listRestores, enabled: platform, refetchInterval: 3000 });
-  const activeRestore = restores.data?.find((row) => !["completed", "failed", "aborted", "restored_quarantined"].includes(row.stage));
-  const restoreDetail = useQuery({ queryKey: ["restore-operation", activeRestore?.id], queryFn: () => getRestore(activeRestore!.id), enabled: platform && Boolean(activeRestore), refetchInterval: 1000 });
+  const activeRestore = restores.data?.find((row) => activeRestoreStage(row.stage));
+  const restoreId = activeRestore?.id ?? followedRestoreId;
   const createTenant = useMutation({
     mutationFn: () => requestTenantBackup(makerspaceId),
     onSuccess: () => { client.invalidateQueries({ queryKey: tenantKey }); showToast("Archive requested", { tone: "success" }); },
@@ -60,18 +62,15 @@ export function BackupRestorePanel({ makerspaceId, isSuperadmin, singleTenantLoc
   const startRestore = useMutation({
     mutationFn: ({ archive, kind }: { archive: string; kind: "rollback_in_place" | "disaster" }) => requestRestore(archive, kind),
     onSuccess: (restore) => {
+      client.setQueryData(["restore-operation", restore.id], restore);
+      setFollowedRestoreId(restore.id);
       client.invalidateQueries({ queryKey: ["restore-operations"] });
       showToast(`Restore intent recorded. ${supervisorInstruction(restore.id)}`, { tone: "success" });
     },
     onError: failed("Couldn't start the restore"),
   });
-  const decision = useMutation({
-    mutationFn: ({ id, value }: { id: string; value: "proceed" | "reset" | "abort" }) => decideRestore(id, value),
-    onSuccess: () => { client.invalidateQueries({ queryKey: ["restore-operations"] }); showToast("Decision recorded", { tone: "success" }); },
-    onError: failed("Couldn't record the decision"),
-  });
   const anyError = tenant.error || deployment.error || settings.error || restores.error || createTenant.error || createDeployment.error
-    || saveSettings.error || download.error || startRestore.error || decision.error;
+    || saveSettings.error || download.error || startRestore.error;
 
   return (
     <Panel
@@ -136,13 +135,13 @@ export function BackupRestorePanel({ makerspaceId, isSuperadmin, singleTenantLoc
               {activeRestore?.stage === "requested" ? (
                 <Callout tone="warning">Restore intent recorded. {supervisorInstruction(activeRestore.id)}</Callout>
               ) : null}
-              {restoreDetail.data ? (
-                <BackupRestoreDecision
-                  operation={restoreDetail.data}
-                  pending={decision.isPending}
-                  onDecide={(value) => decision.mutateAsync({ id: restoreDetail.data!.id, value }).catch(() => undefined)}
-                />
+              {restoreId && canLink && isRestoreId(restoreId) ? (
+                <div className="grid justify-items-start gap-2">
+                  <Button asChild variant="secondary"><Link to={restoreDecisionPath(restoreId)}>Open restore decision page</Link></Button>
+                  <p className="text-caption text-ink-secondary">Open this page before the host starts the restore and keep the tab open until the decision is recorded.</p>
+                </div>
               ) : null}
+              {restoreId ? <BackupRestoreOperation key={restoreId} id={restoreId} onDecision={() => setFollowedRestoreId(restoreId)} /> : null}
             </div>
           </Card>
         ) : null}
@@ -164,7 +163,7 @@ function pollArchives(query: { state: { data?: BackupArchive[] } }) {
 }
 
 function supervisorInstruction(id: string) {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  return isRestoreId(id)
     ? `Run scripts/restore.sh ${id} on the privileged deployment host.`
     : "Ask the privileged deployment host operator to run this intent.";
 }

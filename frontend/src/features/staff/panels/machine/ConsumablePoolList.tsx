@@ -5,7 +5,7 @@ import { Button, Chip, EmptyState, ErrorBlock, Field, Input, ProgressBar, Status
 import type { PrinterPool } from "../../../../generated/api";
 import { staffRequest } from "../../../../lib/api";
 import { useNotify } from "./machineUi";
-import { poolLabel, poolQueryKey } from "./servicePools";
+import { poolLabel, refreshPoolViews } from "./servicePools";
 import { invalidatePrintingViews } from "../../queryInvalidation";
 
 type StockState = { label: string; tone: "danger" | "warning" | "success" };
@@ -26,7 +26,7 @@ export function ConsumablePoolList({ makerspaceId, pools, canManage }: { makersp
   const notify = useNotify();
   const [adjustingId, setAdjustingId] = useState<number | null>(null);
   const [quantityDelta, setQuantityDelta] = useState("");
-  const refresh = () => queryClient.invalidateQueries({ queryKey: poolQueryKey(makerspaceId) });
+  const refresh = () => refreshPoolViews(queryClient, makerspaceId);
   const adjustPool = useMutation({
     mutationFn: ({ id, quantity_delta }: { id: number; quantity_delta: string }) => staffRequest(`/admin/machine-service/consumable-pools/${id}/adjustments`, {
       method: "POST",
@@ -96,6 +96,7 @@ export function ConsumablePoolList({ makerspaceId, pools, canManage }: { makersp
                     Colour: {pool.color || "Not specified"}
                   </span>
                 </Chip>
+                {!pool.is_active ? <Chip size="sm" tone="neutral">Retired</Chip> : null}
                 {!isPublic ? <Chip size="sm" tone="warning">Hidden from requesters</Chip> : null}
               </div>
               <div className="grid gap-1.5">
@@ -122,7 +123,7 @@ export function ConsumablePoolList({ makerspaceId, pools, canManage }: { makersp
                   onCheckedChange={(checked) => visibility.mutate({ id: pool.id, isPublic: checked })}
                 />
               </div> : null}
-              {canChange ? (isAdjusting ? (
+              {canChange && pool.is_active ? (isAdjusting ? (
                 <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (validAdjustment) adjustPool.mutate({ id: pool.id, quantity_delta: quantityDelta }); }}>
                   <Field label={`Adjustment (${unit}, + or −)`} className="w-full sm:w-auto sm:min-w-48 sm:flex-1">
                     {/* + or −: no inputMode="decimal", whose phone keypad has no minus key. */}

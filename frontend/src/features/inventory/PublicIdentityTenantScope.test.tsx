@@ -91,7 +91,7 @@ describe("actual public parent identity scope", () => {
 
     await confirm("bea typed");
     expect(screen.getByLabelText("Request purpose")).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Send request" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send request" })).toBeEnabled();
     fireEvent.change(screen.getByLabelText("Request purpose"), { target: { value: "B bench testing" } });
     expect(screen.getByRole("button", { name: "Send request" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Send request" }));

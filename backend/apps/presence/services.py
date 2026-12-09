@@ -4,6 +4,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from apps.accounts.models import User
 from apps.audit import services as audit
 from apps.accounts.claim_sessions import (
     claim_context,
@@ -11,10 +12,12 @@ from apps.accounts.claim_sessions import (
     validated_claim_session,
 )
 from apps.backup.not_restored import TenantNotRestored
-from apps.makerspaces.models import MakerspaceMembership, presence_presets
+from apps.makerspaces.guards import require_member_self_service
+from apps.makerspaces.models import Makerspace, MakerspaceMembership
+from apps.makerspaces.servability import is_servable
 from apps.presence.geofence import evaluate_geofence, geofence_metadata
-from apps.presence.guard import MemberPresenceRequired
-from apps.presence.models import PresenceSession
+from apps.presence.guard import MemberPresenceRequired, has_account_standing
+from apps.presence.models import MAX_DURATION_MINUTES, MIN_DURATION_MINUTES, PresenceSession
 from apps.tenant_migration.gate_errors import (
     SourceMigrationGateClosed,
     SourceMigrationGateUnavailable,
@@ -35,29 +38,37 @@ def _active_sessions(user, makerspace, now, *, claim_id=None):
 
 
 def start_session(user, makerspace, duration_minutes, *, latitude=None, longitude=None, accuracy=None):
-    if duration_minutes not in presence_presets(makerspace):
-        raise ValidationError({"duration_minutes": "Choose an allowed session length."})
-    # ADVISORY by design (owner decision): browser-supplied coordinates are spoofable, so the geofence
-    # is recorded for staff visibility but NEVER blocks a session. Do not convert this into a hard gate.
-    geofence_result = evaluate_geofence(makerspace, latitude=latitude, longitude=longitude, accuracy=accuracy)
+    if not MIN_DURATION_MINUTES <= duration_minutes <= MAX_DURATION_MINUTES:
+        raise ValidationError({"duration_minutes": "Choose a session length between 15 and 480 minutes."})
     context = claim_context(user)
     with transaction.atomic():
+        # Member checkout takes the makerspace before the account and membership.
+        makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace.pk)
+        current_user = User.objects.select_for_update(no_key=True).filter(pk=user.pk).first()
+        if not is_servable(makerspace) or not has_account_standing(current_user, allow_restricted=True):
+            raise MemberPresenceRequired()
+        require_presence_surface(current_user, makerspace)
+        # ADVISORY by design (owner decision): browser-supplied coordinates are spoofable, so the geofence
+        # is recorded for staff visibility but NEVER blocks a session. Do not convert this into a hard gate.
+        geofence_result = evaluate_geofence(makerspace, latitude=latitude, longitude=longitude, accuracy=accuracy)
+        membership = MakerspaceMembership.objects.select_for_update().filter(
+            makerspace=makerspace, user=user, status="active"
+        ).first()
+        if membership is None:
+            raise MemberPresenceRequired()
         claim = None
         if context is not None:
             claim = validated_claim_session(
                 token_payload_for_context(context, user.pk), for_update=True
             )
             _validate_claim_scope(claim, user, makerspace)
-        membership = MakerspaceMembership.objects.select_for_update().filter(
-            makerspace=makerspace, user=user, status="active"
-        ).first()
-        if membership is None:
-            raise MemberPresenceRequired()
         now = timezone.now()
         requested_duration = timedelta(minutes=duration_minutes)
         requested_expiry = now + requested_duration
         if claim is not None:
             requested_expiry = min(requested_expiry, claim.absolute_expires_at)
+            if requested_expiry <= now:
+                raise MemberPresenceRequired()
         active = list(
             _active_sessions(
                 user,
@@ -72,19 +83,23 @@ def start_session(user, makerspace, duration_minutes, *, latitude=None, longitud
         # expiry always moves forward. A claim-created start additionally requires the
         # existing session to sit inside the claim deadline, so the authorization a claim
         # produces can never outlive the claim itself.
-        reusable = bool(
-            active
-            and active[0].expires_at - active[0].started_at == requested_duration
-            and (claim is None or active[0].expires_at <= claim.absolute_expires_at)
-        )
-        if reusable:
-            return active[0]
+        if active:
+            expected_expiry = active[0].started_at + requested_duration
+            if claim is not None:
+                expected_expiry = min(expected_expiry, claim.absolute_expires_at)
+            if active[0].expires_at == expected_expiry:
+                return active[0]
         for session in active:
             session.ended_at = now
             session.ended_by = user
             session.end_reason = PresenceSession.EndReason.SUPERSEDED
             session.save(update_fields=["ended_at", "ended_by", "end_reason"])
-            audit.record(user, "presence.superseded", makerspace=makerspace, target=session)
+            audit.record(
+                user, "presence.superseded", makerspace=makerspace, target=session,
+                meta={"before": {"ended_at": None}, "after": {
+                    "ended_at": now.isoformat(), "end_reason": session.end_reason,
+                }},
+            )
         session = PresenceSession.objects.create(
             member=user,
             makerspace=makerspace,
@@ -93,7 +108,12 @@ def start_session(user, makerspace, duration_minutes, *, latitude=None, longitud
             expires_at=requested_expiry,
             created_via_claim_session=claim,
         )
-        audit.record(user, "presence.started", makerspace=makerspace, target=session, meta=geofence_metadata(geofence_result))
+        audit.record(
+            user, "presence.started", makerspace=makerspace, target=session,
+            meta={**geofence_metadata(geofence_result), "before": None, "after": {
+                "started_at": now.isoformat(), "expires_at": requested_expiry.isoformat(),
+            }},
+        )
         return session
 
 
@@ -111,6 +131,8 @@ def current_session(user, makerspace):
 def end_session(user, makerspace):
     context = claim_context(user)
     with transaction.atomic():
+        makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace.pk)
+        User.objects.select_for_update(no_key=True).get(pk=user.pk)
         claim_id = None
         if context is not None:
             claim = validated_claim_session(
@@ -118,17 +140,42 @@ def end_session(user, makerspace):
             )
             _validate_claim_scope(claim, user, makerspace)
             claim_id = claim.pk
-        session = _active_sessions(
-            user, makerspace, timezone.now(), claim_id=claim_id
-        ).first()
-        if session is None:
-            return None
-        session.ended_at = timezone.now()
-        session.ended_by = user
-        session.end_reason = PresenceSession.EndReason.USER_ENDED
-        session.save(update_fields=["ended_at", "ended_by", "end_reason"])
-        audit.record(user, "presence.ended", makerspace=makerspace, target=session)
-        return session
+        now = timezone.now()
+        sessions = list(_active_sessions(user, makerspace, now, claim_id=claim_id))
+        for session in sessions:
+            session.ended_at = now
+            session.ended_by = user
+            session.end_reason = PresenceSession.EndReason.USER_ENDED
+            session.save(update_fields=["ended_at", "ended_by", "end_reason"])
+            audit.record(
+                user, "presence.ended", makerspace=makerspace, target=session,
+                meta={"before": {"ended_at": None}, "after": {
+                    "ended_at": now.isoformat(), "end_reason": session.end_reason,
+                }},
+            )
+        return sessions[0] if sessions else None
+
+
+def can_return_tools(user, makerspace):
+    from apps.hardware_requests.self_checkout_admission import has_outstanding_public_loan
+    from apps.presence.guard import WaiverAcceptanceRequired, require_active_member
+
+    try:
+        require_active_member(user, makerspace, allow_restricted=True)
+    except (MemberPresenceRequired, WaiverAcceptanceRequired):
+        return False
+    return has_outstanding_public_loan(makerspace, user)
+
+
+def require_presence_surface(user, makerspace):
+    # A member may need a new session to settle a loan after lending was disabled.
+    try:
+        require_member_self_service(makerspace)
+    except ValidationError:
+        from apps.hardware_requests.self_checkout_admission import has_outstanding_public_loan
+
+        if not has_outstanding_public_loan(makerspace, user):
+            raise
 
 
 def end_sessions_for_membership(actor, membership, reason="membership_revoked"):

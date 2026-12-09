@@ -33,7 +33,7 @@ import { humanize, useNotify, When } from "./machineUi";
 
 const ACCESS_LEVELS: MachineAccessLevel[] = ["operate", "manage", "full"];
 
-export function OperatorsTab({ machineId, canDelegate, retired = false }: { machineId: number; canDelegate: boolean; retired?: boolean }) {
+export function OperatorsTab({ machineId, canDelegate, canAssignFull = canDelegate, retired = false }: { machineId: number; canDelegate: boolean; canAssignFull?: boolean; retired?: boolean }) {
   const queryClient = useQueryClient();
   const notify = useNotify();
   const [userId, setUserId] = useState("");
@@ -41,6 +41,8 @@ export function OperatorsTab({ machineId, canDelegate, retired = false }: { mach
   const [removing, setRemoving] = useState<MachineOperator | null>(null);
   // The server refuses operator changes on a retired machine.
   const canChange = canDelegate && !retired;
+  const levels = canAssignFull ? ACCESS_LEVELS : ACCESS_LEVELS.slice(0, 2);
+  const canChangeRow = (operator: MachineOperator) => canChange && (operator.access_level !== "full" || canAssignFull);
   const operators = useQuery({
     queryKey: machineKeys.operators(machineId),
     queryFn: () => getMachineOperators(machineId),
@@ -99,7 +101,7 @@ export function OperatorsTab({ machineId, canDelegate, retired = false }: { mach
           </Field>
           <Field label="Access level">
             <Dropdown value={accessLevel} onChange={(event) => setAccessLevel(event.target.value as MachineAccessLevel)}>
-              {ACCESS_LEVELS.map((level) => <option key={level} value={level}>{humanize(level)}</option>)}
+              {levels.map((level) => <option key={level} value={level}>{humanize(level)}</option>)}
             </Dropdown>
           </Field>
           <Button variant="primary" type="submit" loading={add.isPending} loadingLabel="Adding…" disabled={!userId}>Add operator</Button>
@@ -128,14 +130,14 @@ export function OperatorsTab({ machineId, canDelegate, retired = false }: { mach
                   </span>
                 </TD>
                 <TD className="min-w-36">
-                  {canChange ? (
+                  {canChangeRow(operator) ? (
                     <Dropdown
                       aria-label={`Access level for ${operator.username}`}
                       value={operator.access_level}
                       disabled={changeLevel.isPending}
                       onChange={(event) => changeLevel.mutate({ user: operator.user, level: event.target.value as MachineAccessLevel })}
                     >
-                      {ACCESS_LEVELS.map((level) => <option key={level} value={level}>{humanize(level)}</option>)}
+                      {levels.map((level) => <option key={level} value={level}>{humanize(level)}</option>)}
                     </Dropdown>
                   ) : <Chip size="sm">{humanize(operator.access_level)}</Chip>}
                 </TD>
@@ -145,7 +147,7 @@ export function OperatorsTab({ machineId, canDelegate, retired = false }: { mach
                 </TD>
                 {canChange ? (
                   <TD className="text-right">
-                    <Button variant="danger-quiet" size="sm" onClick={() => setRemoving(operator)}>Remove…</Button>
+                    {canChangeRow(operator) ? <Button variant="danger-quiet" size="sm" onClick={() => setRemoving(operator)}>Remove…</Button> : null}
                   </TD>
                 ) : null}
               </TR>
@@ -154,13 +156,13 @@ export function OperatorsTab({ machineId, canDelegate, retired = false }: { mach
         </Table>
       ) : null}
       <ConfirmDialog
-        open={removing !== null}
+        open={removing !== null && canChangeRow(removing)}
         title={`Remove ${removing?.username ?? "this operator"}?`}
         message="They lose access to this machine straight away. You can add them again later."
         confirmLabel="Remove operator"
         tone="danger"
         pending={remove.isPending}
-        onConfirm={() => { if (removing) remove.mutate(removing.user); }}
+        onConfirm={() => { if (removing && canChangeRow(removing)) remove.mutate(removing.user); }}
         onCancel={() => setRemoving(null)}
       />
     </section>

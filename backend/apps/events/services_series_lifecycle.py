@@ -22,7 +22,7 @@ def publish_series(series, *, actor):
         raise EventInvalidTransition("Only draft series can be published.")
     _validate(locked)
     list(Event.objects.select_for_update().filter(series=locked).order_by("pk"))
-    require_module_locked(locked.makerspace_id, "events")
+    require_module_locked(locked.makerspace_id, "events", no_key=True)
     _materialize_locked(locked, actor=actor, now=timezone.now())
     events = list(Event.objects.filter(
         series=locked, status=Event.Status.DRAFT, ends_at__gte=timezone.now()
@@ -34,12 +34,21 @@ def publish_series(series, *, actor):
         calendar_sequence=F("calendar_sequence") + 1,
         calendar_updated_at=now,
     )
+    for event in events:
+        audit.record(
+            actor, "event.published", makerspace=locked.makerspace, target=event,
+            meta={
+                "series_id": locked.pk, "old_status": Event.Status.DRAFT, "new_status": Event.Status.PUBLISHED,
+                "before": {"calendar_sequence": event.calendar_sequence},
+                "after": {"calendar_sequence": event.calendar_sequence + 1},
+            },
+        )
     locked.status = EventSeries.Status.PUBLISHED
     locked.save(update_fields=("status", "updated_at"))
     calendar_series_changed(locked, now=now)
     audit.record(
         actor, "event.series_published", makerspace=locked.makerspace, target=locked,
-        meta={"published_count": len(events)},
+        meta={"published_count": len(events), "old_status": EventSeries.Status.DRAFT, "new_status": locked.status},
     )
     notify_series_lifecycle(locked, "series_published")
     return locked, len(events)
@@ -53,7 +62,7 @@ def cancel_series(series, *, actor):
     events = list(Event.objects.select_for_update().filter(
         series=locked, status=Event.Status.PUBLISHED, ends_at__gte=timezone.now()
     ).order_by("pk"))
-    require_module_locked(locked.makerspace_id, "events")
+    require_module_locked(locked.makerspace_id, "events", no_key=True)
     for event in events:
         services.cancel(event, actor=actor, notify=False)
     locked.status = EventSeries.Status.CANCELLED
@@ -73,7 +82,7 @@ def complete_series(series, *, actor):
     if locked.status != EventSeries.Status.PUBLISHED:
         raise EventInvalidTransition("Only a published series can be completed.")
     events = list(Event.objects.select_for_update().filter(series=locked).order_by("pk"))
-    require_module_locked(locked.makerspace_id, "events")
+    require_module_locked(locked.makerspace_id, "events", no_key=True)
     if not recurrence_exhausted(locked, now=timezone.now()):
         raise EventInvalidTransition("The recurrence is unbounded or not yet exhausted.")
     if any(event.status == Event.Status.PUBLISHED for event in events):

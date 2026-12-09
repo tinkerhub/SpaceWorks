@@ -112,6 +112,11 @@ def _discover_dict(action, mapping, prefix, meta_paths, id_paths, unresolved, pa
             id_paths.add((action, current))
         if isinstance(value, ast.Dict):
             _discover_dict(action, value, current, meta_paths, id_paths, unresolved, path, call)
+        elif isinstance(value, (ast.List, ast.Tuple, ast.ListComp)):
+            elements = [value.elt] if isinstance(value, ast.ListComp) else value.elts
+            for element in elements:
+                if isinstance(element, ast.Dict):
+                    _discover_dict(action, element, f"{current}[]", meta_paths, id_paths, unresolved, path, call)
         elif isinstance(value, ast.DictComp) and _dict_key_looks_like_id(value.key):
             id_paths.add((action, f"{current}.<keys>"))
 

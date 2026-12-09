@@ -1,12 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { Card, CardHeader, Dropdown, Field, SettingsRow, useToast } from "../../components/ui";
+import { Card, CardHeader, SettingsRow, useToast } from "../../components/ui";
 import { staffRequest } from "../../lib/api";
 import { errorText, type Makerspace } from "./panels/shared";
 import { SettingSwitch } from "./settingsControls";
 
 type Props = { makerspace: Makerspace; settings?: Makerspace; loading: boolean };
-type PrintLookupPolicy = Makerspace["public_print_status_lookup_policy"];
 
 /** One-field PATCH on the makerspace row, refreshing every query that carries it. */
 function useMakerspacePatch<T>(makerspaceId: number, field: string, success: (value: T) => string, failure: string) {
@@ -82,33 +81,10 @@ export function MakerspaceStaffNotificationSettings({ makerspace, settings, load
   );
 }
 
-export function MakerspacePrintStatusSettings({ makerspace, settings, loading }: Props) {
-  const policy = settings?.public_print_status_lookup_policy ?? makerspace.public_print_status_lookup_policy ?? "email_unverified";
-  const update = useMakerspacePatch<PrintLookupPolicy>(
-    makerspace.id,
-    "public_print_status_lookup_policy",
-    (next) => `Print status recovery set to ${statusLookupLabel(next).toLowerCase()}`,
-    "Couldn't change print status recovery",
-  );
+export function MakerspacePrintStatusSettings(_props: Props) {
   return (
     <Card as="section">
-      <CardHeader title="Public print status recovery" description="Controls whether public print requests can be recovered from an email address when the status link is lost." />
-      <SettingsRow title="Lookup policy" description="Token only means the status link is the only way back in.">
-        <Field label="Public print status lookup policy" hideLabel error={update.error?.message} className="max-w-xs">
-          <Dropdown
-            value={policy}
-            disabled={loading || update.isPending}
-            onChange={(event) => update.mutate(event.target.value as PrintLookupPolicy)}
-          >
-            <option value="token_only">Token only</option>
-            <option value="email_unverified">Email lookup</option>
-          </Dropdown>
-        </Field>
-      </SettingsRow>
+      <CardHeader title="Public print status" description="Requesters can track a public print request with its private status link." />
     </Card>
   );
-}
-
-function statusLookupLabel(policy: PrintLookupPolicy) {
-  return { token_only: "Token only", email_unverified: "Email lookup" }[policy ?? "email_unverified"];
 }

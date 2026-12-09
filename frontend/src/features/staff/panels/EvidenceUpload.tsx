@@ -31,6 +31,7 @@ type EvidenceUploadProps = {
   label?: string;
   resourceContext?: string | number | null;
   onUploaded: (evidenceId: number | null) => void;
+  onUploadingChange?: (uploading: boolean) => void;
 };
 
 export function EvidenceUpload(props: EvidenceUploadProps) {
@@ -38,16 +39,21 @@ export function EvidenceUpload(props: EvidenceUploadProps) {
   return <OwnedEvidenceUpload key={scope} {...props} scope={scope} />;
 }
 
-function OwnedEvidenceUpload({ makerspaceId, evidenceType, disabled = false, label, onUploaded, scope }: EvidenceUploadProps & { scope: string }) {
+function OwnedEvidenceUpload({ makerspaceId, evidenceType, disabled = false, label, onUploaded, onUploadingChange, scope }: EvidenceUploadProps & { scope: string }) {
   const owner = useAuthActionOwner(scope);
   const disabledRef = useRef(disabled);
   const onUploadedRef = useRef(onUploaded);
+  const onUploadingChangeRef = useRef(onUploadingChange);
   disabledRef.current = disabled;
   onUploadedRef.current = onUploaded;
+  onUploadingChangeRef.current = onUploadingChange;
   useLayoutEffect(() => {
     // A new semantic widget must clear the parent's old evidence before paint.
     // Cleanup must never clear evidence belonging to the next mounted context.
-    if (owner.isContextCurrent()) onUploadedRef.current(null);
+    if (owner.isContextCurrent()) {
+      onUploadedRef.current(null);
+      onUploadingChangeRef.current?.(false);
+    }
   }, [owner.context]);
   const inputId = useId();
   const { showToast } = useToast();
@@ -66,6 +72,7 @@ function OwnedEvidenceUpload({ makerspaceId, evidenceType, disabled = false, lab
     if (!action) return;
     const guard = admitUpload(() => owner.isCurrent(action));
     setStatus("uploading");
+    onUploadingChangeRef.current?.(true);
     setError("");
     setFileName(file.name);
     onUploadedRef.current(null); // invalidate any prior upload until this one completes
@@ -90,6 +97,7 @@ function OwnedEvidenceUpload({ makerspaceId, evidenceType, disabled = false, lab
       showToast(`Photo upload failed. ${message}`, { tone: "error" });
       onUploadedRef.current(null);
     } finally {
+      if (owner.isCurrent(action)) onUploadingChangeRef.current?.(false);
       owner.finish(action);
     }
   }
@@ -128,8 +136,9 @@ function OwnedEvidenceUpload({ makerspaceId, evidenceType, disabled = false, lab
           accept="image/jpeg,image/png,image/webp"
           disabled={disabled || status === "uploading"}
           onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) handleFile(file);
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) void handleFile(file);
           }}
           className="block min-w-0 max-w-full flex-[1_1_15rem] text-sm text-ink-muted file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-control file:border file:border-line-strong file:bg-canvas file:px-3.5 file:py-1.5 file:text-sm file:font-semibold file:text-ink hover:file:bg-subtle disabled:file:cursor-not-allowed disabled:file:text-ink-muted"
         />

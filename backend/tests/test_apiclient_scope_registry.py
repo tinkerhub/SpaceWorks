@@ -20,6 +20,7 @@ from apps.apiclients.scope_registry import (
     ScopeRegistryEntry,
     lookup,
     resolve_target,
+    scope_allows,
     validate_registry,
 )
 from apps.hardware_requests.models import HardwareRequest
@@ -77,7 +78,18 @@ def test_legacy_cutover_is_explicit_and_new_entries_default_to_excluded():
     # what proves a post-cutover route is still denied under `legacy:v1`.
     assert sum(entry.legacy_v1 for entry in SCOPE_REGISTRY.values()) == 61
     # Each new account-history route adds GET/HEAD, both excluded from legacy.
-    assert sum(not entry.legacy_v1 for entry in SCOPE_REGISTRY.values()) == 10
+    # The check-in history endpoint adds POST, also excluded.
+    # Booking, machine-service and return eligibility each add two excluded read methods.
+    assert sum(not entry.legacy_v1 for entry in SCOPE_REGISTRY.values()) == 17
+    assert lookup("checkin:history", "POST").legacy_v1 is False
+    for route in (
+        "public-booking-eligibility", "public-machine-service-request-eligibility",
+        "hardware_requests:public-tool-return-access",
+    ):
+        for method in ("GET", "HEAD"):
+            entry = lookup(route, method)
+            assert scope_allows(entry, {"public:read"})
+            assert not scope_allows(entry, {LEGACY_SCOPE})
     new_entry = ScopeRegistryEntry(frozenset({"public:read"}), TARGET_GLOBAL)
 
     assert new_entry.legacy_v1 is False

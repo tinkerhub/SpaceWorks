@@ -1,14 +1,5 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { createPortal } from "react-dom";
-import {
-  consumePendingRestore,
-  focusFirstDialogElement,
-  getSnapshot,
-  popDialog,
-  pushDialog,
-  subscribe,
-  trapDialogFocus,
-} from "./dialogFocus";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useDialogLayer } from "./dialogLayer";
 import { Input } from "./inputs";
 // Bundle the wasm binary with our own build (Vite emits it under /assets) instead
 // of letting zxing-wasm fetch it from the jsdelivr CDN - the strict app CSP only
@@ -68,13 +59,7 @@ function TypedCodeForm({ onSubmit }: { onSubmit: (code: string) => void }) {
 
 export default function QrScanner({ onScan, onClose }: QrScannerProps) {
   const titleId = useId();
-  const layerRef = useRef<HTMLDivElement | null>(null);
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  const tokenRef = useRef<symbol | null>(null);
-  const top = useSyncExternalStore(subscribe, getSnapshot);
-  const amTop = top === tokenRef.current;
-  const amTopRef = useRef(amTop);
-  amTopRef.current = amTop;
+  const { active, layerRef, panelRef, portal } = useDialogLayer<HTMLDivElement>(true, () => close());
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const intervalRef = useRef<number | null>(null);
@@ -86,6 +71,7 @@ export default function QrScanner({ onScan, onClose }: QrScannerProps) {
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const focusedErrorRef = useRef("");
 
   const stopScanner = () => {
     if (intervalRef.current !== null) {
@@ -109,45 +95,14 @@ export default function QrScanner({ onScan, onClose }: QrScannerProps) {
   useEffect(() => {
     onScanRef.current = onScan;
   }, [onScan]);
-  useEffect(() => {
-    if (error) closeButtonRef.current?.focus();
-  }, [error]);
-  useEffect(() => {
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const token = pushDialog({
-      previousFocus,
-      getPanel: () => panelRef.current,
-      getLayer: () => layerRef.current,
-    });
-    tokenRef.current = token;
-    const panel = panelRef.current;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (!amTopRef.current) return;
-      if (event.key === "Escape") close();
-      if (panel) trapDialogFocus(event, panel);
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      popDialog(token);
-      if (tokenRef.current === token) tokenRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!amTop) return;
-    consumePendingRestore(panelRef.current);
-    // Initial focus lives HERE, not in the push effect. A dialog that opens while another sits
-    // above it renders with `inert` on its layer, and `inert` is only cleared by the re-render
-    // that follows becoming topmost -- so focusing from the push effect silently fails, and
-    // consumePendingRestore no-ops because nothing was popped. This effect runs post-commit,
-    // once `inert` is gone. jsdom implements no `inert` at all, so no unit test can catch this.
-    const panel = panelRef.current;
-    if (panel && !panel.contains(document.activeElement)) focusFirstDialogElement(panel);
-  }, [amTop]);
-
+  useLayoutEffect(() => {
+    const closeButton = closeButtonRef.current;
+    if (!active || !error || focusedErrorRef.current === error || !closeButton) return;
+    // Move focus when the fallback becomes active, once per error so later dialogs
+    // can restore focus to the typed-code field.
+    closeButton.focus();
+    focusedErrorRef.current = error;
+  }, [active, error]);
   useEffect(() => {
     let cancelled = false;
 
@@ -250,9 +205,9 @@ export default function QrScanner({ onScan, onClose }: QrScannerProps) {
     onClose();
   };
 
-  return createPortal(
-    <div ref={layerRef} inert={!amTop} className="dialog-overlay fixed inset-0 z-[100] flex items-center justify-center bg-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
-      <div ref={panelRef} role="dialog" aria-modal={amTop ? "true" : undefined} aria-labelledby={titleId} tabIndex={-1} className="dialog-panel flex w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-lg border border-line bg-canvas p-5 shadow-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+  return portal(
+    <div ref={layerRef} inert={!active} className="dialog-overlay fixed inset-0 z-[100] flex items-center justify-center bg-overlay" onMouseDown={(event) => { if (active && event.target === event.currentTarget) close(); }}>
+      <div ref={panelRef} role="dialog" aria-modal={active ? "true" : undefined} aria-labelledby={titleId} tabIndex={-1} className="dialog-panel flex w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-lg border border-line bg-canvas p-5 shadow-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
         <h2 id={titleId} className="sr-only">QR scanner</h2>
         {error ? (
           <div className="grid gap-3">
@@ -284,7 +239,6 @@ export default function QrScanner({ onScan, onClose }: QrScannerProps) {
           </div>
         )}
       </div>
-    </div>,
-    document.body
+    </div>
   );
 }

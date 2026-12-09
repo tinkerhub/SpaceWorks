@@ -12,6 +12,7 @@ from apps.separability.registry import runtime_active
 
 from .datasets import DATASETS
 from .errors import ExportIntegrityError
+from .migration_admission import exclude_dropped_audit_targets
 from .types import Fidelity
 
 
@@ -62,6 +63,7 @@ class ReferenceProvenanceWriter:
         self.path = Path(root, "migration", "reference_provenance.jsonl")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._handle = self.path.open("w", encoding="utf-8")
+        self._present_audit_targets = None
 
     def close(self):
         self._handle.close()
@@ -69,6 +71,8 @@ class ReferenceProvenanceWriter:
     def prepare_rows(self, model_label, rows):
         plain_rows = [item[0] if isinstance(item, tuple) else item for item in rows]
         self._validate_discriminators(model_label, plain_rows)
+        if model_label == "audit.AuditLog":
+            self._present_audit_targets = self._audit_targets_in_scope(plain_rows)
         if model_label == "payments.Payment":
             present = self._present_payment_subjects(plain_rows)
         else:
@@ -83,7 +87,7 @@ class ReferenceProvenanceWriter:
         return None if disposition is not None else value
 
     def _project_audit(self, row, field_name, value):
-        target_disposition = self._audit_target_disposition(row.target_type)
+        target_disposition = self._audit_target_disposition(row)
         if field_name in {"target_type", "target_id"}:
             if (
                 row.target_id
@@ -99,9 +103,13 @@ class ReferenceProvenanceWriter:
     def _project_audit_meta(self, action, value):
         if not isinstance(value, dict):
             return value
-        return self._project_meta_dict(action, copy.deepcopy(value), "")
+        return self._project_meta(action, copy.deepcopy(value), "")
 
-    def _project_meta_dict(self, action, value, prefix):
+    def _project_meta(self, action, value, prefix):
+        if isinstance(value, (list, tuple)):
+            return [self._project_meta(action, item, f"{prefix}[]") for item in value]
+        if not isinstance(value, dict):
+            return value
         projected = {}
         key_rule = self._audit_meta.get((action, f"{prefix}.<keys>")) if prefix else None
         for key, child in value.items():
@@ -116,11 +124,11 @@ class ReferenceProvenanceWriter:
             if rule is not None:
                 projected[output_key] = self._project_meta_id(rule, child)
             elif isinstance(child, dict):
-                projected[output_key] = self._project_meta_dict(action, child, path)
+                projected[output_key] = self._project_meta(action, child, path)
             elif self._runtime_id_name(name):
                 projected[output_key] = self._source_namespace_value(child)
             else:
-                projected[output_key] = child
+                projected[output_key] = self._project_meta(action, child, path)
         return projected
 
     def _project_meta_id(self, rule, value):
@@ -154,9 +162,40 @@ class ReferenceProvenanceWriter:
     def _runtime_id_name(name):
         return name == "id" or name.endswith(("_id", "_ids"))
 
-    def _audit_target_disposition(self, target_type):
-        normalized = self._normalize_audit_target(target_type)
-        return self._audit_targets.get(normalized, self._unknown_audit_target)
+    def _audit_target_disposition(self, row):
+        disposition = self._audit_targets.get(
+            self._normalize_audit_target(row.target_type), self._unknown_audit_target,
+        )
+        if (
+            self._present_audit_targets is not None
+            and disposition.disposition is self._audit_disposition.REMAP
+            and (disposition.target_model_label, row.target_id) not in self._present_audit_targets
+        ):
+            return self._unknown_audit_target
+        return disposition
+
+    def _audit_targets_in_scope(self, rows):
+        # Canonical audit targets can be deleted or moved before the snapshot.
+        # Preserve their source identity as provenance instead of creating a live
+        # reference that the target deployment has no row to remap.
+        grouped = defaultdict(set)
+        for row in rows:
+            disposition = self._audit_targets.get(self._normalize_audit_target(row.target_type))
+            if row.target_id and disposition and disposition.disposition is self._audit_disposition.REMAP:
+                grouped[disposition.target_model_label].add(row.target_id)
+        present = set()
+        for label, ids in grouped.items():
+            dataset = next(
+                (item for item in DATASETS.values() if item.fidelity is Fidelity.PORTABLE and item.model == label),
+                None,
+            )
+            if dataset is None:
+                continue
+            model = apps.get_model(label)
+            query = model.objects.filter(dataset.predicate.as_q(self.makerspace_id), pk__in=ids)
+            query = exclude_dropped_audit_targets(query, label)
+            present.update((label, str(pk)) for pk in query.values_list("pk", flat=True))
+        return present
 
     def _validate_discriminators(self, model_label, rows):
         edge = (model_label, "target_type", "target_id")
@@ -197,7 +236,7 @@ class ReferenceProvenanceWriter:
     def _record_row(self, row, present_payment_subjects):
         label = row._meta.label
         if label == "audit.AuditLog" and row.target_id:
-            disposition = self._audit_target_disposition(row.target_type)
+            disposition = self._audit_target_disposition(row)
             if disposition.disposition is not self._audit_disposition.REMAP:
                 self._write(
                     row,

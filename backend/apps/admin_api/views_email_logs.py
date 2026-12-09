@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from apps.accounts import rbac
 from apps.admin_api.permissions import IsActiveStaff
 from apps.integrations.models import EmailLog
-from apps.integrations.services import EmailRetryError, retry_email_log
+from apps.integrations.services import EmailRetryError, email_retry_block_reason, retry_email_log
 from apps.makerspaces.servability import servable_queryset
 
 
@@ -17,6 +17,18 @@ class EmailLogPagination(PageNumberPagination):
 
 
 class EmailLogSerializer(serializers.ModelSerializer):
+    retryable = serializers.BooleanField(required=False, read_only=True)
+    retry_block_reason = serializers.CharField(required=False, read_only=True, allow_null=True)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        reason = email_retry_block_reason(instance)
+        data["retryable"] = reason is None
+        data["retry_block_reason"] = (
+            reason if instance.status in (EmailLog.Status.FAILED, EmailLog.Status.SENDING) else None
+        )
+        return data
+
     class Meta:
         model = EmailLog
         fields = (
@@ -31,6 +43,8 @@ class EmailLogSerializer(serializers.ModelSerializer):
             "attempts",
             "created_at",
             "sent_at",
+            "retryable",
+            "retry_block_reason",
         )
         read_only_fields = fields
 
@@ -102,7 +116,7 @@ class EmailLogRetryView(APIView):
         # (so tenant-domain admins aren't 403'd); also pins the log to that makerspace.
         log = get_object_or_404(queryset, pk=pk, makerspace_id=makerspace_id)
         try:
-            retry_email_log(request.user, log)
+            log = retry_email_log(request.user, log)
         except EmailRetryError as exc:
             return Response(
                 {"detail": str(exc)},

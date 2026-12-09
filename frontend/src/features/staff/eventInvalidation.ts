@@ -12,6 +12,7 @@ import { invalidatePaymentViews } from "./paymentsApi";
  *   picker, feedback survey, collaborators and check-in panels.
  * - `["event-series"]` holds series occurrence lists and "next date / upcoming dates"
  *   columns, which move when an occurrence is edited, published, cancelled or completed.
+ * - Public and member views can show the same event through partners or organisers.
  * - Payment views (Payments panel, the dashboard's pending-payments tile, reconciliation
  *   report): approving, promoting or registering raises a charge, and cancelling an event
  *   cancels its pending charges, so those screens change too.
@@ -29,6 +30,15 @@ export function invalidateEventViews(
     queryClient.invalidateQueries({ queryKey: eventKeys.list(makerspaceId) }),
     queryClient.invalidateQueries({ queryKey: organizedEventKeys.all }),
     queryClient.invalidateQueries({ queryKey: ["event-series"] }),
+    queryClient.invalidateQueries({ queryKey: ["public-events"] }),
+    queryClient.invalidateQueries({ queryKey: ["public-event-feedback"] }),
+    queryClient.invalidateQueries({ queryKey: ["public-organization"] }),
+    queryClient.invalidateQueries({
+      queryKey: ["member"],
+      predicate: ({ queryKey }) => eventId === undefined
+        || ["activity", "partner-events", "event-feedback", "payments"].some((view) => queryKey[2] === view)
+        || ["directory", "profile-page", "archived-payments"].some((view) => queryKey[1] === view),
+    }),
     queryClient.invalidateQueries({
       queryKey: eventId === undefined ? ["event"] : eventKeys.detail(eventId),
     }),

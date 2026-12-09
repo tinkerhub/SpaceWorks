@@ -109,7 +109,7 @@ def source_for_payment(payment) -> PaymentSource | None:
         return _razorpay_source(MakerspacePaymentSettings.for_makerspace(payment.makerspace))
     if payment.stripe_provider == payment.StripeProvider.RAW:
         merchant = MakerspacePaymentSettings.for_makerspace(payment.makerspace)
-        if not merchant.raw_credentials_configured:
+        if not merchant.raw_stripe_credentials_configured:
             return None
         try:
             return PaymentSource(

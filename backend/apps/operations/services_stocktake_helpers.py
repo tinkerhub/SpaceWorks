@@ -110,20 +110,36 @@ def _reject_duplicate_line(stocktake, product, asset, condition, container):
         raise ValidationError("Product bucket has already been counted in this stocktake.")
 
 
-def _validate_line_fresh(line):
+def _lock_stocktake_subjects(lines):
+    # Handover locks asset rows before product rows. Take each set in PK order
+    # before individual line savepoints so they cannot acquire conflicting locks.
+    assets = list(InventoryAsset.objects.select_for_update().filter(
+        pk__in={line.asset_id for line in lines if line.asset_id},
+    ).order_by("pk").values_list("product_id", flat=True))
+    list(InventoryProduct.objects.select_for_update().filter(
+        pk__in=set(assets) | {line.product_id for line in lines if line.product_id},
+    ).order_by("pk").values_list("pk", flat=True))
+
+
+def _validate_line_fresh(stocktake, line, snapshot):
     if line.condition == StocktakeLine.Condition.UNKNOWN:
-        return
-    if line.asset_id:
-        asset = InventoryAsset.objects.select_for_update().get(pk=line.asset_id)
-        current_bucket = _asset_bucket(asset.status)
-        if current_bucket is None:
-            raise StocktakeLineSkipped("Stocktake line asset is no longer stocktakeable; recount before applying.")
-        current = 1 if current_bucket == line.condition else 0
-    else:
-        product = InventoryProduct.objects.select_for_update().get(pk=line.product_id)
-        current = _product_expected(product, line.condition)
+        raise StocktakeLineSkipped("Unknown stocktake condition cannot be applied.")
+    asset = line.asset
+    product = asset.product if asset else line.product
+    if product.makerspace_id != stocktake.makerspace_id:
+        raise StocktakeLineSkipped("The item moved to another makerspace after it was counted.")
+    subject = asset or product
+    if snapshot is not None and (
+        subject.box_id != snapshot["box_id"]
+        or product.pk != snapshot["product_id"]
+        or (asset and asset.status != snapshot["asset_status"])
+    ):
+        raise StocktakeLineSkipped("Stocktake line is stale; recount before applying.")
+    # Counts from 1.0.0 only recorded the expected quantity in the selected bucket.
+    current = int(_asset_bucket(asset.status) == line.condition) if asset else _product_expected(product, line.condition)
     if current != line.expected_quantity:
         raise StocktakeLineSkipped("Stocktake line is stale; recount before applying.")
+    return product
 
 
 def _validate_product_count(product):
@@ -161,7 +177,7 @@ def _ledger_entries_for_line(actor, stocktake, line):
 
 
 def _asset_ledger_entries(actor, stocktake, line):
-    asset = InventoryAsset.objects.select_for_update().get(pk=line.asset_id)
+    asset = line.asset
     old_status = asset.status
     new_status = _asset_new_status(line)
     entries = []
@@ -170,8 +186,6 @@ def _asset_ledger_entries(actor, stocktake, line):
     if old_bucket is None or new_bucket is None:
         raise StocktakeLineSkipped("Stocktake line asset is no longer stocktakeable; recount before applying.")
     if old_bucket == new_bucket:
-        asset.status = new_status
-        asset.save(update_fields=["status", "updated_at"])
         return entries
     if old_bucket:
         entries.append(_create_ledger_entry(actor, stocktake, line, bucket=old_bucket, delta=-1, old_status=old_status, new_status=new_status))

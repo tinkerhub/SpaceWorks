@@ -115,7 +115,7 @@ export function PublicEventFeedbackPage() {
           className="grid gap-5"
           onSubmit={(event) => { event.preventDefault(); const next = validateCustomAnswers(data.survey.questions, answers); setErrors(next); if (!Object.keys(next).length) submit.mutate(); }}
         >
-          <CustomFormFields schema={data.survey.questions} answers={answers} onChange={setAnswers} errors={{ ...errors, ...customAnswerErrors(apiErrors) }} yesNoAsCheckbox />
+          <CustomFormFields schema={data.survey.questions} answers={answers} onChange={setAnswers} errors={{ ...errors, ...customAnswerErrors(apiErrors) }} />
           {data.requires_auth ? (
             <Field label="Registration email" helperText="The email you registered for this event with.">
               <Input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} />

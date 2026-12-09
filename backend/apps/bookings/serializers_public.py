@@ -97,6 +97,10 @@ class PublicSpaceAvailabilitySerializer(serializers.Serializer):
     )
 
 
+class PublicBookingEligibilitySerializer(serializers.Serializer):
+    eligible = serializers.BooleanField(read_only=True)
+
+
 class PublicBookingInputSerializer(serializers.Serializer):
     starts_at = serializers.DateTimeField(write_only=True)
     ends_at = serializers.DateTimeField(write_only=True)

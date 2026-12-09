@@ -5,9 +5,11 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from apps.audit import services as audit
 from apps.encryption.blind_index import active_generation, sync_checkin_hash, sync_event_hash, upsert_index
 from apps.encryption.models import PiiBlindIndex
 from apps.encryption.registry import fields_for_label
+from apps.makerspaces.models import Makerspace
 
 
 FILTERS = {
@@ -67,13 +69,19 @@ class Command(BaseCommand):
         verify = options["verify_only"] and generation is not None
         model = apps.get_model(options["model"])
         checkpoint, count, problems = options["resume_after_pk"], 0, 0
-        filters = {FILTERS[options["model"]]: options["makerspace"]}
+        makerspace = Makerspace.objects.filter(pk=options["makerspace"]).first()
+        if makerspace is None:
+            raise CommandError("Makerspace not found.")
+        scoped = model.objects.filter(**{FILTERS[options["model"]]: makerspace.pk})
         while True:
-            ids = list(model.objects.filter(**filters, pk__gt=checkpoint).order_by("pk").values_list("pk", flat=True)[:options["batch_size"]])
+            ids = list(scoped.filter(pk__gt=checkpoint).order_by("pk").values_list("pk", flat=True)[:options["batch_size"]])
             if not ids:
                 break
             with transaction.atomic():
-                rows = list(model.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
+                batch = scoped.filter(pk__in=ids).order_by("pk")
+                if mutate:
+                    batch = batch.select_for_update(of=("self",))
+                rows = list(batch)
                 for row in rows:
                     for field in fields_for_label(options["model"]):
                         if field.index_kind in {"bloom", "bloom_exact"}:
@@ -94,7 +102,16 @@ class Command(BaseCommand):
                             elif verify:
                                 problems += _checkin_discrepancies(row, field, generation)
                     count += 1
-                checkpoint = rows[-1].pk
+                if mutate and rows:
+                    audit.record(
+                        None, "pii.reindex_batch", makerspace=makerspace, target=makerspace,
+                        meta={
+                            "model": options["model"], "resume_after_pk": checkpoint,
+                            "checkpoint": ids[-1], "rows": len(rows),
+                            "search_generation": generation.generation,
+                        },
+                    )
+                checkpoint = ids[-1]
             self.stdout.write(f"checkpoint={checkpoint} rows={count} problems={problems}")
         self.stdout.write(f"rows={count} problems={problems}")
         if verify and problems:

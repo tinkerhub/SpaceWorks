@@ -6,6 +6,10 @@ from django.db.models import F, Q
 from apps.makerspaces.models import Makerspace, MakerspaceMembership
 
 
+MIN_DURATION_MINUTES = 15
+MAX_DURATION_MINUTES = 480
+
+
 class PresenceSession(models.Model):
     """A time-boxed declaration; expiry is derived, never rewritten by cron.
 

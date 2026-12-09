@@ -1,7 +1,7 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.hardware_requests.direct_loan_settlement import departed_units
+from apps.hardware_requests.direct_loan_settlement import departed_units, outstanding_asset_ids, supports_partial_return
 from apps.hardware_requests.self_checkout_serializers import PublicToolLoanSerializer
 from apps.hardware_requests.serializers import ReturnItemResolutionSerializer
 from apps.inventory.models import InventoryAsset, TrackingMode
@@ -41,9 +41,10 @@ class DirectLoanReturnSerializer(serializers.Serializer):
     evidence_id = serializers.IntegerField()
     notes = serializers.CharField()
     qr_payload = serializers.CharField(max_length=64, required=False, allow_blank=True)
+    allow_partial = serializers.BooleanField(required=False)
     # Optional + may be empty: a container-only direct loan carries no request
     # items, so a return resolves nothing. Loans WITH outstanding units still
-    # require full resolution, enforced in return_direct_loan.
+    # require full resolution by default, enforced in return_direct_loan.
     resolutions = ReturnItemResolutionSerializer(many=True, required=False, default=list)
 
     def validate(self, attrs):
@@ -99,10 +100,17 @@ class DirectLoanSerializer(PublicToolLoanSerializer):
     return_evidence_id = serializers.IntegerField(read_only=True, allow_null=True)
     return_notes = serializers.CharField(read_only=True, allow_blank=True)
     return_scan_required = serializers.SerializerMethodField()
+    matching_return_scan_required = serializers.SerializerMethodField()
+    partial_return_supported = serializers.BooleanField(required=False)
     source = serializers.CharField(read_only=True)
     issued_by = serializers.SerializerMethodField()
     borrower_name = serializers.SerializerMethodField()
     return_items = serializers.SerializerMethodField()
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["partial_return_supported"] = supports_partial_return(instance)
+        return data
 
     @extend_schema_field(serializers.CharField())
     def get_borrower_name(self, obj) -> str:
@@ -112,7 +120,16 @@ class DirectLoanSerializer(PublicToolLoanSerializer):
 
     @extend_schema_field(serializers.BooleanField())
     def get_return_scan_required(self, obj) -> bool:
-        return bool(obj.qr_ids) or obj.container_id is not None
+        from apps.hardware_requests.direct_loan_returns import expected_return_qr_ids
+
+        return bool(expected_return_qr_ids(obj, legacy_payload=True))
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_matching_return_scan_required(self, obj) -> bool:
+        """Scan required when sending allow_partial or Idempotency-Key."""
+        from apps.hardware_requests.direct_loan_returns import expected_return_qr_ids
+
+        return bool(expected_return_qr_ids(obj))
 
     @extend_schema_field(DirectLoanReturnItemSerializer(many=True))
     def get_return_items(self, obj) -> list[dict[str, object]]:
@@ -125,7 +142,7 @@ class DirectLoanSerializer(PublicToolLoanSerializer):
             items = list(
                 obj.request.items.select_related("product").order_by("product__name")
             )
-        asset_ids = [int(asset_id) for asset_id in (obj.asset_ids or [])]
+        asset_ids = outstanding_asset_ids(obj)
         loan_assets = list(
             InventoryAsset.objects.filter(
                 pk__in=asset_ids, makerspace_id=obj.makerspace_id

@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 
 import { StatusChip, useToast, type StatusTone } from "../../../../components/ui";
-import type { MachineStatus } from "../../machinesApi";
+import type { MachineStatus } from "../../machinesApi";
+
 import { formatDate, formatTime } from "../../../../lib/format";
 
 /* Shared presentation helpers for the machines console: status words + tones, one date
@@ -101,4 +102,13 @@ export function useNotify() {
       { tone: "error" },
     ),
   }), [showToast]);
+}
+
+export function httpUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
 }

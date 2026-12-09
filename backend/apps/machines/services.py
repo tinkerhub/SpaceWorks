@@ -44,6 +44,25 @@ def _audit(machine, actor, action, meta=None):
     )
 
 
+def write_machine_lifecycle(machine, actor, *, status, is_active=None, action="machine.status_changed", request_id=None):
+    """Persist and audit one actual change while the caller holds the machine lock."""
+    active = machine.is_active if is_active is None else is_active
+    if (machine.status, machine.is_active) == (status, active):
+        return machine
+    meta = {
+        "old": machine.status, "new": status,
+        "is_active_before": machine.is_active, "is_active_after": active,
+    }
+    if request_id is not None:
+        meta["request_id"] = request_id
+    if action == "machine.retired":
+        meta["old_status"] = machine.status
+    machine.status, machine.is_active = status, active
+    machine.save(update_fields=["status", "is_active", "updated_at"])
+    _audit(machine, actor, action, meta)
+    return machine
+
+
 @transaction.atomic
 def set_status(machine, actor, status):
     if status not in Machine.Status.values:
@@ -53,11 +72,7 @@ def set_status(machine, actor, status):
     _retired(machine)
     if status != machine.status and status != Machine.Status.RUNNING:
         _refuse_if_running_job(machine, "change its status")
-    old_status = machine.status
-    machine.status = status
-    machine.save(update_fields=["status", "updated_at"])
-    _audit(machine, actor, "machine.status_changed", {"old": old_status, "new": status})
-    return machine
+    return write_machine_lifecycle(machine, actor, status=status)
 
 
 @transaction.atomic
@@ -91,8 +106,9 @@ def update_image(machine, actor, object_key, *, size_bytes=None, guard=None):
 
 
 def _update_image(machine, actor, object_key, *, size_bytes, guard):
+    makerspace = require_module_locked(machine.makerspace_id, "machines", no_key=True)
     machine = Machine.objects.select_for_update(of=("self",)).select_related("makerspace").get(
-        pk=machine.pk
+        pk=machine.pk, makerspace=makerspace,
     )
     guard.verify(machine.makerspace_id)
     require_module(machine.makerspace_id, "machines")
@@ -107,7 +123,7 @@ def _update_image(machine, actor, object_key, *, size_bytes, guard):
         raise ValidationError({"object_key": "This image is already in use."})
     if old_key == object_key:
         return machine
-    limits.add_storage(machine.makerspace, size_bytes)
+    limits.add_storage(makerspace, size_bytes, no_key=True)
     if old_key and old_key != object_key:
         public_image_storage.release_public_image_on_commit(
             machine.makerspace, old_key, guard=guard
@@ -205,25 +221,22 @@ def retire_machine(machine, actor):
         raise PermissionDenied()
     machine = Machine.objects.select_for_update().get(pk=machine.pk)
     _refuse_if_running_job(machine, "retire it")
-    old_status = machine.status
-    machine.is_active = False
-    machine.status = Machine.Status.OFFLINE
-    machine.save(update_fields=["is_active", "status", "updated_at"])
-    _audit(machine, actor, "machine.retired", {"old_status": old_status})
-    return machine
+    return write_machine_lifecycle(
+        machine, actor, status=Machine.Status.OFFLINE, is_active=False, action="machine.retired",
+    )
 
 
 @transaction.atomic
 def unretire_machine(machine, actor):
     if not access.can_unretire_machine(actor, machine):
         raise PermissionDenied()
-    machine = Machine.objects.select_for_update().get(pk=machine.pk)
-    require_module_locked(machine.makerspace, "machines")
-    limits.check_quota(machine.makerspace, "machines", adding=1)
-    machine.is_active = True
-    machine.save(update_fields=["is_active", "updated_at"])
-    _audit(machine, actor, "machine.unretired")
-    return machine
+    makerspace = require_module_locked(machine.makerspace_id, "machines", no_key=True)
+    machine = Machine.objects.select_for_update().get(pk=machine.pk, makerspace=makerspace)
+    if not machine.is_active:
+        limits.check_quota(makerspace, "machines", adding=1, no_key=True)
+    return write_machine_lifecycle(
+        machine, actor, status=machine.status, is_active=True, action="machine.unretired",
+    )
 
 
 @transaction.atomic

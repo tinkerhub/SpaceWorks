@@ -1,10 +1,13 @@
 import pytest
 from django.test import override_settings
 
-from apps.audit.models import AuditLog
 from apps.boxes.models import QrScanEvent
 from apps.evidence.models import EvidencePhoto
+from apps.evidence.storage import staging_key
 from apps.hardware_requests.models import HardwareRequest, PublicToolLoan
+from tests.atomic_publication.store import png
+from tests.box_checkout_guard_helpers import snapshot
+from tests.inventory_lending_evidence_helpers import assert_only_photo_finalized, uploaded_images
 from tests.test_public_self_checkout import (
     checkout_payload,
     checkout_url,
@@ -108,7 +111,8 @@ def test_returning_second_qr_resolves_entire_batch_loan():
 
 
 @override_settings(API_CLIENT_AUTH_REQUIRED=False)
-def test_batch_with_active_qr_is_refused_without_partial_writes():
+def test_batch_with_active_qr_is_refused_without_partial_writes(monkeypatch, settings):
+    store = uploaded_images(monkeypatch, settings)
     makerspace = make_space("multi-active-refusal")
     user = eligible_member(makerspace, "multi-active-refusal-member")
     active_product = make_product(
@@ -124,28 +128,25 @@ def test_batch_with_active_qr_is_refused_without_partial_writes():
     active_qr = make_qr(makerspace, active_product)
     fresh_qr = make_qr(makerspace, fresh_product)
     client = member_client(user)
+    payload = checkout_payload(makerspace, user, active_qr.payload)
+    first_evidence = EvidencePhoto.objects.get(pk=payload["evidence_id"])
+    store.seed(staging_key(first_evidence.object_key), png(), "image/png")
     first = client.post(
         checkout_url(makerspace),
-        checkout_payload(makerspace, user, active_qr.payload),
+        payload,
         format="json",
     )
     assert first.status_code == 201
-    baseline = {
-        "requests": HardwareRequest.objects.count(),
-        "loans": PublicToolLoan.objects.count(),
-        "scans": QrScanEvent.objects.count(),
-        "audits": AuditLog.objects.count(),
-    }
     batch = _batch_payload(makerspace, user, [fresh_qr, active_qr])
+    evidence = EvidencePhoto.objects.get(pk=batch["evidence_id"])
+    store.seed(staging_key(evidence.object_key), png(), "image/png")
+    before = snapshot()
 
     response = client.post(checkout_url(makerspace), batch, format="json")
 
     assert response.status_code == 409
     assert response.data["detail"] == "This QR code is already checked out."
-    assert HardwareRequest.objects.count() == baseline["requests"]
-    assert PublicToolLoan.objects.count() == baseline["loans"]
-    assert QrScanEvent.objects.count() == baseline["scans"]
-    assert AuditLog.objects.count() == baseline["audits"]
+    assert_only_photo_finalized(before, snapshot(), evidence)
     assert not HardwareRequest.objects.filter(issue_evidence_id=batch["evidence_id"]).exists()
     fresh_product.refresh_from_db()
     assert fresh_product.available_quantity == 2

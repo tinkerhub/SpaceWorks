@@ -200,29 +200,31 @@ def test_export_lifecycle_audits_counts_never_rows_or_download_token(
     )
     assert [entry.action for entry in logs] == [
         "data_export.requested",
+        "data_export.started",
         "data_export.completed",
         "data_export.download_url_issued",
-        "data_export.downloaded",
+        "data_export.download_claimed",
     ]
     expected_counts = {
         "row_counts": {"inventory/products.csv": 1},
         "total_rows": 1,
     }
+    assert [entry.actor_id for entry in logs] == [actor.pk, None, actor.pk, actor.pk, None]
     for entry in logs:
-        assert entry.actor_id == actor.pk
         assert entry.makerspace_id == makerspace.pk
         assert entry.target_type == "data_export.dataexportjob"
-        assert set(entry.meta) <= {"fidelity", "row_counts", "total_rows"}
-        assert "row_counts" in entry.meta
-        assert "total_rows" in entry.meta
     assert logs[0].meta == {
         "fidelity": "REDACTED",
         "row_counts": {},
         "total_rows": 0,
     }
-    assert logs[1].meta == {"fidelity": "REDACTED", **expected_counts}
-    assert logs[2].meta == expected_counts
-    assert logs[3].meta == expected_counts
+    assert logs[1].meta == {"before": "pending", "after": "running"}
+    assert logs[2].meta["fidelity"] == "REDACTED"
+    assert logs[2].meta["storage_bytes_charged"] in {0, len(b"zip")}
+    for entry in logs[2:]:
+        assert {key: entry.meta[key] for key in expected_counts} == expected_counts
+    assert logs[4].meta["issuer_id"] == actor.pk
+    assert logs[3].meta["expires_at"] == logs[4].meta["expires_at"]
 
     persisted = json.dumps(
         list(

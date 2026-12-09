@@ -198,6 +198,41 @@ def test_signed_url_manager_only_attached_only_and_cross_tenant(monkeypatch):
     assert authenticated_client(manager(other)).get(reverse("admin-machine-service-file-url", kwargs={"pk": attached.pk})).status_code == 404
 
 
+@pytest.mark.parametrize(("kind", "original_name", "mime", "extension"), [
+    ("model", "bracket.STL", "application/octet-stream", "stl"),
+    ("model", "", "model/stl", "stl"),
+    ("stl", "", "application/octet-stream", "stl"),
+    ("attachment", "bracket.3mf", "application/octet-stream", "3mf"),
+    ("screenshot", "preview.png", "image/png", None),
+])
+def test_signed_url_names_manufacturing_files_after_job_and_file(
+    monkeypatch, kind, original_name, mime, extension,
+):
+    space = make_space("service-file-download-name")
+    row, machine = service_request(space)
+    file = ServiceRequestFile.objects.create(
+        machine=machine, service_request=row, kind=kind, object_key="machine/opaque-key",
+        original_filename=original_name, content_type=mime, owner_user_id=row.requester_id,
+        attached_at=row.created_at,
+    )
+    client = Mock()
+    client.generate_presigned_url.return_value = "https://download.test"
+    monkeypatch.setattr(service_storage, "_public_client", lambda: client)
+
+    response = authenticated_client(manager(space)).get(request_url(file, "url"))
+
+    assert response.status_code == 200
+    assert response.data == {"url": "https://download.test"}
+    operation, = client.generate_presigned_url.call_args.args
+    assert operation == "get_object"
+    params = client.generate_presigned_url.call_args.kwargs["Params"]
+    assert params["Key"] == file.object_key
+    if extension:
+        assert params["ResponseContentDisposition"] == f'attachment; filename="job-{row.pk}-file-{file.pk}.{extension}"'
+    else:
+        assert "ResponseContentDisposition" not in params
+
+
 def test_delete_staged_file_frees_storage(monkeypatch):
     space = make_space("service-file-delete")
     _, machine = service_request(space)

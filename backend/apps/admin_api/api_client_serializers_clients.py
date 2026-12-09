@@ -86,6 +86,13 @@ class ApiClientSerializer(serializers.ModelSerializer):
                 attrs.pop(field, None)
         return self.validate_client_type_scope_ceiling(attrs)
 
+    def update(self, instance, validated_data):
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        if validated_data:
+            instance.save(update_fields=[*validated_data, "updated_at"])
+        return instance
+
     def get_backend_base_url(self, _obj) -> str:
         request = self.context.get("request")
         return request.build_absolute_uri("/").rstrip("/") if request else ""

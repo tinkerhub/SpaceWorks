@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { ToastProvider } from "../../../components/ui";
 
 const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
 
@@ -19,7 +21,7 @@ const previewResult = { valid: true, summary: { create: 1, update: 0, errors: 0,
 
 function renderImport() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(<QueryClientProvider client={client}><BulkImport makerspace={space} /></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><ToastProvider><BulkImport makerspace={space} /></ToastProvider></QueryClientProvider>);
 }
 
 const applyButton = () => screen.getByRole("button", { name: "Apply import" });
@@ -65,9 +67,11 @@ describe("Bulk import applies only what was previewed", () => {
 
     fireEvent.change(screen.getByRole("textbox", { name: "Or paste a table" }), { target: { value: "name,notes\nKit,Spare\nCable,New" } });
     expect(applyButton()).toBeDisabled();
-    expect(screen.getByText("Preview the current data and mapping to enable Apply import.")).toBeInTheDocument();
+    expect(screen.getByText("Map the current pasted table before previewing.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Preview" })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Map pasted table" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Map columns" })).getByRole("button", { name: "Preview" }));
     await waitFor(() => expect(applyButton()).toBeEnabled());
 
     fireEvent.click(screen.getByRole("button", { name: "Edit mapping" }));
@@ -82,13 +86,15 @@ describe("Bulk import applies only what was previewed", () => {
     staffRequest.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
     renderImport();
     fireEvent.click(within(mapTable()).getByRole("button", { name: "Preview" }));
+    await waitFor(() => expect(staffRequest).toHaveBeenCalledWith(PREVIEW, expect.objectContaining({ method: "POST" })));
     fireEvent.change(screen.getByRole("textbox", { name: "Or paste a table" }), { target: { value: "name\nCable" } });
     await act(async () => { answer(previewResult); });
 
     // The late answer was for the old data, so Apply stays locked until a fresh preview.
     expect(staffRequest).toHaveBeenCalledTimes(1);
     expect(applyButton()).toBeDisabled();
-    expect(screen.getByText("Preview the current data and mapping to enable Apply import.")).toBeInTheDocument();
+    expect(screen.getByText("Map the current pasted table before previewing.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Preview" })).toBeDisabled();
   });
 
   it("gates Apply JSON on a preview of the current JSON", async () => {
@@ -102,4 +108,52 @@ describe("Bulk import applies only what was previewed", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "JSON rows", hidden: true }), { target: { value: '[{"name":"Other"}]' } });
     expect(apply()).toBeDisabled();
   });
+});
+
+it("blocks apply after an invalid preview and previews only the remapped pasted rows", async () => {
+  const user = userEvent.setup();
+  staffRequest.mockResolvedValueOnce({ ...previewResult, valid: false, summary: { errors: 1 } });
+  renderImport();
+  const table = screen.getByRole("textbox", { name: "Or paste a table" });
+  await user.click(table);
+  await user.paste("name\nOld Kit");
+  await user.click(screen.getByRole("button", { name: "Map pasted table" }));
+  await user.click(within(screen.getByRole("dialog", { name: "Map columns" })).getByRole("button", { name: "Preview" }));
+  await waitFor(() => expect(staffRequest).toHaveBeenCalledTimes(1));
+  expect(applyButton()).toBeDisabled();
+  await user.clear(table);
+  await user.paste("name\nNew Kit");
+  expect(screen.getByRole("button", { name: "Preview" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Map pasted table" }));
+  await user.click(within(screen.getByRole("dialog", { name: "Map columns" })).getByRole("button", { name: "Preview" }));
+  await waitFor(() => expect(applyButton()).toBeEnabled());
+  expect(JSON.parse(staffRequest.mock.lastCall?.[1].body)).toEqual({ rows: [{ name: "New Kit" }] });
+});
+
+it("clears completed file-job output when JSON runs and reports a refused apply", async () => {
+  const user = userEvent.setup();
+  const job = {
+    id: 6, mode: "preview", status: "completed", total_rows: 12, processed_rows: 12,
+    error_count: 0, warning_count: 0, created_count: 0, updated_count: 0,
+    result: { ...previewResult, summary: { total: 12, create: 12 } },
+  };
+  staffRequest.mockImplementation(async (path: string) => {
+    if (path.includes("/jobs")) return job;
+    if (path === APPLY) return { ...previewResult, applied: false, valid: false };
+    return previewResult;
+  });
+  renderImport();
+  await user.upload(screen.getByLabelText("Upload CSV or XLSX"), new File(["name\nKit"], "kit.csv", { type: "text/csv" }));
+  await user.click(within(await screen.findByRole("dialog", { name: "Map columns" })).getByRole("button", { name: "Preview" }));
+  await waitFor(() => expect(applyButton()).toBeEnabled());
+  expect(screen.getByText("Completed · 12 of 12 rows")).toBeVisible();
+  await user.click(screen.getByText("Advanced JSON"));
+  await user.click(screen.getByRole("button", { name: "Preview JSON" }));
+  const applyJson = screen.getByRole("button", { name: "Apply JSON" });
+  await waitFor(() => expect(applyJson).toBeEnabled());
+  expect(screen.queryByText("Completed · 12 of 12 rows")).toBeNull();
+  await user.click(applyJson);
+  await waitFor(() => expect(applyJson).toBeDisabled());
+  expect(await screen.findByText("No inventory items imported")).toBeVisible();
+  expect(staffRequest).toHaveBeenCalledWith(APPLY, expect.objectContaining({ method: "POST" }));
 });

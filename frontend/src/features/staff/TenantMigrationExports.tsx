@@ -5,20 +5,17 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { Button, Card, CardHeader, Dropdown, EmptyState, Field, Input, Skeleton, useToast } from "../../components/ui";
 import { TenantMigrationExportCard } from "./TenantMigrationExportCard";
 import {
-  archiveSource,
   createMigrationExport,
   getMigrationExport,
   issueMigrationDownload,
   listDisclosureApprovals,
   listMigrationExports,
   quiesceSource,
-  recoverSource,
   tenantMigrationKeys,
   type MigrationExportJob,
   type Pairing,
-  type ReceiptEnvelope,
 } from "./tenantMigrationApi";
-import { ErrorText, migrationError, openDownload, ReceiptOutput } from "./tenantMigrationUi";
+import { ErrorText, migrationError, openDownload } from "./tenantMigrationUi";
 import { TenantMigrationConfirm, type MigrationConfirm } from "./TenantMigrationConfirm";
 
 export function TenantMigrationExports({
@@ -36,7 +33,6 @@ export function TenantMigrationExports({
   const { showToast } = useToast();
   const [approvalId, setApprovalId] = useState("");
   const [recipient, setRecipient] = useState("");
-  const [abortReceipts, setAbortReceipts] = useState<Record<string, string>>({});
   const [confirm, setConfirm] = useState<MigrationConfirm | null>(null);
   const failed = (field?: string) => (error: Error) => showToast(migrationError(error, field), { tone: "error" });
   const approvals = useQuery({
@@ -85,30 +81,10 @@ export function TenantMigrationExports({
     },
     onError: failed(),
   });
-  const archive = useMutation({
-    mutationFn: (pairingId: string) => archiveSource(makerspaceId, pairingId),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ["staff", "makerspaces"] });
-      showToast(`${tenantName} is archived`, { tone: "success" });
-    },
-    onError: failed("receipt"),
-  });
-  const recover = useMutation({
-    mutationFn: ({ pairingId, receipt }: { pairingId: string; receipt: ReceiptEnvelope }) =>
-      recoverSource(makerspaceId, pairingId, { receipt }),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ["staff", "makerspaces"] });
-      showToast(`${tenantName} is recovered`, { tone: "success" });
-    },
-    onError: failed("receipt"),
-  });
-
   const runConfirmed = () => {
     if (!confirm) return;
     const done = { onSettled: () => setConfirm(null) };
     if (confirm.kind === "quiesce") quiesce.mutate(confirm.jobId, done);
-    if (confirm.kind === "archive") archive.mutate(confirm.pairingId, done);
-    if (confirm.kind === "recover") recover.mutate({ pairingId: confirm.pairingId, receipt: confirm.receipt }, done);
   };
   const jobs = exportsQuery.data ?? [];
 
@@ -153,34 +129,29 @@ export function TenantMigrationExports({
         ) : null}
         {jobs.map((listedJob, index) => {
           const job = exportDetails[index]?.data ?? listedJob;
-          const pairing = pairings.find((item) => item.archive_digest === job.archive_digest);
+          const pairing = pairings.find((item) => item.archive_digest === job.archive_digest && item.source_tenant_id === String(makerspaceId));
           return (
             <TenantMigrationExportCard
               key={job.id}
+              makerspaceId={makerspaceId}
               job={job}
               detailError={exportDetails[index]?.error}
               pairing={pairing}
               tenantName={tenantName}
               quiesced={quiesce.isSuccess && quiesce.variables === job.id}
-              abortReceiptText={pairing ? abortReceipts[pairing.id] ?? "" : ""}
-              onAbortReceiptChange={(pairingId, value) => setAbortReceipts((current) => ({ ...current, [pairingId]: value }))}
               downloadPending={download.isPending}
               quiescePending={quiesce.isPending}
-              archivePending={archive.isPending}
-              recoverPending={recover.isPending}
               onDownload={() => download.mutate(job.id)}
               onConfirm={setConfirm}
             />
           );
         })}
       </div>
-      <ErrorText error={download.error ?? quiesce.error ?? archive.error ?? recover.error} field="receipt" />
-      <ReceiptOutput label="Source cutover receipt — transfer to target" receipt={archive.data?.receipt} />
-      {recover.data ? <p className="mt-3 text-body-ui text-success-fg" role="status">{recover.data.message}</p> : null}
+      <ErrorText error={download.error ?? quiesce.error} />
       <TenantMigrationConfirm
         confirm={confirm}
         tenantName={tenantName}
-        pending={quiesce.isPending || archive.isPending || recover.isPending}
+        pending={quiesce.isPending}
         onConfirm={runConfirmed}
         onCancel={() => setConfirm(null)}
       />

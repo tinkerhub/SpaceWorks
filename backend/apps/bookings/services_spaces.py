@@ -10,6 +10,7 @@ from apps.bookings.exceptions import (
     BookingInvalidTransition,
 )
 from apps.bookings.models import BookableSpace, Booking
+from apps.bookings.services_bookings import _locked_space
 from apps.forms_schema.validation import validate_form_schema
 from apps.makerspaces.models import Makerspace
 
@@ -92,11 +93,7 @@ def create_space(
 
 @transaction.atomic
 def update_space(space, *, actor, audit_service, **changes):
-    locked = (
-        BookableSpace.objects.select_for_update()
-        .select_related('makerspace')
-        .get(pk=space.pk)
-    )
+    locked = _locked_space(space.pk)
     if not locked.is_active:
         raise BookingInvalidTransition('Inactive spaces cannot be updated.')
     unknown = set(changes) - SPACE_FIELDS
@@ -152,11 +149,7 @@ def _close_future_bookings(space, actor):
 
 @transaction.atomic
 def deactivate_space(space, *, actor, audit_service, close_future_bookings=False):
-    locked = (
-        BookableSpace.objects.select_for_update()
-        .select_related('makerspace')
-        .get(pk=space.pk)
-    )
+    locked = _locked_space(space.pk)
     if not locked.is_active:
         raise BookingInvalidTransition('Space is already inactive.')
     rejected, cancelled = (
@@ -186,11 +179,7 @@ def deactivate_space(space, *, actor, audit_service, close_future_bookings=False
 @transaction.atomic
 def reactivate_space(space, *, actor, audit_service):
     """Bring a deactivated space back. Bookings closed at deactivation stay closed."""
-    locked = (
-        BookableSpace.objects.select_for_update()
-        .select_related('makerspace')
-        .get(pk=space.pk)
-    )
+    locked = _locked_space(space.pk)
     if locked.is_active:
         raise BookingInvalidTransition('Space is already active.')
     locked.is_active = True

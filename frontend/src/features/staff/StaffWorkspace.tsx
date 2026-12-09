@@ -23,7 +23,7 @@ export function StaffWorkspace({
   activeMakerspace,
   actions,
   isMachineOnly,
-  canSeeMachines = true,
+  canSeeMachines,
   canConfigureMachineTypes,
   guestOnly,
   isSuperadmin,
@@ -39,7 +39,7 @@ export function StaffWorkspace({
   activeMakerspace?: Makerspace;
   actions: readonly string[];
   isMachineOnly: boolean;
-  /** Auth payload `can_see_machines`; omitted means no narrowing. */
+  /** Auth payload `can_see_machines`; omitted uses legacy machine grants. */
   canSeeMachines?: boolean;
   canConfigureMachineTypes: boolean;
   guestOnly: boolean;
@@ -61,6 +61,7 @@ export function StaffWorkspace({
     canEditInventory,
     canIssueDirectLoan,
     canIssueRequest,
+    canAssignBox,
     canReturnRequest,
     canViewEvidence,
     canReviewRequests,
@@ -87,7 +88,7 @@ export function StaffWorkspace({
       ? [activeMakerspace]
       : makerspaces;
   const platformAvailable = !guestOnly && canManagePlatform(user, singleTenantLocked);
-  const scopedTabs = filterTabsByEnabledModules(allowedTabs, activeMakerspace).filter((tab) => tab !== "platform");
+  const scopedTabs = filterTabsByEnabledModules(allowedTabs, activeMakerspace, canEditInventory, canReturnRequest).filter((tab) => tab !== "platform");
   const moduleAllowedTabs = platformAvailable ? [...scopedTabs, "platform"] : scopedTabs;
   const routeTab = tabFromStaffPath(location.pathname, guestOnly);
   const routeTabDenied =
@@ -214,6 +215,7 @@ export function StaffWorkspace({
           canEditInventory={canEditInventory}
           canIssueDirectLoan={canIssueDirectLoan}
           canIssueRequest={canIssueRequest}
+          canAssignBox={canAssignBox}
           canReturnRequest={canReturnRequest}
           canViewEvidence={canViewEvidence}
           canReviewRequests={canReviewRequests}

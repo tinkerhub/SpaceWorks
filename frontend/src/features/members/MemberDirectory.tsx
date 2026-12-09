@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 
-import { Avatar, Chip, EmptyState, Spinner, type AvatarTone } from "../../components/ui";
-import { staffRequest } from "../../lib/api";
+import { Avatar, Button, Chip, EmptyState, ErrorText, Spinner, type AvatarTone } from "../../components/ui";
+import { staffRequest, StructuredApiError } from "../../lib/api";
 import { cn } from "../../lib/cn";
 import { AccountCard } from "../account/AccountCard";
 import type { MemberProfile } from "./MemberProfilePanel";
@@ -49,6 +49,8 @@ export function MemberDirectory({ makerspaceId }: { makerspaceId: number }) {
     retry: false,
   });
 
+  const withdrawn = detail.error instanceof StructuredApiError && detail.error.status === 404;
+
   if (directory.isLoading) {
     return (
       <AccountCard title="Members" description={<span className="inline-flex items-center gap-2"><Spinner decorative className="size-4" />Loading members…</span>} />
@@ -89,9 +91,15 @@ export function MemberDirectory({ makerspaceId }: { makerspaceId: number }) {
               </button>
               {/* Unmounted rather than hidden when collapsed, so keyboard users cannot
                   tab into links they cannot see. */}
-              {open && detail.data ? (
-                <ProfileDetail profile={detail.data} />
-              ) : null}
+              {open && detail.isPending ? <p className="px-4 py-3" role="status">Loading profile…</p> : null}
+              {open && detail.isError ? <div className="space-y-2 px-4 py-3">
+                <ErrorText message={withdrawn ? "This profile is no longer visible." : "Couldn't load this profile."} />
+                <Button size="sm" onClick={() => {
+                  if (withdrawn) void directory.refetch();
+                  else void detail.refetch();
+                }}>{withdrawn ? "Refresh members" : "Retry profile"}</Button>
+              </div> : null}
+              {open && detail.isSuccess ? <ProfileDetail profile={detail.data} /> : null}
             </li>;
           })}
         </ul>

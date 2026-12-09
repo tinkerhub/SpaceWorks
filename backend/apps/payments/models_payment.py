@@ -88,6 +88,10 @@ class Payment(models.Model):
     # (`payment.refund_due` / `payment.refunded`), so no new user FK is needed on the ledger.
     refund_due_at = models.DateTimeField(null=True, blank=True)
     refunded_at = models.DateTimeField(null=True, blank=True)
+    # A late online capture is separate from any offline payment already refunded.
+    late_capture_fingerprint = models.CharField(max_length=64, null=True, blank=True)
+    late_refund_due_at = models.DateTimeField(null=True, blank=True)
+    late_refunded_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="created_payments")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -126,6 +130,18 @@ class Payment(models.Model):
                 fields=["provider", "external_payment_id"],
                 name="payment_external_payment_once_per_provider",
                 condition=models.Q(external_payment_id__isnull=False),
+            ),
+            models.UniqueConstraint(
+                fields=["makerspace", "provider", "late_capture_fingerprint"],
+                name="payment_late_capture_once",
+                condition=models.Q(late_capture_fingerprint__isnull=False),
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(late_capture_fingerprint__isnull=True, late_refund_due_at__isnull=True, late_refunded_at__isnull=True)
+                    | models.Q(late_capture_fingerprint__isnull=False, late_refund_due_at__isnull=False, status__in=("canceled", "paid_offline"))
+                ),
+                name="payment_late_refund_requires_capture",
             ),
             models.CheckConstraint(condition=models.Q(amount__gt=0), name="payment_amount_positive"),
             models.CheckConstraint(
@@ -219,11 +235,11 @@ class Payment(models.Model):
         if self.pk:
             original = type(self).objects.filter(pk=self.pk).values(
                 "status", "amount", "provider", "stripe_provider", "stripe_connected_account_id", "stripe_application_fee_amount", "online_rail",
-                "refund_due_at", "refunded_at",
+                "refund_due_at", "refunded_at", "late_capture_fingerprint", "late_refund_due_at", "late_refunded_at",
             ).first()
             if original and any(
                 original[field] is not None and original[field] != getattr(self, field)
-                for field in ("refund_due_at", "refunded_at")
+                for field in ("refund_due_at", "refunded_at", "late_capture_fingerprint", "late_refund_due_at", "late_refunded_at")
             ):
                 raise ValidationError("Refund markers are write-once.")
             if original and original["status"] != self.Status.PENDING and (

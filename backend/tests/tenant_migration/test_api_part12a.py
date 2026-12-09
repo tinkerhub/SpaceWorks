@@ -109,6 +109,39 @@ def test_import_run_endpoint_claims_the_job_only_once(monkeypatch):
     }
 
 
+@pytest.mark.parametrize("accepted", [False, True])
+def test_ambiguous_import_dispatch_preserves_worker_state_or_records_failure(monkeypatch, accepted):
+    from apps.audit.models import AuditLog
+    actor = User.objects.create_superuser(username="import-dispatch-audit", password="test-password")
+    job = TenantImportJob.objects.create(
+        source_archive_digest="a" * 64, status=TenantImportJob.Status.READY,
+        expires_at=timezone.now() + timedelta(days=1),
+    )
+
+    def send(*_args):
+        if accepted:
+            TenantImportJob.objects.filter(pk=job.pk).update(status=TenantImportJob.Status.FINALIZING)
+        raise RuntimeError("Broker acknowledgment unavailable")
+
+    monkeypatch.setattr("apps.tenant_migration.views_import.run_import_job_task.delay", send)
+    url = reverse("tenant-migration-import-run", args=[job.pk])
+    response = client_for(actor).post(url, {}, format="json")
+
+    job.refresh_from_db()
+    events = AuditLog.objects.filter(action="tenant_migration.import_failed", target_id=str(job.pk))
+    if accepted:
+        assert response.status_code == 202
+        assert response.data["id"] == str(job.pk)
+        assert job.status == TenantImportJob.Status.FINALIZING
+        assert not events.exists()
+    else:
+        assert response.status_code == 503
+        assert job.status == TenantImportJob.Status.FAILED
+        assert events.get().meta == {
+            "before": "materializing", "after": "failed", "failure_code": "worker_unavailable",
+        }
+
+
 def test_deployment_identity_exposes_only_the_target_public_age_recipient(
     monkeypatch, settings,
 ):

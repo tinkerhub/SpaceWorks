@@ -82,13 +82,13 @@ export function ResetPasswordModal({
   onClose: () => void;
   onSubmit: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const errors = validationErrors(error);
   const hasShortPassword = form.password.length > 0 && form.password.length < 8;
   const disabled = pending || hasShortPassword;
 
   useEffect(() => {
-    setCopied(false);
+    setCopyStatus("idle");
   }, [open, result?.temporary_password]);
 
   return (
@@ -115,13 +115,19 @@ export function ResetPasswordModal({
             <Button
               size="sm"
               startIcon={<Copy />}
-              onClick={() => {
-                void navigator.clipboard.writeText(result.temporary_password).then(() => setCopied(true));
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(result.temporary_password);
+                  setCopyStatus("copied");
+                } catch {
+                  setCopyStatus("failed");
+                }
               }}
             >
-              {copied ? "Copied" : "Copy"}
+              {copyStatus === "copied" ? "Copied" : "Copy"}
             </Button>
           </div>
+          {copyStatus === "failed" ? <p role="status">Couldn’t copy automatically. Select and copy the password above.</p> : null}
         </div>
       ) : (
         <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); if (!disabled) onSubmit(); }}>

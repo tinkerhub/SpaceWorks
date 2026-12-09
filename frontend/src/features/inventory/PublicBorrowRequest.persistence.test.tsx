@@ -23,7 +23,13 @@ function mountPanel() {
 }
 function borrowHTTP() {
   const create = vi.fn(async (_url: URL, _init?: RequestInit): Promise<Response> => json({ public_token: "created", status: "pending_approval" }));
-  net.other.mockImplementation((url, init) => create(url, init));
+  net.other.mockImplementation((url, init) => {
+    if (url.pathname.endsWith("/tools/return-access") && !init?.method) {
+      return Promise.resolve(json({ active: false, session: null, can_return_tools: false }));
+    }
+    if (url.pathname.endsWith("/requests") && init?.method === "POST") return create(url, init);
+    throw new Error(`Unexpected borrow request HTTP: ${init?.method ?? "GET"} ${url}`);
+  });
   return create;
 }
 
@@ -66,7 +72,7 @@ describe("hardware saves only admitted server receipts", () => {
     });
     mountPanel();
     if (!account) { await screen.findByLabelText("Your name"); fillContact(); }
-    else fireEvent.change(screen.getByLabelText("Request purpose"), { target: { value: "Account request" } });
+    else fireEvent.change(await screen.findByLabelText("Request purpose"), { target: { value: "Account request" } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Send request" })).toBeEnabled()); submit();
     expect(await screen.findByText("created")).toBeVisible();
     expect(screen.getByRole("link", { name: "Check its status" })).toHaveAttribute("href", "/m/a/request?token=created");

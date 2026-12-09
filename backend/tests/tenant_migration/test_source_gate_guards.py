@@ -1,3 +1,4 @@
+import ast
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,8 @@ from apps.tenant_migration.source_gate_fanout_guards import (
 from apps.tenant_migration.source_gate_http_guards import (
     validate_authenticated_http_boundary,
 )
+from apps.tenant_migration import source_gate_import_guards
+from apps.tenant_migration.source_gate_ast import APPS_DIR, all_functions
 
 
 def _write(path, relative, content):
@@ -32,6 +35,24 @@ def test_real_application_tree_has_total_source_gate_coverage():
     assert coverage["lifecycle"]
     assert coverage["objects"]
     assert coverage["fanouts"]
+
+
+@pytest.mark.parametrize("dispatch_indent, reject_unowned", [(4, True), (8, False)])
+def test_import_guard_rejects_dispatch_without_owned_job_lock(monkeypatch, dispatch_indent, reject_unowned):
+    functions = all_functions(APPS_DIR)
+    wrapper = ast.parse(
+        "@import_writer\n"
+        "def run_import_job(job_id):\n"
+        "    with import_job_lock(job_id) as owned:\n"
+        f"        if {'not ' if reject_unowned else ''}owned:\n"
+        "            return None\n"
+        + " " * dispatch_indent + "return _execute_import_job(job_id)\n"
+    ).body[0]
+    functions["apps.tenant_migration.import_execution.run_import_job"] = wrapper
+    monkeypatch.setattr(source_gate_import_guards, "all_functions", lambda _apps_dir: functions)
+
+    with pytest.raises(SourceGateCoverageError, match="inside its owned job lock"):
+        source_gate_import_guards.validate_import_publication_boundaries(APPS_DIR, SourceGateCoverageError)
 
 
 def test_task_guard_rejects_deliberate_nonparticipant(tmp_path):

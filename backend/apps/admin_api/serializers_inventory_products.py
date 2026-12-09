@@ -55,6 +55,7 @@ class InventoryProductAdminSerializer(serializers.ModelSerializer):
     )
     image_url = serializers.SerializerMethodField()
     item_code = serializers.CharField(read_only=True)
+    active_qr_id = serializers.IntegerField(read_only=True, allow_null=True)
 
     class Meta:
         model = InventoryProduct
@@ -64,6 +65,7 @@ class InventoryProductAdminSerializer(serializers.ModelSerializer):
             "box",
             "category",
             "item_code",
+            "active_qr_id",
             "name",
             "description",
             "image_key",

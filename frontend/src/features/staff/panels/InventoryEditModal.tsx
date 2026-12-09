@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 
-import { useToast } from "../../../components/ui";
-import { staffRequest } from "../../../lib/api";
+import { Button, useToast } from "../../../components/ui";
+import { staffRequest, StructuredApiError } from "../../../lib/api";
 import { moduleEnabled } from "../../../lib/modules";
 import { ImageUploader } from "../ImageUploader";
 import { ChainOfCustodyBlock } from "./LoanTimeline";
@@ -25,6 +25,7 @@ export function InventoryEditModal({ makerspace, product, onClose, form, setForm
 }) {
   const { showToast } = useToast();
   const [adjustForm, setAdjustForm] = useState<AdjustmentForm>(emptyAdjust);
+  const [showUnitHistory, setShowUnitHistory] = useState(false);
   const assetUnitsEnabled = moduleEnabled(makerspace.enabled_modules, "asset_units");
   const containersEnabled = moduleEnabled(makerspace.enabled_modules, "containers");
   // The generate endpoint is MANAGE_QR + asset_units; offering it otherwise only yields a 404.
@@ -34,7 +35,13 @@ export function InventoryEditModal({ makerspace, product, onClose, form, setForm
   const adjust = useMutation({
     mutationFn: () => staffRequest(`/admin/inventory/${product.id}/adjust-quantity`, { method: "POST", body: JSON.stringify(adjustPayload(adjustForm, product)) }),
     onSuccess: () => { showToast("Quantities adjusted", { tone: "success" }); setAdjustForm(emptyAdjust); refresh(); },
-    onError: (failure: Error) => showToast(errorText(failure, "Couldn't adjust quantities."), { tone: "error" }),
+    onError: (failure: Error) => {
+      if (failure instanceof StructuredApiError && failure.status === 409 && failure.code === "stale_count") {
+        setAdjustForm(emptyAdjust);
+        refresh();
+      }
+      showToast(errorText(failure, "Couldn't adjust quantities."), { tone: "error" });
+    },
   });
   return (
     <ItemModal
@@ -56,7 +63,16 @@ export function InventoryEditModal({ makerspace, product, onClose, form, setForm
           needs only MANAGE_QR), so the unit-stock section renders whenever Add units does. */}
       {canEditInventory || addUnits ? <QuantityAdjust product={product} form={adjustForm} setForm={setAdjustForm} pending={adjust.isPending} error={adjust.error?.message} onSubmit={() => adjust.mutate()} unitControls={addUnits} /> : null}
       {product.tracking_mode === "individual" ? <AssetUnitsSection assetUnitsEnabled={assetUnitsEnabled} productId={product.id} makerspaceId={makerspace.id} refreshInventory={refresh} canEdit={canEditInventory} containersEnabled={containersEnabled} /> : null}
-      <TrackingModeSection product={product} canEdit={canEditInventory} assetUnitsEnabled={assetUnitsEnabled} onConverted={refresh} />
+      <TrackingModeSection product={product} makerspaceId={makerspace.id} canEdit={canEditInventory} assetUnitsEnabled={assetUnitsEnabled} onConverted={refresh} />
+      {product.tracking_mode === "quantity" && assetUnitsEnabled ? (
+        <div className="border-t border-line pt-5">
+          <Button size="sm" variant="quiet" aria-expanded={showUnitHistory} onClick={() => setShowUnitHistory((visible) => !visible)}>
+            {showUnitHistory ? "Hide unit history" : "View unit history"}
+          </Button>
+          {showUnitHistory ? <AssetUnitsSection assetUnitsEnabled productId={product.id} makerspaceId={makerspace.id}
+            refreshInventory={refresh} canEdit={false} containersEnabled={false} history /> : null}
+        </div>
+      ) : null}
       <div className="border-t border-line pt-5"><QrHistory title="Product QR history" queryKey={["product-qr-history", product.id]} path={`/admin/inventory/${product.id}/qr-history`} /></div>
       {canViewAudit ? <LendingHistory productId={product.id} /> : null}
       {canViewAudit ? <ChainOfCustodyBlock productId={product.id} /> : null}

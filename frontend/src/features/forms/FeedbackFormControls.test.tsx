@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { CustomFormBuilder } from "./CustomFormBuilder";
@@ -28,16 +29,19 @@ describe("feedback form controls", () => {
     expect(screen.queryByRole("option", { name: "Date" })).toBeNull();
   });
 
-  it("renders yes/no as a single checkbox on the feedback surface", () => {
+  it("starts unanswered and records an explicit No for a required question", async () => {
+    const user = userEvent.setup();
     const onChange = vi.fn();
     render(<CustomFormFields
       schema={[answered]}
       answers={{}}
       onChange={onChange}
-      yesNoAsCheckbox
     />);
 
-    fireEvent.click(screen.getByRole("checkbox", { name: /Would you return/ }));
-    expect(onChange).toHaveBeenCalledWith({ answered: true });
+    const no = screen.getByRole("radio", { name: "No" });
+    expect(no).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: "Yes" })).not.toBeChecked();
+    await user.click(no);
+    expect(onChange).toHaveBeenCalledWith({ answered: false });
   });
 });

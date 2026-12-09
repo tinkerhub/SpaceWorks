@@ -29,6 +29,13 @@ beforeEach(resetUploadSession);
 afterEach(cleanUploadSession);
 
 describe("BatchLabels batch-local nullable QR projection", () => {
+  it("omits revoked codes still returned by the previous API", () => {
+    const transport = http(() => { throw new Error("Revoked QR must not be printed"); });
+    mount([{ ...owned, qr_code: { ...owned.qr_code, status: "revoked" } }]);
+    expect(screen.getByText("QR unavailable")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Download available (ZIP)" })).toBeDisabled();
+    expect(transport.fetch).not.toHaveBeenCalled();
+  });
   it("keeps the exact historical snapshot with no HTTP fetch for a null QR", async () => {
     const transport = http(() => { throw new Error("Null QR must never request an image"); });
     const view = mount([historical]);

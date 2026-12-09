@@ -17,6 +17,10 @@ standing at the desk:
   `client`.
 """
 
+from hashlib import sha256
+
+from django.db.models import F, Q
+from django.db.models.fields.json import KeyTextTransform
 from django.utils import timezone
 from rest_framework.exceptions import APIException
 
@@ -62,6 +66,14 @@ class CheckinServiceUnavailable(APIException):
         }
 
 
+def roster_binding(makerspace) -> str:
+    url = checkin_config(makerspace).url
+    space_id = makerspace.checkin_space_id
+    if not url or space_id is None:
+        return ""
+    return sha256(f"checkin-roster:v1:{url}:{space_id}".encode("utf-8")).hexdigest()
+
+
 def verify(makerspace, *, mid, typed_name):
     """The roster entry this submission is entitled to act as.
 
@@ -76,8 +88,6 @@ def verify(makerspace, *, mid, typed_name):
         roster = client.fetch_roster(makerspace, cached=False)
     except CheckinUnavailable as exc:
         raise CheckinServiceUnavailable(unavailable_detail(exc), unavailable_reason(exc)) from exc
-    purpose = checkin_config(makerspace).purpose
-
     entry = next((item for item in roster if item.mid == mid), None)
     if entry is None:
         raise denied("not_checked_in", "You are not currently checked in.")
@@ -87,6 +97,13 @@ def verify(makerspace, *, mid, typed_name):
     if normalize(entry.name) != normalize(typed_name):
         raise denied("not_checked_in", "You are not currently checked in.")
 
+    require_eligible_entry(makerspace, entry)
+    return entry
+
+
+def require_eligible_entry(makerspace, entry):
+    """Apply current policy to an already matched entry without fetching upstream."""
+    purpose = checkin_config(makerspace).purpose
     reason = refusal_reason(
         entry, timezone.now(), space_id=makerspace.checkin_space_id, purpose=purpose
     )
@@ -101,4 +118,37 @@ def verify(makerspace, *, mid, typed_name):
         # kept distinct internally for logging but must not leak which makerspace a
         # given mid belongs to.
         raise denied("not_checked_in", "You are not currently checked in.")
-    return entry
+
+
+def latest_roster_change(makerspace):
+    from apps.audit.models import AuditLog
+
+    return (
+        AuditLog.objects.filter(makerspace=makerspace, action="checkin.settings_updated")
+        .filter(Q(meta__fields__contains=["checkin_api_url"]) | Q(meta__fields__contains=["checkin_space_id"]))
+        .alias(
+            before_binding=KeyTextTransform.from_lookup("meta__before__roster_binding"),
+            after_binding=KeyTextTransform.from_lookup("meta__after__roster_binding"),
+        )
+        # Missing legacy snapshots still count as changes. Moving an unchanged
+        # deployment URL into the tenant override leaves the same roster in use.
+        .exclude(
+            before_binding__isnull=False, after_binding__isnull=False,
+            before_binding=F("after_binding"),
+        )
+        .order_by("-created_at").values_list("created_at", flat=True).first()
+    )
+
+
+def require_current_roster_revision(makerspace, started_at):
+    """The caller holds the makerspace lock used by roster settings and clear writers."""
+    if started_at is None:
+        return
+    from apps.audit.models import AuditLog
+    from apps.hardware_requests.workflow_errors import InvalidTransition
+
+    revised_at = latest_roster_change(makerspace)
+    if (revised_at is not None and revised_at >= started_at) or AuditLog.objects.filter(
+        makerspace=makerspace, action="checkin.roster_bindings_cleared", created_at__gte=started_at,
+    ).exists():
+        raise InvalidTransition("Check-in roster settings changed. Verify your check-in again.")

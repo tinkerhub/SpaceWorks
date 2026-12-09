@@ -37,6 +37,11 @@ def _clamp_reconcile(pool, delta):
     progress on a RUNNING machine. The pool is debited to empty (or credited to full)
     and the uncovered difference is reported in the audit meta for staff to correct.
     """
+    if not pool.is_active:
+        if delta > 0:
+            return Decimal("0.00"), {"withdrawn": str(delta)}
+        if delta < 0:
+            return Decimal("0.00"), {"shortfall": str(-delta)}
     after = pool.remaining_grams + delta
     if after < 0:
         return -pool.remaining_grams, {"shortfall": str(-after)}
@@ -45,18 +50,26 @@ def _clamp_reconcile(pool, delta):
     return delta, {}
 
 
-def _apply(pool, actor, *, kind, delta, service_request=None, usage_entry=None, reason="", metering_unit=None):
+def _apply(pool, actor, *, kind, delta, service_request=None, usage_entry=None, reason="", metering_unit=None, settlement=None):
     delta = Decimal(delta).quantize(Decimal("0.01"))
+    before = pool.remaining_grams
+    unit = metering_unit or metering_unit_for_pool(pool.unit) or MeteringUnit.WEIGHT
+    meta = {
+        "pool_id": pool.pk, "request_id": getattr(service_request, "pk", None),
+        "usage_entry_id": getattr(usage_entry, "pk", None),
+        "pool_unit": pool.unit, "metering_unit": unit, "remaining_before": str(before),
+        **(settlement or {}),
+    }
     clamped = {}
     if kind == MachineConsumableAdjustment.Kind.RECONCILE:
         delta, clamped = _clamp_reconcile(pool, delta)
+        meta["released_quantity"] = str(max(Decimal("0.00"), delta))
         if not delta:
             # Nothing left to move (an adjustment row may not be zero), but the uncovered
             # use is still recorded so the ledger gap is visible.
             audit.record(actor, f"machine_consumable_pool.{kind}", makerspace=pool.makerspace, target=pool,
-                         meta={"pool_id": pool.pk, "adjustment_id": None, "quantity_delta": "0.00",
-                               "remaining_grams": str(pool.remaining_grams),
-                               "request_id": getattr(service_request, "pk", None), **clamped})
+                         meta={**meta, "adjustment_id": None, "quantity_delta": "0.00",
+                               "remaining_grams": str(before), "remaining_after": str(before), **clamped})
             return None
     after = pool.remaining_grams + delta
     if after < 0:
@@ -65,7 +78,6 @@ def _apply(pool, actor, *, kind, delta, service_request=None, usage_entry=None, 
     if after > pool.initial_grams:
         unit = "grams" if pool.unit == "grams" else pool.unit
         raise ValidationError({"grams": f"Adjustment would exceed initial {unit}."})
-    unit = metering_unit or metering_unit_for_pool(pool.unit) or MeteringUnit.WEIGHT
     row = MachineConsumableAdjustment.objects.create(
         consumable_pool=pool, makerspace=pool.makerspace, kind=kind, quantity_delta=delta,
         metering_unit=unit, consumed_quantity=delta, service_request=service_request,
@@ -74,15 +86,25 @@ def _apply(pool, actor, *, kind, delta, service_request=None, usage_entry=None, 
     pool.remaining_grams = after
     pool.save(update_fields=["remaining_grams", "updated_at"])
     audit.record(actor, f"machine_consumable_pool.{kind}", makerspace=pool.makerspace, target=row,
-                 meta={"pool_id": pool.pk, "adjustment_id": row.pk, "quantity_delta": str(delta),
-                       "remaining_grams": str(after), "request_id": getattr(service_request, "pk", None),
-                       "usage_entry_id": getattr(usage_entry, "pk", None), **clamped})
+                 meta={**meta, "adjustment_id": row.pk, "quantity_delta": str(delta),
+                       "remaining_grams": str(after), "remaining_after": str(after), **clamped})
     # Retiring empties a pool on purpose; flagging it would queue a restock for stock
     # that is being withdrawn.
     if delta < 0 and kind != MachineConsumableAdjustment.Kind.RETIRE:
         from apps.machines.low_stock import maybe_flag_low_stock
         maybe_flag_low_stock(actor, pool)
     return row
+
+
+def settle_pool(pool, actor, request, *, reserved, actual, unit, reason):
+    return _apply(
+        pool, actor, kind=MachineConsumableAdjustment.Kind.RECONCILE,
+        delta=reserved - actual, service_request=request, reason=reason, metering_unit=unit,
+        settlement={
+            "reserved_before": str(reserved), "reserved_after": "0.00",
+            "actual_quantity": str(actual), "unused_reservation": str(max(Decimal("0.00"), reserved - actual)),
+        },
+    )
 
 
 def reserve_for_request(legacy, service_request, actor, *, pool, planned_grams=None, planned_quantity=None, machine):
@@ -153,11 +175,10 @@ def reconcile_request(legacy, service_request, actor, *, actual_grams=None, actu
         unit = request.metering_unit or metering_unit_for_pool(pool.unit)
         if unit not in MeteringUnit.values:
             raise ValidationError({"metering_unit": "Unsupported metering unit."})
-        reserved = request.reserved_quantity or Decimal("0")
-        delta = reserved - actual
-        if delta:
-            _apply(pool, actor, kind=MachineConsumableAdjustment.Kind.RECONCILE, delta=delta,
-                   service_request=request, reason=reason, metering_unit=unit)
+        reserved = request.reserved_quantity
+        if reserved is None:
+            reserved = request.reserved_grams if unit == MeteringUnit.WEIGHT else Decimal("0.00")
+        settle_pool(pool, actor, request, reserved=reserved, actual=actual, unit=unit, reason=reason)
         request.actual_consumed_quantity = actual
         request.reserved_quantity = Decimal("0")
         if unit == MeteringUnit.WEIGHT:

@@ -3,13 +3,14 @@ import { publicV1Request, tenantPublicRequest } from "../../lib/api";
 
 export type PrintQueue = PublicPrinterQueue;
 export type PublicFilamentPool = PublicPrinterPool;
-export type PrintStatus = PublicPrinterStatus;
+export type PrintStatus = Omit<PublicPrinterStatus, "status"> & Pick<import("../machineService/publicApi").ServiceStatus, "status">;
 export type PrintUploadBody = PublicPrinterUpload & {
   checkin_mid?: number;
   name?: string;
 };
 export type PrintUpload = { url: string; fields: Record<string, string>; method?: string; headers?: Record<string, string> };
 export type PrintRequestPayload = PublicPrinterSubmit & {
+  idempotency_key?: string;
   checkin_mid?: number;
   name?: string;
 };

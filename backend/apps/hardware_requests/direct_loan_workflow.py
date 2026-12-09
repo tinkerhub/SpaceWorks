@@ -9,9 +9,17 @@ from apps.boxes.contents import container_subtree_ids as _container_subtree_ids
 from apps.boxes.models import Box, QrCode, QrScanEvent
 from apps.evidence.models import EvidencePhoto
 from apps.evidence.finalization import charge_storage_once, lock_evidence_for_attachment
+from apps.hardware_requests.stock_audit import product_changes
 from apps.hardware_requests.models import HardwareRequest, PublicToolLoan
 from apps.hardware_requests.direct_loan_audit import record_item_logs
-from apps.hardware_requests.direct_loan_returns import return_direct_loan, validate_evidence_upload
+from apps.hardware_requests.direct_loan_idempotency import (
+    direct_issue_key, direct_issue_payload, direct_issue_replay,
+)
+from apps.hardware_requests.direct_loan_returns import (
+    return_direct_loan as return_direct_loan,
+    validate_evidence_upload,
+)
+from apps.hardware_requests.direct_loan_settlement import link_issued_assets
 from apps.hardware_requests.self_checkout_helpers import (
     _checkout_target,
     _issue_product,
@@ -64,11 +72,17 @@ def issue_direct_loan(
     qr_payloads,
     items,
     container_id=None,
+    operation_key="",
 ):
     makerspace = require_feature(makerspace.pk, "inventory.self_checkout")
     if not is_servable(makerspace):
         raise RequestValidationError("Makerspace is not available.")
     require_eligible_borrower(borrower, makerspace)
+    key = direct_issue_key(actor, operation_key)
+    payload = direct_issue_payload(borrower, remark or "", qr_payloads, items, container_id) if key else ""
+    existing = direct_issue_replay(makerspace, actor, key, payload)
+    if existing is not None:
+        return existing
     evidence = EvidencePhoto.objects.filter(
         pk=evidence_id,
         makerspace=makerspace,
@@ -80,18 +94,19 @@ def issue_direct_loan(
         raise RequestValidationError("Provide qr_payloads, items, or a container.")
     finalized = validate_evidence_upload(evidence, label="Issue")
     with transaction.atomic():
-        # The borrower's standing at the moment the loan is written decides, not at the
-        # pre-check above. Lock order: borrower user row FIRST (as self-checkout does),
-        # then evidence, makerspace, container, QRs, products.
-        require_borrowing_standing(borrower, refusal=MemberPresenceRequired)
+        # Match public checkout: evidence, makerspace, then borrower standing.
         if not lock_evidence_for_attachment(evidence.pk):
             raise RequestValidationError("Evidence has expired under the retention policy.")
-        if HardwareRequest.objects.filter(issue_evidence=evidence).exists():
-            raise RequestValidationError("Evidence already used.")
         makerspace = require_feature_locked(makerspace, "inventory.self_checkout", no_key=True)
+        require_borrowing_standing(borrower, refusal=MemberPresenceRequired)
         if not is_servable(makerspace):
             raise RequestValidationError("Makerspace is not available.")
         require_eligible_borrower(borrower, makerspace)
+        existing = direct_issue_replay(makerspace, actor, key, payload)
+        if existing is not None:
+            return existing
+        if HardwareRequest.objects.filter(issue_evidence=evidence).exists():
+            raise RequestValidationError("Evidence already used.")
         due_at = timezone.now() + timedelta(days=(makerspace.default_loan_days or 7))
         container = None
         if container_id is not None:
@@ -117,7 +132,7 @@ def issue_direct_loan(
                 )
             if _reviewed_request_holds_box(container):
                 raise InvalidTransition(
-                    "That container is already out on an issued request."
+                    "That container is assigned to an open request."
                 )
 
         # A container-only handout (no QRs, no items) assigns an EMPTY vessel. If the box
@@ -143,6 +158,7 @@ def issue_direct_loan(
 
         requester = borrower
         product_quantities = Counter()
+        stock_before = {}
         asset_ids = []
         labels = []
         qrs = _locked_qrs_for_payloads(makerspace, qr_payloads)
@@ -159,7 +175,7 @@ def issue_direct_loan(
             if qr_has_active_loan(makerspace, qr):
                 raise InvalidTransition("One scanned QR code is already checked out.")
             label, quantities, target_asset_ids, target_container = _checkout_target(
-                qr, require_public=False
+                qr, require_public=False, stock_before=stock_before
             )
             if target_container is not None:
                 if loan_container is None:
@@ -173,7 +189,7 @@ def issue_direct_loan(
         for item in items:
             product = _manual_product(makerspace, item["product_id"])
             quantity = item["quantity"]
-            _issue_product(product, quantity)
+            _issue_product(product, quantity, stock_before=stock_before)
             product_quantities[product] += quantity
             labels.append(product.name)
 
@@ -189,9 +205,15 @@ def issue_direct_loan(
             requested_for="Admin direct handout",
             issued_by=actor,
         )
+        link_issued_assets(request, asset_ids)
         request.issue_evidence = evidence
         request.issue_remark = str(remark or "").strip()
-        request.save(update_fields=["issue_evidence", "issue_remark", "updated_at"])
+        request.anonymous_idempotency_key_fingerprint = key
+        request.anonymous_payload_fingerprint = payload
+        request.save(update_fields=[
+            "issue_evidence", "issue_remark", "updated_at",
+            "anonymous_idempotency_key_fingerprint", "anonymous_payload_fingerprint",
+        ])
         audit.record(
             actor,
             "evidence.attached",
@@ -220,15 +242,24 @@ def issue_direct_loan(
             raise InvalidTransition(
                 "That container is already out on another direct handout."
             ) from exc
-        for qr in qrs:
+        scan_ids = [
             QrScanEvent.objects.create(
                 makerspace=makerspace,
                 qr_code=qr,
                 actor=actor,
                 context=QrScanEvent.Context.ISSUE,
                 request=request,
-            )
-        record_item_logs(actor, "admin_direct.checked_out", makerspace, request, loan)
+            ).pk
+            for qr in qrs
+        ]
+        record_item_logs(
+            actor, "admin_direct.checked_out", makerspace, request, loan,
+            stock=product_changes(makerspace.pk, stock_before),
+            event={
+                "scan_ids": scan_ids, "qr_ids": loan.qr_ids, "asset_ids": asset_ids,
+                "evidence_id": evidence.pk,
+            },
+        )
         return loan
 
 

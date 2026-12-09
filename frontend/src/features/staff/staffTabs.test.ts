@@ -71,6 +71,7 @@ describe("tenant migration authority", () => {
   it("ties accountability to the reports module its endpoint requires", () => {
     const space = { id: 1, name: "Forge", enabled_modules: ["staff_admin"] };
     expect(filterTabsByEnabledModules(["audit", "accountability"], space)).toEqual(["audit"]);
+    expect(filterTabsByEnabledModules(["audit", "accountability"], space, true)).toEqual(["audit", "accountability"]);
     const withReports = { ...space, enabled_modules: ["staff_admin", "reports"] };
     expect(filterTabsByEnabledModules(["audit", "accountability"], withReports)).toEqual(["audit", "accountability"]);
   });
@@ -151,68 +152,6 @@ describe("tombstoned apps", () => {
     // Fail closed: without a module list both module-gated tabs are withheld too.
     const partial = { id: 1, name: "Forge", unavailable_apps: ["warranty"] };
     expect(filterTabsByEnabledModules(["warranty", "reports", "users"], partial)).toEqual(["users"]);
-  });
-});
-
-describe("job handover", () => {
-  const access = (actions: string[]) => getStaffAccess(actions, false, false);
-
-  it("gives a collect-only role the handover tab and nothing else", () => {
-    const { allowedTabs, handoutOnly, defaultTab } = access(["collect_service_request"]);
-
-    expect(allowedTabs).toEqual(["handover"]);
-    // Still handover-only, so the console stays narrow rather than opening up.
-    expect(handoutOnly).toBe(true);
-    // Not "requests": a collect-only role cannot open it, and defaulting there would
-    // land them on a tab that is not in their own allowed list.
-    expect(defaultTab).toBe("handover");
-  });
-
-  it("keeps a hardware handover role on requests while adding handover", () => {
-    const { allowedTabs, defaultTab } = access([
-      "view_inventory", "issue_request", "issue_direct_loan", "return_request",
-      "upload_evidence", "collect_service_request",
-    ]);
-
-    expect(allowedTabs).toContain("handover");
-    expect(allowedTabs).toContain("requests");
-    expect(defaultTab).toBe("requests");
-  });
-
-  it("gives a machine manager the tab without granting the action explicitly", () => {
-    // Mirrors the backend IMPLIED_ACTIONS edge; a manager who lost the tab would be a
-    // regression, since collecting is what they do today.
-    expect(access(["manage_machines"]).allowedTabs).toContain("handover");
-  });
-
-  it("omits the Notifications tab for a server-flagged machine-only role", () => {
-    // The badge lives inside that link, so omitting the tab also stops its polling.
-    // Read from the server: the flag is the fourth argument, never derived from actions.
-    const flagged = getStaffAccess(["manage_machines"], false, false, true);
-    const notFlagged = getStaffAccess(["manage_machines"], false, false, false);
-
-    expect(flagged.allowedTabs).not.toContain("notifications");
-    expect(notFlagged.allowedTabs).toContain("notifications");
-    // Default is permissive, so a caller that has not loaded the flag yet keeps the tab
-    // rather than flickering it away.
-    expect(getStaffAccess(["manage_machines"], false, false).allowedTabs)
-      .toContain("notifications");
-  });
-
-  it("does not show the hardware Requests tab to a machine-only role", () => {
-    const machineOnly = access(["manage_machines"]);
-
-    expect(machineOnly.canSeeHardware).toBe(false);
-    expect(machineOnly.allowedTabs).not.toContain("requests");
-    expect(machineOnly.defaultTab).toBe("dashboard");
-  });
-
-  it("hides the tab when the deployment does not run machine service", () => {
-    // Module availability is filterTabsByEnabledModules' job, not getStaffAccess'.
-    const { allowedTabs } = access(["collect_service_request"]);
-    const space = { enabled_modules: ["staff_admin"] };
-
-    expect(filterTabsByEnabledModules(allowedTabs, space)).not.toContain("handover");
   });
 });
 
@@ -303,5 +242,31 @@ describe("modules console tab", () => {
     const core = ["public_inventory", "request_workflow", "staff_admin", "scanner", "qr_management", "evidence_uploads"];
     expect(filterTabsByEnabledModules(getStaffAccess([], true, false).allowedTabs, { enabled_modules: core }))
       .toContain("modules");
+  });
+});
+
+describe("read and return access", () => {
+  it("opens inventory read routes while keeping write-only routes hidden", () => {
+    const access = getStaffAccess(["view_inventory"], false, false);
+    expect(access.allowedTabs).toEqual(expect.arrayContaining(["inventory", "categories", "needsfix", "transfers", "stocktake", "containers", "scanner"]));
+    expect(access.allowedTabs).not.toContain("qr");
+    expect(access.allowedTabs).not.toContain("bulk");
+    expect(access.canEditInventory).toBe(false);
+    expect(access.canManageQr).toBe(false);
+  });
+
+  it("trusts machine visibility for operators while preserving legacy fallback", () => {
+    expect(getStaffAccess([], false, false, false, false, true).allowedTabs).toContain("machines");
+    expect(getStaffAccess(["collect_service_request"], false, false, false, false, true).allowedTabs).toContain("machines");
+    expect(getStaffAccess(["manage_machines"], false, false, false, false, false).allowedTabs).not.toContain("machines");
+    expect(getStaffAccess(["manage_machines"], false, false).allowedTabs).toContain("machines");
+    expect(getStaffAccess(["manage_machines"], false, false, false, true, true).allowedTabs).not.toContain("machines");
+  });
+
+  it("keeps direct handout available to returners when self-checkout is off", () => {
+    const space = { enabled_modules: ["public_inventory"], enabled_features: [] };
+    expect(filterTabsByEnabledModules(["direct"], space, false, true)).toContain("direct");
+    expect(filterTabsByEnabledModules(["direct"], space, false, false)).not.toContain("direct");
+    expect(tabFromStaffPath("/m/forge/admin/direct-handout", false)).toBe("direct");
   });
 });

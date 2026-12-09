@@ -16,14 +16,22 @@
 #      account required); UPGRADE_PRODUCTS (default 900) Kochi products of which 2 are
 #      archived and 1 is individually tracked with one available unit; three accepted,
 #      one cancelled and one rejected check-in request on non-archived quantity items;
-#      no payments; the built-in machine type `cnc_router` named "Cnc Router" as main's
-#      migration 0017 leaves it. Records a snapshot of all of it.
+#      no payments; the built-in machine type `cnc_router` named "CNC Router" as main's
+#      migration 0027 leaves it. Records a snapshot of all of it.
 #      (scripts/upgrade_check/seed.py; snapshot + invariant in common.py, smoke in verify.py.)
-#   4. With the CURRENT checkout: `migrate`, `check`, `makemigrations --check --dry-run`,
+#   4. With the CURRENT checkout: `migrate`.
+#   5. With MAIN's code and the migrated database: check column defaults and deferred
+#      constraints by writing through MAIN's ORM.
+#      The synthetic writes are discarded so the upgrade snapshot remains comparable.
+#   6. With the CURRENT checkout: `check`, `makemigrations --check --dry-run`,
 #      no unapplied migrations, then a Django shell smoke: the stock invariant for EVERY
 #      product (total == sum of buckets, nothing negative, unit rows back the individual
 #      counts), the snapshot unchanged (products, requests, units, each space's modules,
-#      policy and binding), no Payment row created, `cnc_router` renamed "CNC Router".
+#      policy and binding), no Payment row created, `cnc_router` still named "CNC Router".
+#   7. Commit candidate-written compatibility scenarios in the scratch DB. Run MAIN's
+#      services against them, retain their writes, then migrate again and verify with
+#      CURRENT. Cases cover procurement, direct-loan units, refunds, list-selected
+#      containers and event station credentials.
 # (Not pytest: pytest builds its own database; this exercises main-written data.)
 #
 # Requirements: bash (Git Bash on Windows is fine), git, docker, and the running dev
@@ -52,7 +60,7 @@ for arg in "$@"; do
   case "$arg" in
     --keep) KEEP=1 ;;
     --fetch) FETCH=1 ;;
-    -h|--help) sed -n '2,42p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^set -euo pipefail/{ /^set -euo pipefail/d; p; }' "$0"; exit 0 ;;
     *) echo "Unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
@@ -66,7 +74,7 @@ UPGRADE_DB="${UPGRADE_DB:-upgrade_check}"
 UPGRADE_PRODUCTS="${UPGRADE_PRODUCTS:-900}"
 WT_HOST="$REPO_ROOT/.upgrade-check-main"
 WT_CONTAINER="$CONTAINER_REPO/.upgrade-check-main"
-# The Python halves live beside this script and run from the CURRENT checkout in both
+# The Python helpers live beside this script and are used from the CURRENT checkout in all
 # phases, so the snapshot main records and the one the upgraded code reads are computed
 # by the same lines (each puts its working directory -- that phase's backend -- first).
 HELPERS_CONTAINER="$CONTAINER_REPO/scripts/upgrade_check"
@@ -106,7 +114,7 @@ docker exec "$RUNNER" test -f "$WT_CONTAINER/backend/manage.py" \
   || fail "$RUNNER does not see $WT_CONTAINER (is the repo bind-mounted at $CONTAINER_REPO?)"
 docker exec "$RUNNER" test -f "$HELPERS_CONTAINER/seed.py" || fail "$RUNNER does not see $HELPERS_CONTAINER"
 
-# One key for both phases: rows main encrypts must stay readable by the current code.
+# One key for all phases: rows main encrypts must stay readable by the current code.
 ENC_KEY="$(docker exec "$RUNNER" python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
 
 # CHECKIN_API_URL: like the live host, the deployment names the roster (Kochi's
@@ -139,9 +147,13 @@ sed -n 's/^SNAPSHOT=//p' <<<"$SEED_OUT" > "$WT_HOST/upgrade-snapshot.json"
 
 phase "CURRENT: migrate (the upgrade)"
 run_in "$CONTAINER_REPO/backend" python manage.py migrate --noinput || fail "current migrate on main's data"
+phase "MAIN: rehearse rollback writes against the upgraded schema"
+run_in "$WT_CONTAINER/backend" python "$HELPERS_CONTAINER/rollback.py" || fail "main's ORM writes after the upgrade"
 phase "CURRENT: check / pending migrations"
 run_in "$CONTAINER_REPO/backend" python manage.py check || fail "manage.py check"
-if run_in "$CONTAINER_REPO/backend" python manage.py showmigrations --plan | grep -F '[ ]'; then
+MIGRATION_PLAN="$(run_in "$CONTAINER_REPO/backend" python manage.py showmigrations --plan)" \
+  || fail "showmigrations --plan"
+if grep -F '[ ]' <<<"$MIGRATION_PLAN"; then
   fail "migrations left unapplied"
 fi
 if [[ "${SKIP_MAKEMIGRATIONS_CHECK:-0}" != 1 ]]; then
@@ -150,5 +162,13 @@ if [[ "${SKIP_MAKEMIGRATIONS_CHECK:-0}" != 1 ]]; then
 fi
 phase "CURRENT: invariant + snapshot + live-shape smoke"
 run_in "$CONTAINER_REPO/backend" python "$HELPERS_CONTAINER/verify.py" || fail "post-upgrade smoke"
+
+phase "CURRENT: write retained rollback scenarios"
+run_in "$CONTAINER_REPO/backend" python "$HELPERS_CONTAINER/roundtrip.py" seed || fail "writing candidate rollback scenarios"
+phase "MAIN: read and act on candidate rows with the upgraded schema"
+run_in "$WT_CONTAINER/backend" python "$HELPERS_CONTAINER/roundtrip.py" main || fail "1.0.0 handling of candidate-written rows"
+phase "CURRENT: re-upgrade with MAIN's writes retained"
+run_in "$CONTAINER_REPO/backend" python manage.py migrate --noinput || fail "current migrate after 1.0.0 handled candidate rows"
+run_in "$CONTAINER_REPO/backend" python "$HELPERS_CONTAINER/roundtrip.py" reupgrade || fail "post-rollback reconciliation"
 
 phase "Upgrade from $MAIN_REF is clean (database '$UPGRADE_DB' kept for inspection)"

@@ -49,10 +49,14 @@ describe("ProductCard", () => {
     expect(onOpenDetails).toHaveBeenCalledTimes(2);
   });
 
-  it("disables adding an unavailable item and removing at zero", () => {
+  it("allows requesting unavailable stock and disables removing at zero", () => {
     renderCard({ availability: { mode: "status_only", label: "Unavailable" } as Product["availability"] });
-    expect(screen.getByRole("button", { name: "Add Soldering iron" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add Soldering iron" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Remove Soldering iron" })).toBeDisabled();
+  });
+  it("caps each requested product at 99 even with abundant stock", () => {
+    renderCard({ availability: { mode: "exact_count", label: "Available", count: 200 } }, 99);
+    expect(screen.getByRole("button", { name: "Add Soldering iron" })).toBeDisabled();
   });
 });
 

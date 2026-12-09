@@ -3,6 +3,7 @@ import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hardware, json, requestHistoryNetwork } from "../../test/requestHistoryHarness";
 import { PublicRequestStatusPage } from "./PublicRequestStatusPage";
+import type { fetchRequestStatus } from "./api";
 
 let net: ReturnType<typeof requestHistoryNetwork>;
 beforeEach(() => { net = requestHistoryNetwork(); });
@@ -11,13 +12,15 @@ const mount = () => net.mount(<Routes><Route path="/m/:slug/request" element={<P
 
 describe("public hardware status uses request flow quantities", () => {
   it("distinguishes requested, partially accepted, issued and partially returned quantities", async () => {
-    net.status.mockImplementation(async () => json(hardware("partial")));
+    const { status, created_at, items } = hardware("partial");
+    const wireResponse: Awaited<ReturnType<typeof fetchRequestStatus>> = { status, created_at, items };
+    net.status.mockImplementation(async () => json(wireResponse));
     mount(); await screen.findByText("Tool partial");
     const item = within(screen.getByText("Tool partial").closest("li")!);
     for (const [label, value] of [["Requested", "9"], ["Accepted", "6"], ["Handed out", "4"], ["Returned", "2"]]) {
       expect(item.getByText(label).parentElement?.querySelector("dd")).toHaveTextContent(value);
     }
-    expect(screen.getByText("Some items are back; the rest are still out.")).toBeVisible();
+    expect(screen.getByText("Some items are back. The rest are still out.")).toBeVisible();
     expect(net.status).toHaveBeenCalledOnce();
   });
 

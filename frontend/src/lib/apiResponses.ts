@@ -15,17 +15,19 @@ export async function readApiResponse<T>(
   response: Response,
   owner: ApiResponseOwner,
   kind: "json" | "blob",
-  allowNoContent = false,
 ): Promise<T> {
   requireCurrentSession(owner);
   try {
     if (!response.ok) {
-      throw apiError(response.status, await response.json().catch(() => ({})));
+      const retryAfter = response.status === 429 ? response.headers.get("Retry-After") ?? undefined : undefined;
+      throw apiError(response.status, await response.json().catch(() => ({})), retryAfter);
     }
-    // DRF destroy responses have no JSON body. Their publication still belongs
-    // to this request's session, just like a decoded payload.
-    if (allowNoContent && response.status === 204) return undefined as T;
-    return (await (kind === "blob" ? response.blob() : response.json())) as T;
+    if (kind === "blob") return (await response.blob()) as T;
+    if (response.status === 204) return null as T;
+    // DRF renders Response(None) as an empty 200. Read the body once so malformed
+    // nonempty payloads still fail, while an absent body matches explicit JSON null.
+    const body = await response.text();
+    return (body === "" ? null : JSON.parse(body)) as T;
   } finally {
     // Check failed decoding too: a stale parse/transport error is obsolete work.
     requireCurrentSession(owner);

@@ -5,6 +5,10 @@ import { Button, Card, Dropdown, EmptyState, ErrorText, Field, Input, SectionHea
 import { FilePicker, TextArea, TextInput } from "./PublicPrintRequestParts";
 import type { PublicFilamentPool } from "./publicApi";
 
+export const DEFAULT_SCREENSHOT_MIMES = {
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", pdf: "application/pdf",
+};
+
 export type FormState = {
   title: string;
   projectBrief: string;
@@ -60,6 +64,7 @@ type PrintDetailsFormProps = {
   mode?: "printer" | "generic";
   serviceLabels?: boolean;
   attachmentAccept?: string;
+  screenshotAccept?: string;
   modelFiles: File[];
   setModelFiles: Dispatch<SetStateAction<File[]>>;
   screenshotFiles: File[];
@@ -93,6 +98,7 @@ export function PrintDetailsForm({
   mode = "printer",
   serviceLabels = false,
   attachmentAccept = "",
+  screenshotAccept = Object.keys(DEFAULT_SCREENSHOT_MIMES).map((extension) => `.${extension}`).join(","),
 }: PrintDetailsFormProps) {
   const noAvailablePools = poolsQuery.isSuccess && (poolsQuery.data?.length ?? 0) === 0;
   const unavailableSelection = Boolean(form.consumablePoolId)
@@ -119,6 +125,7 @@ export function PrintDetailsForm({
           <TextArea
             label="Slicer settings / personal preferences"
             optional
+            helperText="For example, layer height, infill, or supports. Staff see these preferences when reviewing your request."
             value={form.preferredSettings}
             onChange={(value) => updateField("preferredSettings", value)}
           />
@@ -181,7 +188,7 @@ export function PrintDetailsForm({
               setFiles={setModelFiles}
             />
             <FilePicker
-              accept="image/*,application/pdf"
+              accept={screenshotAccept}
               files={screenshotFiles}
               label="Estimated print-time screenshots (Bambu Lab)"
               setFiles={setScreenshotFiles}

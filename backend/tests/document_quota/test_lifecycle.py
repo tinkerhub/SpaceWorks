@@ -15,6 +15,11 @@ from tests.document_quota.helpers import (
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
+def _document_metadata(kind, owner_id, size):
+    owner_field = "to_buy_item_id" if kind == "receipt" else "warranty_id"
+    return {owner_field: owner_id, "size_bytes": size}
+
+
 @pytest.mark.parametrize("kind", KINDS)
 def test_real_debit_is_on_added_event_and_delete_releases_original_pk_once(
     kind, monkeypatch, settings,
@@ -24,7 +29,8 @@ def test_real_debit_is_on_added_event_and_delete_releases_original_pk_once(
     before = AuditLog.objects.count()
     row, charge, body = upload(case, boundary=lambda: assert_storage_boundary(case))
     pk = row.pk
-    assert charge.meta == expected_meta(case, row, len(body))
+    proof = expected_meta(case, row, len(body))
+    assert charge.meta == _document_metadata(kind, case.target.pk, len(body)) | proof
     assert charge.actor_id == case.actor.pk
     assert AuditLog.objects.count() == before + 1  # No second charge event.
     assert usage(case) == 900 + len(body)
@@ -40,7 +46,7 @@ def test_real_debit_is_on_added_event_and_delete_releases_original_pk_once(
     release = releases(case).get()
     assert (release.target_type, release.target_id) == (row._meta.label_lower, str(pk))
     assert release.actor_id is None
-    assert release.meta == charge.meta | {"charge_event_uuid": str(charge.event_uuid)}
+    assert release.meta == proof | {"charge_event_uuid": str(charge.event_uuid)}
     assert delete(case, row).status_code == 404
     assert releases(case).count() == 1 and usage(case) == 900
 
@@ -58,8 +64,8 @@ def test_no_actual_finite_debit_creates_no_proof_or_refund(kind, mode, monkeypat
         assert limits.resource_limit(case.home, "storage") is None
     else:
         monkeypatch.setattr(limits, "add_storage", lambda *a, **kw: False)
-    row, event, _ = upload(case)
-    assert not event.meta
+    row, event, body = upload(case)
+    assert event.meta == _document_metadata(kind, case.target.pk, len(body))
     assert usage(case) == 900
     assert delete(case, row).status_code == 204
     assert not case.store.versions.get(row.object_key)

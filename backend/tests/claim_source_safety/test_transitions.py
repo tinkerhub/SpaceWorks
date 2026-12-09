@@ -46,9 +46,14 @@ def assert_closed_lifecycle(lab, kind):
     assert lab.family.revoked_at is not None
     assert set(BlacklistedToken.objects.filter(token_id__in=lab.old_token_ids)
                .values_list("token_id", flat=True)) == lab.old_token_ids
-    event = AuditLog.objects.get(action="member.walk_in_transitioned", target_id=str(lab.user.pk))
-    assert event.actor_id == (None if kind == "oidc" else lab.actor.pk)
-    assert event.makerspace_id is None
+    events = AuditLog.objects.filter(
+        action="member.walk_in_transitioned", target_type="accounts.user", target_id=str(lab.user.pk),
+    ).order_by("makerspace_id")
+    actor_id = None if kind == "oidc" else lab.actor.pk
+    transition = {"before": {"is_walk_in": True}, "after": {"is_walk_in": False}}
+    assert list(events.values_list("makerspace_id", "actor_id", "meta")) == [
+        (space_id, actor_id, transition) for space_id in sorted(space.pk for space in lab.spaces)
+    ]
     if kind == "oidc":
         assert lab.user.email_verified_at is not None
         linked = SocialIdentity.objects.get(user=lab.user)

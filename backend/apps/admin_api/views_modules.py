@@ -9,13 +9,13 @@ The Space Manager keeps the surface they already own: `enabled_features`, edited
 makerspace settings panel.
 """
 
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts import rbac
 from apps.admin_api.permissions import IsActiveSuperAdmin
 from apps.makerspaces.module_groups import deployment_app_status, grouped_module_status
 from apps.makerspaces.module_install import (
@@ -25,6 +25,7 @@ from apps.makerspaces.module_install import (
 )
 from apps.makerspaces.module_profiles import PROFILES
 from apps.makerspaces.servability import servable_queryset
+from apps.tenant_migration.gate_runtime import assert_write_allowed
 
 class ModuleActionSerializer(serializers.Serializer):
     """The one field either mutation takes.
@@ -36,15 +37,22 @@ class ModuleActionSerializer(serializers.Serializer):
     key = serializers.CharField()
 
 
-def _makerspace(makerspace_id):
+def _makerspace(makerspace_id, *, lock=False):
     # Archived spaces are excluded everywhere but /control/, and installing a module on
     # one would be a change nobody can see the effect of. A space that has blocked
     # superadmin access is hard-hidden too: this is a global superpower, which even a
     # superadmin holding a membership there does not keep (same 404 as staff revoke).
-    return get_object_or_404(
-        servable_queryset().exclude(pk__in=rbac.superadmin_hidden_makerspace_ids()),
-        pk=makerspace_id,
-    )
+    rows = servable_queryset().filter(superadmin_access_enabled=True)
+    if lock:
+        rows = rows.select_for_update()
+    return get_object_or_404(rows, pk=makerspace_id)
+
+
+@transaction.atomic
+def _change_module(makerspace, key, actor, operation):
+    assert_write_allowed(makerspace.pk)
+    locked = _makerspace(makerspace.pk, lock=True)
+    return locked, operation(locked, key, actor=actor)
 
 
 class ModuleGroupListView(APIView):
@@ -79,6 +87,7 @@ class ModuleInstallView(APIView):
         responses={
             200: OpenApiResponse(description="Keys newly installed."),
             400: OpenApiResponse(description="Unknown module, or not shipped by this deployment."),
+            404: OpenApiResponse(description="The makerspace is unavailable to this operator."),
         },
     )
     def post(self, request, makerspace_id):
@@ -86,7 +95,9 @@ class ModuleInstallView(APIView):
         serializer = ModuleActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            added = install_module(makerspace, serializer.validated_data["key"], actor=request.user)
+            makerspace, added = _change_module(
+                makerspace, serializer.validated_data["key"], request.user, install_module,
+            )
         except ModuleInstallError as exc:
             # 400 with the service's own message: it already explains *why* (unknown key,
             # tombstoned app, required by another module), and rewording it here would
@@ -110,6 +121,7 @@ class ModuleUninstallView(APIView):
         responses={
             200: OpenApiResponse(description="Keys uninstalled."),
             400: OpenApiResponse(description="Core module, or required by an installed module."),
+            404: OpenApiResponse(description="The makerspace is unavailable to this operator."),
         },
     )
     def post(self, request, makerspace_id):
@@ -117,7 +129,9 @@ class ModuleUninstallView(APIView):
         serializer = ModuleActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            removed = uninstall_module(makerspace, serializer.validated_data["key"], actor=request.user)
+            makerspace, removed = _change_module(
+                makerspace, serializer.validated_data["key"], request.user, uninstall_module,
+            )
         except ModuleInstallError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"uninstalled": removed, "groups": grouped_module_status(makerspace)})

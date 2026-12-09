@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -103,12 +104,13 @@ describe("ConsumablePoolCreateForm", () => {
 
   it("appends a custom colour to accepted_colours and selects its name and hex", async () => {
     canConfigure = true;
-    renderForm(printerType);
+    renderForm({ ...printerType, slug: "workshop_fdm", is_builtin: false, makerspace: 1 });
+    const user = userEvent.setup();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Add a custom colour" }));
+    await user.click(await screen.findByRole("button", { name: "Add a custom colour" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Custom colour name" }), { target: { value: "Ocean teal" } });
     fireEvent.change(screen.getByLabelText("Colour picker"), { target: { value: "#147d80" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save custom colour" }));
+    await user.click(screen.getByRole("button", { name: "Save custom colour" }));
 
     await waitFor(() => {
       const call = staffRequest.mock.calls.find(([, options]) => options?.method === "PATCH");
@@ -129,20 +131,29 @@ describe("ConsumablePoolCreateForm", () => {
 
   it("refuses a case-insensitive duplicate custom colour before sending", async () => {
     canConfigure = true;
-    renderForm(printerType);
+    renderForm({ ...printerType, slug: "workshop_fdm", is_builtin: false, makerspace: 1 });
+    const user = userEvent.setup();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Add a custom colour" }));
+    await user.click(await screen.findByRole("button", { name: "Add a custom colour" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Custom colour name" }), { target: { value: " blue " } });
-    fireEvent.click(screen.getByRole("button", { name: "Save custom colour" }));
+    await user.click(screen.getByRole("button", { name: "Save custom colour" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("Colour name already exists.");
     expect(staffRequest.mock.calls.some(([, options]) => options?.method === "PATCH")).toBe(false);
   });
 
   it("hides custom colour configuration without machine-type configure permission", async () => {
-    renderForm(printerType);
+    renderForm({ ...printerType, slug: "workshop_fdm", is_builtin: false, makerspace: 1 });
 
     await waitFor(() => expect(staffRequest).toHaveBeenCalledWith("/auth/me"));
+    expect(screen.queryByRole("button", { name: "Add a custom colour" })).not.toBeInTheDocument();
+  });
+
+  it("keeps built-in printer presets available without exposing the custom type editor", async () => {
+    canConfigure = true;
+    renderForm(printerType);
+    await waitFor(() => expect(staffRequest).toHaveBeenCalledWith("/auth/me"));
+    expect(screen.getByRole("button", { name: "Blue" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Add a custom colour" })).not.toBeInTheDocument();
   });
 

@@ -38,6 +38,7 @@ export function DirectLoanList({
   loading = false,
   error = null,
   onReturn,
+  onRetry,
   canIssue = true,
   canViewEvidence = true,
 }: {
@@ -46,6 +47,7 @@ export function DirectLoanList({
   error?: Error | null;
   /** Omitted for a role without RETURN_REQUEST: the list stays, the Return buttons go. */
   onReturn?: (loan: DirectLoan) => void;
+  onRetry?: () => void;
   /** A return-only role has no form above the list to point at. */
   canIssue?: boolean;
   /** Opening a photo needs UPLOAD_EVIDENCE; without it the list only says one is on file. */
@@ -100,8 +102,12 @@ export function DirectLoanList({
   return (
     <section className="grid gap-3">
       <SectionHeading title="Handout loans" description="Tools lent from the desk. Return them here when they come back." />
-      <ErrorText message={error?.message} />
-      {!loading && !loans.length ? (
+      {error ? (
+        <div className="grid gap-2">
+          <ErrorText message={error.message} />
+          {onRetry ? <Button size="sm" className="justify-self-start" onClick={onRetry}>Retry loading handouts</Button> : null}
+        </div>
+      ) : !loading && !loans.length ? (
         <EmptyState title="No handouts yet" description={canIssue ? "Issue a handout above and it will show up here until it's returned." : "Handouts given out at the desk show up here until they're returned."} />
       ) : (
         phone ? (

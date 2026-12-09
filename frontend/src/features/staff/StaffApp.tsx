@@ -1,6 +1,7 @@
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { Button, EmptyState } from "../../components/ui";
 import { LogoLoader } from "../../components/brand/BoxLoader";
+import { BackupRestoreOperation, isRestoreId } from "./BackupRestoreOperation";
 import { ChangePasswordGate } from "./ChangePasswordGate";
 import { LoginPanel } from "./LoginPanel";
 import { MakerspacePicker } from "./MakerspacePicker";
@@ -23,6 +24,21 @@ function StaffLoading({ message }: { message: string }) {
 }
 
 export function StaffApp({ guestOnly = false }: { guestOnly?: boolean }) {
+  const location = useLocation();
+  const restoreId = new URLSearchParams(location.search).get("restore");
+  if (!guestOnly && location.pathname === "/admin/platform" && restoreId && isRestoreId(restoreId)) {
+    return (
+      <main className="mx-auto grid max-w-5xl gap-5 px-4 py-8 text-ink">
+        <h1 className="text-heading">Restore decision</h1>
+        <BackupRestoreOperation key={restoreId} id={restoreId} />
+        <Button asChild className="justify-self-start"><Link to="/admin/platform">Platform settings</Link></Button>
+      </main>
+    );
+  }
+  return <StaffConsole guestOnly={guestOnly} />;
+}
+
+function StaffConsole({ guestOnly }: { guestOnly: boolean }) {
   const location = useLocation();
   const {
     activeMakerspace,
@@ -197,7 +213,7 @@ export function StaffApp({ guestOnly = false }: { guestOnly?: boolean }) {
       actions={activeActions}
       canConfigureMachineTypes={activeMembership?.can_configure_machine_types ?? operationalSuperadmin}
       isMachineOnly={activeMembership?.is_machine_only ?? false}
-      canSeeMachines={activeMembership?.can_see_machines ?? true}
+      canSeeMachines={activeMembership?.can_see_machines}
       guestOnly={guestOnly}
       isSuperadmin={operationalSuperadmin}
       makerspaces={makerspaceList}

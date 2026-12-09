@@ -23,7 +23,7 @@ const presets: { label: string; actions: string[] }[] = [
   { label: "Front Desk", actions: ["view_inventory", "assign_box", "issue_request", "issue_direct_loan", "return_request", "upload_evidence"] },
 ];
 
-export function RoleEditor({ msId, role, capabilities, loading = false, actorActions, isSuperadmin, onClose, onSaved }: {
+type RoleEditorProps = {
   msId: number;
   role: StaffRole | null;
   capabilities: Capability[];
@@ -33,7 +33,26 @@ export function RoleEditor({ msId, role, capabilities, loading = false, actorAct
   isSuperadmin: boolean;
   onClose: () => void;
   onSaved: () => void;
-}) {
+};
+
+export function isProtectedMemberRole(role: StaffRole | null | undefined) {
+  return role?.is_protected === true && role.slug === "member";
+}
+
+export function RoleEditor(props: RoleEditorProps) {
+  if (isProtectedMemberRole(props.role)) {
+    return (
+      <Modal open title="Member role" onClose={props.onClose} footer={<Button onClick={props.onClose}>Done</Button>}>
+        <Callout tone="info" title="Protected default role">
+          Member is the community role. It has no staff capabilities, and its name and capabilities are fixed.
+        </Callout>
+      </Modal>
+    );
+  }
+  return <EditableRole {...props} />;
+}
+
+function EditableRole({ msId, role, capabilities, loading = false, actorActions, isSuperadmin, onClose, onSaved }: RoleEditorProps) {
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");

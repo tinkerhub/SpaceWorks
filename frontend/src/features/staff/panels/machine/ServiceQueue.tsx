@@ -1,8 +1,12 @@
 import type { ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 
-import { Button, Chip, Dropdown, EmptyState, ErrorBlock, Field, Input, Skeleton, type ChipTone } from "../../../../components/ui";
+import { Button, Chip, Dropdown, EmptyState, ErrorBlock, ErrorText, Field, Input, Skeleton, type ChipTone } from "../../../../components/ui";
+import { newSubmissionKey } from "../../../../lib/submissionKey";
 import type { MachineServiceRequest, PrinterPool } from "../../../../generated/api";
-import type { Machine } from "../../machinesApi";
+import { getMachineConsumables, machineKeys, type Machine } from "../../machinesApi";
+import { serviceActionAvailable, serviceActionProblem, serviceConsumptions } from "./serviceActionValidation";
+import { ConsumptionReadError, ServiceConsumptionFields, validConsumption } from "./ServiceConsumptionFields";
 import { formatMoney } from "../../paymentsApi";
 import { ServiceStatusChip } from "./machineUi";
 import { blankServiceDraft, clearedActionDraft } from "./serviceDrafts";
@@ -18,6 +22,7 @@ export const SERVICE_ACTION_COPY: Record<ServiceActionName, { confirm: string; d
   reject: { confirm: "Reject job", done: "Job rejected", failed: "Couldn't reject the job.", danger: true },
   start: { confirm: "Start job", done: "Job started", failed: "Couldn't start the job." },
   complete: { confirm: "Complete job", done: "Job completed", failed: "Couldn't complete the job." },
+  cancel: { confirm: "Cancel job", done: "Job cancelled", failed: "Couldn't cancel the job.", danger: true },
   fail: { confirm: "Mark as failed", done: "Job marked as failed", failed: "Couldn't mark the job as failed.", danger: true },
   "record-manual-payment": { confirm: "Record payment", done: "Payment recorded", failed: "Couldn't record the payment." },
   collect: { confirm: "Mark collected", done: "Job collected", failed: "Couldn't mark the job collected." },
@@ -45,9 +50,9 @@ type Options = {
   unitLabel?: string;
   /** Show the pool picker: only types that use consumables have pools. */
   hasPool: boolean;
-  /** The printer flow also plans grams at accept time and offers reprint after a failure. */
+  /** The printer flow can plan grams at accept time and requires a plan and pool before start. */
   plannedOnAccept?: boolean;
-  allowReprint?: boolean;
+  settlementOnly?: boolean;
 };
 
 type Props = Options & {
@@ -72,17 +77,30 @@ export function ServiceQueue({ makerspaceId, requests, loading, error, fetching 
     if (canEdit()) setDraft((current) => canEdit() ? update(current) : current);
   };
   const paymentsOn = useConsoleModule(makerspaceId, "payments");
-  const choose = (request: MachineServiceRequest, name: ServiceActionName) =>
+  const choose = (request: MachineServiceRequest, name: ServiceActionName) => {
+    const reprintKey = name === "reprint" && request.can_reprint !== undefined ? newSubmissionKey() : undefined;
     edit((current) => {
       if (current.action?.id === request.id && current.action.name === name) return current;
       const actionValues = blankServiceDraft().actionValues;
-      if (name === "start") actionValues.estimated_minutes = String(request.estimated_minutes ?? actionValues.estimated_minutes);
-      return { ...current, action: { id: request.id, name }, actionValues };
+      if (name === "start") {
+        actionValues.estimated_minutes = String(request.estimated_minutes ?? actionValues.estimated_minutes);
+        if (options.plannedOnAccept && Number(request.planned_grams) > 0) {
+          actionValues.planned_quantity = String(request.planned_grams);
+        }
+      }
+      if (name === "accept" && options.plannedOnAccept && request.accepted_copies !== undefined) actionValues.accepted_copies = String(requestedPrintCopies(request));
+      const runningCancellation = name === "cancel" && request.status === "in_progress";
+      return { ...current, action: { id: request.id, name, reprintKey, ...(runningCancellation ? { runningCancellation } : {}) }, actionValues };
     });
+  };
   const activeRequest = requests?.find((request) => request.id === draft.action?.id);
+  const actionAvailable = !error && activeRequest && draft.action &&
+    serviceActionAvailable(activeRequest, draft.action, options.settlementOnly, options.plannedOnAccept);
   const form = draft.action ? (
     <ServiceActionForm
       {...options}
+      requestedCopies={options.plannedOnAccept && activeRequest?.accepted_copies !== undefined ? requestedPrintCopies(activeRequest) : undefined}
+      assignedMachineId={activeRequest?.assigned_machine?.id}
       requireMachineSelection={activeRequest?.allocation_policy !== "first_idle"}
       action={draft.action}
       values={draft.actionValues}
@@ -90,6 +108,7 @@ export function ServiceQueue({ makerspaceId, requests, loading, error, fetching 
       machines={machines}
       pools={pools}
       pending={pending}
+      unavailable={loading ? "Checking the current job…" : !actionAvailable ? "This action is no longer available for the job. Refresh requests to check its current status." : undefined}
       onSubmit={onSubmit}
       onCancel={() => edit(clearedActionDraft)}
     />
@@ -119,9 +138,9 @@ export function ServiceQueue({ makerspaceId, requests, loading, error, fetching 
             </span>
           </div>
           <p className="text-caption text-ink-muted">{meta(request)}</p>
-          <ServiceRequestDetails makerspaceId={makerspaceId} request={request} />
-          <fieldset disabled={pending} className="flex flex-wrap gap-2">
-            <ServiceActions request={request} allowReprint={options.allowReprint} onAction={(name) => choose(request, name)} />
+          <ServiceRequestDetails makerspaceId={makerspaceId} request={request} printer={options.plannedOnAccept} />
+          <fieldset disabled={pending || Boolean(error)} className="flex flex-wrap gap-2">
+            <ServiceActions request={request} printer={options.plannedOnAccept} settlementOnly={options.settlementOnly} onAction={(name) => choose(request, name)} />
           </fieldset>
           {draft.action?.id === request.id ? form : null}
         </article>
@@ -132,22 +151,37 @@ export function ServiceQueue({ makerspaceId, requests, loading, error, fetching 
   );
 }
 
-function ServiceActions({ request, allowReprint, onAction }: { request: MachineServiceRequest; allowReprint?: boolean; onAction: (name: ServiceActionName) => void }) {
-  if (request.status === "pending") {
-    return <><Button size="sm" onClick={() => onAction("accept")}>Accept</Button><Button size="sm" variant="danger-quiet" onClick={() => onAction("reject")}>Reject…</Button></>;
-  }
-  if (request.status === "accepted") return <Button size="sm" onClick={() => onAction("start")}>Start</Button>;
-  if (request.status === "in_progress") {
-    return <><Button size="sm" onClick={() => onAction("complete")}>Complete</Button><Button size="sm" variant="danger-quiet" onClick={() => onAction("fail")}>Fail…</Button></>;
-  }
-  if (request.status === "completed" && request.payment?.status === "pending") {
-    return <Button size="sm" onClick={() => onAction("record-manual-payment")}>Record payment · {formatMoney(request.payment.amount, request.payment.currency)}</Button>;
-  }
-  if (request.status === "completed") return <Button size="sm" onClick={() => onAction("collect")}>Collect</Button>;
-  return allowReprint && request.status === "failed" ? <Button size="sm" onClick={() => onAction("reprint")}>Reprint</Button> : null;
+function requestedPrintCopies(request: MachineServiceRequest) {
+  const payload = request.capability_payload as { quantity?: number } | undefined;
+  return payload?.quantity ?? 1;
 }
 
-function ServiceActionForm({ action, values, setValues, machines, pools, machineNoun, requireMachineSelection, unitLabel, hasPool, plannedOnAccept, pending, onSubmit, onCancel }: Options & {
+function ServiceActions({ request, printer, settlementOnly, onAction }: { request: MachineServiceRequest; printer?: boolean; settlementOnly?: boolean; onAction: (name: ServiceActionName) => void }) {
+  if (request.status === "pending") {
+    return <>{!settlementOnly ? <Button size="sm" onClick={() => onAction("accept")}>Accept</Button> : null}<Button size="sm" variant="danger-quiet" onClick={() => onAction("reject")}>Reject…</Button></>;
+  }
+  const cancel = request.accepted_copies !== undefined
+    ? <Button size="sm" variant="danger-quiet" onClick={() => onAction("cancel")}>Cancel job…</Button> : null;
+  if (request.status === "accepted") return <>{!settlementOnly ? <Button size="sm" onClick={() => onAction("start")}>Start</Button> : null}{cancel}</>;
+  if (request.status === "in_progress") {
+    return <><Button size="sm" onClick={() => onAction("complete")}>Complete</Button><Button size="sm" variant="danger-quiet" onClick={() => onAction("fail")}>Fail…</Button>{cancel}</>;
+  }
+  const capabilities = request as MachineServiceRequest & { can_record_payment?: boolean; can_reprint?: boolean; can_collect?: boolean };
+  const payment = request.payment?.status === "pending" ? request.payment : null;
+  return (
+    <>
+      {payment && serviceActionAvailable(request, { id: request.id, name: "record-manual-payment" }) ? (
+        <Button size="sm" onClick={() => onAction("record-manual-payment")}>Record payment · {formatMoney(payment.amount, payment.currency)}</Button>
+      ) : null}
+      {request.status === "completed" && capabilities.can_collect !== false ? <Button size="sm" onClick={() => onAction("collect")}>Collect</Button> : null}
+      {!settlementOnly && (capabilities.can_reprint ?? (printer && request.status === "failed")) ? <Button size="sm" onClick={() => onAction("reprint")}>Reprint</Button> : null}
+    </>
+  );
+}
+
+function ServiceActionForm({ requestedCopies, assignedMachineId, action, values, setValues, machines, pools, machineNoun, requireMachineSelection, unitLabel, hasPool, plannedOnAccept, pending, unavailable, onSubmit, onCancel }: Options & {
+  requestedCopies?: number;
+  assignedMachineId?: number;
   requireMachineSelection: boolean;
   action: NonNullable<ServiceDraft["action"]>;
   values: ServiceDraft["actionValues"];
@@ -157,25 +191,45 @@ function ServiceActionForm({ action, values, setValues, machines, pools, machine
   pending: boolean;
   onSubmit: (action: NonNullable<ServiceDraft["action"]>) => void;
   onCancel: () => void;
+  unavailable?: string;
 }) {
   const copy = SERVICE_ACTION_COPY[action.name];
-  const input = (key: keyof typeof values, label: string, numeric = true) => (
+  const input = (key: Exclude<keyof typeof values, "consumptions">, label: string, numeric = true) => (
     <Field label={label}>
       <Input inputMode={numeric ? "decimal" : undefined} value={values[key]} onChange={(event) => setValues({ ...values, [key]: event.target.value })} />
     </Field>
   );
   const name = action.name;
+  const recordsUsage = name === "complete" || name === "fail" || action.runningCancellation;
   const idleMachines = machines.filter((machine) => machine.is_active && machine.status === "idle");
   const staleMachine = !!values.machine_id && !idleMachines.some((machine) => String(machine.id) === values.machine_id);
   const missingMachine = name === "start" && (staleMachine || (values.machine_id === "" && (requireMachineSelection || !idleMachines.length)));
+  const links = useQuery({
+    queryKey: assignedMachineId ? machineKeys.consumables(assignedMachineId) : ["machine-consumables", null],
+    queryFn: () => getMachineConsumables(assignedMachineId as number),
+    enabled: assignedMachineId !== undefined && Boolean(recordsUsage),
+  });
+  const consumables = Array.isArray(links.data) ? links.data : [];
+  const invalidConsumption = recordsUsage && serviceConsumptions(values).some((row) => {
+    const item = consumables.find(({ id }) => id === row.machine_consumable_id);
+    return !item || !validConsumption(item, row.quantity);
+  });
+  const selectedPool = pools.find((pool) => String(pool.id) === values.consumable_pool_id);
+  const poolProblem = name === "start" && hasPool && (plannedOnAccept || values.consumable_pool_id)
+    ? !selectedPool && values.consumable_pool_id ? "Choose an available compatible consumable pool."
+      : selectedPool && Number(values.planned_quantity) > Number(selectedPool.remaining_grams) ? "The selected pool has less stock than the planned quantity."
+        : undefined
+    : undefined;
+  const problem = unavailable || poolProblem || serviceActionProblem(name, values, Boolean(unitLabel), plannedOnAccept, requestedCopies, action.runningCancellation) ||
+    (invalidConsumption ? "Enter valid consumable quantities within the displayed stock." : undefined);
   const planned = unitLabel ? input("planned_quantity", `Planned quantity (${unitLabel})`) : null;
   return (
     <form
       className="grid gap-3 rounded-lg border border-line bg-subtle p-4"
-      onSubmit={(event) => { event.preventDefault(); if (!missingMachine) onSubmit(action); }}
+      onSubmit={(event) => { event.preventDefault(); if (!missingMachine && !problem && !pending) onSubmit(action); }}
     >
       <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
-        {name === "accept" ? <>{input("estimated_minutes", "Estimated minutes")}{plannedOnAccept ? planned : null}</> : null}
+        {name === "accept" ? <>{input("estimated_minutes", "Estimated minutes")}{requestedCopies !== undefined ? input("accepted_copies", "Accepted copies") : null}{plannedOnAccept ? planned : null}</> : null}
         {name === "start" ? (
           <>
             <Field label={machineNoun}>
@@ -193,21 +247,31 @@ function ServiceActionForm({ action, values, setValues, machines, pools, machine
                   <option value="">No pool</option>
                   {pools.map((pool) => <option key={pool.id} value={String(pool.id)}>{poolLabel(pool)}</option>)}
                 </Dropdown>
+                {plannedOnAccept && idleMachines.length > 0 && (values.machine_id || !requireMachineSelection) && !pools.length
+                  ? <p role="status">No in-stock filament matches this request for the selected equipment.</p> : null}
               </Field>
             ) : null}
             {input("estimated_minutes", "Estimated minutes")}
             {planned}
           </>
         ) : null}
-        {name === "complete" || name === "fail" ? (
+        {recordsUsage ? (
           <>
             {input("actual_minutes", "Actual minutes")}
             {unitLabel ? input("actual_quantity", `Actual quantity (${unitLabel})`) : null}
-            {name === "fail" ? <>{input("percent_complete", "Percent complete")}{input("reason", "Reason", false)}</> : null}
+            {name !== "complete" ? input("percent_complete", "Percent complete") : null}
           </>
         ) : null}
-        {name === "reject" ? input("reason", "Reason", false) : null}
+        {name === "reject" || name === "fail" || name === "cancel" ? input("reason", "Reason", false) : null}
       </fieldset>
+      {recordsUsage ? (
+        <>
+          <ConsumptionReadError error={links.error} />
+          <ServiceConsumptionFields items={consumables} values={values.consumptions ?? {}} pending={pending}
+            onChange={(id, value) => setValues({ ...values, consumptions: { ...values.consumptions, [id]: value } })} />
+        </>
+      ) : null}
+      {problem ? <ErrorText message={problem} /> : null}
       {name === "start" && !idleMachines.length ? <p role="status" className="text-body-ui text-ink-muted">No active idle {machineNoun.toLowerCase()} is available. Refresh requests or wait for a machine to become idle; your draft is kept.</p> : null}
       {name === "start" && staleMachine ? <p role="alert" className="text-body-ui text-danger-fg">The selected {machineNoun.toLowerCase()} is no longer eligible. Choose an active idle machine{requireMachineSelection ? "." : " or Any idle."}</p> : null}
       {name === "record-manual-payment" || name === "collect" || name === "reprint" ? (
@@ -216,7 +280,7 @@ function ServiceActionForm({ action, values, setValues, machines, pools, machine
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant={copy.danger ? "danger" : "primary"} size="sm" disabled={missingMachine} loading={pending} loadingLabel="Saving…">{copy.confirm}</Button>
+        <Button type="submit" variant={copy.danger ? "danger" : "primary"} size="sm" disabled={missingMachine || Boolean(problem)} loading={pending} loadingLabel="Saving…">{copy.confirm}</Button>
         <Button size="sm" variant="quiet" onClick={onCancel} disabled={pending}>Cancel</Button>
       </div>
     </form>

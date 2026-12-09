@@ -82,6 +82,19 @@ describe("EventRegistrationRoster decision window", () => {
     expect(screen.getByRole("button", { name: "Promote" })).toBeInTheDocument();
   });
 
+  it.each(["registered", "attended"] as const)("withholds promotion when a %s attendee fills the last seat", async (status) => {
+    const event = makeEvent({});
+    event.registration_counts[status] = 1;
+    renderRoster(event);
+    expect(await screen.findByText("Waiting Wes")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Promote" })).toBeNull();
+  });
+
+  it("allows promotion at an unlimited-capacity event", async () => {
+    renderRoster(makeEvent({ capacity: 0 }));
+    expect(await screen.findByRole("button", { name: "Promote" })).toBeEnabled();
+  });
+
   it.each([
     ["cancelled", makeEvent({ status: "cancelled" })],
     ["completed", makeEvent({ status: "completed" })],

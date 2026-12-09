@@ -15,11 +15,13 @@ therefore whether they can be withdrawn as a unit.
 
 import pytest
 from django.contrib import admin
+from django.db import transaction
 from django.urls import Resolver404, resolve
 from rest_framework.test import APIClient
 
 from apps.admin_api.serializers_makerspace_aux import MakerspaceSwitcherSerializer
 from apps.makerspaces.models import Makerspace
+from apps.object_storage_lifecycle import storage_lifecycle
 from apps.separability.registry import runtime_active
 from apps.separability.tombstones import unavailable_apps
 from apps.warranty.models import Warranty, WarrantyDocument
@@ -105,13 +107,12 @@ def test_warranty_rows_are_still_readable():
     assert Warranty.objects.get(pk=warranty.pk).vendor_name == "Acme"
 
 
-def test_deleting_a_document_still_removes_its_private_object(
-    monkeypatch, django_capture_on_commit_callbacks
-):
+@pytest.mark.django_db(transaction=True)
+def test_deleting_a_document_still_removes_its_private_object(monkeypatch):
     """Retention: without this receiver a purge leaves private bills in the bucket.
 
     The receiver defers to `on_commit` so a rolled-back purge cannot destroy a file whose
-    row came back, which is why the callbacks have to be executed to observe the delete.
+    row came back. The outside guard stays live through that commit.
     """
     from apps.warranty import storage
 
@@ -126,8 +127,11 @@ def test_deleting_a_document_still_removes_its_private_object(
         content_type="application/pdf",
         size_bytes=10,
     )
-    with django_capture_on_commit_callbacks(execute=True):
-        document.delete()
+    with storage_lifecycle(warranty.makerspace_id) as guard:
+        with transaction.atomic():
+            document._storage_guard = guard
+            document.delete()
+            assert deleted == []
 
     assert deleted == ["warranty/1/bill.pdf"]
 

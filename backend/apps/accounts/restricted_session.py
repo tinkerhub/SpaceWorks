@@ -36,6 +36,8 @@ RETURN_ONLY_ROUTES = frozenset({
     ("hardware_requests:own-requests", "GET"),
     ("hardware_requests:own-requests", "HEAD"),
     ("hardware_requests:public-tool-evidence-url", "POST"),
+    ("hardware_requests:public-tool-return-access", "GET"),
+    ("hardware_requests:public-tool-return-access", "HEAD"),
     ("hardware_requests:public-tool-return", "POST"),
     ("presence-start", "POST"),
     ("presence-current", "GET"),

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
@@ -46,7 +46,7 @@ describe("send test email", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send test email" }));
 
     // Once in the toast, once in the inline result under the button.
-    expect(await screen.findAllByText("The mail server rejected the SMTP username or password.")).toHaveLength(2);
+    await waitFor(() => expect(screen.getAllByText("The mail server rejected the SMTP username or password.")).toHaveLength(2));
     expect(screen.getByText("Not sent")).toBeInTheDocument();
   });
 

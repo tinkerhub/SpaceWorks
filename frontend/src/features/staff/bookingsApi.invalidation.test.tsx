@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useBookingAction } from "./bookingsApi";
+import { useBookingAction, useCreateBookableSpace, useDeactivateBookableSpace, useReactivateBookableSpace } from "./bookingsApi";
+import { EMPTY_SPACE_FORM } from "./BookableSpaceForm";
 import { invalidatePaymentViews } from "./paymentsApi";
 
 const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
@@ -26,6 +27,29 @@ beforeEach(() => {
 });
 
 describe("booking and payment cache invalidation", () => {
+  it("invalidates the makerspace's booking-rules list after create, deactivate, and reactivate", async () => {
+    const { client, wrapper } = setup();
+    const rulesKey = ["booking-rule-spaces", 7];
+    const otherRulesKey = ["booking-rule-spaces", 99];
+    client.setQueryData(otherRulesKey, []);
+    const { result } = renderHook(() => ({
+      create: useCreateBookableSpace(7),
+      deactivate: useDeactivateBookableSpace(7, 5),
+      reactivate: useReactivateBookableSpace(7, 5),
+    }), { wrapper });
+
+    for (const mutate of [
+      () => result.current.create.mutateAsync({ ...EMPTY_SPACE_FORM, name: "New space" }),
+      () => result.current.deactivate.mutateAsync({ closeFutureBookings: true }),
+      () => result.current.reactivate.mutateAsync(),
+    ]) {
+      client.setQueryData(rulesKey, []);
+      await act(async () => { await mutate(); });
+      expect(client.getQueryState(rulesKey)?.isInvalidated).toBe(true);
+      expect(client.getQueryState(otherRulesKey)?.isInvalidated).toBe(false);
+    }
+  });
+
   it("refreshes the Payments list and dashboard after a booking action", async () => {
     const { invalidate, wrapper } = setup();
     const { result } = renderHook(() => useBookingAction(7, 5), { wrapper });

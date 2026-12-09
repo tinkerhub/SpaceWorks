@@ -21,7 +21,13 @@ def test_dormant_and_enabled_geofence_presence_behaviour():
     dormant = Makerspace.objects.create(name="Dormant", slug="dormant")
     dormant_client = member_client(dormant)
     assert dormant_client.post("/api/v1/public/dormant/presence-sessions", {"duration_minutes": 60}, format="json").status_code == 201
-    assert AuditLog.objects.get(action="presence.started", makerspace=dormant).meta == {}
+    session = PresenceSession.objects.get(makerspace=dormant)
+    event = AuditLog.objects.get(action="presence.started", makerspace=dormant)
+    assert event.actor_id == session.member_id and event.target_id == str(session.pk)
+    assert event.meta == {
+        "before": None,
+        "after": {"started_at": session.started_at.isoformat(), "expires_at": session.expires_at.isoformat()},
+    }
     space = Makerspace.objects.create(
         name="Fenced", slug="fenced", geofence_enabled=True, geofence_latitude="0", geofence_longitude="0",
         geofence_radius_m=25, presence_preset_minutes=[60, 120, 180, 240],

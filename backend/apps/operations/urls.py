@@ -32,6 +32,7 @@ urlpatterns = [
     path("admin/makerspace/<int:makerspace_id>/ledger", views.LedgerView.as_view(), name="ledger"),
     path("admin/makerspace/<int:makerspace_id>/accountability", views.AccountabilityReportView.as_view(), name="accountability-dashboard"),
     path("admin/makerspace/<int:makerspace_id>/reports/catalog", views.ReportCatalogView.as_view(), name="report-catalog"),
+    path("admin/makerspace/<int:makerspace_id>/problem-reports", views.OpenProblemReportListView.as_view(), name="problem-report-list"),
     path("admin/makerspace/<int:makerspace_id>/problem-reports/<int:pk>/resolve", views.ProblemReportResolveView.as_view(), name="problem-report-resolve"),
     path("admin/makerspace/<int:makerspace_id>/problem-reports/<int:pk>/triage", views.ProblemReportTriageView.as_view(), name="problem-report-triage"),
     path("admin/makerspace/<int:makerspace_id>/analytics/summary", views.AnalyticsView.as_view(), {"report_key": "summary"}, name="analytics-summary"),

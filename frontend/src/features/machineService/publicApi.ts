@@ -1,12 +1,12 @@
 import type {
-  ApiPath, PublicMachineServiceStatus, PublicMachineServiceSubmit,
+  ApiPath, MachineServiceRequestStatusEnum, PublicMachineServiceStatus, PublicMachineServiceSubmit,
   PublicMachineServiceSubmitResponse, PublicMachineServiceType,
   PublicMachineServiceUpload, PublicMachineServiceUploadResponse,
 } from "../../generated/api";
-import { publicV1Request, tenantPublicRequest } from "../../lib/api";
+import { tenantPublicRequest } from "../../lib/api";
 
 export type ServiceType = PublicMachineServiceType;
-export type ServiceStatus = PublicMachineServiceStatus;
+export type ServiceStatus = Omit<PublicMachineServiceStatus, "status"> & { status: MachineServiceRequestStatusEnum };
 export type ServiceIdentity = { name?: string; checkin_mid?: number };
 
 const TYPES: ApiPath = "/api/v1/public/{makerspace_slug}/machine-service/types";
@@ -35,15 +35,19 @@ export function presignServiceUpload(slug: string, body: PublicMachineServiceUpl
   });
 }
 
-export function submitServiceRequest(slug: string, body: PublicMachineServiceSubmit) {
+export function serviceSubmitEndpoint(slug: string) {
+  return tenantEndpoint(SUBMIT, slug);
+}
+
+export function submitServiceRequest(slug: string, body: PublicMachineServiceSubmit & { idempotency_key?: string }) {
   return tenantPublicRequest<PublicMachineServiceSubmitResponse>(slug, tenantEndpoint(SUBMIT, slug), {
     method: "POST", body: JSON.stringify(body),
   });
 }
 
-export function fetchServiceStatus(token: string) {
-  return publicV1Request<ServiceStatus>(
-    STATUS.replace("/api/v1", "").replace("{public_token}", encodeURIComponent(token)),
+export function fetchServiceStatus(slug: string, token: string, signal?: AbortSignal) {
+  return tenantPublicRequest<ServiceStatus>(
+    slug, STATUS.replace("/api/v1", "").replace("{public_token}", encodeURIComponent(token)), { signal },
   );
 }
 

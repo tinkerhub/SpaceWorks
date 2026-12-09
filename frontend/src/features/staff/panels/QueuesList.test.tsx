@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { HardwareRequest } from "./Queues";
@@ -54,6 +54,14 @@ describe("RequestList", () => {
     expect(within(card).getByText("Not set")).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Accept" })).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Details for request #7" })).toBeInTheDocument();
+  });
+
+  it("shows what was issued alongside the original approval in request details", async () => {
+    stubPhone(false);
+    const short = { ...row, status: "issued", items: [{ ...row.items[0], accepted_quantity: 2, issued_quantity: 1 }] };
+    render(<RequestList rows={[short]} label="Requests" actions={() => null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details for request #7" }));
+    expect(await screen.findByText("Issued 1 of 2 accepted")).toBeVisible();
   });
 
   it("shows the count that matters at each stage instead of always the requested quantity", () => {

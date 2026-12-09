@@ -64,6 +64,7 @@ def test_refresh_rotation_preserves_one_absolute_expiry_forever():
 
 
 ROUTE_KWARGS = {
+    "checkin:history": {"makerspace_slug": "claim_slug"},
     "hardware_requests:own-requests": {"makerspace_slug": "claim_slug"},
     "public-own-machine-service-requests": {"makerspace_slug": "claim_slug"},
     "social-oidc": {"slug": "example"},

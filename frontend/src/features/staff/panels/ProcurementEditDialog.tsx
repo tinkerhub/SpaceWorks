@@ -8,6 +8,8 @@ import {
   draftFromItem,
   isDraftChanged,
   labelStatus,
+  canMovePurchase,
+  editablePurchaseStatuses,
   statusOptions,
   type RowDraft,
   type ToBuyItem,
@@ -19,6 +21,7 @@ type EditDialogProps = {
   savePending: boolean;
   saveError: unknown;
   deletePending: boolean;
+  printingEnabled?: boolean;
   onClose: () => void;
   onSave: (draft: RowDraft) => void;
   onDelete: () => void;
@@ -35,10 +38,12 @@ export function ProcurementEditDialog({ item, ...props }: EditDialogProps) {
   return item ? <EditDialogBody key={item.id} item={item} {...props} /> : null;
 }
 
-function EditDialogBody({ item, savePending, saveError, deletePending, onClose, onSave, onDelete, onMove, onReceiptsChanged, currency }: EditDialogProps & { item: ToBuyItem }) {
+function EditDialogBody({ item, savePending, saveError, deletePending, printingEnabled, onClose, onSave, onDelete, onMove, onReceiptsChanged, currency }: EditDialogProps & { item: ToBuyItem }) {
   const [draft, setDraft] = useState<RowDraft>(() => draftFromItem(item));
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const movable = item.status === "received" && !item.moved_to_inventory_at;
+  const movable = canMovePurchase(item, printingEnabled);
+  const legacy = item.inventory_received_quantity === undefined;
+  const stockPosted = !legacy && Boolean(item.inventory_received_quantity || item.moved_to_inventory_at);
   const busy = savePending || deletePending;
 
   return (
@@ -51,7 +56,7 @@ function EditDialogBody({ item, savePending, saveError, deletePending, onClose, 
         size="lg"
         footer={(
           <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center">
-            <Button variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete…</Button>
+            {legacy || (item.status !== "received" && !stockPosted) ? <Button variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete…</Button> : null}
             <div className="flex flex-col-reverse gap-2.5 sm:ml-auto sm:flex-row">
               {movable ? <Button disabled={busy} onClick={onMove}>{item.kind === "printing" ? "Move to printing" : "Move to inventory"}</Button> : null}
               <Button disabled={busy} onClick={onClose}>Cancel</Button>
@@ -64,14 +69,14 @@ function EditDialogBody({ item, savePending, saveError, deletePending, onClose, 
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Status">
               <Dropdown value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as ToBuyStatus })}>
-                {statusOptions.map((status) => <option key={status} value={status}>{labelStatus(status)}</option>)}
+                {(legacy ? statusOptions : editablePurchaseStatuses(item.status)).map((status) => <option key={status} value={status}>{labelStatus(status)}</option>)}
               </Dropdown>
             </Field>
             <Field label="Vendor" optional>
               <Input value={draft.vendor_name} onChange={(event) => setDraft({ ...draft, vendor_name: event.target.value })} />
             </Field>
             <Field label={withCurrency("Actual unit cost", currency)} optional>
-              <Input type="number" min={0} step="0.01" inputMode="decimal" value={draft.actual_unit_cost} onChange={(event) => setDraft({ ...draft, actual_unit_cost: event.target.value })} />
+              <Input type="number" min={0} step="0.01" inputMode="decimal" disabled={stockPosted} value={draft.actual_unit_cost} onChange={(event) => setDraft({ ...draft, actual_unit_cost: event.target.value })} />
             </Field>
           </div>
           {saveError ? <ErrorText message={errorText(saveError, "Couldn't update item.")} /> : null}

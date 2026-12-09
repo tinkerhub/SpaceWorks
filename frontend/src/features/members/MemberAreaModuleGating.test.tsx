@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,6 +16,7 @@ vi.mock("../../lib/api", async () => {
   return { ...actual, memberRequest, staffRequest, bootstrapTenant, refreshAccessToken };
 });
 
+import { StructuredApiError } from "../../lib/api";
 import { MemberArea } from "./MemberArea";
 
 // `member_accounts` is on throughout: without it the member area is a 404 (see
@@ -26,20 +28,26 @@ const membership = {
   waiver_acceptance_required: false, can_refer: true, can_verify: false, verified_at: null, referrals_enabled: true,
 };
 
-function routeMember(modules: string[]) {
+function routeMember(modules: string[], currentMembership: typeof membership & { can_verify_members?: boolean } = membership, nativeRail = false) {
   bootstrapTenant.mockResolvedValue({
     makerspace: { id: 1, name: "Forge", slug: "forge", membership_policy: "request", geofence_enabled: false },
     modules,
   });
   memberRequest.mockImplementation((path: string) => {
-    if (path === "/memberships/me") return Promise.resolve({ memberships: [membership], requests: [] });
+    if (path === "/memberships/me") return Promise.resolve({ memberships: [currentMembership], requests: [] });
     if (path === "/memberships/invitations") return Promise.resolve({ invitations: [] });
     if (path === "/auth/me") return Promise.resolve({ email_verified: true });
-    if (path.endsWith("/payments")) return Promise.resolve([{ id: 9, subject_label: "Laser time", status: "paid", checkout_url: null }]);
+    if (path.endsWith("/checkout")) {
+      return Promise.reject(new StructuredApiError(409, {
+        detail: "The payment already uses the native payment rail.", code: "payment_rail_conflict",
+      }));
+    }
+    if (path.endsWith("/payments")) return Promise.resolve([{ id: 9, subject_label: "Laser time", status: nativeRail ? "pending" : "paid", checkout_url: null }]);
     if (path === "/member/archived-payments") return Promise.resolve([]);
     if (path.endsWith("/activity")) return Promise.resolve({ currently_checked_in: false, accountability: { waiver_acceptance_required: false }, active_hardware_loans: [], recent_presence_sessions: [] });
     if (path.endsWith("/waiver")) return Promise.resolve({ has_waiver: false });
     if (path.endsWith("/presence-sessions/current")) return Promise.resolve({ active: false, session: null });
+    if (path.endsWith("/verifications")) return Promise.resolve({ count: 0, next: null, previous: null, results: [] });
     return Promise.resolve({});
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -55,7 +63,15 @@ function routeMember(modules: string[]) {
 beforeEach(() => {
   for (const mock of [memberRequest, staffRequest, bootstrapTenant, refreshAccessToken]) mock.mockReset();
   refreshAccessToken.mockResolvedValue(undefined);
-  staffRequest.mockResolvedValue([]);
+  staffRequest.mockImplementation(async (path: string) => {
+    if (path.endsWith("/profile")) return {
+      membership_id: 1, display_name: "Ada", is_visible: false, show_attended_events: false,
+      headline: "", institution: "", bio: "", avatar_url: null, interests: [], languages: [],
+      education: [], github_username: "", github_contributions: null, projects: [], activity: {},
+    };
+    if (path.endsWith("/directory")) return { members: [], hidden_count: 0 };
+    return [];
+  });
 });
 
 describe("member area with only the core modules", () => {
@@ -83,9 +99,31 @@ describe("member area with only the core modules", () => {
 
     expect(await screen.findByRole("heading", { name: "Refer someone" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Membership" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Presence" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Presence" })).toBeInTheDocument();
     await waitFor(() => expect(memberRequest).toHaveBeenCalledWith("/member/makerspaces/1/activity"));
     expect(staffRequest).toHaveBeenCalledWith("/member/makerspaces/1/collaborative-events/");
     expect(staffRequest).toHaveBeenCalledWith("/member/makerspaces/1/profile");
   });
+});
+
+it("preserves revoked membership standing and withholds the presence action", async () => {
+  routeMember([...CORE, "membership"], { ...membership, membership_status: "revoked" });
+  expect(await screen.findByRole("heading", { name: "Membership" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Start 2-hour presence" })).toBeNull();
+  expect(memberRequest).not.toHaveBeenCalledWith("/public/forge/presence-sessions/current");
+});
+
+it("loads verification for a manager whose personal delegate flag is off", async () => {
+  routeMember([...CORE, "membership"], { ...membership, can_verify_members: true });
+  expect(await screen.findByRole("heading", { name: "Verify members" })).toBeInTheDocument();
+  await waitFor(() => expect(memberRequest).toHaveBeenCalledWith("/member/makerspaces/1/verifications"));
+});
+
+it("removes the unsupported web action after a legacy API reports a native rail conflict", async () => {
+  const user = userEvent.setup();
+  routeMember(CORE, membership, true);
+  await user.click(await screen.findByRole("tab", { name: "Payments" }));
+  await user.click(await screen.findByRole("button", { name: "Generate payment link" }));
+  expect(await screen.findByText(/Open this charge in the app/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Generate payment link" })).toBeNull();
 });

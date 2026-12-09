@@ -65,7 +65,10 @@ def return_one(lab, loan, store):
         "evidence_id": evidence.pk, "remark": "Physically checked; repaired unit is sound.",
         "box_code": "", "resolutions": [{
             "item_id": loan.items.get().pk, "returned": 1, "damaged": 0, "missing": 0,
-            "assets": [{"asset_id": lab.assets[0].pk, "outcome": "returned"}],
+            "assets": [{
+                "asset_id": lab.assets[0].pk, "outcome": "returned",
+                "capture_source": "camera", "qr_payload": lab.qrs[0].payload,
+            }],
         }],
     })
     assert_surfaces(lab, 1, 0, 0, {loan.pk: "returned"})
@@ -77,6 +80,7 @@ def return_one(lab, loan, store):
     assert link.return_event_id == event.pk and link.returned_at is not None
     scan = QrScanEvent.objects.get(request=loan, context="return")
     assert (scan.qr_code_id, scan.actor_id) == (lab.qrs[0].pk, lab.actor.pk)
+    assert scan.capture_source == "camera"
     assert not BoxScan.objects.filter(request=loan).exists()
     assert_attachment(lab, loan, evidence, "request.returned")
     assert_retained(lab, durable)
@@ -98,7 +102,11 @@ def test_repaired_unit_reconciles_surfaces_and_completes_real_lending_cycle(monk
     assert_surfaces(lab, 1, 0, 0, {})
     entry = AuditLog.objects.get(makerspace=lab.space, action="inventory.asset_needs_fix_repair")
     assert entry.target_id == str(lab.assets[0].pk) and entry.actor_id == lab.actor.pk
-    assert entry.meta == {"product_id": lab.product.pk, "asset_tag": lab.assets[0].asset_tag}
+    assert entry.meta["product_id"] == lab.product.pk
+    assert entry.meta["asset_tag"] == lab.assets[0].asset_tag
+    before, after = entry.meta["before"], entry.meta["after"]
+    assert (before["status"], before["available_quantity"], before["needs_fix_quantity"]) == ("maintenance", 0, 1)
+    assert (after["status"], after["available_quantity"], after["needs_fix_quantity"]) == ("available", 1, 0)
     durable = retained_rows(lab)
     loan = accept_one(lab)
     evidence = photo(lab, store, "issue")

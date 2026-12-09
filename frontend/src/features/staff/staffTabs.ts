@@ -17,7 +17,6 @@ import { readStorage, removeStorage, writeStorage } from "../../lib/safeStorage"
 //                     its scope reaches. No single module key describes that, so the panel
 //                     reads the list's 404 ("no stream reaches anything") as empty.
 const TAB_MODULES: Record<string, string[]> = {
-  direct: ["public_inventory"],
   notifications: ["notifications"],
   printing: ["printing"],
   machines: ["machines"],
@@ -37,8 +36,7 @@ const TAB_MODULES: Record<string, string[]> = {
   qr: ["qr_print_batches"],
   scanner: ["scanner"],
   reports: ["reports"],
-  // Its endpoint (and problem-report triage) is `require_module("reports")` server-side,
-  // so without the module the tab could only say "reports is disabled".
+  // Audit summaries require Reports. Inventory triage has its own operational endpoint.
   accountability: ["reports"],
   payments: ["payments"],
   // The community surface (roster with referral/verification, waiver, presence, join queue).
@@ -92,15 +90,16 @@ type TabCapabilities = Pick<
 // Fails CLOSED: until the makerspace's module list is known, every module-gated tab is
 // withheld. Rendering them "unrestricted" while loading showed tabs for switched-off
 // modules that then failed on every request.
-export function filterTabsByEnabledModules(tabs: readonly string[], makerspace?: TabCapabilities) {
+export function filterTabsByEnabledModules(tabs: readonly string[], makerspace?: TabCapabilities, canTriageProblems = false, canReturnRequests = false) {
   const unavailable = new Set(makerspace?.unavailable_apps ?? []);
   // An app the deployment does not ship is unreachable no matter what the tenant enabled.
   const shipped = tabs.filter((tabName) => !unavailable.has(TAB_APPS[tabName] ?? ""));
   const modules = makerspace?.enabled_modules;
   return shipped.filter((tabName) => {
     if (tabName === "direct") {
-      return featureEnabled(makerspace?.enabled_features ?? [], "inventory.self_checkout");
+      return Boolean(makerspace && (canReturnRequests || featureEnabled(makerspace.enabled_features ?? [], "inventory.self_checkout")));
     }
+    if (tabName === "accountability" && canTriageProblems) return Boolean(makerspace);
     const required = TAB_MODULES[tabName];
     return !required || required.some((moduleName) => moduleEnabled(modules, moduleName));
   });

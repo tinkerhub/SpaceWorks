@@ -64,7 +64,7 @@ class MaintenanceLogSerializer(serializers.ModelSerializer):
         model = MaintenanceLog
         fields = (
             "id", "machine_id", "performed_by_id", "performed_at", "summary",
-            "cost", "parts_note", "created_at", "documents",
+            "cost", "cost_currency", "parts_note", "created_at", "documents",
         )
         read_only_fields = fields
 
@@ -79,6 +79,18 @@ class MaintenanceLogWriteSerializer(StrictFieldsSerializer):
     parts_note = serializers.CharField(allow_blank=True, default="", required=False)
     set_idle = serializers.BooleanField(default=False, required=False)
     schedule_id = serializers.IntegerField(min_value=1, required=False, write_only=True)
+    expected_due = serializers.DateField(
+        required=False, write_only=True,
+        help_text="Require this scheduled occurrence. Omit to complete the currently due occurrence.",
+    )
+    idempotency_key = serializers.UUIDField(
+        required=False, write_only=True, help_text="Use a new key per log, and reuse it on retry.",
+    )
+
+    def validate(self, attrs):
+        if "expected_due" in attrs and "schedule_id" not in attrs:
+            raise serializers.ValidationError({"expected_due": "A schedule is required."})
+        return attrs
 
 
 class MaintenanceDocumentPresignSerializer(StrictFieldsSerializer):

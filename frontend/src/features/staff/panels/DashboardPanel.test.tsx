@@ -72,11 +72,29 @@ describe("DashboardPanel scope mode", () => {
     expect(await screen.findByText("Overdue loans")).toBeVisible();
     expect(screen.getByText("Pending payments")).toBeVisible();
     expect(screen.getByText("Maintenance overdue")).toBeVisible();
-    expect(screen.getByText("Problem reports")).toBeVisible();
+    expect(screen.queryByText("Problem reports")).not.toBeInTheDocument();
   });
 });
 
 describe("DashboardPanel module gating", () => {
+  it("links to problem triage when Reports is off and the staffer can triage", async () => {
+    staffRequest.mockResolvedValue({ scope_mode: "full", open_problem_reports: 3 });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <DashboardPanel
+            makerspace={{ ...makerspace, enabled_modules: makerspace.enabled_modules.filter((module) => module !== "reports") }}
+            canManageMakerspace={false}
+            allowedTabs={["accountability"]}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("link", { name: /Problem reports/ }))
+      .toHaveAttribute("href", "/m/forge/admin/accountability");
+  });
+
   it("omits tiles whose module is switched off, even when the count is non-zero", async () => {
     staffRequest.mockResolvedValue({ scope_mode: "full", pending_prints: 3, maintenance_overdue: 2, pending_payments: 1 });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

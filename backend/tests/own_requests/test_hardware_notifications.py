@@ -9,6 +9,7 @@ from apps.hardware_requests.workflow import (
     accept_request, cancel_request, issue_request, reject_request, return_items,
 )
 from apps.integrations.models import NotificationDeliveryLog
+from apps.makerspaces.request_access import MODE_ANYONE
 from apps.notifications.models import Notification
 from tests.inventory_lending_evidence_helpers import photo, uploaded_images
 from tests.own_requests.own_requests_support import (
@@ -78,7 +79,8 @@ def test_hardware_rollback_and_actual_idempotent_submit_have_no_extra_alert(
 ):
     lab = history_lab
     lab.space.telegram_group_chat_id = "-100601"
-    lab.space.save(update_fields=["telegram_group_chat_id"])
+    lab.space.public_request_mode = MODE_ANYONE
+    lab.space.save(update_fields=["telegram_group_chat_id", "public_request_mode"])
     with django_capture_on_commit_callbacks(execute=True):
         with pytest.raises(RuntimeError, match="rollback"):
             with transaction.atomic():

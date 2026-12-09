@@ -3,7 +3,7 @@ from django.db import transaction
 from apps.audit import services as audit
 from apps.payments import stripe_client
 from apps.payments.amounts import validate_payment_amount
-from apps.payments.connect import refresh_connected_account
+from apps.payments.connect import refresh_connected_account, restrict_account_status
 from apps.payments.models import (
     MakerspacePaymentSettings,
     Payment,
@@ -11,9 +11,17 @@ from apps.payments.models import (
 )
 from apps.payments.resolution import source_for_payment
 from apps.payments.services import PaymentRailConflict
+from apps.payments.subject_state import subject_closed
 
 
 def create_mobile_intent(payment_id, *, actor):
+    result = _create_mobile_intent(payment_id, actor=actor)
+    if result is None:
+        raise stripe_client.PaymentsUnavailable('Stripe Connect account cannot accept charges.')
+    return result
+
+
+def _create_mobile_intent(payment_id, *, actor):
     snapshot = Payment.objects.only('makerspace_id', 'stripe_provider').get(pk=payment_id)
     with transaction.atomic():
         if snapshot.stripe_provider == Payment.StripeProvider.CONNECT:
@@ -32,11 +40,11 @@ def create_mobile_intent(payment_id, *, actor):
             .first()
         )
         payment = (
-            Payment.objects.select_for_update()
+            Payment.objects.select_for_update(of=("self",))
             .select_related('makerspace')
             .get(pk=payment_id)
         )
-        if payment.status != Payment.Status.PENDING:
+        if payment.status != Payment.Status.PENDING or subject_closed(payment):
             raise Payment.DoesNotExist
         if payment.online_rail == Payment.OnlineRail.CHECKOUT:
             raise PaymentRailConflict(
@@ -50,7 +58,8 @@ def create_mobile_intent(payment_id, *, actor):
             raise stripe_client.PaymentsUnavailable(
                 'Mobile payments are not configured.'
             )
-        _validate_connect_source(payment, merchant)
+        if not _connect_source_can_charge(payment, merchant, actor=actor):
+            return None
 
         if payment.stripe_payment_intent_id:
             intent = stripe_client.retrieve_payment_intent(
@@ -76,6 +85,7 @@ def create_mobile_intent(payment_id, *, actor):
                 'Stripe returned an unexpected payment intent.'
             )
         if payment.stripe_payment_intent_id is None:
+            previous_rail = payment.online_rail
             payment.online_rail = Payment.OnlineRail.NATIVE_PAYMENT_INTENT
             payment.stripe_payment_intent_id = intent_id
             payment.save(
@@ -90,7 +100,12 @@ def create_mobile_intent(payment_id, *, actor):
                 'payment.mobile_intent_created',
                 makerspace=payment.makerspace,
                 target=payment,
-                meta={'stripe_provider': payment.stripe_provider},
+                meta={
+                    'stripe_provider': payment.stripe_provider,
+                    'stripe_payment_intent_id': intent_id,
+                    'before': {'online_rail': previous_rail},
+                    'after': {'online_rail': payment.online_rail},
+                },
             )
         return {
             'payment_id': payment.pk,
@@ -99,9 +114,9 @@ def create_mobile_intent(payment_id, *, actor):
         }
 
 
-def _validate_connect_source(payment, merchant):
+def _connect_source_can_charge(payment, merchant, *, actor):
     if payment.stripe_provider != Payment.StripeProvider.CONNECT:
-        return
+        return True
     if (
         merchant is None
         or merchant.connect_account_id != payment.stripe_connected_account_id
@@ -109,14 +124,15 @@ def _validate_connect_source(payment, merchant):
         raise stripe_client.PaymentsUnavailable(
             'Stripe Connect account is unavailable.'
         )
-    refreshed = refresh_connected_account(merchant)
-    if not (
+    try:
+        refreshed = refresh_connected_account(merchant, actor=actor)
+    except stripe_client.PaymentsUnavailable:
+        restrict_account_status(merchant, actor=actor)
+        return False
+    return (
         refreshed.connect_status == MakerspacePaymentSettings.ConnectStatus.ACTIVE
         and refreshed.connect_charges_enabled
-    ):
-        raise stripe_client.PaymentsUnavailable(
-            'Stripe Connect account cannot accept charges.'
-        )
+    )
 
 
 def _intent_params(payment):

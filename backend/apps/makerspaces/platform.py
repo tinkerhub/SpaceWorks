@@ -241,5 +241,6 @@ def bootstrap_payload(makerspace):
             "base_url": "/api/v1",
             "publishable_key": makerspace.public_api_key,
             "inventory_path": f"/api/v1/public/{makerspace.slug}/inventory/",
+            "submission_eligibility_get": True,
         },
     }

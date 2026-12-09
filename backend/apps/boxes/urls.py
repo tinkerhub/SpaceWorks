@@ -1,10 +1,11 @@
 from django.urls import path
 
 from apps.boxes import api_views
+from apps.boxes.assignment_picker import ContainerQrView
 
 urlpatterns = [
     path("qr/boxes", api_views.CreateBoxQrView.as_view(), name="qr-boxes"),
-    path("qr/containers", api_views.CreateBoxQrView.as_view(), name="qr-containers"),
+    path("qr/containers", ContainerQrView.as_view(), name="qr-containers"),
     path("qr/tools", api_views.CreateToolQrView.as_view(), name="qr-tools"),
     path("qr/resolve", api_views.QrResolveView.as_view(), name="qr-resolve"),
     path("qr/scan", api_views.QrScanView.as_view(), name="qr-scan"),

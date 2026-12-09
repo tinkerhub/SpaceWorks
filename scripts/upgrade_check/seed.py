@@ -1,14 +1,10 @@
 """Phase 3 of check-upgrade-from-main.sh, run with MAIN's code: seed the live TinkerSpace shape."""
-import os, runpy, uuid
-from datetime import datetime, timedelta, timezone
+import os, runpy
 h = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "common.py"))
 from apps.accounts.models import User
-from apps.checkin.client import CheckinEntry
-from apps.checkin.identity import resolve_principal
-from apps.hardware_requests import checkin_submit, workflow
+from apps.hardware_requests import workflow
 from apps.hardware_requests.models import HardwareRequest
 from apps.inventory.models import InventoryAsset, InventoryProduct, TrackingMode
-from apps.machines.models import MachineType
 from apps.makerspaces.models import Makerspace
 from apps.makerspaces.module_install import apply_profile, install_module, uninstall_module
 from apps.makerspaces.module_profiles import CHECKIN
@@ -50,35 +46,21 @@ InventoryAsset.objects.create(makerspace=kochi, product=scope, asset_tag="KOCHI-
                               status=InventoryAsset.Status.AVAILABLE)
 
 
-def checked_in_request(mid, product, quantity):
-    """What the live check-in form files: the roster principal, no contact details."""
-    now = datetime.now(timezone.utc)
-    entry = CheckinEntry(mid=mid, name=f"Borrower {mid}", avatar="", purpose="Working on a project",
-                         project_name="Live project", check_in_time=now - timedelta(hours=1),
-                         check_out_time=None, space_id=1)
-    identity = resolve_principal(kochi, entry)
-    return workflow.submit_request(
-        kochi, [{"product": product, "quantity": quantity}], "Upgrade check",
-        requester_principal=identity.user, contact_snapshot=checkin_submit.snapshot(entry, identity),
-        audit_actor=identity.user, idempotency_key_fingerprint=uuid.uuid4().hex,
-        payload_fingerprint=uuid.uuid4().hex)
-
-
 live = products[2:]  # non-archived quantity items
+submit = h["submit_main_checkin_request"]
 for n in range(3):
-    workflow.accept_request(operator, checked_in_request(1000 + n, live[n], n + 1))
-cancelled = checked_in_request(1003, live[3], 1)
+    workflow.accept_request(operator, submit(kochi, 1000 + n, live[n], n + 1))
+cancelled = submit(kochi, 1003, live[3], 1)
 workflow.accept_request(operator, cancelled)
 workflow.cancel_request(operator, cancelled, "Borrower no longer needs it")
-workflow.reject_request(operator, checked_in_request(1004, live[4], 1), "Not lendable this week")
-
-# Main's 0017 re-derived the built-in name from its slug; the live row reads "Cnc Router".
-MachineType.objects.filter(makerspace__isnull=True, slug="cnc_router").update(name="Cnc Router")
+workflow.reject_request(operator, submit(kochi, 1004, live[4], 1), "Not lendable this week")
+h["seed_backfill_cases"](kochi, spaces["tinkerspace-calicut"], operator, live[0])
 
 bad = h["invariant_violations"]()
 assert not bad, "main's own data already breaks the invariant:\n" + "\n".join(bad)
 statuses = sorted(HardwareRequest.objects.values_list("status", flat=True))
 assert statuses == ["accepted"] * 3 + ["cancelled", "rejected"], statuses
-assert h["cnc_name"]() == "Cnc Router" and h["snapshot"]()["payments"] == 0
+assert h["cnc_name"]() == "CNC Router", "main's machines/0027 restores the built-in name"
+assert h["snapshot"]()["payments"] == 0
 print(f"seeded {InventoryProduct.objects.count()} products; request statuses: {statuses}")
 print("SNAPSHOT=" + h["json"].dumps(h["snapshot"](), sort_keys=True))

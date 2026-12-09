@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from apps.audit import services as audit
 from apps.makerspaces import limits
+from apps.makerspaces.models import Makerspace
 
 from . import storage
 from .errors import ExportIntegrityError
@@ -57,6 +58,10 @@ def _claim_job(job_id):
             "status", "started_at", "deadline_at", "failure_code",
             "failure_detail", "updated_at",
         ))
+        audit.record(
+            None, "data_export.started", makerspace=job.makerspace, target=job,
+            meta={"before": DataExportJob.Status.PENDING, "after": job.status},
+        )
         return job
 
 
@@ -67,7 +72,10 @@ def _finalize_job(job_id, manifest, size):
     with transaction.atomic():
         job = _locked_job(job_id)
         require_running(job)
-        limits.add_storage(job.makerspace, size)
+        space = Makerspace.objects.select_for_update(no_key=True).get(pk=job.makerspace_id)
+        before_bytes = space.storage_bytes_used
+        limits.add_storage(space, size, no_key=True)
+        space.refresh_from_db(fields=["storage_bytes_used"])
         require_running(job)  # Quota locking may itself have waited past the deadline.
         job.status = DataExportJob.Status.AVAILABLE
         job.accounted_size_bytes = size
@@ -84,6 +92,9 @@ def _finalize_job(job_id, manifest, size):
                 "fidelity": job.fidelity,
                 "row_counts": manifest["row_counts"],
                 "total_rows": manifest["total_rows"],
+                "storage_bytes_before": before_bytes,
+                "storage_bytes_after": space.storage_bytes_used,
+                "storage_bytes_charged": space.storage_bytes_used - before_bytes,
             },
         )
 
@@ -169,7 +180,20 @@ def purge_expired_job(job_id):
             locked = _locked_job(job_id)
             if locked is None:
                 return False
-            limits.free_storage(locked.makerspace, locked.accounted_size_bytes)
+            space = Makerspace.objects.select_for_update(no_key=True).get(pk=locked.makerspace_id)
+            before_bytes = space.storage_bytes_used
+            limits.free_storage(space, locked.accounted_size_bytes)
+            space.refresh_from_db(fields=["storage_bytes_used"])
+            audit.record(
+                None, "data_export.expired", makerspace=space, target=locked,
+                meta={
+                    "status": locked.status,
+                    "archive_bytes": locked.accounted_size_bytes,
+                    "storage_bytes_before": before_bytes,
+                    "storage_bytes_after": space.storage_bytes_used,
+                    "storage_bytes_released": before_bytes - space.storage_bytes_used,
+                },
+            )
             locked._archive_released = True
             locked.delete()
         return True

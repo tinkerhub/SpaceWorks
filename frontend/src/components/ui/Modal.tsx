@@ -1,19 +1,11 @@
 import type React from "react";
-import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { useId } from "react";
 import { X } from "lucide-react";
 // DS motion/overlays: keeps the layer mounted (inert) while its exit plays; immediate in tests and under reduced motion.
 import { usePresence } from "../../../vendor/spaceworks-design-system/motion/toast/react/usePresence";
 
 import { cn } from "../../lib/cn";
-import {
-  consumePendingRestore,
-  focusFirstDialogElement,
-  getSnapshot,
-  popDialog,
-  pushDialog,
-  subscribe,
-  trapDialogFocus,
-} from "./dialogFocus";
+import { useDialogLayer } from "./dialogLayer";
 import { IconButton } from "./IconButton";
 
 export type DialogSize = "sm" | "md" | "lg" | "xl";
@@ -65,69 +57,18 @@ export function Modal({
 }: ModalProps) {
   const titleId = useId();
   const descriptionId = useId();
-  const layerRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const tokenRef = useRef<symbol | null>(null);
-  const top = useSyncExternalStore(subscribe, getSnapshot);
-  const amTop = tokenRef.current !== null && top === tokenRef.current;
-  const amTopRef = useRef(amTop);
-  amTopRef.current = amTop;
-  // Keep onClose in a ref so the focus effect depends only on `open`. Callers pass a
-  // fresh inline onClose every render; if it were in the dep array, every keystroke
-  // (which re-renders the parent) would re-run this effect and steal focus back to the
-  // first field. The ref lets Escape always call the latest onClose without that churn.
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (!open) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const token = pushDialog({
-      previousFocus,
-      getPanel: () => panelRef.current,
-      getLayer: () => layerRef.current,
-    });
-    tokenRef.current = token;
-    const panel = panelRef.current;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (!amTopRef.current) return;
-      // A listbox or menu open inside the dialog handles (and prevents) its own Escape.
-      if (event.key === "Escape" && !event.defaultPrevented) onCloseRef.current();
-      if (panel) trapDialogFocus(event, panel);
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      popDialog(token);
-      if (tokenRef.current === token) tokenRef.current = null;
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!amTop) return;
-    consumePendingRestore(panelRef.current);
-    // Initial focus lives HERE, not in the push effect. A dialog that opens while another sits
-    // above it renders with `inert` on its layer, and `inert` is only cleared by the re-render
-    // that follows becoming topmost -- so focusing from the push effect silently fails, and
-    // consumePendingRestore no-ops because nothing was popped. This effect runs post-commit,
-    // once `inert` is gone. jsdom implements no `inert` at all, so no unit test can catch this.
-    const panel = panelRef.current;
-    if (panel && !panel.contains(document.activeElement)) focusFirstDialogElement(panel);
-  }, [amTop]);
-
+  const { active, layerRef, panelRef, portal } = useDialogLayer<HTMLDivElement>(open, onClose);
   const presence = usePresence(open);
   if (!presence.present) return null;
 
-  return (
+  return portal(
     <div
       ref={layerRef}
-      inert={!amTop || presence.closing}
+      inert={!active || presence.closing}
       data-state={presence.state}
-      className={cn("dialog-overlay sw-fx-fade fixed inset-0 z-50 grid place-items-center bg-overlay", backdrop === "blur" && "backdrop-blur-sm")}
+      className={cn("dialog-overlay sw-fx-fade fixed inset-0 z-[100] grid place-items-center bg-overlay", backdrop === "blur" && "backdrop-blur-sm")}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
+        if (active && event.target === event.currentTarget) {
           onClose();
         }
       }}
@@ -136,7 +77,7 @@ export function Modal({
         ref={panelRef}
         data-state={presence.state}
         role={role}
-        aria-modal={amTop ? "true" : undefined}
+        aria-modal={active ? "true" : undefined}
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}

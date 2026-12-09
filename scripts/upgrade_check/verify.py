@@ -1,4 +1,4 @@
-"""Phase 4 of check-upgrade-from-main.sh, run with the CURRENT code after `migrate`."""
+"""Final phase of check-upgrade-from-main.sh, run with the CURRENT code."""
 import json, os, runpy
 h = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "common.py"))
 from apps.makerspaces.models import Makerspace
@@ -28,12 +28,14 @@ if after["payments"]:
     failures.append(f"the upgrade created {after['payments']} Payment row(s)")
 if h["cnc_name"]() != "CNC Router":
     failures.append(f"cnc_router is named {h['cnc_name']()!r}, expected 'CNC Router'")
-dashboard = build_dashboard(Makerspace.objects.get(slug="tinkerspace-kochi"))
+kochi = Makerspace.objects.get(slug="tinkerspace-kochi")
+dashboard = build_dashboard(kochi)
 if dashboard.get("pending_requests") != 0:
     failures.append(f"dashboard pending_requests={dashboard.get('pending_requests')}, expected 0")
 if "pending_payments" in dashboard:
     failures.append("dashboard shows pending_payments on payments-off Kochi")
 if failures:
     raise SystemExit("\n".join(failures))
+h["verify_backfill_cases"](kochi)
 print(f"OK: {len(after['products'])} products satisfy the invariant; {len(after['requests'])} requests, "
-      f"{len(after['assets'])} units, 3 spaces' modules/policy unchanged; no payments; CNC Router renamed.")
+      f"{len(after['assets'])} units, 3 spaces' modules/policy unchanged; no payments; CNC Router unchanged.")

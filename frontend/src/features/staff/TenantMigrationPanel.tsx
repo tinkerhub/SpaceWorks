@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 
 import { Callout, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui";
 import { Panel, type Makerspace } from "./panels/shared";
@@ -17,10 +17,10 @@ import { ErrorText } from "./tenantMigrationUi";
 // panels stay mounted and the inactive ones are only hidden.
 const stepClasses = "grid gap-6 data-[state=inactive]:hidden";
 
-export function TenantMigrationPanel({ makerspace }: { makerspace: Makerspace }) {
+export function TenantMigrationPanel({ makerspace }: { makerspace?: Makerspace }) {
   const closure = useQuery({
-    queryKey: tenantMigrationKeys.closure(makerspace.id),
-    queryFn: () => getDisclosureClosure(makerspace.id),
+    queryKey: makerspace ? tenantMigrationKeys.closure(makerspace.id) : [...tenantMigrationKeys.all, "closure"],
+    queryFn: makerspace ? () => getDisclosureClosure(makerspace.id) : skipToken,
   });
   const pairings = useQuery({
     queryKey: tenantMigrationKeys.pairings,
@@ -38,13 +38,13 @@ export function TenantMigrationPanel({ makerspace }: { makerspace: Makerspace })
           materialised tenant, then complete the signed two-key cutover. Cutover archives the source
           tenant; it does not delete it. Archives are outside the purge guarantee.
         </Callout>
-        <Tabs defaultValue="source">
+        <Tabs defaultValue={makerspace ? "source" : "target"}>
           <TabsList aria-label="Migration steps">
-            <TabsTrigger value="source">Source export</TabsTrigger>
+            {makerspace ? <TabsTrigger value="source">Source export</TabsTrigger> : null}
             <TabsTrigger value="pairing">Deployment pairing</TabsTrigger>
             <TabsTrigger value="target">Target import</TabsTrigger>
           </TabsList>
-          <TabsContent value="source" forceMount className={stepClasses}>
+          {makerspace ? <TabsContent value="source" forceMount className={stepClasses}>
             <TenantMigrationDisclosure makerspaceId={makerspace.id} />
             <TenantMigrationExports
               makerspaceId={makerspace.id}
@@ -52,7 +52,7 @@ export function TenantMigrationPanel({ makerspace }: { makerspace: Makerspace })
               closureDigest={closure.data?.digest}
               pairings={pairings.data ?? []}
             />
-          </TabsContent>
+          </TabsContent> : null}
           <TabsContent value="pairing" forceMount className={stepClasses}>
             {pairings.isLoading ? <Skeleton className="h-24 w-full" /> : null}
             <ErrorText error={pairings.error} />

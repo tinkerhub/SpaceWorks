@@ -32,7 +32,9 @@ INHERITABLE_FIELDS = EVENT_FIELDS | {"image_key"}
 
 
 def _locked_event(event_id):
-    return Event.objects.select_for_update().select_related("makerspace").get(pk=event_id)
+    event = Event.objects.select_for_update().get(pk=event_id)
+    event.makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=event.makerspace_id)
+    return event
 
 
 def _validate(instance):
@@ -73,10 +75,10 @@ def create_event(
     capacity, is_public, location_kind=Event.LocationKind.OTHER, custom_form=None,
     payment_amount=0, registration_requires_approval=False,
     registration_cutoff_at=None, registration_cutoff_lead_minutes=None,
-    timezone_name=None,
+    timezone_name=None, idempotency_key=None,
 ):
-    locked_space = Makerspace.objects.select_for_update().get(pk=makerspace.pk)
-    require_module_locked(locked_space, "events")
+    locked_space = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace.pk)
+    require_module_locked(locked_space, "events", no_key=True)
     event = Event(
         makerspace=locked_space,
         created_by=actor,
@@ -96,8 +98,22 @@ def create_event(
         **({"timezone_name": timezone_name} if timezone_name else {}),
     )
     _validate(event)
+    from apps.events.draft_idempotency import draft_replay
+
+    replay, idempotency_metadata = draft_replay(event, actor, idempotency_key)
+    if replay is not None:
+        return replay
     event.save()
-    _audit(event, actor, "event.created", event)
+    _audit(event, actor, "event.created", event, {
+        **idempotency_metadata,
+        "before": None,
+        "after": {
+            "status": event.status, "capacity": event.capacity, "payment_amount": str(event.payment_amount),
+            "registration_requires_approval": event.registration_requires_approval,
+            "registration_cutoff_at": event.registration_cutoff_at.isoformat() if event.registration_cutoff_at else None,
+            "registration_cutoff_lead_minutes": event.registration_cutoff_lead_minutes,
+        },
+    })
     return _refresh(event)
 
 
@@ -114,6 +130,7 @@ def _update_event(event, *, actor, inherit_fields=(), guard=None, **changes):
     from apps.events.services_calendar import CALENDAR_EVENT_FIELDS, calendar_event_changed
 
     locked = _locked_event(event.pk)
+    require_module_locked(locked.makerspace_id, "events", no_key=True)
     if locked.status not in (Event.Status.DRAFT, Event.Status.PUBLISHED):
         raise EventInvalidTransition("Terminal events cannot be updated.")
     unknown = set(changes) - EVENT_FIELDS
@@ -153,6 +170,7 @@ def _update_event(event, *, actor, inherit_fields=(), guard=None, **changes):
 
     now = timezone.now()
     old_capacity, old_ends_at, old_image_key = locked.capacity, locked.ends_at, locked.image_key
+    old_payment_amount = locked.payment_amount
     for field, value in changes.items():
         setattr(locked, field, value)
     _validate(locked)
@@ -206,6 +224,8 @@ def _update_event(event, *, actor, inherit_fields=(), guard=None, **changes):
             old_capacity=old_capacity,
             new_capacity=locked.capacity,
         )
+    if locked.payment_amount != old_payment_amount:
+        meta.update(old_payment_amount=str(old_payment_amount), new_payment_amount=str(locked.payment_amount))
     if capacity_changed or promoted:
         meta["promoted_registration_ids"] = [row.pk for row in promoted]
     _audit(locked, actor, "event.updated", locked, meta)

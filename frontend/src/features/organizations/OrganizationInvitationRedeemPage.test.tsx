@@ -1,6 +1,7 @@
 import { accessToken } from "../../test/accessTokens";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,6 +18,10 @@ type Call = { path: string; init: RequestInit; body: Record<string, unknown> | n
 let calls: Call[];
 let restored: boolean;
 let staffFailures: number;
+let staffSignInAvailable: boolean | undefined;
+let passwordLogin: boolean;
+let appleEnabled: boolean;
+const authCalls = () => calls.filter(({ path }) => path.includes("/auth/"));
 type RestoreFailure = "refresh rejected" | "refresh network" | "me 500" | "me network";
 let restoreFailure: RestoreFailure | null;
 
@@ -25,11 +30,24 @@ beforeEach(() => {
   calls = [];
   restored = false;
   staffFailures = 0;
+  staffSignInAvailable = undefined;
+  passwordLogin = true;
+  appleEnabled = false;
   restoreFailure = null;
   fetchMock.mockImplementation(async (url, init = {}) => {
     const path = new URL(String(url), "http://localhost").pathname;
     const body = typeof init.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : null;
     calls.push({ path, init, body });
+    if (path.endsWith("/config")) return jsonResponse(200, {
+      password_login: { enabled: passwordLogin },
+      social_auth: {
+        "oidc:campus": { enabled: true, display_name: "Campus SSO" },
+        ...(appleEnabled ? { apple: { enabled: true, service_id: "staff.example.test" } } : {}),
+      },
+    });
+    if (path.endsWith("/auth/social/oidc/callback")) {
+      return jsonResponse(200, { access: accessToken("member-access"), outcome: "existing", user: member });
+    }
     if (path.endsWith("/auth/refresh")) {
       if (restoreFailure === "refresh network") throw new TypeError("Refresh network failure");
       return jsonResponse(restored && restoreFailure !== "refresh rejected" ? 200 : 401, { access: accessToken("restored-member") });
@@ -39,7 +57,7 @@ beforeEach(() => {
       return jsonResponse(restoreFailure === "me 500" ? 500 : 200, member);
     }
     if (path.endsWith("/auth/organization-invitations/redeem/")) {
-      return jsonResponse(200, { membership: { id: 7, organization_id: 3 }, user: member });
+      return jsonResponse(200, { membership: { id: 7, organization_id: 3 }, user: member, staff_sign_in_available: staffSignInAvailable });
     }
     if (path.endsWith("/auth/login")) {
       if (body?.surface === "staff" && staffFailures > 0) {
@@ -57,14 +75,14 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-function renderPage() {
+function renderPage(entry = "/organization-invitations/redeem/single-use-token") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   client.setQueryData(["member-private-data"], { owner: "member" });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/organization-invitations/redeem/single-use-token"]}>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route path="/organization-invitations/redeem/:token" element={<OrganizationInvitationRedeemPage />} />
           <Route path="/admin" element={<h1>Staff console entry</h1>} />
@@ -77,6 +95,11 @@ function renderPage() {
 
 const loginCalls = () => calls.filter((call) => call.path.endsWith("/auth/login"));
 const redeemCalls = () => calls.filter((call) => call.path.endsWith("/organization-invitations/redeem/"));
+function expectMemberCacheCleared(client: QueryClient) {
+  expect(client.getQueryCache().getAll().filter(
+    (query) => JSON.stringify(query.queryKey) !== JSON.stringify(["public-config", "invitation-login"]),
+  )).toEqual([]);
+}
 
 function enterPassword(value: string) {
   fireEvent.change(screen.getByLabelText("Password"), { target: { value } });
@@ -132,7 +155,7 @@ describe("organization invitation staff reauthentication", () => {
         expect(screen.queryByText("Invitation redeemed")).not.toBeInTheDocument();
         expect(loginCalls()).toEqual([]);
         expect(redeemCalls()).toEqual([]);
-        expect(calls.map((call) => call.path.split("/auth/")[1])).toEqual(
+        expect(authCalls().map((call) => call.path.split("/auth/")[1])).toEqual(
           failure.startsWith("refresh") ? ["refresh"] : ["refresh", "me"],
         );
         expect(clear).not.toHaveBeenCalled();
@@ -149,7 +172,7 @@ describe("organization invitation staff reauthentication", () => {
     const client = renderPage();
     await memberSignInAndRedeem();
     expectRedeemedMemberBoundary();
-    expect(calls).toHaveLength(3); // refresh, member login, redeem; no role mutation or automatic login.
+    expect(authCalls()).toHaveLength(3); // refresh, member login, redeem; no role mutation or automatic login.
     expect(client.getQueryData(["member-private-data"])).toEqual({ owner: "member" });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Sign in to staff console" }));
@@ -166,9 +189,9 @@ describe("organization invitation staff reauthentication", () => {
     expect(loginCalls()[1].init.credentials).toBe("include");
     expect(loginCalls()[1].init.method).toBe("POST");
     expect(getAccessToken()).toBe(accessToken("new-staff-access", { surface: "staff", staff_scope: "platform" }));
-    expect(client.getQueryCache().getAll()).toEqual([]);
+    expectMemberCacheCleared(client);
     expect(redeemCalls()).toHaveLength(1);
-    expect(calls).toHaveLength(4);
+    expect(authCalls()).toHaveLength(4);
   });
 
   it("keeps redemption success and cached member data on staff failure, then permits an explicit retry", async () => {
@@ -200,7 +223,7 @@ describe("organization invitation staff reauthentication", () => {
     expect(loginCalls()[2].init.credentials).toBe("include");
     expect(redeemCalls()).toHaveLength(1);
     expect(getAccessToken()).toBe(accessToken("new-staff-access", { surface: "staff", staff_scope: "platform" }));
-    expect(client.getQueryCache().getAll()).toEqual([]);
+    expectMemberCacheCleared(client);
   });
 
   it("restores a member session and redeems without silently acquiring a staff token", async () => {
@@ -209,7 +232,7 @@ describe("organization invitation staff reauthentication", () => {
     await screen.findByRole("heading", { name: "Staff sign-in" });
     await waitFor(() => expect(redeemCalls()).toHaveLength(1));
     expect(loginCalls()).toEqual([]);
-    expect(calls.map((call) => call.path.split("/auth/")[1])).toEqual([
+    expect(authCalls().map((call) => call.path.split("/auth/")[1])).toEqual([
       "refresh", "me", "organization-invitations/redeem/",
     ]);
     expect(new Headers(redeemCalls()[0].init.headers).get("Authorization")).toBe(`Bearer ${accessToken("restored-member")}`);
@@ -221,4 +244,56 @@ describe("organization invitation staff reauthentication", () => {
     expect(screen.queryByRole("heading", { name: "Staff console entry" })).not.toBeInTheDocument();
     expect(client.getQueryData(["member-private-data"])).toEqual({ owner: "member" });
   });
+});
+
+it("never offers staff reauthentication after a grant-free redemption", async () => {
+  staffSignInAvailable = false;
+  const user = userEvent.setup();
+  renderPage();
+  await user.type(await screen.findByLabelText("Username or email"), "member@example.test");
+  await user.type(screen.getByLabelText("Password"), "member-password");
+  await user.click(screen.getByRole("button", { name: "Sign in and continue" }));
+  expect(await screen.findByRole("heading", { name: "Invitation redeemed" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Sign in to staff console" })).toBeNull();
+  expect(loginCalls()).toHaveLength(1);
+});
+
+it("offers institutional sign-in when passwords are disabled", async () => {
+  passwordLogin = false;
+  renderPage();
+  expect(await screen.findByRole("button", { name: "Continue with Campus SSO" })).toBeEnabled();
+  await waitFor(() => expect(screen.queryByLabelText("Password")).toBeNull());
+  expect(loginCalls()).toHaveLength(0);
+});
+
+it("redeems the invitation saved for the institutional callback state", async () => {
+  passwordLogin = false;
+  staffSignInAvailable = false;
+  const path = "/organization-invitations/redeem/continue";
+  try {
+    window.history.replaceState({}, "", `${path}?code=invitation-code&state=invitation-state`);
+    sessionStorage.setItem("spaceworks.organization-invite.invitation-state", "single-use-token");
+    sessionStorage.setItem("spaceworks.oidc.nonce.invitation-state", "invitation-nonce");
+    renderPage(path);
+    expect(await screen.findByRole("heading", { name: "Invitation redeemed" })).toBeVisible();
+    expect(redeemCalls()[0].body).toEqual({ token: "single-use-token" });
+    expect(authCalls().find(({ path }) => path.endsWith("/oidc/callback"))?.body)
+      .toEqual({ code: "invitation-code", state: "invitation-state", nonce: "invitation-nonce" });
+    expect(sessionStorage.getItem("spaceworks.organization-invite.invitation-state")).toBeNull();
+  } finally {
+    window.history.replaceState({}, "", "/");
+  }
+});
+
+it("offers staff providers after a password-disabled redemption with staff authority", async () => {
+  restored = true;
+  appleEnabled = true;
+  passwordLogin = false;
+  staffSignInAvailable = true;
+  renderPage();
+  expect(await screen.findByRole("heading", { name: "Invitation redeemed" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Continue with Apple" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Continue with Campus SSO" })).toBeNull();
+  expect(screen.queryByLabelText("Password")).toBeNull();
+  expect(loginCalls()).toHaveLength(0);
 });

@@ -1,7 +1,9 @@
 from rest_framework import serializers
 
 from apps.machines.models import MachineType
+from apps.machines.printer_capabilities import is_printer_type
 from apps.procurement.models import ToBuyItem, ToBuyReceipt
+from apps.procurement.receipt_replay import inventory_outstanding_quantity
 
 
 class ErrorSerializer(serializers.Serializer):
@@ -71,6 +73,20 @@ class ToBuyItemSerializer(serializers.ModelSerializer):
     # Declared explicitly with min_value=1 so the OpenAPI schema advertises
     # minimum: 1 - matching the server rule that quantity must be >= 1.
     quantity = serializers.IntegerField(min_value=1, default=1)
+    can_create_printer = serializers.SerializerMethodField()
+    inventory_received_quantity = serializers.SerializerMethodField()
+    inventory_outstanding_quantity = serializers.SerializerMethodField(
+        help_text="Units still eligible for inventory posting. Zero for closed receipts or printing purchases.",
+    )
+
+    def get_can_create_printer(self, obj) -> bool:
+        return not obj.machine_type_id or is_printer_type(obj.machine_type)
+
+    def get_inventory_received_quantity(self, obj) -> int:
+        return getattr(obj, "posted_received_quantity", obj.inventory_received_quantity)
+
+    def get_inventory_outstanding_quantity(self, obj) -> int:
+        return inventory_outstanding_quantity(obj)
 
     class Meta:
         model = ToBuyItem
@@ -80,6 +96,7 @@ class ToBuyItemSerializer(serializers.ModelSerializer):
             "kind",
             "machine_type",
             "machine_type_name",
+            "can_create_printer",
             "name",
             "quantity",
             "link",
@@ -92,6 +109,8 @@ class ToBuyItemSerializer(serializers.ModelSerializer):
             "ordered_at",
             "received_at",
             "moved_to_inventory_at",
+            "inventory_received_quantity",
+            "inventory_outstanding_quantity",
             "resulting_product",
             "resulting_pool",
             "resulting_machine",
@@ -112,6 +131,7 @@ class ToBuyItemSerializer(serializers.ModelSerializer):
             "ordered_at",
             "received_at",
             "moved_to_inventory_at",
+            "inventory_received_quantity",
             "resulting_product",
             "resulting_pool",
             "resulting_machine",
@@ -145,6 +165,9 @@ class ToBuyItemSerializer(serializers.ModelSerializer):
 
 class MoveToInventoryRequestSerializer(serializers.Serializer):
     mode = serializers.ChoiceField(choices=["create", "topup"])
+    idempotency_key = serializers.UUIDField(
+        required=False, help_text="Use a new key for each delivery and reuse it on retry.",
+    )
     product_id = serializers.IntegerField(required=False, allow_null=True)
     quantity = serializers.IntegerField(min_value=1)
     box = serializers.IntegerField(required=False, allow_null=True)

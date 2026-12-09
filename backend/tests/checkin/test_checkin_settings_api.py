@@ -92,6 +92,10 @@ def test_space_manager_reads_and_saves_with_an_audit_entry():
     assert entry.meta["fields"] == [
         "checkin_api_url", "checkin_provider_name", "checkin_required_purpose", "checkin_space_id"
     ]
+    from apps.checkin.verification import roster_binding
+
+    assert entry.meta["before"]["roster_binding"] != entry.meta["after"]["roster_binding"]
+    assert entry.meta["after"]["roster_binding"] == roster_binding(space)
     assert ROSTER not in str(entry.meta)
     assert client.get(_url(space)).data["checkin_api_url"] == ROSTER
 

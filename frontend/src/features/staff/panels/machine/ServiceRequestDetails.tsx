@@ -7,37 +7,98 @@ import { staffRequest } from "../../../../lib/api";
 import { getSessionGeneration } from "../../../../lib/apiSession";
 import { useAuthActionOwner, type AuthAction } from "../../../auth/useAuthActionOwner";
 
-function httpUrl(value: string) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
-  } catch {
-    return null;
-  }
-}
+import { httpUrl } from "./machineUi";
 
-export function ServiceRequestDetails({ makerspaceId, request }: { makerspaceId: number; request: MachineServiceRequest }) {
+type PrintPreferences = {
+  project_brief?: unknown;
+  preferred_settings?: unknown;
+  requested_material?: unknown;
+  requested_color?: unknown;
+  no_filament_preference?: boolean;
+  quantity?: number;
+  estimated_grams?: unknown;
+};
+
+export function ServiceRequestDetails({ makerspaceId, request, printer }: {
+  makerspaceId: number;
+  request: MachineServiceRequest;
+  printer?: boolean;
+}) {
   const assigned = request.assigned_machine?.name ?? request.machine?.name;
   const source = httpUrl(request.source_link);
   const files = request.files ?? [];
+  const payload = request.capability_payload as PrintPreferences | undefined;
+  const brief = typeof payload?.project_brief === "string" ? payload.project_brief : "";
+  const settings = payload?.preferred_settings;
+  const slicerSettings = settings && typeof settings === "object" && !Array.isArray(settings)
+    ? Object.entries(settings) : [];
+  const { accepted_copies: acceptedCopies, can_access_files: canAccessFiles } = request;
   return (
     <div className="grid gap-2 text-body-ui text-ink-secondary">
       <p className="text-caption text-ink-muted">
         Job #{request.id} · {request.requester_name || request.requester?.display || request.requester?.username || "Unknown requester"}
         {assigned ? ` · ${assigned}` : " · Machine not assigned"}
       </p>
-      {request.description || request.source_link || files.length ? (
+      {printer ? <PrintSettings payload={payload} slicerSettings={slicerSettings} acceptedCopies={acceptedCopies} />
+        : acceptedCopies != null ? <p>Accepted copies {acceptedCopies}</p> : null}
+      {request.description || request.source_link || files.length || brief || (!printer && slicerSettings.length) ? (
         <details className="rounded-md border border-line p-3">
           <summary className="cursor-pointer font-medium text-ink">Project details &amp; files</summary>
           <div className="mt-3 grid gap-3">
             {request.description ? <p className="whitespace-pre-wrap break-words">{request.description}</p> : null}
             {source ? <a className="break-all underline" href={source} target="_blank" rel="noopener noreferrer">Open project source</a> : request.source_link ? <p>Project source link is unavailable: only HTTP(S) links can be opened.</p> : null}
-            {files.length ? <ServiceFiles makerspaceId={makerspaceId} requestId={request.id} files={files} /> : null}
+            {brief ? <div><strong>Project brief</strong><p className="whitespace-pre-wrap break-words">{brief}</p></div> : null}
+            {!printer && slicerSettings.length > 0 ? <SlicerSettings settings={slicerSettings} /> : null}
+            {files.length ? (canAccessFiles
+              ? <ServiceFiles makerspaceId={makerspaceId} requestId={request.id} files={files} />
+              : <ul aria-label="Attached files">{files.map((file) => <li key={file.id}>{attachmentName(file)}</li>)}</ul>) : null}
           </div>
         </details>
       ) : null}
     </div>
   );
+}
+
+function PrintSettings({ payload, slicerSettings, acceptedCopies }: {
+  payload?: PrintPreferences;
+  slicerSettings: [string, unknown][];
+  acceptedCopies?: number | null;
+}) {
+  const filament = [payload?.requested_material, payload?.requested_color]
+    .filter((value) => typeof value === "string" && value.trim())
+    .join(" · ");
+  const estimated = payload?.estimated_grams;
+  const hasEstimate = (typeof estimated === "number" || typeof estimated === "string") && Number(estimated) > 0;
+  return (
+    <div className="grid gap-2 rounded-md bg-subtle p-3">
+      <h3 className="font-semibold text-ink">Print settings</h3>
+      <dl className="flex flex-wrap gap-x-6 gap-y-2">
+        <div><dt className="font-medium">Requested filament</dt><dd>{payload?.no_filament_preference || !filament ? "No preference" : filament}</dd></div>
+        <div><dt className="font-medium">Requested copies</dt><dd>{payload?.quantity ?? 1}</dd></div>
+        {acceptedCopies != null ? <div><dt className="font-medium">Accepted copies</dt><dd>{acceptedCopies}</dd></div> : null}
+        {hasEstimate ? <div><dt className="font-medium">Requester’s filament estimate</dt><dd>{estimated} g</dd></div> : null}
+      </dl>
+      {slicerSettings.length > 0 ? <SlicerSettings settings={slicerSettings} /> : <p>No slicer settings provided.</p>}
+    </div>
+  );
+}
+
+function SlicerSettings({ settings }: { settings: [string, unknown][] }) {
+  return (
+    <div>
+      <strong className="font-medium text-ink">Preferred slicer settings</strong>
+      <dl className="mt-1 grid gap-1">{settings.map(([label, value]) => (
+        <div key={label}>
+          <dt className="font-medium [overflow-wrap:anywhere]">{label === "notes" ? "Notes" : label}</dt>
+          <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{typeof value === "string" ? value : JSON.stringify(value)}</dd>
+        </div>
+      ))}</dl>
+    </div>
+  );
+}
+
+function attachmentName(file: ServiceFile) {
+  return file.original_filename.trim() || `Attachment #${file.id}`;
 }
 
 function ServiceFiles(props: { makerspaceId: number; requestId: number; files: ServiceFile[] }) {
@@ -79,12 +140,12 @@ function OwnedServiceFiles({ scope, files }: { scope: string; files: ServiceFile
       <ul className="grid gap-2" aria-label="Attached files">
         {files.map((file) => (
           <li key={file.id} className="flex flex-wrap items-center justify-between gap-2">
-            <span className="min-w-0 break-all">{file.original_filename}</span>
+            <span className="min-w-0 break-all">{attachmentName(file)}</span>
             <span className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={viewing !== null} loading={viewing === file.id} aria-label={`Get link for ${file.original_filename}`} onClick={() => void view(file.id)}>Get file link</Button>
+              <Button size="sm" disabled={viewing !== null} loading={viewing === file.id} aria-label={`Get link for ${attachmentName(file)}`} onClick={() => void view(file.id)}>Get file link</Button>
               {ready && ready.fileId === file.id && owner.isCurrent(ready.action) ? (
                 <Button asChild size="sm" variant="secondary">
-                  <a href={ready.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${file.original_filename}`} onClick={(event) => {
+                  <a href={ready.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${attachmentName(file)}`} onClick={(event) => {
                     if (!owner.isCurrent(ready.action)) event.preventDefault();
                   }}>Open file</a>
                 </Button>

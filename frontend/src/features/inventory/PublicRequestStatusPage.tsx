@@ -19,7 +19,7 @@ const STATUS_COPY: Record<string, string> = {
   rejected: "Staff didn't accept this request.",
   cancelled: "This request has been cancelled.",
   issued: "Handed over. Return it when you are done.",
-  partially_returned: "Some items are back; the rest are still out.",
+  partially_returned: "Some items are back. The rest are still out.",
   returned: "Everything has been returned.",
   closed_with_issue: "Closed with an issue. Staff will be in touch.",
 };
@@ -48,7 +48,10 @@ export function PublicRequestStatusPage() {
           description="Enter the reference you saved when you submitted the request."
         />
         <ReferenceLookup key={JSON.stringify([makerspaceSlug, urlToken])} token={token} pending={status.isFetching}
-          onLookup={(reference) => setSearchParams({ token: reference })} />
+          onLookup={(reference) => {
+            if (reference === token && makerspaceSlug) void status.refetch();
+            else setSearchParams({ token: reference });
+          }} />
 
         <div className="mt-6" aria-live="polite">
           {status.isLoading ? (
@@ -64,7 +67,7 @@ export function PublicRequestStatusPage() {
             <Card className="space-y-4">
               <div className="flex flex-wrap items-center gap-3">
                 <StatusBadge status={status.data.status} />
-                <p className="text-caption text-ink-muted">Submitted {formatDateTime(status.data.created_at)}</p>
+                <p className="text-caption text-ink-muted">{status.data.status === "draft" ? "Created" : "Submitted"} {formatDateTime(status.data.created_at)}</p>
               </div>
               {STATUS_COPY[status.data.status] ? <p className="text-body-ui text-ink-secondary">{STATUS_COPY[status.data.status]}</p> : null}
               <HardwareRequestItems items={status.data.items} />

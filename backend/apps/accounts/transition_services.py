@@ -13,6 +13,7 @@ from apps.accounts.claim_transition_gate import (
 from apps.accounts.models import User
 from apps.accounts.services_tokens import blacklist_outstanding_tokens
 from apps.audit import services as audit
+from apps.makerspaces.models import Makerspace
 
 RevocationHook = Callable[[User, datetime], None]
 CredentialWriter = Callable[[User], None]
@@ -82,5 +83,12 @@ def transition_walk_in_to_account(
         if credential_writer is not None:
             credential_writer(locked)
 
-        audit.record(actor, "member.walk_in_transitioned", target=locked)
+        makerspaces = list(
+            Makerspace.objects.filter(memberships__user=locked).order_by("pk").distinct()
+        )
+        for makerspace in makerspaces or [None]:
+            audit.record(
+                actor, "member.walk_in_transitioned", makerspace=makerspace, target=locked,
+                meta={"before": {"is_walk_in": True}, "after": {"is_walk_in": False}},
+            )
         return locked

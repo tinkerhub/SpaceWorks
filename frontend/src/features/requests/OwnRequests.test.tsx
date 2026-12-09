@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
 import { setAccessToken } from "../../lib/apiSession";
-import { accessToken, hardware, json, machine, page, requestHistoryNetwork } from "../../test/requestHistoryHarness";
+import { accessToken, hardware, json, machine, page, recent, requestHistoryNetwork } from "../../test/requestHistoryHarness";
 import { MyRequestsPage } from "./MyRequestsPage";
 
 let net: ReturnType<typeof requestHistoryNetwork>;
@@ -13,11 +13,39 @@ function start(modules?: string[]) {
 }
 const mount = () => net.mount(<Routes><Route path="/m/:slug/my-requests" element={<MyRequestsPage />} /></Routes>);
 const branch = (kind: "Hardware" | "Machine service") => within(screen.getByRole("region", { name: `${kind} requests` }));
+const findBranch = async (kind: "Hardware" | "Machine service") =>
+  within(await screen.findByRole("region", { name: `${kind} requests` }));
 
 describe("real account history transport and presentation", () => {
-  it("paginates hardware and machine branches by 24 independently, constructing only local page URLs", async () => {
+  it("starts with three recent requests per hardware status and lets the user switch views", async () => {
+    start(["request_workflow"]);
+    net.mine.mockImplementation(async (url) => url.searchParams.get("view") === "recent"
+      ? json(recent(["issued", "returned"].map((status) => ({
+        status, count: 5, results: [5, 4, 3].map((index) => hardware(`${status}-${index}`, status)),
+      })))) : json(page([hardware("older-hardware")])));
+    mount();
+    const hw = await findBranch("Hardware");
+    await hw.findByRole("heading", { name: "Issued" });
+    for (const status of ["Issued", "Returned"]) {
+      const group = within(hw.getByRole("heading", { name: status }).closest("section")!);
+      expect(group.getAllByRole("link", { name: "Open private status link" }).map((link) => link.getAttribute("href")))
+        .toEqual([5, 4, 3].map((index) => `/m/a/request?token=${status.toLowerCase()}-${index}`));
+      expect(group.getByText("Showing 3 of 5")).toBeVisible();
+    }
+    expect(hw.queryByRole("navigation", { name: "Request pages" })).not.toBeInTheDocument();
+    expect(net.mine.mock.calls.map(([url]) => url.pathname + url.search)).toEqual(["/api/v1/public/a/requests/mine?view=recent"]);
+    fireEvent.click(hw.getByRole("button", { name: "Show all requests" }));
+    expect(await hw.findByText("Tool older-hardware")).toBeVisible();
+    expect(hw.queryByRole("heading", { name: "Issued" })).not.toBeInTheDocument();
+    fireEvent.click(hw.getByRole("button", { name: "Show recent requests" }));
+    expect(await hw.findByText("Tool issued-5")).toBeVisible();
+    expect(net.mine.mock.calls.map(([url]) => url.search)).toEqual(["?view=recent", "?page=1"]);
+  });
+
+  it("paginates the full hardware and machine lists independently using local page URLs", async () => {
     start();
     net.mine.mockImplementation(async (url) => {
+      if (url.searchParams.get("view") === "recent") return json(recent([]));
       const second = url.searchParams.get("page") === "2";
       const isMachine = url.pathname.includes("machine-service");
       const results = second ? [isMachine ? machine("machine-25") : hardware("hardware-25")]
@@ -25,8 +53,11 @@ describe("real account history transport and presentation", () => {
       return json(page(results, 25, second ? null : "https://attacker.example/private?name=Ada"));
     });
     mount();
-    await screen.findByText("Tool hardware-24"); await screen.findByText("Project machine-24");
-    const hw = branch("Hardware"), ms = branch("Machine service");
+    const hw = await findBranch("Hardware"), ms = await findBranch("Machine service");
+    await hw.findByText("No recent hardware requests filed under this account in this makerspace.");
+    fireEvent.click(hw.getByRole("button", { name: "Show all requests" }));
+    await hw.findByText("Tool hardware-24");
+    await ms.findByText("Project machine-24");
     expect(hw.getAllByRole("link", { name: "Open private status link" })).toHaveLength(24);
     expect(ms.getAllByRole("link", { name: "Open private status link" })).toHaveLength(24);
     expect(hw.getByText(/25 requests · Page 1 · Up to 24/)).toBeVisible();
@@ -42,9 +73,10 @@ describe("real account history transport and presentation", () => {
     await screen.findByText("Project machine-25");
     fireEvent.click(hw.getByRole("button", { name: "Previous" }));
     await screen.findByText("Tool hardware-1");
+    expect(ms.getByText("Project machine-25")).toBeVisible();
     expect(net.mine.mock.calls.map(([url]) => url.pathname + url.search).sort()).toEqual([
       "/api/v1/public/a/machine-service-requests/mine?page=1", "/api/v1/public/a/machine-service-requests/mine?page=2",
-      "/api/v1/public/a/requests/mine?page=1", "/api/v1/public/a/requests/mine?page=2",
+      "/api/v1/public/a/requests/mine?page=1", "/api/v1/public/a/requests/mine?page=2", "/api/v1/public/a/requests/mine?view=recent",
     ]);
     expect(net.fetch.mock.calls.every(([url]) => !String(url).includes("attacker.example"))).toBe(true);
     for (const [, init] of net.mine.mock.calls) {
@@ -59,6 +91,7 @@ describe("real account history transport and presentation", () => {
     await screen.findByText(module === "request_workflow" ? "Tool hardware-1" : "Project machine-1");
     expect(net.mine).toHaveBeenCalledOnce();
     expect(net.mine.mock.calls[0][0].pathname).toContain(module === "request_workflow" ? "/requests/mine" : "/machine-service-requests/mine");
+    expect(net.mine.mock.calls[0][0].search).toBe(module === "request_workflow" ? "?view=recent" : "?page=1");
     expect(screen.queryByRole("region", { name: module === "request_workflow" ? "Machine service requests" : "Hardware requests" })).not.toBeInTheDocument();
   });
 
@@ -67,8 +100,10 @@ describe("real account history transport and presentation", () => {
     let fail = true;
     net.mine.mockImplementation(async (url) => {
       const isMachine = url.pathname.includes("machine-service");
-      return fail && isMachine === (failed === "machine") ? json({ detail: "Gone" }, 404)
-        : json(page([isMachine ? machine() : hardware()]));
+      if (fail && isMachine === (failed === "machine")) return json({ detail: "Gone" }, 404);
+      const request = hardware();
+      return json(isMachine ? page([machine()]) : url.searchParams.has("view")
+        ? recent([{ status: request.status, results: [request] }]) : page([request]));
     });
     mount();
     expect(await screen.findByText("These requests are unavailable here.")).toBeVisible();
@@ -76,12 +111,45 @@ describe("real account history transport and presentation", () => {
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText(failed === "machine" ? "Project machine-1" : "Tool hardware-1");
-    expect(net.mine).toHaveBeenCalledTimes(3);
+    expect(net.mine).toHaveBeenCalledTimes(failed === "machine" ? 3 : 4);
+  });
+
+  it.each([200, 404])("renders and paginates 1.0.0 hardware history after a %s recent response", async (status) => {
+    start(["request_workflow"]);
+    net.mine.mockImplementation(async (url) => {
+      const second = url.searchParams.get("page") === "2";
+      if (status === 404 && url.searchParams.has("view")) return json({ detail: "Not found." }, 404);
+      return json(page([hardware(second ? "page-two" : "page-one")], 25, second ? null : "next"));
+    });
+    mount();
+    const hw = await findBranch("Hardware");
+    expect(await hw.findByText("Tool page-one")).toBeVisible();
+    expect(hw.queryByRole("button", { name: /show all|show recent/i })).not.toBeInTheDocument();
+    fireEvent.click(hw.getByRole("button", { name: "Next" }));
+    expect(await hw.findByText("Tool page-two")).toBeVisible();
+    expect(net.mine.mock.calls.map(([url]) => url.search)).toEqual(
+      status === 200 ? ["?view=recent", "?page=2"] : ["?view=recent", "?page=1", "?page=2"],
+    );
+  });
+
+  it("offers the paginated hardware list when the recent view is unavailable", async () => {
+    start(["request_workflow"]);
+    net.mine.mockImplementation(async (url) => url.searchParams.has("view")
+      ? json({ detail: "Unavailable" }, 503) : json(page([hardware("from-full-history")])));
+    mount();
+    const hw = await findBranch("Hardware");
+    expect(await hw.findByText("Hardware requests didn't load")).toBeVisible();
+    expect(net.mine.mock.calls.map(([url]) => url.search)).toEqual(["?view=recent"]);
+    fireEvent.click(hw.getByRole("button", { name: "Show all requests" }));
+    expect(await hw.findByText("Tool from-full-history")).toBeVisible();
+    expect(net.mine.mock.calls.map(([url]) => url.search)).toEqual(["?view=recent", "?page=1"]);
   });
 
   it("shows exact per-request quantities and excludes unrelated PII, evidence, staff reasons and cancel actions", async () => {
-    start(); net.mine.mockImplementation(async (url) => json(page([url.pathname.includes("machine-service") ? machine() : hardware("owned", "cancelled")]))); mount();
-    const region = branch("Hardware");
+    start(["request_workflow"]);
+    net.mine.mockResolvedValueOnce(json(recent([{ status: "cancelled", results: [hardware("owned", "cancelled")] }])));
+    mount();
+    const region = await findBranch("Hardware");
     await region.findByText("Cancelled");
     const values = { Requested: "9", Accepted: "6", "Handed out": "4", Returned: "2" };
     for (const [label, value] of Object.entries(values)) expect(region.getByText(label).parentElement).toHaveTextContent(value);
@@ -100,17 +168,16 @@ describe("real account history transport and presentation", () => {
   it("retains private status links throughout the hardware lifecycle", async () => {
     start(["request_workflow"]);
     const states = [
-      ["draft", "Draft"], ["pending_approval", "Pending approval"], ["accepted", "Accepted"],
-      ["rejected", "Rejected"], ["cancelled", "Cancelled"], ["issued", "Issued"],
+      ["pending_approval", "Pending approval"], ["accepted", "Accepted"],
+      ["rejected", "Rejected"], ["cancelled", "Cancelled"], ["issued", "Issued"], ["future_state", "Future state"],
       ["partially_returned", "Partially returned"], ["returned", "Returned"], ["closed_with_issue", "Closed with issue"],
     ];
-    net.mine.mockResolvedValueOnce(json(page(states.map(([status]) => hardware(status, status)))));
+    net.mine.mockResolvedValueOnce(json(recent(states.map(([status]) => ({ status, results: [hardware(status, status)] })))));
     mount(); await screen.findByText("Tool closed_with_issue");
     for (const [status, label] of states) {
-      const row = screen.getByText(`Tool ${status}`).closest("ul")?.closest("div")?.parentElement;
-      expect(row).toHaveTextContent(label);
-      expect(branch("Hardware").getAllByRole("link", { name: "Open private status link" }).some((link) =>
-        link.getAttribute("href") === `/m/a/request?token=${status}`)).toBe(true);
+      const group = within(branch("Hardware").getByRole("heading", { name: label }).closest("section")!);
+      expect(group.getByText(`Tool ${status}`)).toBeVisible();
+      expect(group.getByRole("link", { name: "Open private status link" })).toHaveAttribute("href", `/m/a/request?token=${status}`);
     }
     expect(net.mine).toHaveBeenCalledOnce();
   });

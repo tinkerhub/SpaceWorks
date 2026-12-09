@@ -26,7 +26,7 @@ vi.mock("./api", async () => {
 
 vi.mock("../../lib/api", async () => {
   const actual = await vi.importActual<typeof import("../../lib/api")>("../../lib/api");
-  return { ...actual, getAccessToken, memberRequest, refreshAccessToken };
+  return { ...actual, publicV1Request: vi.fn(async () => ({ access_status: "active" })), getAccessToken, memberRequest, refreshAccessToken };
 });
 
 import { PublicRequestPanel } from "./PublicRequestPanel";
@@ -61,7 +61,7 @@ function renderPanel(extra: { selfCheckout?: boolean; items?: typeof ITEMS } = {
 }
 
 async function confirmIdentity() {
-  fireEvent.change(screen.getByLabelText(/your name/i), {
+  fireEvent.change(await screen.findByLabelText(/your name/i), {
     target: { value: "ada example" },
   });
   fireEvent.click(screen.getByRole("button", { name: /find me/i }));

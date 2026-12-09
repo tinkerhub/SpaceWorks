@@ -801,7 +801,7 @@ paid event for an already-terminal payment is audited (`payment.paid_after_termi
 (mark_offline/waive) best-effort **expires** any live Checkout session. Checkout return URLs come from
 `platform.member_area_url` (VERIFIED custom domain → `/member`, else shared `/m/<slug>/member`). Legacy
 `MachineServiceRequest.payment_*` are **read-only historic** (a backfill migration maps them into Payment);
-refunds are out of scope. **Counter settlement** (online payments off, or a credentialless check-in walk-in
+provider refunds are handled by staff outside the application. **Counter settlement** (online payments off, or a credentialless check-in walk-in
 who can never reach a checkout — but never with the `payments` MODULE off, which raises no new charge at
 all) does NOT reopen those columns: `complete()` raises a pending `Payment`
 through `payments.offline_payments.create_offline_payment` — which skips provider resolution, since
@@ -836,6 +836,17 @@ in-flight checkout/webhook sessions. Booking, event-registration, membership-due
 charges all create the same immutable `Payment` subject rows. Reconciliation is makerspace-scoped through
 RBAC, reports/dashboard aggregates never flatten tenants, and offline/waive actions audit the actor and
 best-effort expire live online sessions.
+
+**Late captures and payment recovery.** Verify provider signature, charge binding, captured
+amount and currency before settlement. A full late online capture against a terminal charge
+has its own write-once `late_capture_fingerprint`, `late_refund_due_at` and `late_refunded_at`
+fields, independent of regular refund markers. Credential changes are held while affected
+captures remain unresolved. Provider retries for the same capture are idempotent. A further
+distinct capture is audited for manual reconciliation. Record the late refund through
+`mark-late-refunded`, which closes the separate late receipt. Use
+`manage.py retry_payment_followup <audit_id>` for a recorded failed release or charge creation.
+It reuses the original terms, including the activation period for dues. Reconcile historical
+late captures from before these markers against the provider.
 
 **Native clients use attested device grants, never browser-token shortcuts.** Device login starts with a
 short-lived attestation challenge and creates a revocable `DeviceGrant`; access tokens carry
@@ -1113,8 +1124,8 @@ sessions are deliberately not revoked: a login-method switch is a policy change,
   The flag is declared in settings (default False) rather than read with a `getattr` default so it is
   findable and an operator building such a route has somewhere to flip. **Do not "tighten" this back
   to unconditional without first shipping the alternative route** — the accepted consequence (a
-  superadmin can still sign into `/control/` with a password) is written up as A5 in
-  `docs/module-program-security-report.md`, and the enforcement path is already tested.
+  superadmin can still sign into `/control/` with a password) is covered by
+  `backend/tests/test_module_program_security_p11.py`.
 - **The rule this came from: a fix to an auth path needs its own "what is now unreachable?" check**,
   not just "is the hole closed?". The original fix was correct about the hole and created a permanent
   lockout that only the next review pass caught.
@@ -1439,6 +1450,10 @@ excluded because their identity is the roster match, shown as **Checked in**, no
   through `availability_conversion` (`convert-to-units` / `convert-to-quantity`), which also refuses (409
   `tracking_mode_locked`) while a self-checkout problem report on the product awaits triage: triage settles
   the report's units on the backing they came back on, so converting first would leave it nothing to move.
+  Conversion commits the stock backing and its audit entry together. Converting to quantity also retires
+  the units and revokes their QRs in that transaction. The item editor exposes those records read-only
+  under **View unit history** after converting. Conversions and single-unit retirement re-check staff
+  modules, account standing, visibility and edit authority after acquiring the makerspace lock.
 - **Individual-tracked reservations** are never recomputed from asset rows: `reserved_quantity` is owned by
   the request workflow, so reconciliation must keep it.
 - **Stock transfers** may only move an asset to `available`, `maintenance` or `damaged`, and refuse issued or
@@ -1524,6 +1539,49 @@ excluded because their identity is the roster match, shown as **Checked in**, no
   locks). Managed limits are dormant on self-hosts (`resource_limit` returns `None`), so these are no-ops
   there.
 
+- **Stocktake freshness.** Count-time snapshots record the subject's scope, location, status and
+  underlying stock. Apply locks the subjects and skips stale lines with a recount reason. Legacy
+  lines without a usable snapshot also need a recount. Other valid lines can still apply, and each
+  successful adjustment records its movements and before/after buckets.
+- **Transfer replay and lock order.** Lock both makerspaces in primary-key order before inventory
+  subjects. Lock asset rows before the sorted set of source and potential destination product rows.
+  A replay of the same transfer key and fingerprint returns the recorded transfer. Without a key,
+  the body fingerprint acts as the key. Supply a fresh `idempotency_key` for each intentionally
+  identical transfer. A reused explicit key with different input is refused.
+- **Counted fix-shelf moves.** The staff console supplies `expected_needs_fix` and
+  `expected_available` together. The availability service compares them under the product lock
+  before shelving, repairing or scrapping. A mismatch returns 409 `stale_count`. Older API clients
+  can omit both counts. Every successful move audits the before and after bucket totals.
+- **Problem-report triage is an inventory operation.** Active staff with tenant-scoped
+  `EDIT_INVENTORY` can list open reports and settle them through
+  `/api/v1/admin/makerspace/<id>/problem-reports` and its triage/resolve subroutes with Reports off.
+  The accountability analytics and audit log have their own grants and module gates.
+- **Purchase and stock posting.** Purchases start requested and advance through approved, ordered
+  and received. Staff can cancel before receipt. Receipt posting locks the purchase, limits the
+  delivery to the ordered quantity minus `inventory_received_quantity` and records the resulting
+  product. A later delivery requires a new key and must top up that product. Replay the same key
+  and payload to recover the original result. Quantity and unit costs are frozen after posting,
+  and received purchases are retained. Migration `procurement/0008` recovers posted counts from
+  existing receipt audit events. It preserves legacy completion markers, since mutable old order
+  quantities cannot establish an outstanding balance.
+- **Report visibility and units.** Public most-lent rankings, historical issued totals and live
+  quantity totals include currently public, unarchived items with both `exact_count` and
+  `show_public_count`. Catalogue size and recent additions use public visibility. The deployment
+  inventory summary returns one row per eligible makerspace, including spaces with zero stock.
+  Organization payment totals group by currency, subject and status. Maintenance costs retain
+  the recorded currency so amounts in different currencies are never added together.
+- **Maintenance document deletion** persists a delete request before object I/O and keeps the row
+  and key reserved if deletion or quota settlement fails. Retry the same document deletion after
+  restoring storage access. A confirmed surviving reference, including a completed tenant import's
+  object journal, allows the attachment to be unlinked while retaining object versions and managed
+  quota at deletion time. The deletion audit records that the object was retained. Storage
+  reconciliation counts the retained maintenance bytes once when the deletion audit matches a
+  verified target still owned by a local completed import, even after the journal becomes its
+  sole owner. Foreign references alone do not contribute to that makerspace's recalculated usage.
+  When no other reference exists, completion rechecks
+  references after object deletion and releases managed quota only with local charge proof, in the
+  transaction that records deletion and removes the row.
+
 ## Handover roles and the retired Guest Admin
 
 **Guest Admin is no longer a built-in role** (migration `makerspaces/0052`); handover staff get a **custom
@@ -1545,6 +1603,45 @@ string left. Tests build a front-desk staffer through `tests/handout_roles.py`
 is deliberately the exact six the built-in granted. The `guest-admin/` **URL paths** in
 `hardware_requests/urls.py` are untouched: they are the handover API surface (module key
 `guest_handover`), not the role, and renaming them would break clients.
+
+**A reviewed handover may issue fewer than approved.** Both
+`POST /api/v1/admin/requests/<pk>/issue` and `POST /api/v1/guest-admin/requests/<pk>/issue`
+use the same workflow. `issue_quantities` maps request-item IDs to actual counts. Omitted lines
+default to accepted minus broken. The workflow preserves the original approval and, under the
+inventory locks, removes each accepted reservation exactly once. Counted broken units and
+individually scanned broken units go to `needs_fix` or are removed, according to the selected
+disposition. Sound units left behind become available. Individually tracked units require one
+unique QR for each unit issued or rejected as broken. Released sound units need no scan. A
+voluntarily reduced quantity requires a trimmed `short_reason` of 1–500 characters, recorded in
+`request.issued_short` for each affected line. When every issue quantity would be zero, use the
+accepted-request cancellation workflow. Issue evidence and assigned-container confirmation are
+still required.
+
+**Assignment, issue and upload are separate grants.** `ASSIGN_BOX` can read the accepted queue
+in scope and assign a container. `ISSUE_REQUEST` can issue against the current assignment.
+`UPLOAD_EVIDENCE` controls evidence upload independently. Both issue URLs accept
+`expected_box_id` and `expected_assignment_revision` from the confirmed request. Use a null box
+ID for a loose handover. The locked comparison catches reassignment, including a change back to
+the same container. Issue also checks that the assigned container and label are still eligible.
+
+**Reviewed scan provenance is explicit.** `capture_source` distinguishes camera, manual entry
+and list selection. A list assignment records a revision with `box.selected`. A reviewed return
+can confirm the assigned container by its ID with list provenance, which creates a return event
+without a physical scan. Camera and manual paths validate the matching label and preserve their
+source on the immutable scan event. For individually tracked assets, a list outcome changes the
+asset ledger without creating a scan. Camera or manual outcomes require a matching asset QR.
+Missing outcomes never create a scan. Legacy records without a known source remain unspecified.
+
+**Outstanding loans keep their settlement paths.** The accepted container hold excludes public
+checkout and direct handout as well as other reviewed assignments. Disabling new public lending
+does not invalidate an outstanding return in a servable makerspace. The authenticated return-access
+read checks membership, waiver, presence when installed, and the caller's own outstanding public
+loan. It remains available when the presence app is tombstoned. A direct return can use the
+recorded loan QR even if that label was subsequently revoked. Direct returns without a recorded QR
+set use an active label for the loan container when one exists. Reviewed returns accept a revoked
+label still bound to the assigned container. For a revoked asset label, the historical issue scan
+must also prove that the same QR identified that asset. New QR scan events snapshot the target
+type and ID at the time of the scan, so a rebind does not rewrite the original target.
 
 **Print Manager is retired too** — migration `makerspaces/0046` historically reassigned its memberships
 to Machine Manager, whose `MANAGE_MACHINES` implies the internal `MANAGE_PRINTING` alias. Migration
@@ -1670,6 +1767,23 @@ not module keys** (one app can own several keys — `printing`/`machines`/`machi
 
 Moved here from "Hard Rules", where it had been appended and had grown to ~430 lines.
 
+- **Machine-service authority follows the current assignment first.** Once a job has an assigned
+  machine, queue/type scope cannot override that machine's scope. Unassigned jobs use the intake
+  machine or type. List and action checks share this rule, and actions re-evaluate authority on the
+  locked request. Staff printer job queues also require the Printing module. Manual usage retains
+  its own machine authority.
+- **Public machine-service admission is shared.** Child modules, published eligible machines or
+  an eligible queue, and the selected public request policy are checked at intake and rechecked
+  before writing. Public submission and supported staff job-creation actions accept optional
+  `idempotency_key` in the body. The same caller, makerspace, operation, key and payload recover
+  the existing job. Changed input with the same key conflicts. Use a new key for a new job.
+- **Machine-job cancellation.** Accepted jobs can be cancelled with a reason and carry no run
+  usage. Running jobs settle actual use, release the unused reservation on the run's original
+  pool even if retired, and release the machine when appropriate. Historical payment charges use
+  the cancelled-subject release/refund workflow. New charges normally start at completion.
+  Where mapped PII participates, take its fence before write locks. Workflow mutations lock the
+  makerspace and request before machine and stock rows, preserving the saved run plan for settlement.
+
 - **One editable LOCAL machine capability: `MANAGE_MACHINES`, including printing.** The catalog and
   presets no longer offer `manage_printing`; local role create/update rejects that stored action with
   a `granted_actions` validation error directing the caller to `manage_machines` plus scope. Keep the
@@ -1786,7 +1900,9 @@ Moved here from "Hard Rules", where it had been appended and had grown to ~430 l
     `id`, `name` and `available`. Do not widen the serializer or drop back to operate. The debit
     paths (`log_consumption`, `debit_consumptions`) re-check the linked product at use time
     (`services_consumables.count_product_problem`): an archived or no-longer-quantity-tracked
-    product is a 400 telling staff to update the link, never an inventory-ledger 500.
+    product is a 400 telling staff to update the link, never an inventory-ledger 500. The consumables
+    response reports `available: null` for that count link, so the console offers link repair and lets
+    staff clear any amount already drafted against it.
 
 **Staff Machines console has one workspace per type, with equipment and requests views.** `MachinesPanel` owns the
 machines/types queries, ONE permission-gated canonical pool query, the status filter, service drafts,
@@ -2488,7 +2604,32 @@ Load-bearing console details:
   `activity` payload is now a typed nested serializer that **omits** absent keys — a zero says
   "attended nothing", an absent key says "this space does not run events".
 
+**Commerce retries and check-in windows.** Staff event-draft creation accepts an optional
+`Idempotency-Key` scoped to the actor, makerspace and draft input. A replay can recover the
+original draft. Changed input, or a deleted original draft, conflicts. Public signed-in booking
+submissions for the same member, space, start and end reuse an existing pending request after
+validating current admission. Confirmed bookings still use overlap checks. Accepting a staff
+invitation records acceptance and leaves it pending staff approval. Eligible referrals retain
+their auto-activation path, while staff-revoked members need a new approval.
+
+Station logout revokes that session under the event lock. Online scans, roster downloads and
+offline synchronization recheck revocation and credential version. Offline sync returns a
+stored refusal for the same operation and authority, and reports a duplicate to other authority.
+A reschedule that changes the scan or sync window invalidates the previous lease. Attendance
+writes, roster issuance and sync obey the tenant source gate, including the freeze during
+migration capture.
+
 ## Backup, restore and tenant migration (Phase 5A/5B and Lane D D1-D4/D6 built)
+
+**Restore decisions, bearer redemption and import retention.** Restore comparison can update the report and decision window
+while the operation is active, quiesced and pending. A recorded decision freezes that report and
+deadline. Archive download validates the bearer before entering the tenant source gate, opens the
+archive within the gate and then revalidates and consumes the bearer under the archive row lock.
+A storage-open failure is audited and leaves a valid bearer retryable until expiry. Tenant import
+materialization and retention cleanup use the same per-job execution lock. Audit snapshot IDs
+whose rows can be deleted or omitted are source-local evidence and cannot bind a target row.
+Use `manage.py verify_audit_macs --require-attested` for ID ranges where every row is required to
+carry a valid signing-key attestation.
 
 ### The SHAPE a projected model must have (catalog-driven, 2026-09-03)
 
@@ -2697,6 +2838,9 @@ omit required fences and permit later writes to collide with an opaque slice.
 Outer-manifest validation rejects non-positive makerspace identities and validates sequence values as a
 coherent PostgreSQL range, not merely as integers: increments are non-zero, cache sizes are positive,
 captured/installed/next values stay within bounds, and `next = installed + increment`.
+The pre-cutover SQL proof compares the exact signed sequence names to the live catalog in bytewise
+`C` order. Catalog `name` columns and SQL `text` variables can have different collations on the same
+database. The proof also checks each sequence's ownership, definition and collision-safe frontier.
 
 The main-component header binds two different facts: `schema_catalog_digest` is the digest of the physical
 PostgreSQL catalog, while `semantic_digest` is the readable-main row/reference verification digest. They are
@@ -3308,16 +3452,63 @@ and no change may quietly upgrade the roster into an authentication source.
   accepted deliberately by the operator; do not "fix" it by loosening the evidence requirements,
   which are the only thing making it survivable.
 
-**Private request history is independent of presence.** Typed names and public roster IDs never
-recover historical requests or private tokens. Account-free visitors use per-request private links,
-including after upstream checkout. Browser shortcuts are tenant-scoped capabilities, hidden until an
-explicit per-visit reveal; forgetting one does not cancel the request or revoke its token. Signed-in
-history requires a real active personal account, exact tenant and requester ownership for hardware,
-and exact `member` ownership for machine services. Legacy machine `requester` identifies a staff
-creator and never grants borrower history. No current membership or check-in is required to read
-one's account history. Origin restrictions and claim-session refusal still apply. Public hardware
-status exposes per-request requested/accepted/issued/returned quantities, never private inventory
-counts, staff reasons, contacts, evidence or locations.
+**A current check-in allows a limited recent hardware request summary (owner decision, 2026-11-28).**
+The owner accepts that anyone who knows the name of an eligible person on the public roster can see
+that person's recent request statuses, dates and items. `POST /api/v1/public/<slug>/checkin/history`
+fetches a fresh roster and re-matches the typed name to the submitted `mid` using the full submit
+eligibility rules. Separate history throttles apply before the roster fetch, with burst and hourly
+limits for anonymous IPs and a per-principal limit for signed callers. The history budget for the
+verified `mid` in this makerspace is charged after the match.
+These budgets are independent of lookup, submit and return. History resolves an existing
+`CheckinIdentity` without creating a user or identity or refreshing identity metadata. A missing,
+suspended or inactive identity returns the same empty groups. Restricted identities can read history.
+
+**History requires recorded roster provenance.** `HardwareRequest.checkin_roster_binding` stores a
+hash of the effective roster URL and upstream space ID from the same makerspace configuration used
+at submission verification. The history view fetches upstream outside a database transaction, then
+locks the makerspace row with `select_for_update` and rechecks policy and binding in the same
+transaction as the history query. A policy or binding mismatch returns empty groups. The query
+requires the exact makerspace, requester and `checkin_identity` and a nonblank binding matching the
+roster just verified. This excludes requests later filed through a claimed personal account and
+prevents an identical `mid` on a different roster from exposing older requests. Tenant import
+clears the binding even if the target later reenables the same URL and space ID.
+
+**Legacy backfill uses recorded evidence.** `hardware_requests/0027_checkin_roster_binding` binds a
+legacy request to the current configured roster only if it has a check-in identity and verification
+timestamp and there is no recorded roster URL or space ID change or tenant import at or after that
+timestamp. Fresh backfills require a makerspace-specific URL. Other legacy bindings stay blank and
+those rows are excluded. Operators can run `manage.py clear_checkin_roster_binding --makerspace <slug>`
+when an earlier installation acquired suspect bindings. It clears all of that makerspace's history
+bindings and preserves the requests.
+
+**Check-in history returns up to the newest three hardware requests per status, excluding drafts.**
+Each group contains only `status` and `results`. Each result contains only `status`, `created_at` and
+`items`, whose only fields are `product_name`, `requested_quantity`, `accepted_quantity`,
+`issued_quantity` and `returned_quantity`. Check-in history never returns `public_token`, per-status
+totals, requester details, staff reasons, evidence, boxes, locations or inventory counts. Both the
+check-in and signed-in recent history responses use `Cache-Control: private, no-store`. Origin
+restrictions and claim-session refusal still apply.
+
+**Per-request private links and signed-in account history are independent of presence.** Private
+links continue to work after upstream checkout. Browser shortcuts are tenant-scoped capabilities
+hidden until an explicit per-visit reveal. Forgetting a shortcut leaves the request and token in
+place. Signed-in history requires a real active personal account and exact tenant and requester
+ownership for hardware or exact `member` ownership for machine services. Legacy machine `requester`
+identifies a staff creator and grants no borrower history. Account history is available without
+current membership or check-in. The hardware endpoint
+`GET /api/v1/public/<slug>/requests/mine?view=recent` includes per-status totals and each request's
+private token for its signed-in owner. The default request list remains paginated. Public hardware
+status exposes per-request requested, accepted, issued and returned quantities and omits private
+inventory counts, staff reasons, contacts, evidence and locations.
+
+**Hardware writes recheck roster eligibility under lock.** Submit, public checkout and return
+fetch the roster before the transaction and revalidate the effective mode, roster binding and
+eligibility against the locked makerspace before settling. A roster principal converted to a
+personal account requires the matching sign-in. Public self-checkout snapshots the verified
+identity and roster binding, which supports recent history and prevents return through a different
+roster under the checked-in path. Legacy loans without a binding lack that check. A roster that
+recycles a MID within the same roster can still reuse the local principal because upstream
+provides no durable person identifier beyond that MID.
 
 **Only a well-formed 2xx list is ever trusted, and an unreadable response is never a denial.**
 Unlike the retired pre-M7 client, this endpoint returns a roster rather than a verdict, so there is
@@ -3330,11 +3521,10 @@ An EMPTY roster is different and must stay different: nobody checked in is a nor
 ambiguous, and picking either would be a guess about who is responsible for a tool. Denying the
 whole building over one upstream duplicate is the wrong trade.
 
-**Submit refetches; only lookup may use the cache.** `fetch_roster(cached=True)` exists for the
-lookup UI. Every surface where the roster IS the authorization fact — submit, checkout, return —
-must call `cached=False`, because a cached copy can outlive a checkout and "checked in within the
-last 30 seconds" is not the rule. Call it through the module (`client.fetch_roster`), never a
-module-level `from ... import fetch_roster`: view modules are imported lazily, so a by-name import
+**Only lookup may use the cache.** `fetch_roster(cached=True)` exists for the lookup UI. Every surface
+that relies on current roster eligibility — submit, checkout, return and check-in history —
+must call `cached=False` because a cached copy can outlive a checkout. Call `client.fetch_roster`
+through the module. View modules are imported lazily, so a module-level `from ... import fetch_roster`
 freezes whichever object the attribute held at that moment.
 
 **The lookup response is not a credential.** Submit re-resolves the `mid` against a fresh roster
@@ -3422,12 +3612,13 @@ restricted landing (`RestrictedMemberArea`) on the `account_restricted` 403.
 
 **Self-checkout CHECKOUT re-checks standing at checkout time.** The view guard
 (`require_active_member_presence`, or check-in principal resolution) reads the account row on every
-request, and `self_checkout_workflow.checkout_tool` repeats it as the first step of its transaction:
+request, and `self_checkout_workflow.checkout_tool` repeats it after locking evidence and the makerspace:
 `self_checkout_standing.require_borrowing_standing` locks the user row `FOR NO KEY UPDATE` and applies
 `presence.guard.has_account_standing` (the same predicate the desk handout's
 `require_eligible_borrower` uses), raising `RequesterBlocked` (403 `requester_blocked`). The lock orders
 the checkout against a concurrent restriction (a single UPDATE of that row), so a loan is never written
-for an account restricted before it committed. Returns never call it.
+for an account restricted before it committed. Returns use the return-standing guard. Access restoration
+locks the affected makerspaces in primary-key order before locking the user and checking staff quotas.
 
 **Principals are per-person, never the shared anonymous sentinel.** `CheckinIdentity` maps one
 upstream mid to one walk-in `User`. This is not a preference — four mechanisms break without it:

@@ -9,11 +9,14 @@ stays paid (the terminal-immutability trigger forbids anything else) and the two
 sit beside it, each write-once.
 """
 
+from hashlib import sha256
+
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import APIException, NotFound
 
 from apps.audit import services as audit
+from apps.makerspaces.guards import require_module_locked
 from apps.payments.models import Payment
 from apps.payments.reconciliation import _require_subject_authority, cancel_pending
 
@@ -50,37 +53,98 @@ def release_for_cancelled_subject(*, makerspace, subject_type, subject_id, actor
 
 @transaction.atomic
 def mark_refund_due(payment, *, actor, reason):
-    locked = Payment.objects.select_for_update().select_related("makerspace").get(pk=payment.pk)
+    locked = Payment.objects.select_for_update(of=("self",)).select_related("makerspace").get(pk=payment.pk)
     if locked.status not in PAID_STATUSES or locked.refund_due_at is not None:
         return locked
     locked.refund_due_at = timezone.now()
     locked.save(update_fields=["refund_due_at", "updated_at"])
     audit.record(
         actor, "payment.refund_due", makerspace=locked.makerspace, target=locked,
-        meta={"reason": reason, "subject_type": locked.subject_type},
+        meta={
+            **refund_metadata(locked), "reason": reason,
+            "before": {"status": locked.status, "refund_due_at": None},
+            "after": {"status": locked.status, "refund_due_at": locked.refund_due_at.isoformat()},
+        },
     )
     return locked
 
 
+def refund_metadata(payment):
+    return {
+        "subject_type": payment.subject_type, "subject_id": payment.subject_id,
+        "amount": str(payment.amount), "currency": payment.currency,
+    }
+
+
+def mark_late_refund_due(payment, *, capture_id, event_id):
+    """Record a verified capture beside the immutable terminal charge."""
+    fingerprint = sha256(capture_id.encode()).hexdigest()
+    if payment.late_capture_fingerprint == fingerprint:
+        return False
+    if payment.late_capture_fingerprint is not None:
+        audit.record(
+            None, "payment.unexpected_additional_capture", makerspace=payment.makerspace, target=payment,
+            meta={**refund_metadata(payment), "capture_id": capture_id, "event_id": event_id},
+        )
+        return False
+    payment.late_capture_fingerprint = fingerprint
+    payment.late_refund_due_at = timezone.now()
+    payment.save(update_fields=["late_capture_fingerprint", "late_refund_due_at", "updated_at"])
+    audit.record(
+        None, "payment.late_refund_due", makerspace=payment.makerspace, target=payment,
+        meta={
+            **refund_metadata(payment), "capture_id": capture_id, "event_id": event_id,
+            "before": {"status": payment.status, "late_refund_due_at": None},
+            "after": {"status": payment.status, "late_refund_due_at": payment.late_refund_due_at.isoformat()},
+        },
+    )
+    return True
+
+
+def mark_refunded(*, actor, makerspace_id, payment_id, channel=None, reference=None):
+    return _close_refund(
+        actor=actor, makerspace_id=makerspace_id, payment_id=payment_id,
+        late=False, channel=channel, reference=reference,
+    )
+
+
+def mark_late_refunded(*, actor, makerspace_id, payment_id, channel=None, reference=None):
+    return _close_refund(
+        actor=actor, makerspace_id=makerspace_id, payment_id=payment_id,
+        late=True, channel=channel, reference=reference,
+    )
+
+
 @transaction.atomic
-def mark_refunded(*, actor, makerspace_id, payment_id):
-    """Staff record that an owed refund was paid back. Same authority as mark-offline."""
+def _close_refund(*, actor, makerspace_id, payment_id, late, channel, reference):
+    """Close the receipt fixed by the action, even if a different receipt is now owed."""
+    require_module_locked(makerspace_id, "payments", no_key=True)
     locked = (
-        Payment.objects.select_for_update().select_related("makerspace")
+        Payment.objects.select_for_update(of=("self",)).select_related("makerspace")
         .filter(makerspace_id=makerspace_id, pk=payment_id).first()
     )
     if locked is None:
         raise NotFound("Payment not found.")
     _require_subject_authority(actor, [locked])
-    if locked.refunded_at is not None:
+    due_field, closed_field = (
+        ("late_refund_due_at", "late_refunded_at") if late else ("refund_due_at", "refunded_at")
+    )
+    if getattr(locked, closed_field) is not None:
         # A double-submitted "Mark refunded" must not fail or audit twice.
         return locked
-    if locked.refund_due_at is None:
+    due_at = getattr(locked, due_field)
+    if due_at is None:
         raise RefundNotDue()
-    locked.refunded_at = timezone.now()
-    locked.save(update_fields=["refunded_at", "updated_at"])
+    refunded_at = timezone.now()
+    setattr(locked, closed_field, refunded_at)
+    locked.save(update_fields=[closed_field, "updated_at"])
     audit.record(
         actor, "payment.refunded", makerspace=locked.makerspace, target=locked,
-        meta={"subject_type": locked.subject_type},
+        meta={
+            **refund_metadata(locked), "capture_fingerprint": locked.late_capture_fingerprint if late else None,
+            "due_at": due_at.isoformat(), "channel": channel, "reference": reference,
+            "before": {"status": locked.status, closed_field: None},
+            "after": {"status": locked.status, closed_field: refunded_at.isoformat()},
+        },
     )
     return locked

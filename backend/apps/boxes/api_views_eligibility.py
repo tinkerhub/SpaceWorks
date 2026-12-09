@@ -27,7 +27,7 @@ def _allowed_scanner_actions(user, qr):
             and _qr_checkout_eligible(qr, require_public=False)
         ):
             actions.append("direct_handout")
-    if qr.target_type == QrCode.TargetType.BOX:
+    if qr.target_type == QrCode.TargetType.BOX and module_enabled(qr.makerspace, "containers"):
         actions.append("contents")
         if rbac.can(user, rbac.Action.MANAGE_QR, qr.makerspace_id):
             actions.append("move_container")

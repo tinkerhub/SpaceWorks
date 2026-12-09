@@ -1,20 +1,21 @@
 """Stocked tracking-mode conversion and single-unit retirement.
 
 All three are EDIT_INVENTORY decisions on an item that already holds stock, and all
-three need the `asset_units` module (they create, fold or retire unit rows). The
-module is re-checked under the makerspace row lock inside the transaction, ahead of
-the QR/asset/product locks the services take.
+three need the `asset_units` module (they create, fold or retire unit rows). Modules
+and authority are re-checked under the makerspace row lock, ahead of the
+QR/asset/product locks the services take.
 """
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts import rbac
-from apps.admin_api.permissions import IsActiveStaff, require_action
+from apps.accounts.models import User
+from apps.admin_api.permissions import IsActiveStaff, active_user, require_action
 from apps.admin_api.serializers_inventory import (
     InventoryAssetAdminSerializer,
     InventoryProductAdminSerializer,
@@ -53,6 +54,20 @@ def _editable_product(request, pk):
     return product
 
 
+def _lock_inventory_edit(request, target):
+    # NO KEY allows a concurrent handover to finish its audit FK checks while we wait.
+    space = require_module_locked(target.makerspace_id, "asset_units", no_key=True)
+    require_module(space, "staff_admin")
+    actor = User.objects.filter(pk=request.user.pk).first()
+    if not active_user(actor):
+        raise PermissionDenied()
+    allowed = rbac.scope_by_action(
+        actor, rbac.Action.VIEW_INVENTORY, type(target).objects.filter(makerspace_id=space.pk),
+    )
+    get_object_or_404(allowed.only("id"), pk=target.pk)
+    require_action(actor, rbac.Action.EDIT_INVENTORY, space.pk)
+
+
 class InventoryConvertToUnitsView(APIView):
     permission_classes = [IsActiveStaff]
 
@@ -81,7 +96,7 @@ class InventoryConvertToUnitsView(APIView):
     def post(self, request, pk, *args, **kwargs):
         product = _editable_product(request, pk)
         with transaction.atomic():
-            require_module_locked(product.makerspace_id, "asset_units")
+            _lock_inventory_edit(request, product)
             locked = availability.convert_to_individual(product, request.user)
         return Response(InventoryProductAdminSerializer(locked).data)
 
@@ -111,8 +126,7 @@ class InventoryConvertToQuantityView(APIView):
     def post(self, request, pk, *args, **kwargs):
         product = _editable_product(request, pk)
         with transaction.atomic():
-            # NO KEY: lets a concurrent issue's audit FK checks finish while we wait.
-            require_module_locked(product.makerspace_id, "asset_units", no_key=True)
+            _lock_inventory_edit(request, product)
             locked = availability.convert_to_quantity(product, request.user)
         return Response(InventoryProductAdminSerializer(locked).data)
 
@@ -151,9 +165,9 @@ class InventoryAssetRetireView(APIView):
         require_action(request.user, rbac.Action.EDIT_INVENTORY, asset.makerspace_id)
         try:
             with transaction.atomic():
-                require_module_locked(asset.makerspace_id, "asset_units", no_key=True)
+                _lock_inventory_edit(request, asset)
                 retired = availability.retire_asset(asset, request.user)
+                data = InventoryAssetAdminSerializer(retired).data
         except availability.InsufficientStock as exc:
             raise AssetRetireRefused(str(exc)) from exc
-        retired.refresh_from_db()
-        return Response(InventoryAssetAdminSerializer(retired).data)
+        return Response(data)

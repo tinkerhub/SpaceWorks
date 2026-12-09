@@ -12,6 +12,7 @@ from rest_framework.exceptions import ValidationError
 from apps.audit import services as audit
 from apps.evidence.storage import StorageUnavailable
 from apps.maker_file_formats import (
+    ALLOWED_EXTENSIONS_BY_MIME,
     STRICT_MIME_BY_EXTENSION,
     allowed_pair,
     extension_from_name,
@@ -19,7 +20,7 @@ from apps.maker_file_formats import (
     sniff_pdf_or_image,
 )
 from apps.machines import storage as machine_storage
-from apps.machines.models import Machine, MachineServiceRequest, ServiceRequestFile
+from apps.machines.models import MachineServiceRequest, ServiceRequestFile
 from apps.machines.service_file_policies import get_policy, policy_for_machine, policy_for_queue
 from apps.makerspaces import limits
 from apps.object_storage import delete_accepted_object_versions
@@ -66,7 +67,7 @@ def create_staged_file(service_request, *, actor, filename, content_type):
         machine, policy, context_id = None, policy_for_queue(queue), f"queue-{queue.pk}"
         makerspace = queue.makerspace
     else:
-        machine = Machine.objects.get(pk=service_request.bucket.machine_id)
+        machine = service_request.assigned_machine or service_request.bucket.machine
         queue, policy, context_id, makerspace = None, policy_for_machine(machine), machine.pk, machine.makerspace
     validate_upload_declaration(policy, filename, content_type)
     upload = ServiceRequestFile.objects.create(
@@ -255,10 +256,20 @@ def delete_staged_file(file, *, actor, guard=None, authorize=None):
     return implementation(file, actor=actor, guard=guard, authorize=authorize)
 
 
-def presigned_get_url(object_key):
+def presigned_get_url(file):
+    params = {"Bucket": settings.AWS_STORAGE_BUCKET_NAME, "Key": file.object_key}
+    extensions = ALLOWED_EXTENSIONS_BY_MIME.get(file.content_type.lower().strip(), set())
+    extension = extension_from_name(file.original_filename) or extension_from_name(file.object_key)
+    if extension not in extensions and len(extensions) == 1:
+        extension = next(iter(extensions))
+    if file.kind == "stl":
+        extension = "stl"
+    if extension == "stl" or (extension in extensions and extension not in STRICT_MIME_BY_EXTENSION):
+        filename = f"job-{file.service_request_id}-file-{file.pk}.{extension}"
+        params["ResponseContentDisposition"] = f'attachment; filename="{filename}"'
     try:
         return _public_client().generate_presigned_url(
-            "get_object", Params={"Bucket": settings.AWS_STORAGE_BUCKET_NAME, "Key": object_key},
+            "get_object", Params=params,
             ExpiresIn=settings.EVIDENCE_URL_TTL_SECONDS,
         )
     except (BotoCoreError, ClientError) as exc:

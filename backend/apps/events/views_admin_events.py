@@ -1,6 +1,6 @@
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.pagination import PageNumberPagination
@@ -172,10 +172,15 @@ class EventListCreateView(APIView):
     @extend_schema(
         tags=['Admin events'],
         summary='Create a draft event',
+        parameters=[OpenApiParameter(
+            name='Idempotency-Key', location=OpenApiParameter.HEADER, type=str,
+            description='Reuse the same key and payload to retry creating the same draft.',
+        )],
         request=EventWriteSerializer,
         responses={
             201: EventAdminSerializer,
             400: EVENT_ERROR_400,
+            409: EVENT_ERROR_409,
         },
     )
     def post(self, request, makerspace_id, *args, **kwargs):
@@ -187,6 +192,7 @@ class EventListCreateView(APIView):
         event = services.create_event(
             makerspace=makerspace,
             actor=request.user,
+            idempotency_key=request.headers.get('Idempotency-Key'),
             **values,
         )
         return Response(

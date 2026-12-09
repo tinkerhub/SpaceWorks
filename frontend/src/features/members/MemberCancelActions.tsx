@@ -80,7 +80,7 @@ export function MemberEventCancel({ makerspaceId, makerspaceSlug, registrationId
     keepLabel="Keep registration"
     message={`Your place is released to the next person waiting. ${MONEY_NOTE}`}
     success="Registration cancelled"
-    extraKeys={[["public-events", makerspaceSlug]]}
+    extraKeys={[["public-events", makerspaceSlug], ["member", makerspaceSlug, "partner-events"]]}
   />;
 }
 

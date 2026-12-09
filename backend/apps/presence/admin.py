@@ -11,6 +11,9 @@ class PresenceSessionAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
     list_filter = ("makerspace", "end_reason")
     readonly_fields = tuple(field.name for field in PresenceSession._meta.fields)
 
+    def has_delete_permission(self, request, obj=None):
+        return False
+
     def has_add_permission(self, request):
         return False
 

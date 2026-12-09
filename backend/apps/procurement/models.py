@@ -67,6 +67,7 @@ class ToBuyItem(models.Model):
     ordered_at = models.DateTimeField(null=True, blank=True)
     received_at = models.DateTimeField(null=True, blank=True)
     moved_to_inventory_at = models.DateTimeField(null=True, blank=True)
+    inventory_received_quantity = models.PositiveIntegerField(default=0, db_default=0, editable=False)
     resulting_product = models.ForeignKey(
         "inventory.InventoryProduct",
         null=True,

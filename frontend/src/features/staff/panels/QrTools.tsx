@@ -8,6 +8,7 @@ import { moduleEnabled } from "../../../lib/modules";
 import { errorText, Panel, type Makerspace, type Product, useStaffGet } from "./shared";
 import { BatchLabels, NewBatchDialog, type Batch, type BatchDetail } from "./QrToolsBatch";
 import { invalidateInventoryViews, invalidateQrViews } from "../queryInvalidation";
+import { useInventoryListPage } from "./InventoryListPage";
 
 type ListResponse<T> = { results: T[] };
 type QrCode = { id: number; payload: string; target_type: string; target_id: number };
@@ -22,7 +23,7 @@ export function QrTools({ makerspace }: { makerspace: Makerspace }) {
   const [assetCount, setAssetCount] = useState("50");
   const [assetPrefix, setAssetPrefix] = useState("");
   const [batchModalOpen, setBatchModalOpen] = useState(false);
-  const batches = useStaffGet<ListResponse<Batch>>(["qr-batches", makerspace.id], `/admin/makerspace/${makerspace.id}/qr-print-batches`);
+  const batches = useInventoryListPage<Batch>(["qr-batches", makerspace.id], `/admin/makerspace/${makerspace.id}/qr-print-batches`);
   const products = useStaffGet<ListResponse<Product>>(["inventory", makerspace.id], `/admin/makerspace/${makerspace.id}/inventory?page_size=1000`);
   const activeBatchId = Number(batchId) || 0;
   const selectedProductId = Number(productId) || 0;
@@ -37,7 +38,7 @@ export function QrTools({ makerspace }: { makerspace: Makerspace }) {
   const productOptions = useMemo(() => products.data?.results?.filter((product) => !product.is_archived) ?? [], [products.data?.results]);
   const selectedProduct = useMemo(() => productOptions.find((product) => product.id === selectedProductId), [selectedProductId, productOptions]);
   const selectedIsIndividual = selectedProduct?.tracking_mode === "individual";
-  const assets = useStaffGet<ListResponse<AssetRow>>(
+  const assets = useInventoryListPage<AssetRow>(
     ["inventory-assets", selectedProductId],
     `/admin/inventory/${selectedProductId}/assets`,
     Boolean(selectedIsIndividual && selectedProductId),
@@ -85,7 +86,7 @@ export function QrTools({ makerspace }: { makerspace: Makerspace }) {
   });
   const reprintAsset = useMutation({
     mutationFn: async () => {
-      const asset = assets.data?.results?.find((item) => item.id === Number(assetId));
+      const asset = assetOptions.find((item) => item.id === Number(assetId));
       if (!asset) throw new Error("Choose an existing unit.");
       const qr = await staffRequest<QrCode>(`/admin/assets/${asset.id}/qr`, { method: "POST", body: JSON.stringify({}) });
       await addItem(qr.id, asset.asset_tag);
@@ -122,9 +123,9 @@ export function QrTools({ makerspace }: { makerspace: Makerspace }) {
   // whose only outcome is a 404. Fails closed: an unloaded list enables nothing.
   const assetUnitsEnabled = moduleEnabled(makerspace.enabled_modules, "asset_units");
   const count = Number(assetCount);
-  const assetOptions = assets.data?.results ?? [];
+  const assetOptions = (assets.data?.results ?? []).filter((asset) => asset.status !== "retired");
   const canGenerateAssets = hasBatch && Boolean(selectedProduct) && selectedIsIndividual && Number.isInteger(count) && count > 0 && count <= 200;
-  const canReprintAsset = hasBatch && selectedIsIndividual && Boolean(assetId);
+  const canReprintAsset = hasBatch && selectedIsIndividual && assetOptions.some((asset) => asset.id === Number(assetId));
   const canAddItemQr = hasBatch && Boolean(selectedProduct) && !selectedIsIndividual;
   const selectProduct = (nextId: string) => {
     setProductId(nextId);
@@ -153,6 +154,7 @@ export function QrTools({ makerspace }: { makerspace: Makerspace }) {
               </Dropdown>
             </Field>
             {batches.isError ? <ErrorText message={batches.error.message} /> : null}
+            {batches.pagination}
           </Card>
         )}
 
@@ -196,6 +198,7 @@ export function QrTools({ makerspace }: { makerspace: Makerspace }) {
                 </div>
                 {assets.isLoading ? <p role="status" className="text-body-ui text-ink-muted">Loading units…</p> : null}
                 {assets.isError ? <ErrorText message={assets.error.message} /> : null}
+                {assets.pagination}
                 {!assets.isLoading && selectedProduct && !assetOptions.length ? <p className="text-body-ui text-ink-muted">No individual units yet.</p> : null}
               </div>
             ) : null}

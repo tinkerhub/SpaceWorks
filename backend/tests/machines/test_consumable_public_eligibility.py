@@ -12,7 +12,7 @@ from apps.machines.models import (
 )
 from apps.machines.printer_capabilities import PRINTER_CONFIG
 from tests.member_submission import active_member_client
-from tests.return_helpers import make_space
+from tests.return_helpers import authenticated_client, make_print_manager, make_space
 
 
 pytestmark = pytest.mark.django_db
@@ -146,3 +146,17 @@ def test_type_catalog_and_typed_submission_share_the_safe_compatible_pool_choice
         "project_brief": "Outdoor enclosure", "requested_consumable_pool": pool.pk,
         "preferred_settings": {"notes": "Use supports"}, "estimated_grams": "12.50",
     }
+
+    manager = authenticated_client(make_print_manager("typed-stock-manager", space))
+    staff_queue = manager.get(
+        reverse("admin-machine-service-request-list-create", args=[space.pk]),
+        {"machine_type_id": printer.pk},
+    )
+    assert staff_queue.status_code == 200, staff_queue.data
+    staff_job = next(job for job in staff_queue.data if job["id"] == row.pk)
+    assert staff_job["capability_payload"] == row.capability_payload
+
+    tracker = APIClient().get(reverse("public-printer-service-status", args=[row.public_token]))
+    assert tracker.status_code == 200, tracker.data
+    assert "capability_payload" not in tracker.data
+    assert "preferred_settings" not in tracker.data

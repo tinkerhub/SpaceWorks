@@ -34,7 +34,7 @@ class StripeWebhookView(APIView):
             logger.warning("stripe_webhook_unknown_makerspace", extra={"public_code": public_code})
             return Response({"detail": "Makerspace not found."}, status=status.HTTP_404_NOT_FOUND)
         payment_settings = MakerspacePaymentSettings.for_makerspace(makerspace)
-        if not payment_settings.raw_credentials_configured:
+        if not payment_settings.stripe_webhook_secret:
             logger.warning("stripe_webhook_unconfigured", extra={"makerspace_id": makerspace.id})
             return Response({"detail": "Payments are not configured."}, status=status.HTTP_400_BAD_REQUEST)
         try:

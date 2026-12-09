@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -10,6 +11,7 @@ from rest_framework.views import APIView
 
 from apps.accounts import rbac
 from apps.admin_api.permissions import IsActiveStaff
+from apps.audit import services as audit
 from apps.machines import role_scope
 from apps.makerspaces.guards import require_module
 from apps.makerspaces.servability import servable_queryset
@@ -128,10 +130,16 @@ class NotificationMarkReadView(APIView):
     )
     def post(self, request, makerspace_id, pk, *args, **kwargs):
         makerspace = _makerspace_for_manager(request.user, makerspace_id)
-        notification = get_object_or_404(Notification, pk=pk, makerspace=makerspace)
-        if notification.read_at is None:
-            notification.read_at = timezone.now()
-            notification.save(update_fields=["read_at"])
+        notifications = Notification.objects.filter(makerspace=makerspace, pk=pk)
+        with transaction.atomic():
+            read_at = timezone.now()
+            updated = notifications.filter(read_at__isnull=True).update(read_at=read_at)
+            notification = get_object_or_404(notifications)
+            if updated:
+                audit.record(
+                    request.user, "notification.read", makerspace=makerspace,
+                    target=notification, meta={"before": None, "after": read_at.isoformat()},
+                )
         return Response(NotificationSerializer(notification).data)
 
 
@@ -150,10 +158,16 @@ class NotificationMarkAllReadView(APIView):
     )
     def post(self, request, makerspace_id, *args, **kwargs):
         makerspace = _makerspace_for_manager(request.user, makerspace_id)
-        updated = Notification.objects.filter(
-            makerspace=makerspace,
-            read_at__isnull=True,
-        ).update(read_at=timezone.now())
+        with transaction.atomic():
+            read_at = timezone.now()
+            updated = Notification.objects.filter(
+                makerspace=makerspace, read_at__isnull=True,
+            ).update(read_at=read_at)
+            if updated:
+                audit.record(
+                    request.user, "notification.all_read", makerspace=makerspace,
+                    target=makerspace, meta={"updated": updated, "read_at": read_at.isoformat()},
+                )
         return Response({"updated": updated})
 
 def _is_guest_only(user, makerspace_id):

@@ -10,6 +10,11 @@ from rest_framework.test import APIClient
 
 from apps.apiclients.models import ApiClient
 from apps.apiclients.throttling import ClientTierRateThrottle
+from tests.bookings.test_public_api import booking_url, make_makerspace, submission
+from tests.bookings.test_public_api import make_space as make_bookable_space
+from tests.evidence.safety_transport_helpers import signed_request
+from tests.machines.public_service_helpers import endpoint, service_lab
+from tests.member_submission import active_member_client
 from tests.return_helpers import make_product, make_space
 
 pytestmark = pytest.mark.django_db
@@ -184,3 +189,43 @@ def test_anonymous_traffic_still_uses_original_public_read_scope():
 
     assert first.status_code == 200
     assert second.status_code == 429
+
+
+@override_settings(
+    API_CLIENT_AUTH_REQUIRED=True,
+    APICLIENT_REQUIRE_NONCE=True,
+    HMAC_PROTECTED_PATH_PREFIXES=["/api/v1/public/"],
+    REST_FRAMEWORK=THROTTLE_SETTINGS,
+)
+@pytest.mark.parametrize("surface", ["booking", "machine-service"])
+def test_signed_legacy_eligibility_probe_preserves_submission_budget(surface, service_lab):
+    if surface == "booking":
+        makerspace = make_makerspace("signed-booking-throttle")
+        space = make_bookable_space(makerspace)
+        _, client = active_member_client(makerspace, "eligible-signed-booker")
+        path, payload = booking_url(makerspace, space), submission()
+    else:
+        makerspace, _, client, machine_type, _ = service_lab
+        path = endpoint(makerspace)
+        payload = {"machine_type_id": machine_type.pk, "title": "Signed service request"}
+    credential = ApiClient.issue(
+        label="Signed legacy eligibility", scopes=["public:write"],
+        makerspace=makerspace, client_type="server", allowed_origins=[ORIGIN],
+        rate_limit_tier="standard",
+    )
+    api_client, _ = credential
+    read_key = f"throttle_public_read_{api_client.client_id}"
+    submit_key = f"throttle_client_standard_{api_client.client_id}"
+    probe_path = f"{path}?eligibility=true"
+
+    probe = signed_request(client, credential, "POST", probe_path, {})
+    assert probe.status_code == 200, probe.data
+    assert probe.data == {"eligible": True}
+    assert len(cache.get(read_key, [])) == 1
+    assert cache.get(submit_key) is None
+    assert signed_request(client, credential, "POST", probe_path, {}).status_code == 429
+
+    submitted = signed_request(client, credential, "POST", path, payload)
+    assert submitted.status_code == 201, submitted.data
+    assert len(cache.get(submit_key, [])) == 1
+    assert signed_request(client, credential, "POST", path, payload).status_code == 429

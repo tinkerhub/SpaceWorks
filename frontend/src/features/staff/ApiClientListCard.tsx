@@ -115,7 +115,7 @@ export function ApiClientListCard(props: Props) {
         title={confirm?.kind === "delete" ? `Delete ${confirm.client.label}?` : `Rotate the secret for ${confirm?.client.label ?? "this client"}?`}
         message={confirm?.kind === "delete"
           ? "The client stops working at once and can't be restored."
-          : "The current secret stops working at once. The new one is shown a single time."}
+          : "The previous secret works for 24 hours. The new one is shown a single time."}
         confirmLabel={confirm?.kind === "delete" ? "Delete client" : "Rotate secret"}
         pending={pending}
         onConfirm={runConfirmed}

@@ -110,9 +110,9 @@ class RazorpayProvider:
             raise PaymentsUnavailable("Razorpay did not return a payment link.")
         return CheckoutResult(order_id=order_id, checkout_url=checkout_url)
 
-    def expire_checkout(self, source, order_id: str) -> None:
+    def expire_checkout(self, source, order_id: str) -> bool:
         if not order_id:
-            return
+            return False
         try:
             self._request(source, "POST", f"/payment_links/{order_id}/cancel")
         except PaymentsUnavailable:
@@ -120,6 +120,8 @@ class RazorpayProvider:
             # succeed. A link that outlives its payment is caught by the webhook, which
             # corrects a waiver or raises an explicit refund-required audit condition.
             logger.info("razorpay_link_cancel_failed", extra={"order_id": order_id})
+            return False
+        return True
 
     def verify_webhook(self, source, *, payload: bytes, headers) -> WebhookEvent:
         signature = headers.get("X-Razorpay-Signature") or headers.get(
@@ -161,4 +163,6 @@ class RazorpayProvider:
             order_id=link.get("id") or order.get("id") or payment.get("order_id") or "",
             payment_id=payment.get("id") or "",
             metadata=link.get("notes") or payment.get("notes") or order.get("notes") or {},
+            amount_minor=payment.get("amount"),
+            currency=payment.get("currency"),
         )

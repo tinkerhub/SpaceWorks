@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { memberRequest } from "../../lib/api";
-import { getAccessToken, getSessionGeneration, getSessionRevision, subscribeSession } from "../../lib/apiSession";
+import { publicV1Request, StructuredApiError } from "../../lib/api";
+import { getAccessToken, getSessionGeneration, getSessionRevision, refreshAccessToken, subscribeSession } from "../../lib/apiSession";
 
 // One /auth/me per session generation, shared by every header on the page and across navigations.
 let cached: { generation: number; username: string } | null = null;
@@ -20,8 +20,13 @@ export function useSignedInUsername(enabled: boolean) {
   useEffect(() => {
     if (!signedIn || cached?.generation === generation) return;
     let live = true;
+    const read = () => publicV1Request<{ username: string }>("/auth/me");
     Promise.resolve()
-      .then(() => memberRequest<{ username: string }>("/auth/me"))
+      .then(read)
+      .catch(async (error: unknown) => {
+        if (!(error instanceof StructuredApiError) || error.status !== 401) throw error;
+        return await refreshAccessToken() && generation === getSessionGeneration() ? read() : undefined;
+      })
       .then((me) => {
         if (!me?.username || generation !== getSessionGeneration()) return;
         cached = { generation, username: me.username };

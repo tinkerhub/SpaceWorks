@@ -44,7 +44,7 @@ export function FlowConsole({ kind = "generic", type = serviceType(kind), initia
 export function acceptedJob(kind: ConsoleKind, id = 4, estimate = 10): MachineServiceRequest {
   return { ...serviceJob(id, kind), status: "accepted", estimated_minutes: estimate };
 }
-export function queueHttp(jobs: MachineServiceRequest[] | (() => MachineServiceRequest[])) {
+export function queueHttp(jobs: Partial<MachineServiceRequest>[] | (() => Partial<MachineServiceRequest>[])) {
   return http((call) => call.path.includes("/requests?")
     ? json(typeof jobs === "function" ? jobs() : jobs) : serviceRead(call));
 }

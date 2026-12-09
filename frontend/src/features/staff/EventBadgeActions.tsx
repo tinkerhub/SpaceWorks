@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, Callout, Card, CardHeader, CheckboxField, Dropdown, ErrorText, Field, Input, SwitchRow, useToast } from "../../components/ui";
 import type { StaffEvent } from "./eventsApi";
 import {
+  EVENT_BADGE_BATCH_LIMIT,
   type BadgeTemplate,
   useEventBadgeTemplate,
   useGenerateEventBadges,
@@ -60,7 +61,7 @@ export function EventBadgeActions({ event, makerspaceId, selectedIds, includeAtt
   }
 
   const payload = { registration_ids: selectedIds, include_attended: includeAttended };
-  const generationDisabled = !selectedIds.length
+  const generationDisabled = !selectedIds.length || selectedIds.length > EVENT_BADGE_BATCH_LIMIT
     || !["published", "completed"].includes(event.status);
 
   return (
@@ -79,6 +80,7 @@ export function EventBadgeActions({ event, makerspaceId, selectedIds, includeAtt
           </>
         )}
       />
+      <p className="text-caption text-ink-muted" aria-live="polite">{selectedIds.length} of {EVENT_BADGE_BATCH_LIMIT} registrations selected</p>
       <CheckboxField label="Allow attended registrations" checked={includeAttended} onCheckedChange={(checked) => onIncludeAttended(checked === true)} />
       {draft ? (
         <details className="group rounded-md border border-line">

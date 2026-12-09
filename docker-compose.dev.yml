@@ -26,6 +26,10 @@ services:
     user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
     environment:
       DEBUG: "True"
+      THROTTLE_CHECKIN_HISTORY_IP_BURST: ${THROTTLE_CHECKIN_HISTORY_IP_BURST:-10/min}
+      THROTTLE_CHECKIN_HISTORY_IP_HOUR: ${THROTTLE_CHECKIN_HISTORY_IP_HOUR:-60/hour}
+      THROTTLE_CHECKIN_HISTORY_MEMBER: ${THROTTLE_CHECKIN_HISTORY_MEMBER:-30/hour}
+      THROTTLE_CHECKIN_HISTORY_MID: ${THROTTLE_CHECKIN_HISTORY_MID:-20/hour}
       # Vite proxies with changeOrigin, so Django can see `Host: backend`.
       ALLOWED_HOSTS: localhost,127.0.0.1,backend
       # The browser Origin is the Vite dev server. It must be allowed or the

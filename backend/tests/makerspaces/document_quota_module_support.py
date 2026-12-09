@@ -199,7 +199,7 @@ def assert_release(case, document):
     marker = releases(case).get()
     assert marker.target_type == document.row._meta.label_lower
     assert marker.target_id == str(document.row.pk)
-    assert marker.meta == {**document.event.meta, "charge_event_uuid": str(document.event.event_uuid)}
+    assert marker.meta == {**document.proof.metadata(), "charge_event_uuid": str(document.event.event_uuid)}
 
 
 def assert_unpaid(case, document, receipt, amount):
@@ -210,7 +210,11 @@ def assert_unpaid(case, document, receipt, amount):
     assert usage(case) == amount and not releases(case).exists()
     assert not AuditLog.objects.filter(action="makerspace.module_purged").exists()
     document.event.refresh_from_db()
-    assert document.event.meta == document.proof.metadata()
+    assert document.event.meta == {
+        "to_buy_item_id": case.target.pk,
+        "size_bytes": len(document.body),
+        **document.proof.metadata(),
+    }
 
 
 def confirmed_deletions(store):

@@ -105,7 +105,7 @@ describe("actual shared service page semantic visits", () => {
     expect(screen.queryByText("private.pdf")).not.toBeInTheDocument();
     await confirm(); title("Epoch A"); attach();
     act(() => { setAccessToken(accessToken("service-B", { user_id: 2 })); });
-    expect(screen.getByLabelText("Title")).toHaveValue("");
+    expect(await screen.findByLabelText("Title")).toHaveValue("");
     expect(screen.getByLabelText(/Your name, as it appears/)).toHaveValue("");
     expect(screen.queryByText(rosterMatch.name)).not.toBeInTheDocument();
     expect(screen.queryByText("private.pdf")).not.toBeInTheDocument();

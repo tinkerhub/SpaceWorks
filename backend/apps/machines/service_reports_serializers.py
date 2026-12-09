@@ -13,6 +13,7 @@ class MachineServiceStatusTotalsSerializer(_ScopedSerializer):
     collected = serializers.IntegerField()
     rejected = serializers.IntegerField()
     failed = serializers.IntegerField()
+    cancelled = serializers.IntegerField()
 
 
 class MachineServiceMachineSerializer(_ScopedSerializer):
@@ -24,6 +25,7 @@ class MachineServiceMachineSerializer(_ScopedSerializer):
     failed_count = serializers.IntegerField()
     completed_hours = serializers.FloatField()
     failed_partial_hours = serializers.FloatField()
+    cancelled_hours = serializers.FloatField()
     total_recorded_service_hours = serializers.FloatField()
     failure_rate = serializers.FloatField(allow_null=True)
 
@@ -37,6 +39,7 @@ class MachineServiceConsumptionSerializer(_ScopedSerializer):
     product_label = serializers.CharField(allow_blank=True)
     completed_amount = serializers.DecimalField(max_digits=12, decimal_places=2)
     failed_partial_amount = serializers.DecimalField(max_digits=12, decimal_places=2)
+    cancelled_amount = serializers.DecimalField(max_digits=12, decimal_places=2)
     total_used = serializers.DecimalField(max_digits=12, decimal_places=2)
 
 
@@ -63,6 +66,7 @@ class PrinterServiceReportRowSerializer(_ScopedSerializer):
     model = serializers.CharField(allow_blank=True)
     completed_hours = serializers.FloatField()
     failed_partial_hours = serializers.FloatField()
+    cancelled_hours = serializers.FloatField()
     manual_hours = serializers.FloatField()
     consumed_grams = serializers.DecimalField(max_digits=12, decimal_places=2)
     payment_due = serializers.DecimalField(max_digits=12, decimal_places=2)

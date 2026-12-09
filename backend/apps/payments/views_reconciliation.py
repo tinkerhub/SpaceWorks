@@ -9,15 +9,18 @@ from apps.admin_api.permissions import IsActiveStaff
 from apps.accounts import rbac
 from apps.hardware_requests.exceptions import ErrorSerializer
 from apps.payments.models import Payment
-from apps.payments.reconciliation import list_payments, reconcile_payments
-from apps.payments.refunds import mark_refunded
+from apps.payments.reconciliation import (
+    list_payments, reconcile_payments, reconciliation_authorized_ids,
+)
+from apps.payments.refunds import mark_late_refunded, mark_refunded
 from apps.payments.serializers_reconciliation import (
     PaymentBulkActionSerializer,
     PaymentListFilterSerializer,
     PaymentReconciliationPageSerializer,
     PaymentReconciliationSerializer,
+    PaymentRefundQuerySerializer,
+    PaymentRefundDetailsSerializer,
 )
-from apps.makerspaces.guards import require_module
 from apps.makerspaces.servability import servable_queryset
 from apps.payments.subjects import resolve_subject_labels
 
@@ -53,6 +56,7 @@ class PaymentListView(APIView):
             OpenApiParameter("status", OpenApiTypes.STR, enum=Payment.Status.values),
             OpenApiParameter("subject_type", OpenApiTypes.STR, enum=Payment.SubjectType.values),
             OpenApiParameter("refund_owed", OpenApiTypes.BOOL),
+            OpenApiParameter("include_late_refunds", OpenApiTypes.BOOL, description="Include outstanding late captures when filtering by refund_owed."),
             OpenApiParameter("page", OpenApiTypes.INT),
         ],
         responses={200: PaymentReconciliationPageSerializer, **ERRORS},
@@ -68,7 +72,10 @@ class PaymentListView(APIView):
         )
         paginator = _PaymentPagination()
         rows = list(paginator.paginate_queryset(queryset, request, view=self))
-        context = {"payment_subject_labels": resolve_subject_labels(rows)}
+        context = {
+            "payment_subject_labels": resolve_subject_labels(rows),
+            "reconciliation_authorized_ids": reconciliation_authorized_ids(request.user, rows),
+        }
         return paginator.get_paginated_response(
             PaymentReconciliationSerializer(rows, many=True, context=context).data
         )
@@ -158,7 +165,7 @@ class PaymentBulkWaiveView(_PaymentBulkActionView):
         return super().post(request, makerspace_id)
 
 
-class PaymentMarkRefundedView(APIView):
+class _PaymentRefundView(APIView):
     """Record that a refund owed on a cancelled booking/registration was paid back.
 
     Bookkeeping only -- no gateway call. Same subject authority as mark-offline/waive.
@@ -167,15 +174,49 @@ class PaymentMarkRefundedView(APIView):
     """
 
     permission_classes = [IsActiveStaff]
+    close_refund = None
 
-    @extend_schema(
-        tags=["Payments"], summary="Mark an owed refund as paid back", request=None,
-        responses={200: PaymentReconciliationSerializer, **ERRORS},
-    )
     def post(self, request, makerspace_id, payment_id):
-        require_module(_reconcilable_makerspace(request.user, makerspace_id), "payments")
-        payment = mark_refunded(
+        from apps.payments.reconciliation import SUBJECT_ACTIONS
+
+        visible_subjects = [
+            subject_type for subject_type, action in SUBJECT_ACTIONS.items()
+            if rbac.can(request.user, action, makerspace_id)
+        ]
+        get_object_or_404(
+            Payment.objects.filter(makerspace_id=makerspace_id, subject_type__in=visible_subjects),
+            pk=payment_id,
+        )
+        details = PaymentRefundDetailsSerializer(data=request.data)
+        details.is_valid(raise_exception=True)
+        payment = self.close_refund(
             actor=request.user, makerspace_id=makerspace_id, payment_id=payment_id,
+            **details.validated_data,
         )
         context = {"payment_subject_labels": resolve_subject_labels([payment])}
         return Response(PaymentReconciliationSerializer(payment, context=context).data)
+
+
+class PaymentMarkRefundedView(_PaymentRefundView):
+    close_refund = staticmethod(mark_refunded)
+
+    @extend_schema(
+        tags=["Payments"], summary="Mark a regular refund as paid back", request=PaymentRefundDetailsSerializer,
+        parameters=[PaymentRefundQuerySerializer],
+        responses={200: PaymentReconciliationSerializer, **ERRORS},
+    )
+    def post(self, request, makerspace_id, payment_id):
+        query = PaymentRefundQuerySerializer(data=request.query_params.dict())
+        query.is_valid(raise_exception=True)
+        return super().post(request, makerspace_id, payment_id)
+
+
+class PaymentMarkLateRefundedView(_PaymentRefundView):
+    close_refund = staticmethod(mark_late_refunded)
+
+    @extend_schema(
+        tags=["Payments"], summary="Mark a late online capture refund as paid back", request=PaymentRefundDetailsSerializer,
+        responses={200: PaymentReconciliationSerializer, **ERRORS},
+    )
+    def post(self, request, makerspace_id, payment_id):
+        return super().post(request, makerspace_id, payment_id)

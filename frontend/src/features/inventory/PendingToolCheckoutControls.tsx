@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { QrCode } from "lucide-react";
 
+import { MAX_HARDWARE_QR_BATCH } from "../../lib/hardwareQrBatch";
 import { Button } from "../../components/ui";
 
 type PendingToolCheckoutControlsProps = {
@@ -26,6 +27,7 @@ export function PendingToolCheckoutControls({
   onScanAnother,
   onSubmit,
 }: PendingToolCheckoutControlsProps) {
+  const atLimit = payloads.length >= MAX_HARDWARE_QR_BATCH;
   return (
     <>
       {payloads.length > 0 ? (
@@ -44,16 +46,17 @@ export function PendingToolCheckoutControls({
         </ul>
       ) : null}
       {showScanWhenEmpty || payloads.length > 0 ? (
-        <Button className="mt-3" fullWidth startIcon={<QrCode />} disabled={isPending} onClick={onScanAnother}>
+        <Button className="mt-3" fullWidth startIcon={<QrCode />} disabled={isPending || atLimit} onClick={onScanAnother}>
           {payloads.length > 0 ? "Scan another" : "Scan QR"}
         </Button>
       ) : null}
+      {atLimit ? <p className="text-caption text-ink-muted" role="status">You can check out up to {MAX_HARDWARE_QR_BATCH} tools at a time.</p> : null}
       {children}
       <Button
         className="mt-3"
         variant="primary"
         fullWidth
-        disabled={submitDisabled || isPending}
+        disabled={submitDisabled || isPending || payloads.length > MAX_HARDWARE_QR_BATCH}
         loading={isPending}
         loadingLabel={pendingLabel}
         onClick={onSubmit}

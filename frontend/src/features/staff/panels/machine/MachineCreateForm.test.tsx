@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +8,7 @@ import { MachineCreateForm } from "./MachineCreateForm";
 
 const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
 
-vi.mock("../../../../lib/api", () => ({ staffRequest }));
+vi.mock("../../../../lib/api", () => ({ staffRequest, getSessionGeneration: () => 1 }));
 vi.mock("../../ImageUploader", () => ({
   ImageUploader: ({ endpoint, label }: { endpoint: string; label: string }) => (
     <div data-testid="image-uploader" data-endpoint={endpoint}>{label}</div>
@@ -38,10 +39,12 @@ function createdMachine(name = "Workshop printer") {
   return { id: 41, name, image_url: null };
 }
 
+beforeEach(() => {
+  staffRequest.mockReset();
+  staffRequest.mockImplementation(async (path: string) => path === "/admin/makerspaces" ? [{ id: 3 }] : createdMachine());
+});
+
 describe("MachineCreateForm", () => {
-  beforeEach(() => {
-    staffRequest.mockReset();
-  });
 
   it("creates a built-in printer with its make/model payload and location", async () => {
     staffRequest.mockResolvedValue(createdMachine());
@@ -69,7 +72,8 @@ describe("MachineCreateForm", () => {
 
   it("shows photo and warranty extras only after the machine is created", async () => {
     let resolveCreate: ((machine: ReturnType<typeof createdMachine>) => void) | undefined;
-    staffRequest.mockReturnValue(new Promise((resolve) => { resolveCreate = resolve; }));
+    const pendingCreate = new Promise((resolve) => { resolveCreate = resolve; });
+    staffRequest.mockImplementation((path: string) => path === "/admin/makerspaces" ? Promise.resolve([{ id: 3 }]) : pendingCreate);
     renderForm();
 
     expect(screen.queryByTestId("image-uploader")).not.toBeInTheDocument();
@@ -83,11 +87,12 @@ describe("MachineCreateForm", () => {
     const confirmation = await screen.findByText(/Workshop printer was created/);
     expect(confirmation).toHaveFocus();
     expect(screen.getByTestId("image-uploader")).toHaveAttribute("data-endpoint", "/admin/machines/41/image");
-    expect(screen.getByRole("heading", { name: "Warranty" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Warranty" })).toBeVisible();
   });
 
   it("keeps creation success clear when optional warranty saving fails", async () => {
     staffRequest.mockImplementation(async (path?: string) => {
+      if (path === "/admin/makerspaces") return [{ id: 3 }];
       if (path?.endsWith("/warranty")) throw new Error("Warranty service unavailable");
       return createdMachine("Reliable printer");
     });
@@ -96,7 +101,7 @@ describe("MachineCreateForm", () => {
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Reliable printer" } });
     fireEvent.click(screen.getByRole("button", { name: "Add 3D printer" }));
     await screen.findByText(/Reliable printer was created/);
-    fireEvent.change(screen.getByLabelText("Vendor name"), { target: { value: "Printer Co" } });
+    fireEvent.change(await screen.findByLabelText("Vendor name"), { target: { value: "Printer Co" } });
     fireEvent.click(screen.getByRole("button", { name: "Save warranty" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -108,4 +113,18 @@ describe("MachineCreateForm", () => {
     });
     expect(screen.getByText(/Reliable printer was created/)).toBeVisible();
   });
+});
+
+
+it("skips warranty fields when warranty is unavailable on this deployment", async () => {
+  staffRequest.mockImplementation(async (path: string) => path === "/admin/makerspaces"
+    ? [{ id: 3, unavailable_apps: ["warranty"] }]
+    : createdMachine());
+  renderForm();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Name"), "Workshop printer");
+  await user.click(screen.getByRole("button", { name: "Add 3D printer" }));
+  expect(await screen.findByTestId("image-uploader")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Save warranty" })).not.toBeInTheDocument();
+  expect(staffRequest.mock.calls.some(([path]) => path.includes("/warranty"))).toBe(false);
 });

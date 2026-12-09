@@ -15,6 +15,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse
 
 from apps.procurement.models import ToBuyItem
+from apps.procurement.receipt_replay import annotate_inventory_receipts
 from apps.procurement.serializers import ErrorSerializer
 
 MODULE_KEY = "procurement"
@@ -68,6 +69,6 @@ def apply_status_filter(queryset, request):
 
 
 def receipt_queryset_related(queryset):
-    return queryset.select_related("created_by", "purchaser", "machine_type").prefetch_related(
+    return annotate_inventory_receipts(queryset).select_related("created_by", "purchaser", "machine_type").prefetch_related(
         "receipts__uploaded_by"
     )

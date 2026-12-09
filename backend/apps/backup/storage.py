@@ -109,10 +109,7 @@ def delete_archive_prefix(prefix):
                 ]
                 if objects:
                     found_versions = True
-                    s3.delete_objects(
-                        Bucket=bucket,
-                        Delete={"Objects": objects, "Quiet": True},
-                    )
+                    _delete_prefix_batch(s3, bucket, objects)
                 if not page.get("IsTruncated"):
                     break
                 key_marker = page.get("NextKeyMarker")
@@ -132,19 +129,22 @@ def delete_archive_prefix(prefix):
                     {"Key": item["Key"]} for item in page.get("Contents", [])
                 ]
                 if objects:
-                    s3.delete_objects(
-                        Bucket=bucket,
-                        Delete={"Objects": objects, "Quiet": True},
-                    )
+                    _delete_prefix_batch(s3, bucket, objects)
                 if not page.get("IsTruncated"):
                     break
                 continuation_token = page.get("NextContinuationToken")
         return True
-    except (BotoCoreError, ClientError):
+    except (BackupStorageError, BotoCoreError, ClientError):
         logger.exception(
             "backup_archive_prefix_delete_failed", extra={"prefix": prefix}
         )
         return False
+
+
+def _delete_prefix_batch(s3, bucket, objects):
+    response = s3.delete_objects(Bucket=bucket, Delete={"Objects": objects, "Quiet": True})
+    if not isinstance(response, dict) or response.get("Errors"):
+        raise BackupStorageError("One or more staging objects could not be deleted.")
 
 
 def ensure_versioning_or_quiescence(bucket):

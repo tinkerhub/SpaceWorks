@@ -117,10 +117,12 @@ def test_actual_admin_add_form_accepts_global_type_and_rejects_foreign(foreign, 
     )
     form = native_form(case.actor)(data={
         "makerspace": case.home.pk, "kind": "printing", "name": "Purchase", "quantity": 1,
-        "status": "ordered", "machine_type": kind.pk,
+        "status": ToBuyItem.Status.REQUESTED, "machine_type": kind.pk,
     })
     assert form.is_valid() is not foreign, form.errors
-    if not foreign:
+    if foreign:
+        assert set(form.errors) == {"machine_type"}
+    else:
         assert form.save(commit=False).machine_type_id == kind.pk
 
 

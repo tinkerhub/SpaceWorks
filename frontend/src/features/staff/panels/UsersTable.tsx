@@ -27,7 +27,7 @@ import { roleManagesMakerspace, type StaffMembershipRow, type StaffRole } from "
 // their own row here -- no self-revoke or self-demotion, and their password is the account
 // dialog's Change password. A locked row shows its role as plain text, never a control.
 export function UsersTable({ rows, makerspaceNames, loading, assignableRoles, roles, currentUsername, isSuperadmin, machinesOn = false, onRestrict, onRestore, onResetPassword, onRevoke, onChangeRole }: {
-  rows: StaffMembershipRow[];
+  rows: (StaffMembershipRow & { can_reset_password?: boolean })[];
   makerspaceNames: Map<number, string>;
   loading: boolean;
   assignableRoles: StaffRole[];
@@ -75,14 +75,14 @@ export function UsersTable({ rows, makerspaceNames, loading, assignableRoles, ro
       </div>
     </div>
   );
-  const actions = (membership: StaffMembershipRow) => {
+  const actions = (membership: (typeof rows)[number]) => {
     const own = membership.user.username === currentUsername;
     const isProtected = own || (!isSuperadmin && roleManagesMakerspace(roles, membership.assigned_role?.id, membership.role));
     return isProtected ? <span className="text-caption text-ink-muted">{own ? "You" : "Managed by a platform admin"}</span> : <>
       <Button size="sm" disabled={!assignableRoles.length} onClick={() => openChange(membership)}>Change role</Button>
       {machinesOn ? <Button size="sm" onClick={() => setMachineTarget(membership)}>Machine types</Button> : null}
       {isSuperadmin ? <Button size="sm" variant="danger" onClick={() => onRestrict(membership)}>Restrict…</Button> : null}
-      <Button size="sm" onClick={() => onResetPassword(membership)}>Reset password</Button>
+      {membership.can_reset_password !== false ? <Button size="sm" onClick={() => onResetPassword(membership)}>Reset password</Button> : null}
       {isSuperadmin && membership.user.access_status !== "active" ? <Button size="sm" onClick={() => onRestore(membership)}>Restore</Button> : null}
       <Button size="sm" variant="danger-quiet" onClick={() => onRevoke(membership)}>Revoke…</Button>
     </>;

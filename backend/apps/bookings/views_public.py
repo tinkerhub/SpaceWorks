@@ -1,15 +1,17 @@
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from apps.apiclients.throttling import ClientTierRateThrottle
+from apps.apiclients.throttling import BookingSubmissionThrottle, ClientTierRateThrottle
 from apps.bookings import services_bookings
 from apps.bookings.models import BookableSpace, Booking
 from apps.bookings.serializers_public import (
     PublicBookableSpaceSerializer,
+    PublicBookingEligibilitySerializer,
     PublicBookingInputSerializer,
     PublicBookingResponseSerializer,
     PublicSpaceAvailabilityQuerySerializer,
@@ -18,6 +20,7 @@ from apps.bookings.serializers_public import (
 from apps.hardware_requests.exceptions import ErrorSerializer
 from apps.makerspaces.guards import require_module
 from apps.makerspaces.lookup import get_public_makerspace
+from apps.openapi import PUBLIC_API_AUTH_PARAMETERS
 from apps.presence.guard import require_active_member_presence
 
 
@@ -42,6 +45,31 @@ def _public_spaces(makerspace):
         is_public=True,
         is_active=True,
     )
+
+
+def _admit_public_booking(user, makerspace_slug, public_token):
+    makerspace = get_public_makerspace(makerspace_slug)
+    require_module(makerspace, "bookings")
+    space = get_object_or_404(_public_spaces(makerspace), public_token=public_token)
+    require_active_member_presence(user, makerspace)
+    return space
+
+
+class PublicBookingEligibilityView(APIView):
+    permission_classes = [IsAuthenticated]
+    # ClientTierRateThrottle shares the same bucket across all endpoints for a
+    # signed client. Use the dedicated read scope even for signed browser traffic.
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "public_read"
+
+    @extend_schema(
+        tags=["Public bookings"], summary="Check eligibility to submit a public booking",
+        request=None, parameters=PUBLIC_API_AUTH_PARAMETERS,
+        responses={200: PublicBookingEligibilitySerializer, **PUBLIC_BOOKING_SUBMISSION_ERRORS},
+    )
+    def get(self, request, makerspace_slug, public_token):
+        _admit_public_booking(request.user, makerspace_slug, public_token)
+        return Response({"eligible": True}, headers={"Cache-Control": "private, no-store"})
 
 
 class PublicBookableSpaceListView(APIView):
@@ -124,25 +152,24 @@ class PublicSpaceAvailabilityView(APIView):
 
 class PublicBookingSubmissionView(APIView):
     permission_classes = [IsAuthenticated]
-    throttle_classes = [ClientTierRateThrottle]
+    throttle_classes = [BookingSubmissionThrottle]
     throttle_scope = 'booking_submit'
 
     @extend_schema(
         tags=['Public bookings'],
+        parameters=[OpenApiParameter("eligibility", bool, description="Check eligibility only. Send an empty body.")],
         request=PublicBookingInputSerializer,
         responses={
+            200: OpenApiResponse({"type": "object", "properties": {"eligible": {"type": "boolean"}}}),
             201: PublicBookingResponseSerializer,
             **PUBLIC_BOOKING_SUBMISSION_ERRORS,
         },
     )
     def post(self, request, makerspace_slug, public_token):
-        makerspace = get_public_makerspace(makerspace_slug)
-        require_module(makerspace, 'bookings')
-        space = get_object_or_404(
-            _public_spaces(makerspace),
-            public_token=public_token,
-        )
-        require_active_member_presence(request.user, makerspace)
+        space = _admit_public_booking(request.user, makerspace_slug, public_token)
+
+        if request.query_params.get("eligibility") == "true":
+            return Response({"eligible": True}, headers={"Cache-Control": "no-store"})
 
         website = request.data.get('website')
         if website and str(website).strip():
@@ -162,6 +189,7 @@ class PublicBookingSubmissionView(APIView):
             space,
             member=request.user,
             actor=request.user,
+            public_submission=True,
             **serializer.validated_data,
         )
         return Response(

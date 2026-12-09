@@ -42,7 +42,8 @@ class MakerspaceMembershipAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
         if not change or form.changed_data:
-            audit_staff_membership(request.user, obj, created=not change)
+            created = not change and not getattr(obj, "_adopted_hidden_row", False)
+            audit_staff_membership(request.user, obj, created=created)
 
     def has_delete_permission(self, request, obj=None):
         return False

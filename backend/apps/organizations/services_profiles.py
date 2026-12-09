@@ -25,6 +25,7 @@ def update_profile(organization, *, actor, **changes):
         governance.MANAGE_ORGANIZATION_PROFILE,
     )
     changed_fields = []
+    before = {"slug": locked.slug, "public_profile_enabled": locked.public_profile_enabled}
     for field, value in changes.items():
         if getattr(locked, field) != value:
             setattr(locked, field, value)
@@ -35,6 +36,10 @@ def update_profile(organization, *, actor, **changes):
             actor,
             "organization.profile_updated",
             target=locked,
-            meta={"fields": sorted(changed_fields), "slug": locked.slug},
+            meta={
+                "fields": sorted(changed_fields), "slug": locked.slug,
+                "before": before,
+                "after": {"slug": locked.slug, "public_profile_enabled": locked.public_profile_enabled},
+            },
         )
     return locked

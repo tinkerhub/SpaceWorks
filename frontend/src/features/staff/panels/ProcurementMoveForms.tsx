@@ -36,8 +36,10 @@ export type PrintingForm = {
   printerStatus: "active" | "maintenance" | "offline";
 };
 
-export function HardwareMoveForm({ form, setForm, products, categories, containers }: {
+export function HardwareMoveForm({ form, setForm, products, categories, containers, remaining, fixedProductId }: {
   form: HardwareForm;
+  remaining?: number;
+  fixedProductId: number | null;
   setForm: (form: HardwareForm) => void;
   products: Product[];
   categories: { id: number; name: string }[];
@@ -45,16 +47,18 @@ export function HardwareMoveForm({ form, setForm, products, categories, containe
 }) {
   return (
     <div className="grid gap-4">
-      <SegmentedControl<HardwareMode>
+      {!fixedProductId ? <SegmentedControl<HardwareMode>
         ariaLabel="Move as"
         value={form.mode}
         onValueChange={(mode) => setForm({ ...form, mode })}
         options={[{ value: "create", label: "Create item" }, { value: "topup", label: "Top up" }]}
         className="w-max"
-      />
+      /> : null}
       <p className="text-caption text-ink-muted">This receives quantity-tracked stock. To receive into individually tracked units, add the item as quantity and convert it to units from the inventory item (Convert to individual units).</p>
-      <Field label="Quantity"><Input type="number" inputMode="numeric" min="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></Field>
-      {form.mode === "topup" ? (
+      <Field label="Quantity"><Input type="number" inputMode="numeric" min="1" max={remaining} value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></Field>
+      {fixedProductId ? (
+        <p className="text-body-ui text-ink-secondary">Add to {products.find(({ id }) => id === fixedProductId)?.name ?? `inventory item #${fixedProductId}`}.</p>
+      ) : form.mode === "topup" ? (
         <Field label="Existing product">
           <Dropdown value={form.productId} onChange={(e) => setForm({ ...form, productId: e.target.value })}>
             <option value="" disabled>Select product</option>
@@ -97,16 +101,16 @@ export function HardwareMoveForm({ form, setForm, products, categories, containe
   );
 }
 
-export function PrintingMoveForm({ form, setForm, printers }: { form: PrintingForm; setForm: (form: PrintingForm) => void; printers: PrinterOption[] }) {
+export function PrintingMoveForm({ form, setForm, printers, canCreatePrinter }: { form: PrintingForm; setForm: (form: PrintingForm) => void; printers: PrinterOption[]; canCreatePrinter: boolean }) {
   return (
     <div className="grid gap-4">
-      <SegmentedControl<PrintingTarget>
+      {canCreatePrinter ? <SegmentedControl<PrintingTarget>
         ariaLabel="Move as"
         value={form.target}
         onValueChange={(target) => setForm({ ...form, target })}
         options={[{ value: "spool", label: "Spool" }, { value: "printer", label: "Printer" }]}
         className="w-max"
-      />
+      /> : null}
       {form.target === "spool" ? (
         <>
           <Field label="Printer">
@@ -129,7 +133,7 @@ export function PrintingMoveForm({ form, setForm, printers }: { form: PrintingFo
         <>
           <Field label="Printer name"><Input value={form.printerName} onChange={(e) => setForm({ ...form, printerName: e.target.value })} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Model" optional><Input value={form.printerModel} onChange={(e) => setForm({ ...form, printerModel: e.target.value })} /></Field>
+            <Field label="Model"><Input value={form.printerModel} onChange={(e) => setForm({ ...form, printerModel: e.target.value })} /></Field>
             <Field label="Status">
               <Dropdown value={form.printerStatus} onChange={(e) => setForm({ ...form, printerStatus: e.target.value as PrintingForm["printerStatus"] })}>
                 <option value="active">Active</option>

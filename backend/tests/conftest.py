@@ -90,6 +90,40 @@ def ensure_deployment_recovery_state(request):
     DeploymentRecoveryState.objects.get_or_create(pk=1)
 
 
+@pytest.fixture(scope="session")
+def migrated_machine_types(django_db_setup, django_db_blocker, django_db_keepdb):
+    """Read the actual migration defaults before the first marked database test."""
+    from apps.machines.models import MachineType
+
+    with django_db_blocker.unblock():
+        builtins = list(MachineType.objects.filter(is_builtin=True).values(
+            "slug", "name", "icon", "is_builtin", "managing_action", "capability_config",
+        ))
+    yield builtins
+    if django_db_keepdb:
+        with django_db_blocker.unblock():
+            _restore_machine_types(builtins)
+
+
+def _restore_machine_types(builtins):
+    from apps.machines.models import MachineType
+
+    existing_slugs = set(MachineType.objects.filter(is_builtin=True).values_list("slug", flat=True))
+    missing = [MachineType(**fields) for fields in builtins if fields["slug"] not in existing_slugs]
+    if missing:
+        MachineType.objects.bulk_create(missing)
+
+
+@pytest.fixture(autouse=True)
+def restore_migrated_machine_types(request):
+    """Restore reference data that Django flush removes after transactional tests."""
+    if not request.node.get_closest_marker("django_db") or connection.needs_rollback:
+        return
+    builtins = request.getfixturevalue("migrated_machine_types")
+    request.getfixturevalue("db")
+    _restore_machine_types(builtins)
+
+
 @pytest.fixture(autouse=True)
 def ensure_global_audit_mac_key(request, settings):
     """Mirror the deploy-time global-key provisioning invariant in DB tests."""

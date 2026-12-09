@@ -1,7 +1,7 @@
 """Canonical, PII-free reporting rows for machine service work."""
 
 from collections import defaultdict
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, FloatField, IntegerField, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
@@ -9,18 +9,19 @@ from django.db.models.functions import Coalesce
 from apps.machines import role_scope
 from apps.machines.models import Machine, MachineServiceRequest, MachineUsageEntry, ServiceRequestConsumption
 from apps.machines.printer_capabilities import resolve_global_printer_type
+from apps.machines.service_report_format import _amount, _date_filter, _hours
+from apps.machines.service_request_policy import printer_request_q, printer_type_q, visible_with_printing
 from apps.payments.models import Payment
 from apps.operations.report_registry import ReportResult
 from apps.operations.report_scope import scoped_ids
 
 
-CENT = Decimal("0.01")
 COMPLETED = (MachineServiceRequest.Status.COMPLETED, MachineServiceRequest.Status.COLLECTED)
 FIELDS = (
-    "row_kind", "submitted", "accepted", "in_progress", "completed", "collected", "rejected", "failed",
+    "row_kind", "submitted", "accepted", "in_progress", "completed", "collected", "rejected", "failed", "cancelled",
     "machine_id", "machine_name", "machine_type", "request_count", "completed_count", "failed_count",
-    "completed_hours", "failed_partial_hours", "total_recorded_service_hours", "failure_rate",
-    "measurement", "product_id", "product_label", "completed_amount", "failed_partial_amount", "total_used",
+    "completed_hours", "failed_partial_hours", "cancelled_hours", "total_recorded_service_hours", "failure_rate",
+    "measurement", "product_id", "product_label", "completed_amount", "failed_partial_amount", "cancelled_amount", "total_used",
     "outcome", "failed_count_amount", "failed_grams_amount",
 )
 
@@ -28,21 +29,12 @@ FIELDS = (
 def _request_scope_q(machine_scope, prefix=""):
     """Scope Q for a MachineServiceRequest, optionally reached through a relation.
 
-    Mirrors `role_scope.SERVICE_REQUEST_*_PATHS`, prefixed for callers that reach the
-    request through a FK (the consumption ledger). `None` means "no actor to scope by"
-    -- the report registry and the superadmin aggregate -- and matches everything.
+    Uses the shared ownership rule, prefixed for callers that reach the request
+    through a FK (the consumption ledger). `None` means "no actor to scope by"
+    -- the report registry and the superadmin aggregate -- so only module visibility applies.
     """
-    if machine_scope is None:
-        return Q()
-    return role_scope.scope_q_for(
-        machine_scope,
-        machine_id_paths=tuple(
-            f"{prefix}{path}" for path in role_scope.SERVICE_REQUEST_MACHINE_PATHS
-        ),
-        type_id_paths=tuple(
-            f"{prefix}{path}" for path in role_scope.SERVICE_REQUEST_TYPE_PATHS
-        ),
-    )
+    visible = visible_with_printing(printer_request_q(prefix), prefix)
+    return visible if machine_scope is None else visible & role_scope.service_request_scope_q(machine_scope, prefix)
 
 
 def build_machine_service_report(makerspace_id, *, limit=None, date_range=None, machine_scope=None):
@@ -51,7 +43,7 @@ def build_machine_service_report(makerspace_id, *, limit=None, date_range=None, 
     ``machine_scope`` is a resolved `role_scope` scope for a staff caller whose
     MANAGE_MACHINES grant is narrowed to some of the lab's machines. Left ``None`` by the
     report registry and the superadmin aggregate, where there is no single actor to scope
-    by -- and an exempt actor resolves to an empty Q, so their report is unchanged.
+    by -- and an exempt actor sees every enabled request in the report scope.
     """
     aggregate = makerspace_id is None
     ids = scoped_ids(makerspace_id, "machine_service")
@@ -76,7 +68,8 @@ def build_printer_service_report(makerspace_id, *, limit=None, date_range=None, 
     """
     ids = scoped_ids(makerspace_id, "printing")
     aggregate = makerspace_id is None
-    terminal = Q(status__in=COMPLETED) | Q(status=MachineServiceRequest.Status.FAILED)
+    cancelled = Q(status=MachineServiceRequest.Status.CANCELLED, started_at__isnull=False)
+    terminal = Q(status__in=COMPLETED) | Q(status=MachineServiceRequest.Status.FAILED) | cancelled
     printer_type = resolve_global_printer_type()
     if printer_type is None:
         requests = MachineServiceRequest.objects.none()
@@ -86,7 +79,10 @@ def build_printer_service_report(makerspace_id, *, limit=None, date_range=None, 
             assigned_machine__machine_type=printer_type,
         ).filter(_request_scope_q(machine_scope)).filter(terminal).order_by()
     if date_range:
-        requests = requests.filter(_date_filter("completed_at", date_range) | _date_filter("failed_at", date_range))
+        requests = requests.filter(
+            _date_filter("completed_at", date_range) | _date_filter("failed_at", date_range)
+            | _date_filter("cancelled_at", date_range)
+        )
     payment_totals = defaultdict(lambda: [Decimal("0.00"), Decimal("0.00")])
     payment_request_ids = set()
     request_machines = {
@@ -107,6 +103,7 @@ def build_printer_service_report(makerspace_id, *, limit=None, date_range=None, 
     rows = requests.values(*values).annotate(
         completed_minutes=Coalesce(Sum("actual_minutes", filter=Q(status__in=COMPLETED)), Value(0)),
         failed_minutes=Coalesce(Sum(ExpressionWrapper(F("actual_minutes") * F("fail_percent_complete") / Value(100.0), output_field=FloatField()), filter=Q(status=MachineServiceRequest.Status.FAILED)), Value(0.0)),
+        cancelled_minutes=Coalesce(Sum("actual_minutes", filter=cancelled), Value(0)),
         grams=Coalesce(Sum("actual_consumed_grams"), Value(Decimal("0.00"), output_field=DecimalField(max_digits=12, decimal_places=2))),
         payment_due=Coalesce(Sum("payment_amount", filter=Q(payment_status="pending") & manual_only), Value(Decimal("0.00"), output_field=DecimalField(max_digits=12, decimal_places=2))),
         payment_paid=Coalesce(Sum("payment_amount", filter=Q(payment_status="paid") & manual_only), Value(Decimal("0.00"), output_field=DecimalField(max_digits=12, decimal_places=2))),
@@ -132,6 +129,7 @@ def build_printer_service_report(makerspace_id, *, limit=None, date_range=None, 
         record = {
             "machine_id": row["assigned_machine_id"], "machine_name": row["assigned_machine__name"], "model": row["run_machine_model"],
             "completed_hours": _hours(row["completed_minutes"]), "failed_partial_hours": _hours(row["failed_minutes"]),
+            "cancelled_hours": _hours(row["cancelled_minutes"]),
             "manual_hours": float(manual_hours.get(key, Decimal("0"))), "consumed_grams": _amount(row["grams"]),
             # Two settlement sources, summed: `payment_totals` holds authoritative
             # `Payment` rows, while annotations include legacy/manual columns only for
@@ -146,7 +144,7 @@ def build_printer_service_report(makerspace_id, *, limit=None, date_range=None, 
     if limit is not None:
         records = records[:limit]
     fields = ("makerspace_id",) if aggregate else ()
-    return ReportResult(fields + ("machine_id", "machine_name", "model", "completed_hours", "failed_partial_hours", "manual_hours", "consumed_grams", "payment_due", "payment_paid"), records)
+    return ReportResult(fields + ("machine_id", "machine_name", "model", "completed_hours", "failed_partial_hours", "cancelled_hours", "manual_hours", "consumed_grams", "payment_due", "payment_paid"), records)
 
 
 def report_sections(result):
@@ -175,6 +173,7 @@ def _status_rows(ids, aggregate, date_range, machine_scope=None):
         collected=Count("id", filter=created & Q(status=MachineServiceRequest.Status.COLLECTED)),
         rejected=Count("id", filter=created & Q(status=MachineServiceRequest.Status.REJECTED)),
         failed=Count("id", filter=created & Q(status=MachineServiceRequest.Status.FAILED)),
+        cancelled=Count("id", filter=created & Q(status=MachineServiceRequest.Status.CANCELLED)),
     )
     return [_record("status", row, aggregate) for row in rows]
 
@@ -183,6 +182,7 @@ def _machine_rows(ids, aggregate, date_range, machine_scope=None):
     created = _date_filter("created_at", date_range)
     completed = _date_filter("completed_at", date_range)
     failed = _date_filter("failed_at", date_range)
+    cancelled = _date_filter("cancelled_at", date_range) & Q(status=MachineServiceRequest.Status.CANCELLED)
     requests = MachineServiceRequest.objects.filter(
         assigned_machine_id=OuterRef("pk"), makerspace_id=OuterRef("makerspace_id"),
     ).order_by().values("assigned_machine_id")
@@ -195,11 +195,12 @@ def _machine_rows(ids, aggregate, date_range, machine_scope=None):
         failed_count=Count("id", filter=failed & Q(status=MachineServiceRequest.Status.FAILED)),
         completed_minutes=Coalesce(Sum("actual_minutes", filter=completed & Q(status__in=COMPLETED)), Value(0)),
         failed_minutes=Coalesce(Sum(partial_minutes, filter=failed & Q(status=MachineServiceRequest.Status.FAILED)), Value(0.0)),
+        cancelled_minutes=Coalesce(Sum("actual_minutes", filter=cancelled), Value(0)),
     )
     qs = Machine.objects.filter(
         makerspace_id__in=ids,
         assigned_service_requests__assigned_machine__makerspace_id=F("makerspace_id"),
-    ).filter(
+    ).filter(visible_with_printing(printer_type_q("machine_type"))).filter(
         role_scope.scope_q_for(
             machine_scope, machine_id_paths=("id",), type_id_paths=("machine_type_id",)
         ) if machine_scope is not None else Q()
@@ -209,6 +210,7 @@ def _machine_rows(ids, aggregate, date_range, machine_scope=None):
         failed_count=Coalesce(Subquery(stats.values("failed_count")[:1], output_field=IntegerField()), Value(0)),
         completed_minutes=Coalesce(Subquery(stats.values("completed_minutes")[:1], output_field=IntegerField()), Value(0)),
         failed_minutes=Coalesce(Subquery(stats.values("failed_minutes")[:1], output_field=FloatField()), Value(0.0)),
+        cancelled_minutes=Coalesce(Subquery(stats.values("cancelled_minutes")[:1], output_field=IntegerField()), Value(0)),
     )
     return [_record("machine", row, aggregate) for row in qs]
 
@@ -216,9 +218,10 @@ def _machine_rows(ids, aggregate, date_range, machine_scope=None):
 def _consumption_rows(ids, aggregate, date_range, machine_scope=None):
     completed = _date_filter("service_request__completed_at", date_range)
     failed = _date_filter("service_request__failed_at", date_range)
+    cancelled = _date_filter("service_request__cancelled_at", date_range) & Q(outcome=ServiceRequestConsumption.Outcome.CANCELLED)
     # Ledger rows are windowed by the parent terminal timestamp, rather than their
-    # creation timestamp, so they match the completed/failed service-hour axes.
-    qualifying = (Q(outcome=ServiceRequestConsumption.Outcome.COMPLETED) & completed) | (Q(outcome=ServiceRequestConsumption.Outcome.FAILED) & failed)
+    # creation timestamp, so they match the terminal service-hour axes.
+    qualifying = (Q(outcome=ServiceRequestConsumption.Outcome.COMPLETED) & completed) | (Q(outcome=ServiceRequestConsumption.Outcome.FAILED) & failed) | cancelled
     values = ["service_request__assigned_machine_id", "service_request__assigned_machine__name", "service_request__assigned_machine__machine_type__name", "measurement", "product_id", "label"]
     if aggregate:
         values.insert(0, "service_request__makerspace_id")
@@ -228,6 +231,7 @@ def _consumption_rows(ids, aggregate, date_range, machine_scope=None):
     ).filter(_request_scope_q(machine_scope, prefix="service_request__")).filter(qualifying).order_by().values(*values).annotate(
         completed_amount=Coalesce(Sum("quantity", filter=Q(outcome=ServiceRequestConsumption.Outcome.COMPLETED) & completed), Value(Decimal("0.00"), output_field=DecimalField(max_digits=12, decimal_places=2))),
         failed_partial_amount=Coalesce(Sum("quantity", filter=Q(outcome=ServiceRequestConsumption.Outcome.FAILED) & failed), Value(Decimal("0.00"), output_field=DecimalField(max_digits=12, decimal_places=2))),
+        cancelled_amount=Coalesce(Sum("quantity", filter=cancelled), Value(Decimal("0.00"), output_field=DecimalField(max_digits=12, decimal_places=2))),
     )
     return [_record("consumption", row, aggregate) for row in rows]
 
@@ -261,37 +265,21 @@ def _failed_usage(rows):
 def _record(kind, row, aggregate):
     makerspace_id = row.get("makerspace_id", row.get("service_request__makerspace_id"))
     if kind == "status":
-        record = {"row_kind": kind, **{key: row[key] for key in FIELDS[1:8]}}
+        record = {"row_kind": kind, **{key: row[key] for key in FIELDS[1:9]}}
     elif kind == "machine":
-        completed_hours, failed_hours = _hours(row["completed_minutes"]), _hours(row["failed_minutes"])
+        completed_hours, failed_hours, cancelled_hours = (
+            _hours(row[key]) for key in ("completed_minutes", "failed_minutes", "cancelled_minutes")
+        )
         denominator = row["completed_count"] + row["failed_count"]
-        record = {"row_kind": kind, "machine_id": row["id"], "machine_name": row["name"], "machine_type": row["machine_type__name"], "request_count": row["requested"], "completed_count": row["completed_count"], "failed_count": row["failed_count"], "completed_hours": completed_hours, "failed_partial_hours": failed_hours, "total_recorded_service_hours": round(completed_hours + failed_hours, 2), "failure_rate": round(row["failed_count"] * 100 / denominator, 2) if denominator else None}
+        record = {"row_kind": kind, "machine_id": row["id"], "machine_name": row["name"], "machine_type": row["machine_type__name"], "request_count": row["requested"], "completed_count": row["completed_count"], "failed_count": row["failed_count"], "completed_hours": completed_hours, "failed_partial_hours": failed_hours, "cancelled_hours": cancelled_hours, "total_recorded_service_hours": round(completed_hours + failed_hours + cancelled_hours, 2), "failure_rate": round(row["failed_count"] * 100 / denominator, 2) if denominator else None}
     else:
-        completed_amount, failed_amount = _amount(row["completed_amount"]), _amount(row["failed_partial_amount"])
-        record = {"row_kind": kind, "machine_id": row["service_request__assigned_machine_id"], "machine_name": row["service_request__assigned_machine__name"], "machine_type": row["service_request__assigned_machine__machine_type__name"], "measurement": row["measurement"], "product_id": row["product_id"], "product_label": row["label"], "completed_amount": completed_amount, "failed_partial_amount": failed_amount, "total_used": _amount(completed_amount + failed_amount)}
+        completed_amount, failed_amount, cancelled_amount = (
+            _amount(row[key]) for key in ("completed_amount", "failed_partial_amount", "cancelled_amount")
+        )
+        record = {"row_kind": kind, "machine_id": row["service_request__assigned_machine_id"], "machine_name": row["service_request__assigned_machine__name"], "machine_type": row["service_request__assigned_machine__machine_type__name"], "measurement": row["measurement"], "product_id": row["product_id"], "product_label": row["label"], "completed_amount": completed_amount, "failed_partial_amount": failed_amount, "cancelled_amount": cancelled_amount, "total_used": _amount(completed_amount + failed_amount + cancelled_amount)}
     if aggregate:
         record["makerspace_id"] = makerspace_id
     return record
-
-
-def _date_filter(field, date_range):
-    if not date_range:
-        return Q()
-    start, end = date_range
-    query = Q()
-    if start is not None:
-        query &= Q(**{f"{field}__gte": start})
-    if end is not None:
-        query &= Q(**{f"{field}__lt": end})
-    return query
-
-
-def _hours(minutes):
-    return round(float(minutes or 0) / 60, 2)
-
-
-def _amount(value):
-    return Decimal(value or 0).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def _sort_key(row, aggregate):

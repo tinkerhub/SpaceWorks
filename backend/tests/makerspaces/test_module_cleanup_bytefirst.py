@@ -163,15 +163,23 @@ def test_changed_frozen_graph_refuses_rebase_before_provider(module_store):
 @pytest.mark.django_db(transaction=True)
 def test_only_explicit_cleanup_actions_emit_global_audit_without_private_locators(module_store):
     space, user, _event, key = purged_event_case(module_store)
-    receipt, _ = purge_module(space, "events", user)
+    storage_before = space.storage_bytes_used
+    receipt, counts = purge_module(space, "events", user)
+    space.refresh_from_db(fields=["storage_bytes_used"])
     rows = list(AuditLog.objects.filter(action__startswith="makerspace.module_purg").order_by("id"))
     assert [row.action for row in rows] == ["makerspace.module_purge_started", "makerspace.module_purged"]
     assert all(row.makerspace_id is None and row.actor_id == user.pk for row in rows)
     assert rows[0].meta == {"receipt_id": str(receipt.pk), "makerspace_id": space.pk, "module": "events"}
-    assert set(rows[1].meta) == {"receipt_id", "makerspace_id", "module", "counts", "verified"}
-    assert rows[1].meta["verified"] is True
+    assert rows[1].meta == {
+        **rows[0].meta, "counts": counts, "verified": True,
+        "storage_bytes_credited": storage_before - space.storage_bytes_used,
+        "before": {"storage_bytes_used": storage_before},
+        "after": {"storage_bytes_used": space.storage_bytes_used},
+    }
     assert key not in str([row.meta for row in rows])
     assert "staging/" not in str([row.meta for row in rows])
     retry_cleanup(receipt.pk, user)
-    assert AuditLog.objects.filter(action="makerspace.module_purge_receipt_checked").count() == 1
+    retry = AuditLog.objects.get(action="makerspace.module_purge_receipt_checked")
+    assert retry.meta["storage_bytes_credited"] == 0
+    assert key not in str(retry.meta) and "staging/" not in str(retry.meta)
     assert AuditLog.objects.filter(action="makerspace.module_purged").count() == 1

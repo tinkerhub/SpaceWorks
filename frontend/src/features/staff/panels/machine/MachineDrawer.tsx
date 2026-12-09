@@ -14,6 +14,8 @@ import { OverviewTab } from "./OverviewTab";
 import { UsageTab } from "./UsageTab";
 import { WarrantyTab } from "./WarrantyTab";
 
+import { useConsoleAppAvailable } from "./useConsoleModule";
+
 type MachineTab = "overview" | "usage" | "maintenance" | "consumables" | "documents" | "errors" | "operators" | "warranty";
 
 const TAB_LABELS: Record<MachineTab, string> = {
@@ -43,10 +45,11 @@ export function MachineDrawer({
     queryFn: () => getMachine(machineId),
   });
   const details = machine.data;
+  const warrantyAvailable = useConsoleAppAvailable(makerspaceId, "warranty");
   // Maintenance needs the module AND operate access; Warranty needs edit access.
   const maintenanceAllowed = maintenanceEnabled && details?.can_operate === true;
   const tabs = (Object.keys(TAB_LABELS) as MachineTab[]).filter((tab) =>
-    (tab !== "maintenance" || maintenanceAllowed) && (tab !== "warranty" || details?.can_edit === true),
+    (tab !== "operators" || details?.can_edit === true) && (tab !== "maintenance" || maintenanceAllowed) && (tab !== "warranty" || (warrantyAvailable && details?.can_edit === true)),
   );
   // A tab that stops being allowed (a refetch revoked access) falls back to Overview.
   const shownTab = tabs.includes(activeTab) ? activeTab : "overview";
@@ -116,9 +119,9 @@ export function MachineDrawer({
               <ErrorsTab machineId={machineId} canOperate={details.can_operate} retired={!details.is_active} />
             </TabsContent>
             <TabsContent value="operators">
-              <OperatorsTab machineId={machineId} canDelegate={details.can_delegate} retired={!details.is_active} />
+              <OperatorsTab machineId={machineId} canDelegate={details.can_delegate} canAssignFull={details.can_unretire} retired={!details.is_active} />
             </TabsContent>
-            {details.can_edit ? (
+            {warrantyAvailable && details.can_edit ? (
               <TabsContent value="warranty">
                 <WarrantyTab machineId={machineId} />
               </TabsContent>

@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { ToastProvider } from "../../components/ui";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { memberRequest, memberRequestBlob } = vi.hoisted(() => ({ memberRequest: vi.fn(), memberRequestBlob: vi.fn() }));
@@ -22,7 +24,7 @@ function renderActions(enabled: boolean) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemberCalendarActions makerspaceId={4} makerspaceSlug="forge" />
+      <ToastProvider><MemberCalendarActions makerspaceId={4} makerspaceSlug="forge" /></ToastProvider>
     </QueryClientProvider>,
   );
 }
@@ -64,4 +66,18 @@ describe("MemberCalendarActions", () => {
     await waitFor(() => expect(memberRequest).toHaveBeenCalledWith(FEED, { method: "DELETE" }));
     expect(confirmSpy).not.toHaveBeenCalled();
   });
+});
+
+it("reports a rejected clipboard write and keeps the private link available", async () => {
+  const user = userEvent.setup();
+  vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("Blocked"));
+  renderActions(false);
+  const create = await screen.findByRole("button", { name: "Create subscription link…" });
+  await waitFor(() => expect(create).toBeEnabled());
+  await user.click(create);
+  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Create link" }));
+  await user.click(await screen.findByRole("button", { name: "Copy link" }));
+  expect(await screen.findByText(/Couldn't copy the link/)).toBeVisible();
+  expect(screen.getByLabelText("Private calendar subscription link")).toHaveValue("https://cal.example/secret");
+  expect(screen.queryByText("Link copied")).toBeNull();
 });

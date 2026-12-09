@@ -1,8 +1,8 @@
 from django.db.models import Count, IntegerField, OuterRef, Q, Subquery
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import NotFound
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -16,6 +16,7 @@ from apps.payments.serializers import (
     MemberPaymentSerializer,
 )
 from apps.payments.services import PaymentRailConflict, create_checkout_url
+from apps.payments.subject_state import resolve_closed_checkout_subjects
 from apps.payments.subjects import resolve_subject_labels
 
 
@@ -99,7 +100,10 @@ class MemberPaymentHistoryView(APIView):
             MemberPaymentSerializer(
                 rows,
                 many=True,
-                context={"payment_subject_labels": resolve_subject_labels(rows)},
+                context={
+                    "payment_subject_labels": resolve_subject_labels(rows),
+                    "closed_checkout_subjects": resolve_closed_checkout_subjects(rows),
+                },
             ).data
         )
 
@@ -109,21 +113,20 @@ class MemberPaymentCheckoutView(APIView):
 
     @extend_schema(
         tags=["Payments"],
-        summary="Generate a Checkout link for the caller's pending payment",
+        summary="Get or generate a Checkout link for the caller's pending payment",
         request=None,
-        responses={200: CheckoutUrlSerializer, 404: OpenApiResponse(ErrorSerializer), 503: OpenApiResponse(ErrorSerializer)},
+        responses={
+            200: CheckoutUrlSerializer,
+            404: OpenApiResponse(ErrorSerializer),
+            409: OpenApiResponse(ErrorSerializer),
+            503: OpenApiResponse(ErrorSerializer),
+        },
     )
     def post(self, request, makerspace_id, payment_id):
-        payment = member_payment_queryset(request.user, makerspace_id).filter(
-            pk=payment_id,
-            status=Payment.Status.PENDING,
-        ).first()
-        if payment is None:
-            raise NotFound()
-        if payment.stripe_checkout_url:
-            return Response({"checkout_url": payment.stripe_checkout_url})
         try:
-            checkout_url = create_checkout_url(payment.pk, actor=request.user)
+            checkout_url = create_checkout_url(
+                payment_id, actor=request.user, member_makerspace_id=makerspace_id,
+            )
         except PaymentRailConflict:
             return Response(
                 {

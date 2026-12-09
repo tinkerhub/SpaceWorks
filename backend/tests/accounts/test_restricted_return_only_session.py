@@ -12,14 +12,18 @@ import uuid
 import pytest
 from django.core.cache import cache
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.accounts import rbac
 from apps.accounts.models import User
 from apps.audit.models import AuditLog
 from apps.evidence.models import EvidencePhoto
 from apps.evidence.storage import EvidenceValidationResult
 from apps.hardware_requests.models import PublicToolLoan
 from apps.makerspaces.models import MakerspaceMembership
+from apps.presence.models import PresenceSession
+from apps.separability import registry
 from tests.test_public_self_checkout import (
     checkout_payload,
     checkout_url,
@@ -197,6 +201,25 @@ def test_restricted_member_keeps_presence_and_reads_public_pages_anonymously():
     assert client.get(f"/api/v1/public/{space.slug}/inventory/").status_code == 200
 
 
+def test_return_access_reports_own_loan_when_presence_is_tombstoned(monkeypatch):
+    space, user, _, client = _restricted_loan("ro-return-access")
+    other = eligible_member(space, "ro-return-access-other")
+    other.set_password(PASSWORD)
+    other.save(update_fields=["password"])
+    other_client, _ = _login(other)
+    path = f"/api/v1/public/{space.slug}/tools/return-access"
+    PresenceSession.objects.filter(member=user, makerspace=space).update(ended_at=timezone.now())
+    assert client.get(path).data == {"active": False, "can_return_tools": True}
+
+    monkeypatch.setitem(registry._runtime_apps._entries, "presence", False)
+    response = client.get(path)
+    assert response.status_code == 200
+    assert response.data == {"active": True, "can_return_tools": True}
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert other_client.get(path).data == {"active": True, "can_return_tools": False}
+    assert APIClient().get(path).status_code == 401
+
+
 # --------------------------------------------------------------- what it may not
 
 
@@ -233,6 +256,26 @@ def test_restriction_narrows_and_restore_widens_a_live_session():
 
     _set_status(user, User.AccessStatus.ACTIVE)
     assert client.get("/api/v1/memberships/me").status_code == 200
+
+
+def test_suspension_refuses_an_existing_browser_token_even_on_return_only_routes():
+    space, user = _member("ro-suspended-live")
+    client, _ = _login(user)
+    _set_status(user, User.AccessStatus.SUSPENDED)
+
+    assert client.get("/api/v1/auth/me").status_code == 401
+    assert client.post(f"/api/v1/public/{space.slug}/presence-sessions").status_code == 401
+
+
+def test_suspension_also_refuses_direct_rbac_checks_for_preexisting_staff_authority():
+    from tests.return_helpers import make_member
+
+    space = make_space("ro-suspended-rbac")
+    user = make_member("ro-suspended-rbac-manager", space)
+    assert rbac.can(user, rbac.Action.MANAGE_MAKERSPACE, space.pk)
+    _set_status(user, User.AccessStatus.SUSPENDED)
+    user.refresh_from_db()
+    assert not rbac.can(user, rbac.Action.MANAGE_MAKERSPACE, space.pk)
 
 
 def test_social_web_member_session_admits_restricted_but_not_device_or_staff():

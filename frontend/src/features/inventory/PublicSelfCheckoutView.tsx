@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
 import { QrCode } from "lucide-react";
 
-import { Button, Card, ErrorText, Field, SegmentedControl, Textarea } from "../../components/ui";
+import { Button, Card, ErrorText, SegmentedControl } from "../../components/ui";
+import { addHardwareQr, MAX_HARDWARE_QR_BATCH } from "../../lib/hardwareQrBatch";
+import { PublicReturnCondition, usePublicReturnCondition } from "./PublicReturnCondition";
 import QrScanner from "../../components/ui/QrScanner";
 import { useAuthActionOwner, type AuthAction } from "../auth/useAuthActionOwner";
 import type { CheckinMatch } from "./api";
@@ -39,7 +41,7 @@ function CheckoutContent({ makerspaceSlug, requiresCheckin, sessionReady, return
 }) {
   const [issueEvidenceId, setIssueEvidenceId] = useState<number | null>(null);
   const [returnEvidenceId, setReturnEvidenceId] = useState<number | null>(null);
-  const [returnRemark, setReturnRemark] = useState("");
+  const returnCondition = usePublicReturnCondition();
   const [pendingPayloads, setPendingPayloads] = useState<string[]>([]);
   const [uploadKey, setUploadKey] = useState(0);
   const activeScanner = useRef<AuthAction | null>(null);
@@ -48,16 +50,16 @@ function CheckoutContent({ makerspaceSlug, requiresCheckin, sessionReady, return
   const checkinPayload = requiresCheckin && confirmed ? { name: confirmed.name, checkin_mid: confirmed.mid } : {};
   const loan = usePublicToolOperation(makerspaceSlug, owner, (input) => {
     if (input.operation === "checkout") setPendingPayloads([]);
-    else setReturnRemark("");
+    else returnCondition.reset();
     setIssueEvidenceId(null); setReturnEvidenceId(null);
     setUploadKey((key) => key + 1);
   });
   const canEdit = () => owner.isContextCurrent() && !owner.isPending();
   const canSubmitCheckout = identityReady && issueEvidenceId !== null && pendingPayloads.length > 0 && !loan.pending;
-  const canReturn = identityReady && returnEvidenceId !== null && returnRemark.trim().length > 0 && !loan.pending;
+  const canReturn = identityReady && returnEvidenceId !== null && returnCondition.ready && !loan.pending;
 
   function openScanner() {
-    if (!canEdit() || !identityReady || (mode === "return" && !canReturn)) return;
+    if (!canEdit() || !identityReady || (mode === "return" ? !canReturn : pendingPayloads.length >= MAX_HARDWARE_QR_BATCH)) return;
     const action = owner.capture();
     if (action) { activeScanner.current = action; setScanner(action); }
   }
@@ -67,10 +69,10 @@ function CheckoutContent({ makerspaceSlug, requiresCheckin, sessionReady, return
     if (!normalized) return;
     activeScanner.current = null; setScanner(null);
     if (mode === "checkout") {
-      setPendingPayloads((current) => current.includes(normalized) ? current : [...current, normalized]);
+      setPendingPayloads((current) => addHardwareQr(current, normalized));
     } else if (canReturn) {
       loan.submit({ operation: "return", body: {
-        payload: normalized, evidence_id: returnEvidenceId as number, remark: returnRemark.trim(), ...checkinPayload,
+        payload: normalized, evidence_id: returnEvidenceId as number, ...returnCondition.body, ...checkinPayload,
       } });
     }
   }
@@ -93,10 +95,7 @@ function CheckoutContent({ makerspaceSlug, requiresCheckin, sessionReady, return
           <PublicEvidenceUpload key={`return-${uploadKey}`} slug={makerspaceSlug} evidenceType="return"
             checkinIdentity={requiresCheckin ? confirmed ?? undefined : undefined} disabled={!identityReady || loan.pending}
             onUploaded={(id) => { if (canEdit()) setReturnEvidenceId(id); }} />
-          <Field label="Return condition notes" helperText="Describe the tool's condition as you hand it back.">
-            <Textarea required disabled={loan.pending} value={returnRemark}
-              onChange={(event) => { if (canEdit()) setReturnRemark(event.target.value); }} />
-          </Field>
+          <PublicReturnCondition condition={returnCondition} disabled={loan.pending} canEdit={canEdit} />
         </>
       )}
       {mode === "checkout" ? (

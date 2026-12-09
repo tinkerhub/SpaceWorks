@@ -29,7 +29,7 @@ export function useServiceStatus(slug: string, enabled: boolean, legacyPrinter: 
   const { token } = active;
   const query = useQuery({
     queryKey: ["public-service-status", slug, token, generation],
-    queryFn: () => fetchServiceStatus(token),
+    queryFn: ({ signal }) => fetchServiceStatus(slug, token, signal),
     enabled: enabled && Boolean(token),
     retry: false,
     refetchInterval: (state) => {

@@ -2,19 +2,21 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Button, Chip, ConfirmDialog, EmptyState, ErrorText, Input, Modal, SkeletonRows, Table, TBody, TD, TH, THead, TR, useToast } from "../../../components/ui";
-import { staffRequest } from "../../../lib/api";
+import { staffRequest, StructuredApiError } from "../../../lib/api";
 import { moduleEnabled } from "../../../lib/modules";
 import { useMediaQuery } from "../../../lib/useMediaQuery";
 import { invalidateInventoryViews } from "../queryInvalidation";
 import { IndividualAssets } from "./InventoryAssets";
-import { errorText, Panel, type Makerspace, useStaffGet } from "./shared";
+import { needsFixPayload } from "./inventoryAdjust";
+import { errorText, Panel, type Makerspace } from "./shared";
+import { useInventoryListPage } from "./InventoryListPage";
 
 type ShelfItem = {
   id: number;
   name: string;
   tracking_mode: "quantity" | "individual";
   needs_fix_quantity: number;
-  available_quantity: number;
+  available_quantity?: number;
   total_quantity: number;
   // Archived items stay on the shelf: their broken units still need repairing or
   // scrapping, so they are listed and marked rather than hidden.
@@ -28,7 +30,7 @@ type ShelfAction = "repair" | "scrap";
 export function NeedsFixShelf({ makerspace }: { makerspace: Makerspace }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
-  const shelf = useStaffGet<{ results: ShelfItem[] }>(
+  const shelf = useInventoryListPage<ShelfItem>(
     ["needs-fix-shelf", makerspace.id],
     `/admin/inventory/needs-fix?makerspace=${makerspace.id}`,
   );
@@ -40,16 +42,17 @@ export function NeedsFixShelf({ makerspace }: { makerspace: Makerspace }) {
   const assetUnitsEnabled = moduleEnabled(makerspace.enabled_modules, "asset_units");
   const containersEnabled = moduleEnabled(makerspace.enabled_modules, "containers");
   const refreshShelf = () => {
-    queryClient.invalidateQueries({ queryKey: ["needs-fix-shelf", makerspace.id] });
+    const updatedShelf = queryClient.invalidateQueries({ queryKey: ["needs-fix-shelf", makerspace.id] });
     // Repairs return units to available stock, so the public counts change too.
     invalidateInventoryViews(queryClient, makerspace.id, makerspace.slug);
+    return updatedShelf;
   };
 
   const act = useMutation({
     mutationFn: ({ item, action, quantity }: { item: ShelfItem; action: ShelfAction; quantity: number }) =>
       staffRequest(`/admin/inventory/${item.id}/needs-fix`, {
         method: "POST",
-        body: JSON.stringify({ action, quantity }),
+        body: JSON.stringify(needsFixPayload(action, quantity, item)),
       }),
     onSuccess: (_data, { item, action, quantity }) => {
       showToast(action === "repair" ? `${quantity} ${item.name} back in stock` : `${quantity} ${item.name} scrapped`, { tone: "success" });
@@ -59,9 +62,16 @@ export function NeedsFixShelf({ makerspace }: { makerspace: Makerspace }) {
         delete next[item.id];
         return next;
       });
-      refreshShelf();
+      return refreshShelf();
     },
-    onError: (error) => showToast(errorText(error, "Couldn't update the shelf."), { tone: "error" }),
+    onError: (error) => {
+      if (error instanceof StructuredApiError && error.status === 409 && error.code === "stale_count") {
+        setScrapTarget(null);
+        showToast("Stock counts changed. Review the refreshed shelf before trying again.", { tone: "error" });
+        return refreshShelf();
+      }
+      showToast(errorText(error, "Couldn't update the shelf."), { tone: "error" });
+    },
   });
 
   const rows = shelf.data?.results ?? [];
@@ -71,7 +81,7 @@ export function NeedsFixShelf({ makerspace }: { makerspace: Makerspace }) {
     return Number.isInteger(quantity) && quantity >= 1 && quantity <= item.needs_fix_quantity;
   };
   const run = (item: ShelfItem, action: ShelfAction) => {
-    if (!quantityValid(item)) return;
+    if (act.isPending || !quantityValid(item)) return;
     act.mutate({ item, action, quantity: quantityFor(item) });
   };
 
@@ -122,7 +132,7 @@ export function NeedsFixShelf({ makerspace }: { makerspace: Makerspace }) {
                     <Chip tone="warning" size="sm">{item.needs_fix_quantity} to fix</Chip>
                     {item.is_archived ? <Chip tone="outline" size="sm">Archived</Chip> : null}
                   </div>
-                  <p className="tabular-nums text-ink-secondary">{item.available_quantity} available · {item.total_quantity} total</p>
+                  <p className="tabular-nums text-ink-secondary">{stockLabel(item)}</p>
                   {item.tracking_mode === "individual" ? quantityControl(item, "w-full") : (
                     <div className="grid gap-1.5">
                       <span aria-hidden="true" className="text-caption text-ink-muted">Quantity</span>
@@ -150,7 +160,7 @@ export function NeedsFixShelf({ makerspace }: { makerspace: Makerspace }) {
                 <TR key={item.id}>
                   <TD className="font-semibold">{item.name}{item.is_archived ? <> <Chip tone="outline" size="sm">Archived</Chip></> : null}</TD>
                   <TD><Chip tone="warning" size="sm">{item.needs_fix_quantity} to fix</Chip></TD>
-                  <TD className="whitespace-nowrap tabular-nums text-ink-secondary">{item.available_quantity} available · {item.total_quantity} total</TD>
+                  <TD className="whitespace-nowrap tabular-nums text-ink-secondary">{stockLabel(item)}</TD>
                   <TD>{quantityControl(item, "w-24")}</TD>
                   <TD>{shelfActions(item, "end")}</TD>
                 </TR>
@@ -158,6 +168,7 @@ export function NeedsFixShelf({ makerspace }: { makerspace: Makerspace }) {
             </TBody>
           </Table>
         ) : null}
+        {shelf.pagination}
         {act.error ? <ErrorText message={errorText(act.error, "Couldn't update the shelf.")} /> : null}
       </div>
       <Modal
@@ -189,4 +200,8 @@ export function NeedsFixShelf({ makerspace }: { makerspace: Makerspace }) {
       />
     </Panel>
   );
+}
+
+function stockLabel(item: ShelfItem) {
+  return [item.available_quantity === undefined ? null : `${item.available_quantity} available`, `${item.total_quantity} total`].filter(Boolean).join(" · ");
 }

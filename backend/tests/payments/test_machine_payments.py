@@ -71,7 +71,7 @@ def test_verified_webhook_is_idempotent_and_marks_matching_checkout_paid():
     actor = make_member("c3-payment-webhook-user", space)
     payment = payment_for(service_request(space, actor), actor)
     Payment.objects.filter(pk=payment.pk).update(stripe_checkout_session_id="cs_c3")
-    event = {"id": "evt_c3", "type": "checkout.session.completed", "data": {"object": {"id": "cs_c3", "payment_status": "paid", "payment_intent": "pi_c3"}}}
+    event = {"id": "evt_c3", "type": "checkout.session.completed", "data": {"object": {"id": "cs_c3", "payment_status": "paid", "payment_intent": "pi_c3", "amount_total": 500, "currency": "usd"}}}
     assert apply_webhook_event(space, event).status == Payment.Status.PAID_ONLINE
     assert apply_webhook_event(space, event) is None
 
@@ -82,7 +82,7 @@ def test_async_checkout_webhook_settles_matching_pending_payment():
     payment = payment_for(service_request(space, actor), actor)
     Payment.objects.filter(pk=payment.pk).update(stripe_checkout_session_id="cs_c3_async")
     unpaid_completion = {"id": "evt_c3_unpaid", "type": "checkout.session.completed", "data": {"object": {"id": "cs_c3_async", "payment_status": "unpaid"}}}
-    async_success = {"id": "evt_c3_async", "type": "checkout.session.async_payment_succeeded", "data": {"object": {"id": "cs_c3_async", "payment_intent": "pi_c3_async"}}}
+    async_success = {"id": "evt_c3_async", "type": "checkout.session.async_payment_succeeded", "data": {"object": {"id": "cs_c3_async", "payment_intent": "pi_c3_async", "amount_total": 500, "currency": "usd"}}}
 
     assert apply_webhook_event(space, unpaid_completion) is None
     payment.refresh_from_db()
@@ -178,7 +178,7 @@ def test_terminal_payment_webhook_is_audited_as_an_anomaly(monkeypatch):
     Payment.objects.filter(pk=payment.pk).update(stripe_checkout_session_id="cs_terminal")
     monkeypatch.setattr("apps.payments.services.stripe_client.expire_checkout_session", lambda *_: None)
     mark_offline(payment, actor)
-    event = {"id": "evt_terminal", "type": "checkout.session.completed", "data": {"object": {"id": "cs_terminal", "payment_status": "paid"}}}
+    event = {"id": "evt_terminal", "type": "checkout.session.completed", "data": {"object": {"id": "cs_terminal", "payment_status": "paid", "payment_intent": "pi_terminal", "amount_total": 500, "currency": "usd"}}}
     result = apply_webhook_event(space, event)
     assert result.status == Payment.Status.PAID_OFFLINE
     assert ProcessedStripeEvent.objects.filter(makerspace=space, stripe_event_id="evt_terminal").exists()
@@ -212,5 +212,7 @@ def test_member_can_generate_a_missing_checkout_url(monkeypatch):
         "provider": Payment.Provider.STRIPE,
         "subject_type": Payment.SubjectType.MACHINE_SERVICE_REQUEST,
         "subject_id": payment.subject_id,
+        "before": {"online_rail": None},
+        "after": {"online_rail": Payment.OnlineRail.CHECKOUT, "provider_order_id": "cs_regenerated"},
     }
     assert response.data["checkout_url"] not in json.dumps(entry.meta)

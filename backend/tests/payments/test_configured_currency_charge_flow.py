@@ -58,6 +58,7 @@ def test_configured_currency_survives_settings_switches_before_and_after_checkou
         "payment_id": payment.pk, "subject_type": payment.subject_type,
         "subject_id": row.pk, "amount": "10.29", "currency": currency.lower(),
         "via_makerspace_id": None,
+        "before": None, "after": {"status": Payment.Status.PENDING},
     }
     assert not AuditLog.objects.filter(action="payment.checkout_created").exists()
     patch_currency(client, merchant, "USD")
@@ -120,6 +121,11 @@ def test_configured_currency_survives_settings_switches_before_and_after_checkou
     assert checkout.meta == {
         "payment_id": payment.pk, "provider": provider,
         "subject_type": payment.subject_type, "subject_id": row.pk,
+        "before": {"online_rail": None},
+        "after": {
+            "online_rail": Payment.OnlineRail.CHECKOUT,
+            "provider_order_id": payment.external_order_id,
+        },
     }
 
 

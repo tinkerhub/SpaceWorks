@@ -271,3 +271,29 @@ def test_general_space_patch_cannot_change_approval_mode():
     assert response.status_code == 200
     space.refresh_from_db()
     assert space.approval_mode == BookableSpace.ApprovalMode.APPROVE
+
+
+def test_settings_only_grant_lists_and_updates_active_booking_rules():
+    from apps.accounts.rbac import Action
+    from apps.makerspaces.models import MakerspaceRole
+
+    makerspace = make_makerspace("booking-rules-settings-only")
+    actor = make_user("rules-only-staff")
+    role = MakerspaceRole.objects.create(
+        makerspace=makerspace, name="Settings only", slug="settings-only",
+        granted_actions=[Action.MANAGE_MAKERSPACE],
+    )
+    MakerspaceMembership.objects.create(
+        makerspace=makerspace, user=actor, role=MakerspaceMembership.Role.CUSTOM, assigned_role=role,
+    )
+    active = make_space(makerspace, name="Active")
+    make_space(makerspace, name="Inactive", is_active=False)
+    list_url = reverse("admin-bookable-space-list-create", args=[makerspace.pk])
+    client = client_for(actor)
+    assert client.get(list_url).status_code == 403
+    result = client.get(list_url, {"purpose": "booking-rules", "page_size": 200})
+    assert result.status_code == 200, result.data
+    assert [item["id"] for item in result.data["results"]] == [active.pk]
+    assert result.data["results"][0]["name"] == "Active"
+    rules_url = reverse("admin-bookable-space-booking-rules", args=[active.pk])
+    assert client.patch(rules_url, {"min_booking_duration_minutes": 45}, format="json").status_code == 200

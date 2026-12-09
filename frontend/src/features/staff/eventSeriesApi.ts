@@ -62,10 +62,10 @@ function detail(seriesId: number) {
   return `/admin/event-series/${seriesId}/`;
 }
 
-export function useEventSeriesList(makerspaceId: number) {
+export function useEventSeriesList(makerspaceId: number, page = 1) {
   return useQuery({
-    queryKey: eventSeriesKeys.list(makerspaceId),
-    queryFn: () => staffRequest<Paginated<EventSeries>>(base(makerspaceId)),
+    queryKey: [...eventSeriesKeys.list(makerspaceId), page],
+    queryFn: () => staffRequest<Paginated<EventSeries>>(base(makerspaceId) + (page > 1 ? "?page=" + page : "")),
   });
 }
 export function useEventSeries(seriesId: number) {
@@ -74,10 +74,10 @@ export function useEventSeries(seriesId: number) {
     queryFn: () => staffRequest<EventSeries>(detail(seriesId)),
   });
 }
-export function useEventSeriesOccurrences(seriesId: number) {
+export function useEventSeriesOccurrences(seriesId: number, page = 1) {
   return useQuery({
-    queryKey: eventSeriesKeys.occurrences(seriesId),
-    queryFn: () => staffRequest<Paginated<StaffEvent>>(`${detail(seriesId)}occurrences/`),
+    queryKey: [...eventSeriesKeys.occurrences(seriesId), page],
+    queryFn: () => staffRequest<Paginated<StaffEvent>>(detail(seriesId) + "occurrences/" + (page > 1 ? "?page=" + page : "")),
   });
 }
 
@@ -87,11 +87,7 @@ export function useEventSeriesOccurrences(seriesId: number) {
 // just the lists. `invalidateEventViews` also covers every `["event-series"]` key.
 export function useEventSeriesInvalidation(makerspaceId: number) {
   const client = useQueryClient();
-  return async () => Promise.all([
-    invalidateEventViews(client, makerspaceId),
-    client.invalidateQueries({ queryKey: ["public-events"] }),
-    client.invalidateQueries({ queryKey: ["member"] }),
-  ]);
+  return () => invalidateEventViews(client, makerspaceId);
 }
 
 export function useCreateEventSeries(makerspaceId: number) {

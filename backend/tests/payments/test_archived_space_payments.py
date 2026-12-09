@@ -137,6 +137,8 @@ def test_raw_stripe_webhook_settles_after_archival():
                     "id": "cs_archived_webhook",
                     "payment_status": "paid",
                     "payment_intent": "pi_archived_webhook",
+                    "amount_total": 1000,
+                    "currency": "usd",
                 }
             },
         },
@@ -173,7 +175,7 @@ def test_razorpay_webhook_settles_after_archival():
                         "notes": {"payment_id": str(payment.pk)},
                     }
                 },
-                "payment": {"entity": {"id": "pay_archived"}},
+                "payment": {"entity": {"id": "pay_archived", "amount": 1000, "currency": "INR"}},
             },
         },
         separators=(",", ":"),

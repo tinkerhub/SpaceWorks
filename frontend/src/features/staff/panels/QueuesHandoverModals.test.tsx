@@ -27,7 +27,7 @@ beforeEach(() => {
   staffRequest.mockImplementation(async (path: string) => {
     if (path.includes("/containers")) return { results: [{ id: 1, code: "bin-code", label: "Kit bin" }] };
     if (path.includes("/uploads/evidence-url")) return { evidence_id: 9, upload_url: "http://storage.test/evidence", fields: { key: "k" }, object_key: "k" };
-    if (path === "/admin/qr/resolve") return { target: { type: "asset", product: "Oscilloscope", asset_tag: "OSC-02" } };
+    if (path === "/admin/qr/resolve") return { target: { type: "asset", product_id: 5, product: "Oscilloscope", asset_tag: "OSC-02" } };
     return {};
   });
   vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
@@ -135,7 +135,7 @@ describe("AssignIssueModal", () => {
 
     await waitFor(() => expect(staffRequest).toHaveBeenCalledWith("/admin/qr/resolve", expect.objectContaining({ method: "POST" })));
     expect(await screen.findByText("Asset QR codes (1/1)")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Remove Oscilloscope" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Remove OSC-02" })).toBeVisible();
   });
 
   it("names the container step in its own words", async () => {
@@ -157,7 +157,7 @@ describe("AssignIssueModal", () => {
     await uploadPhoto("Issue photo");
     fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
-      boxCode: "", evidenceId: 9, remark: "Issued from staff app.", rejects: [], assetQrPayloads: [],
+      boxCode: "", evidenceId: 9, remark: "Issued from staff app.", rejects: [], assetQrPayloads: [], issueQuantities: { 21: 1 }, shortReason: "",
     });
   });
 
@@ -171,7 +171,7 @@ describe("AssignIssueModal", () => {
     expect(onSubmit).not.toHaveBeenCalled();
     await chooseOption("Available container", "Kit bin");
     fireEvent.click(screen.getByRole("button", { name: /^Issue \d+ units?$/ }));
-    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ boxCode: "bin-code", evidenceId: 9 }));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ boxCode: "1", boxCapture: { source: "list", boxId: 1 }, evidenceId: 9 }));
   });
 
   it("does not leak the selected code after the optional container is toggled off", async () => {

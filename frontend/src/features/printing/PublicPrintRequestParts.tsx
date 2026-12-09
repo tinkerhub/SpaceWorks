@@ -4,7 +4,7 @@ import { Check } from "lucide-react";
 
 import { Button, Callout, Chip, ErrorText, Field, Input, Skeleton, Textarea } from "../../components/ui";
 import { cn } from "../../lib/cn";
-import type { PrintStatus } from "./publicApi";
+import type { ServiceStatus } from "../machineService/publicApi";
 import { formatDateTime } from "../../lib/format";
 
 export type TextInputProps = {
@@ -93,7 +93,7 @@ export function FilePicker({
   );
 }
 
-function printTimeLeftLabel(status: PrintStatus, now: number): string | null {
+function printTimeLeftLabel(status: ServiceStatus, now: number): string | null {
   if (
     status.status !== "in_progress" ||
     !status.started_at ||
@@ -112,7 +112,7 @@ function printTimeLeftLabel(status: PrintStatus, now: number): string | null {
   return hours > 0 ? `~${hours}h ${minutes}m left` : `~${minutes}m left`;
 }
 
-function queuePositionDetail(status: PrintStatus): string {
+function queuePositionDetail(status: ServiceStatus): string {
   const approvedAhead = status.queue_approved_ahead ?? 0;
   const awaitingReviewAhead = status.queue_awaiting_review_ahead ?? 0;
   if (approvedAhead === 0 && awaitingReviewAhead === 0) {
@@ -124,9 +124,9 @@ function queuePositionDetail(status: PrintStatus): string {
   ].join(" / ");
 }
 
-export function StatusStepper({ status }: { status: PrintStatus }) {
+export function StatusStepper({ status }: { status: ServiceStatus }) {
   const currentIndex = steps.findIndex((step) => step.key === status.status);
-  const terminalError = status.status === "rejected" || status.status === "failed";
+  const terminalError = status.status === "rejected" || status.status === "failed" || status.status === "cancelled";
 
   // Live tick so the printing countdown updates without a refetch.
   const [now, setNow] = useState(() => Date.now());
@@ -139,7 +139,7 @@ export function StatusStepper({ status }: { status: PrintStatus }) {
 
   if (terminalError) {
     return (
-      <Callout tone="danger" role="status">
+      <Callout tone={status.status === "cancelled" ? "info" : "danger"} role="status">
         {status.title} is {status.status}.
       </Callout>
     );
@@ -187,7 +187,7 @@ export function StatusStepper({ status }: { status: PrintStatus }) {
         </p>
       ) : null}
       <p className="text-body-ui text-ink-muted">
-        Current status: <span className="font-semibold text-ink">{status.status.replace("_", " ")}</span>
+        Current status: <span className="font-semibold text-ink">{steps[currentIndex]?.label ?? status.status}</span>
       </p>
     </div>
   );
@@ -200,7 +200,7 @@ export function StatusResult({
 }: {
   isPending: boolean;
   error: Error | null;
-  status?: PrintStatus;
+  status?: ServiceStatus;
 }) {
   if (isPending) {
     return (

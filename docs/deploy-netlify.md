@@ -187,7 +187,8 @@ whose headers the preflight allowed:
 | Header | Sent by |
 |---|---|
 | `X-Publishable-Key` / `X-Client-Id` | Public catalogue and borrow calls |
-| `Idempotency-Key` | Account-less and check-in borrow submits |
+| `Idempotency-Key` | Public borrow submissions and retryable event draft creation |
+| `If-Match` | Conditional API-client secret rotation |
 | `X-Refresh-CSRF` | Staff and member session refresh / sign-out |
 | `X-Station-CSRF` | Event check-in PIN stations |
 
@@ -195,6 +196,10 @@ All of them are listed in `CORS_ALLOW_HEADERS` in `backend/config/settings.py`. 
 missing until release `0.8.5-main.11`, which made **every** public borrow submit from a separate origin
 fail its preflight even though same-origin installs worked. Any new header the frontend sends must be
 added to that list in the same change.
+
+The API exposes `ETag` to cross-origin callers through `CORS_EXPOSE_HEADERS`. If a rotation
+response is lost, retry with the original `If-Match` value. A committed first rotation yields
+`412 api_client_changed` and keeps its grace period. [API client protocol](api-client-protocol.md#secret-rotation)
 
 Check a preflight from your workstation (replace the three values):
 

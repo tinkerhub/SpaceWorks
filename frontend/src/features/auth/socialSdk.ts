@@ -162,15 +162,18 @@ export async function signInWithApple(serviceId: string, surface: SocialSurface,
   return completed;
 }
 
+export type OidcBrowserRedirect = { path: string; prepare: (state: string) => void };
+
 export async function beginOidcBrowser(
   slug: string,
   email: string,
   makerspaceSlug: string,
   isOwned?: OwnershipCheck,
+  redirect?: OidcBrowserRedirect,
 ) {
   const current = ownershipCheck(isOwned);
   requireOwnership(current);
-  const redirectUri = `${window.location.origin}${window.location.pathname}`;
+  const redirectUri = `${window.location.origin}${redirect?.path ?? window.location.pathname}`;
   const started = await publicV1Request<OidcStartResult>(
     `/auth/social/oidc/${encodeURIComponent(slug)}/authorize`,
     {
@@ -184,12 +187,18 @@ export async function beginOidcBrowser(
   );
   requireOwnership(current);
   try {
+    redirect?.prepare(started.state);
     window.sessionStorage.setItem(`${OIDC_NONCE_PREFIX}${started.state}`, started.nonce);
   } catch {
     throw new Error("Browser storage is required for secure identity-provider sign-in.");
   }
   requireOwnership(current);
   window.location.assign(started.authorization_url);
+}
+
+export function hasOidcBrowserCallback() {
+  const query = new URLSearchParams(window.location.search);
+  return query.has("code") || (query.has("state") && query.has("error"));
 }
 
 export async function completeOidcBrowserCallback(isOwned?: OwnershipCheck): Promise<SocialLoginResult | null> {

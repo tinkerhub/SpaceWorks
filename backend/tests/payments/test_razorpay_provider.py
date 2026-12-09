@@ -51,7 +51,7 @@ def paid_body(link_id="plink_1", payment_id="pay_1", payment_pk=1):
             "event": "payment_link.paid",
             "payload": {
                 "payment_link": {"entity": {"id": link_id, "notes": {"payment_id": str(payment_pk)}}},
-                "payment": {"entity": {"id": payment_id}},
+                "payment": {"entity": {"id": payment_id, "amount": 1000, "currency": "INR"}},
             },
         }
     ).encode()

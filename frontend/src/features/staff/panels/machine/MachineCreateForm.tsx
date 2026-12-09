@@ -1,3 +1,4 @@
+import { useConsoleAppAvailable } from "./useConsoleModule";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
@@ -48,6 +49,7 @@ export function MachineCreateForm({ makerspaceId, machineType, onCreated, onCanc
   const [location, setLocation] = useState("");
   const [createdMachine, setCreatedMachine] = useState<Machine | null>(null);
   const [warrantyForm, setWarrantyForm] = useState<WarrantyForm>(emptyWarranty);
+  const warrantyAvailable = useConsoleAppAvailable(makerspaceId, "warranty");
   const wantsModel = isBuiltinPrinterType(machineType);
 
   const refreshMachine = async (machineId: number) => {
@@ -78,7 +80,7 @@ export function MachineCreateForm({ makerspaceId, machineType, onCreated, onCanc
 
   const warranty = useMutation({
     mutationFn: () => {
-      if (!createdMachine) throw new Error("Create the machine before adding warranty details.");
+      if (!createdMachine || !warrantyAvailable) throw new Error("Warranty is unavailable for this machine.");
       const payload = Object.fromEntries(
         Object.entries(warrantyForm).filter(([, value]) => value.trim()),
       );
@@ -153,7 +155,7 @@ export function MachineCreateForm({ makerspaceId, machineType, onCreated, onCanc
         <div className="grid gap-5 border-t border-line pt-5">
           <Callout tone="success">
             <p ref={confirmationRef} tabIndex={-1} role="status" className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-              {createdMachine.name} was created. Photo and warranty details are optional.
+              {createdMachine.name} was created. Photo{warrantyAvailable ? " and warranty details are optional" : " is optional"}.
             </p>
           </Callout>
 
@@ -167,7 +169,7 @@ export function MachineCreateForm({ makerspaceId, machineType, onCreated, onCanc
             />
           </section>
 
-          <form
+          {warrantyAvailable ? <form
             className="grid gap-3"
             aria-labelledby={`machine-warranty-${createdMachine.id}`}
             onSubmit={(event) => { event.preventDefault(); warranty.mutate(); }}
@@ -196,7 +198,7 @@ export function MachineCreateForm({ makerspaceId, machineType, onCreated, onCanc
                 {createdMachine.name} is still created. Warranty details were not saved: {warranty.error.message}
               </p>
             ) : null}
-          </form>
+          </form> : null}
 
           <div className="flex justify-end">
             <Button variant="primary" onClick={finish}>Done</Button>

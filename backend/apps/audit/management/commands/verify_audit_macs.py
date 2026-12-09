@@ -10,6 +10,10 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--start-id", type=int, default=None)
         parser.add_argument("--end-id", type=int, default=None)
+        parser.add_argument(
+            "--require-attested", action="store_true",
+            help="Fail when any row in the selected ID range is unattested.",
+        )
 
     def handle(self, *args, **options):
         start_id = options["start_id"]
@@ -41,6 +45,8 @@ class Command(BaseCommand):
                 AuditMacStatus.MAC_MISSING,
             ):
                 first_bad.setdefault(status, row.pk)
+            if status == AuditMacStatus.UNATTESTED and options["require_attested"]:
+                first_bad.setdefault(status, row.pk)
         summary = " ".join(f"{status.value}={count}" for status, count in tally.items())
         self.stdout.write(summary)
         if tally[AuditMacStatus.MISMATCH]:
@@ -65,6 +71,11 @@ class Command(BaseCommand):
                 f"would turn every one of those existing MACs into a mismatch. Restore "
                 f"the original wrapped key row from backup, or correct "
                 f"AUDIT_MAC_MASTER_KEY to the value those rows were sealed under."
+            )
+        if options["require_attested"] and tally[AuditMacStatus.UNATTESTED]:
+            raise CommandError(
+                f"{tally[AuditMacStatus.UNATTESTED]} unattested row(s) in the required "
+                f"range, first at id={first_bad[AuditMacStatus.UNATTESTED]}."
             )
         self.stdout.write(
             self.style.SUCCESS(

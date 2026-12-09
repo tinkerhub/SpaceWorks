@@ -88,7 +88,15 @@ export function MemberCalendarActions({ makerspaceId, makerspaceSlug }: {
     {issuedUrl ? <Callout tone="warning" title="Copy this link now. It will not be shown again.">
       <div className="mt-2 flex flex-col gap-2">
         <Input className="font-mono text-xs" readOnly value={issuedUrl} aria-label="Private calendar subscription link" onFocus={(event) => event.currentTarget.select()} />
-        <Button size="sm" className="self-start" startIcon={<Copy />} onClick={() => navigator.clipboard.writeText(issuedUrl).then(() => showToast("Link copied", { tone: "success" }), () => undefined)}>Copy link</Button>
+        <Button size="sm" className="self-start" startIcon={<Copy />} onClick={async () => {
+            try {
+              if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+              await navigator.clipboard.writeText(issuedUrl);
+              showToast("Link copied", { tone: "success" });
+            } catch {
+              showToast("Couldn't copy the link. Select and copy it from the field.", { tone: "error" });
+            }
+          }}>Copy link</Button>
         <p className="text-caption">Treat this URL like a password. Rotate it if it is shared accidentally.</p>
       </div>
     </Callout> : null}

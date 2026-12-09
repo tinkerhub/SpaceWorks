@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.utils import timezone
 
 from apps.audit.models import AuditLog
@@ -134,7 +135,7 @@ def test_recompute_pending_intent_refuses_before_head_or_counter_write(module_st
     command = recompute_storage.Command(stdout=StringIO())
     with boundary_tenant_write(space.pk, exclusive=True), pytest.raises(ValidationError, match="unfinished"):
         command._recompute(space)
-    command.handle(makerspace=space.slug)
+    call_command(command, makerspace=space.slug)
     head.assert_not_called()
     space.refresh_from_db()
     assert space.storage_bytes_used == 321 and "module purge pending" in command.stdout.getvalue()

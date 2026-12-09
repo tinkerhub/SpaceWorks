@@ -2,6 +2,7 @@ import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 
 const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
 
@@ -12,7 +13,10 @@ vi.mock("../../../lib/api", async () => {
 // The photo uploader has its own upload-ownership suite; here it only has to be placed.
 vi.mock("../ImageUploader", () => ({ ImageUploader: ({ label }: { label: string }) => <p>{label} uploader</p> }));
 
+import { StructuredApiError } from "../../../lib/apiErrors";
+
 import { InventoryEditModal } from "./InventoryEditModal";
+import { Inventory } from "./Inventory";
 import { formFromProduct, payloadFromForm, type AdminProduct, type InventoryAssetRow } from "./inventoryForm";
 import type { Makerspace } from "./shared";
 
@@ -22,7 +26,8 @@ const quantityItem: AdminProduct = {
   public_self_checkout_enabled: false, is_archived: false, image_url: null, reserved_quantity: 0, needs_fix_quantity: 0,
   storage_location: "Shelf B3", show_public_count: false, public_availability_mode: "status_only",
 };
-const unitItem: AdminProduct = { ...quantityItem, tracking_mode: "individual", total_quantity: 2, available_quantity: 2, issued_quantity: 0 };
+const convertibleItem: AdminProduct = { ...quantityItem, total_quantity: 2, available_quantity: 2, issued_quantity: 0 };
+const unitItem: AdminProduct = { ...convertibleItem, tracking_mode: "individual" };
 const space = { id: 7, name: "Forge", public_code: "forge", slug: "forge", enabled_modules: ["asset_units"] } as Makerspace;
 
 function unit(id: number, status: string): InventoryAssetRow {
@@ -65,6 +70,7 @@ function pick(name: string) {
 beforeEach(() => {
   staffRequest.mockReset();
   staffRequest.mockImplementation((path: string) => {
+    if (path.endsWith("/categories")) return Promise.resolve({ count: 0, next: null, previous: null, results: [] });
     if (path.endsWith("/assets")) return Promise.resolve({ results: [unit(1, "available"), unit(2, "issued")] });
     if (path.endsWith("/lending-history")) return Promise.resolve({ product_id: 9, last_borrower: null, recent: [] });
     return Promise.resolve({});
@@ -139,6 +145,17 @@ describe("Item edit modal flows", () => {
     expect(writes()).toHaveLength(0);
   });
 
+  it("refuses a stock delta outside the API bounds", () => {
+    const { dialog } = renderModal();
+    fireEvent.change(within(dialog).getByRole("spinbutton", { name: "Change available" }), { target: { value: "1000001" } });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Adjustment reason" }), { target: { value: "Delivery" } });
+    expect(within(dialog).getByText("Adjust each count by at most 1,000,000 units.")).toBeVisible();
+    const apply = within(dialog).getByRole("button", { name: "Apply adjustment" });
+    expect(apply).toBeDisabled();
+    fireEvent.click(apply);
+    expect(writes()).toHaveLength(0);
+  });
+
   it("applies a quantity adjustment at once without saving the details", async () => {
     const { dialog, saved, refresh } = renderModal();
     fireEvent.change(within(dialog).getByRole("spinbutton", { name: "Change available" }), { target: { value: "2" } });
@@ -156,24 +173,42 @@ describe("Item edit modal flows", () => {
   });
 
   it.each([
-    [quantityItem, "Convert to individual units", "/admin/inventory/9/convert-to-units"],
-    [unitItem, "Convert to quantity tracking", "/admin/inventory/9/convert-to-quantity"],
-  ])("converts tracking only after confirmation (%#)", async (product, action, path) => {
-    const { dialog, refresh } = renderModal({ product });
-    fireEvent.click(within(dialog).getByRole("button", { name: action }));
+    [convertibleItem, "Convert to individual units", "/admin/inventory/9/convert-to-units", unitItem, "Convert to quantity tracking"],
+    [unitItem, "Convert to quantity tracking", "/admin/inventory/9/convert-to-quantity", convertibleItem, "Convert to individual units"],
+  ])("opens the editor and refreshes tracking after confirmation (%#)", async (product, action, path, updated, nextAction) => {
+    const user = userEvent.setup();
+    let live = product;
+    const original = staffRequest.getMockImplementation()!;
+    staffRequest.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === path && init?.method === "POST") { live = updated; return live; }
+      if (url.endsWith("/assets")) return { results: [unit(1, "available"), unit(2, "available")] };
+      if (url.includes("/inventory?")) return { count: 1, next: null, previous: null, results: [live] };
+      if (url === "/admin/inventory/9") return live;
+      return original(url, init);
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<QueryClientProvider client={client}><Inventory makerspace={space} canEditInventory /></QueryClientProvider>);
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
+    const editor = await screen.findByRole("dialog");
+    await user.click(within(editor).getByRole("button", { name: action }));
     const confirm = await screen.findByRole("alertdialog");
     expect(writes()).toHaveLength(0);
-    fireEvent.click(within(confirm).getByRole("button", { name: action }));
-    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    const confirmButton = within(confirm).getByRole("button", { name: action });
+    expect(confirmButton.closest("[inert]")).toBeNull();
+    await user.click(confirmButton);
+    expect(await within(editor).findByRole("button", { name: nextAction })).toBeVisible();
     expect(staffRequest).toHaveBeenCalledWith(path, { method: "POST" });
   });
 
   it("retires an available unit after confirmation", async () => {
+    const user = userEvent.setup();
     const { dialog, refresh } = renderModal({ product: unitItem });
     const [retire] = await within(dialog).findAllByRole("button", { name: "Retire unit" });
-    fireEvent.click(retire);
+    await user.click(retire);
     const confirm = await screen.findByRole("alertdialog", { name: "Retire 9-0001?" });
-    fireEvent.click(within(confirm).getByRole("button", { name: "Retire unit" }));
+    const button = within(confirm).getByRole("button", { name: "Retire unit" });
+    expect(button.closest("[inert]")).toBeNull();
+    await user.click(button);
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(staffRequest).toHaveBeenCalledWith("/admin/assets/1/retire", { method: "POST" });
   });
@@ -200,4 +235,22 @@ describe("Item edit modal flows", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Save details" }));
     expect(saved[0]).toMatchObject({ public_self_checkout_enabled: true });
   });
+});
+
+it("refreshes stale adjustment counts and clears the rejected adjustment", async () => {
+  const request = staffRequest.getMockImplementation()!;
+  staffRequest.mockImplementation(async (path, options) => {
+    if (path.endsWith("/adjust-quantity")) {
+      throw new StructuredApiError(409, { code: "stale_count", detail: "Stock changed." });
+    }
+    return request(path, options);
+  });
+  const { dialog, refresh } = renderModal();
+  const view = within(dialog);
+  fireEvent.change(view.getByRole("spinbutton", { name: "Change available" }), { target: { value: "2" } });
+  fireEvent.change(view.getByRole("textbox", { name: "Adjustment reason" }), { target: { value: "Delivery" } });
+  fireEvent.click(view.getByRole("button", { name: "Apply adjustment" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  expect(view.getByRole("button", { name: "Apply adjustment" })).toBeDisabled();
+  expect(writes()).toHaveLength(1);
 });

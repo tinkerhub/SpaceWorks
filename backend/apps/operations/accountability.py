@@ -1,8 +1,11 @@
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied
 
 from apps.accounts.models import User
+from apps.accounts.principal_guards import refuse_anonymous_requester_access_mutation
+from apps.admin_api.permissions import active_user, require_user_access_mutation
 from apps.hardware_requests.display import requester_label
 from apps.hardware_requests.models import (
     HardwareRequest,
@@ -11,6 +14,23 @@ from apps.hardware_requests.models import (
     RequesterAccountability,
 )
 from apps.makerspaces.anonymous_requesters import anonymous_requester_ids
+
+
+def _add_access_capabilities(rows, actor):
+    # Decisions use the same protected-membership guard as the mutation. Only the
+    # capability is serialized, so the report never identifies another membership.
+    allowed_ids = set()
+    if rows and active_user(actor) and (actor.is_superuser or actor.role == User.Role.SUPERADMIN):
+        requester_ids = {row["requester_id"] for row in rows}
+        for target in User.objects.filter(pk__in=requester_ids).only("pk"):
+            try:
+                require_user_access_mutation(actor, target)
+                refuse_anonymous_requester_access_mutation(target)
+            except PermissionDenied:
+                continue
+            allowed_ids.add(target.pk)
+    for row in rows:
+        row["can_manage_access"] = row["requester_id"] in allowed_ids
 
 
 def _anonymous_accountability(makerspace_id, principals):
@@ -30,11 +50,13 @@ def _anonymous_accountability(makerspace_id, principals):
     return {key: value or 0 for key, value in totals.items()}
 
 
-def accountability_data(makerspace_id, *, limit=200):
+def accountability_data(makerspace_id, *, actor=None, limit=200):
     principals = anonymous_requester_ids([makerspace_id])
     repeat_offenders, repeat_truncated = _repeat_offenders(makerspace_id, limit, principals)
     overdue, overdue_truncated = _overdue_loans(makerspace_id, limit)
     problem_reports, problems_truncated = _problem_reports(makerspace_id, limit)
+    restrictions = _restricted_requesters(makerspace_id)
+    _add_access_capabilities(repeat_offenders + restrictions, actor)
     return {
         "repeat_offenders": repeat_offenders,
         # The damage and loss that the excluded principal was carrying, kept as a total
@@ -42,7 +64,7 @@ def accountability_data(makerspace_id, *, limit=200):
         # account-less incident would be worse than one that named a fictional person.
         "anonymous_accountability": _anonymous_accountability(makerspace_id, principals),
         "overdue": overdue,
-        "restrictions": _restricted_requesters(makerspace_id),
+        "restrictions": restrictions,
         "problem_reports": problem_reports,
         "truncated": {
             "repeat_offenders": repeat_truncated,

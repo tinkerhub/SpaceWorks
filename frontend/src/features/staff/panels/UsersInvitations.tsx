@@ -10,6 +10,7 @@ import {
   ErrorText,
   Field,
   Input,
+  Pagination,
   SkeletonRows,
   StatusChip,
   Table,
@@ -20,10 +21,11 @@ import {
   TR,
   useToast,
 } from "../../../components/ui";
-import type { MembershipRequest, PaginatedMembershipRequestList } from "../../../generated/api";
+import type { MembershipRequest } from "../../../generated/api";
 import { staffRequest } from "../../../lib/api";
 import { canApprove } from "../MembersSections";
-import { errorText, useStaffGet } from "./shared";
+import { usePaginatedQuery } from "../../../lib/usePaginatedQuery";
+import { errorText } from "./shared";
 import type { StaffRole } from "./rolesApi";
 
 // Staff invitations, shown on Users only while the `membership` module is off (with it on,
@@ -43,15 +45,20 @@ export function UsersInvitations({ msId, roles, onApproved }: {
   const [roleId, setRoleId] = useState<number | null>(null);
   const selectedRole = roleId ?? roles[0]?.id ?? null;
   const key = ["staff", "invitations", msId];
-  const list = useStaffGet<PaginatedMembershipRequestList>(key, `/admin/membership-requests?makerspace_id=${msId}&state=invited`);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: key });
+  const list = usePaginatedQuery<MembershipRequest>({
+    key, path: `/admin/membership-requests?makerspace_id=${msId}&state=invited`, resetKey: String(msId),
+  });
+  const refresh = () => {
+    if (list.page > 1 && list.results.length === 1) list.setPage(list.page - 1);
+    return queryClient.invalidateQueries({ queryKey: key });
+  };
   const failed = (fallback: string) => (error: Error) => showToast(errorText(error, fallback), { tone: "error" });
 
   const invite = useMutation({
     mutationFn: () => staffRequest(`/admin/makerspace/${msId}/membership-invitations`, {
       method: "POST", body: JSON.stringify({ invite_email: email.trim(), role_id: selectedRole }),
     }),
-    onSuccess: () => { setEmail(""); refresh(); showToast("Invitation sent", { tone: "success" }); },
+    onSuccess: () => { setEmail(""); list.setPage(1); queryClient.invalidateQueries({ queryKey: key }); showToast("Invitation sent", { tone: "success" }); },
     onError: failed("Couldn't send the invitation"),
   });
   const approve = useMutation({
@@ -109,8 +116,8 @@ export function UsersInvitations({ msId, roles, onApproved }: {
                   </TD>
                   <TD>
                     <div className="flex flex-wrap justify-end gap-2">
-                      {canApprove(row) ? <Button size="sm" variant="primary" disabled={approve.isPending} onClick={() => approve.mutate(row)}>Approve</Button> : null}
-                      <Button size="sm" variant="danger-quiet" disabled={revoke.isPending} onClick={() => revoke.mutate(row)}>Withdraw</Button>
+                      {canApprove(row) ? <Button size="sm" variant="primary" disabled={approve.isPending || revoke.isPending || list.isPlaceholderData} onClick={() => approve.mutate(row)}>Approve</Button> : null}
+                      <Button size="sm" variant="danger-quiet" disabled={revoke.isPending || approve.isPending || list.isPlaceholderData} onClick={() => revoke.mutate(row)}>Withdraw</Button>
                     </div>
                   </TD>
                 </TR>
@@ -118,6 +125,10 @@ export function UsersInvitations({ msId, roles, onApproved }: {
             </TBody>
           </Table>
         )}
+        {list.data ? (
+          <Pagination page={list.page} totalPages={list.totalPages} onChange={list.setPage}
+            count={list.count} pageSize={list.pageSize} disabled={list.isFetching} />
+        ) : null}
       </section>
     </div>
   );

@@ -247,6 +247,29 @@ def test_staff_invitation_works_without_the_module():
     assert invitation.assigned_role.granted_actions
 
 
+def test_discovery_distinguishes_community_and_staff_invitations_while_membership_is_off():
+    off = space("invite-discovery", membership_enabled=False)
+    staff = manager(off, "invite-discovery-manager")
+    member_invitee = user("previous-community-invitee")
+    staff_invitee = user("new-staff-invitee")
+    community = MembershipRequest.objects.create(
+        makerspace=off, invite_email=member_invitee.email, assigned_role=role(off, "member"),
+        kind=MembershipRequest.Kind.INVITE, state=MembershipRequest.State.INVITED,
+        auto_activate_on_claim=True,
+    )
+    staff_invite = membership_services.invite_membership(
+        staff, off, staff_invitee.email, role(off, "inventory_manager")
+    )
+
+    url = reverse("membership-invitations")
+    member_row = client_for(member_invitee).get(url).data["invitations"][0]
+    assert (member_row["id"], member_row["can_claim"]) == (community.pk, False)
+    assert member_row["auto_activates"] is True
+    assert member_row["activates_on_claim"] is False
+    staff_row = client_for(staff_invitee).get(url).data["invitations"][0]
+    assert (staff_row["id"], staff_row["can_claim"]) == (staff_invite.pk, True)
+
+
 def test_community_invitation_is_gated():
     off = space("invite-member", membership_enabled=False)
     staff = manager(off, "invite-member-manager")

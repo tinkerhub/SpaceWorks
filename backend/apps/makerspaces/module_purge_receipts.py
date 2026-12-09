@@ -95,6 +95,7 @@ def execute_cleanup(receipt, actor, verify):
             if fresh.graph_purged_at != receipt.graph_purged_at:
                 raise ValidationError("Module graph checkpoint changed; retry from current authority.")
             verify()
+            storage_before = locked.storage_bytes_used
             if pending:
                 if snapshot(locked, plan)[0] != fresh.graph_digest:
                     raise ValidationError("Frozen module graph changed; final graph commit refused.")
@@ -107,12 +108,18 @@ def execute_cleanup(receipt, actor, verify):
                         cursor.execute("SET LOCAL session_replication_role = 'replica'")
                     counts = _purge(locked, plan, cursor, verify=verify)
                 settle(locked, fresh, verify=verify)
+                locked.refresh_from_db(fields=["storage_bytes_used"])
                 fresh.graph_purged_at = timezone.now()
             fresh.last_attempt_at = fresh.last_verified_at = timezone.now()
             fresh.last_error_code = ""
             fresh.save(update_fields=["graph_purged_at", "last_attempt_at", "last_verified_at", "last_error_code"])
             audit.record(actor, "makerspace.module_purged" if pending else "makerspace.module_purge_receipt_checked",
-                         target=fresh, meta={**_meta(fresh), "counts": counts, "verified": True})
+                         target=fresh, meta={
+                             **_meta(fresh), "counts": counts, "verified": True,
+                             "storage_bytes_credited": storage_before - locked.storage_bytes_used,
+                             "before": {"storage_bytes_used": storage_before},
+                             "after": {"storage_bytes_used": locked.storage_bytes_used},
+                         })
         return fresh, counts
     except Exception:
         _record_failure(receipt, actor)

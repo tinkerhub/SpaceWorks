@@ -174,6 +174,10 @@ services:
       # the integration dormant; setting it enables nothing on its own -- a tenant
       # still has to be switched into the mode and bound to a `checkin_space_id`.
       CHECKIN_API_URL: ${CHECKIN_API_URL:-}
+      THROTTLE_CHECKIN_HISTORY_IP_BURST: ${THROTTLE_CHECKIN_HISTORY_IP_BURST:-10/min}
+      THROTTLE_CHECKIN_HISTORY_IP_HOUR: ${THROTTLE_CHECKIN_HISTORY_IP_HOUR:-60/hour}
+      THROTTLE_CHECKIN_HISTORY_MEMBER: ${THROTTLE_CHECKIN_HISTORY_MEMBER:-30/hour}
+      THROTTLE_CHECKIN_HISTORY_MID: ${THROTTLE_CHECKIN_HISTORY_MID:-20/hour}
       CHECKIN_TIMEOUT: ${CHECKIN_TIMEOUT:-5.0}
       CHECKIN_CACHE_SECONDS: ${CHECKIN_CACHE_SECONDS:-30}
       CHECKIN_REQUIRED_PURPOSE: ${CHECKIN_REQUIRED_PURPOSE:-Working on a project}

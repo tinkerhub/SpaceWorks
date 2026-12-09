@@ -89,11 +89,16 @@ def test_the_module_is_not_offered_to_the_console():
 def test_schedule_rows_are_still_readable():
     from tests.return_helpers import make_space
     from apps.machines.models import Machine, MachineType
+    from apps.machines.printer_capabilities import PRINTER_CONFIG
 
     space = make_space("retained-maintenance")
+    printer_type, _ = MachineType.objects.get_or_create(
+        makerspace=None, slug="3d_printer",
+        defaults={"name": "3D Printer", "is_builtin": True, "capability_config": PRINTER_CONFIG},
+    )
     machine = Machine.objects.create(
         makerspace=space,
-        machine_type=MachineType.objects.get(makerspace__isnull=True, slug="3d_printer"),
+        machine_type=printer_type,
         name="P1",
     )
     schedule = MaintenanceSchedule.objects.create(

@@ -11,7 +11,9 @@ from apps.events.models import (
     EventCheckInStationCredential,
     EventRegistration,
 )
-from apps.makerspaces.guards import require_feature_locked
+from apps.events.station_revocation import session_revoked
+from apps.events.services_calendar import calendar_registration_changed
+from apps.makerspaces.guards import require_feature_locked, require_module_locked
 
 
 FEATURE_SOURCES = {
@@ -47,6 +49,7 @@ def mark_attended_with_event(
 ):
     services = _boundary()
     event = services._locked_event(registration.event_id)
+    require_module_locked(event.makerspace_id, 'events', no_key=True)
     if source in FEATURE_SOURCES:
         event.makerspace = require_feature_locked(
             event.makerspace_id, "events.offline_checkin"
@@ -62,7 +65,7 @@ def mark_attended_with_event(
             .only("pk")
             .first()
         )
-        if credential is None:
+        if credential is None or session_revoked(event, session_id, station_version):
             raise PermissionDenied("Invalid station session.")
     operation_id = operation_id or uuid4()
     if EventCheckInEvent.objects.filter(
@@ -96,6 +99,7 @@ def mark_attended_with_event(
     check_in.save()
     locked.status = EventRegistration.Status.ATTENDED
     locked.save(update_fields=["status"])
+    calendar_registration_changed(locked)
     services._audit(
         event,
         actor,
@@ -103,6 +107,9 @@ def mark_attended_with_event(
         locked,
         {
             "registration_id": locked.pk,
+            "event_id": event.pk,
+            "old_status": EventRegistration.Status.REGISTERED,
+            "new_status": locked.status,
             "check_in_event_id": check_in.pk,
             "source": source,
             "operation_id": str(operation_id),

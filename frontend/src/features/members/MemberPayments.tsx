@@ -1,8 +1,8 @@
-import type { MemberPayment } from "../../generated/api";
+import type { MemberPayment as ApiMemberPayment } from "../../generated/api";
 import { Button, StatusChip, buttonClasses } from "../../components/ui";
 import { statusLabel, statusTone } from "./memberUi";
 
-export type { MemberPayment };
+export type MemberPayment = ApiMemberPayment & { checkout_eligible?: boolean };
 
 // Refund markers on a settled charge whose booking/registration was cancelled. Typed locally
 // until the generated client is regenerated; the API always sends both (null when unset).
@@ -32,7 +32,9 @@ export function MemberPaymentRows({
             <StatusChip size="sm" tone={statusTone(payment.status ?? "")}>{statusLabel(payment.status ?? "unknown")}</StatusChip>
             {refundText(payment as RefundMarkers) ? <StatusChip size="sm" tone={(payment as RefundMarkers).refunded_at ? "neutral" : "warning"}>{refundText(payment as RefundMarkers)}</StatusChip> : null}
           </div>
-          {payment.checkout_url ? (
+          {payment.status === "pending" && payment.checkout_eligible === false ? (
+            <span className="text-body-ui text-ink-muted">Open this charge in the app to pay, or contact the makerspace.</span>
+          ) : payment.checkout_url ? (
             <a className={buttonClasses({ variant: "primary", size: "sm", className: "self-start sm:self-auto" })} href={payment.checkout_url}>
               Pay now
             </a>

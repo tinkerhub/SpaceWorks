@@ -9,7 +9,9 @@ import {
   type CustomAnswers,
 } from "../forms/customFormTypes";
 import { AvailabilityCalendar } from "./AvailabilityCalendar";
-import { useSubmitPublicBooking, type PublicBookableSpace } from "./publicBookingsApi";
+import { usePublicSession } from "../inventory/usePublicSession";
+import { PublicSubmissionEligibility, usePublicSubmissionEligibility } from "../machineService/PublicSubmissionEligibility";
+import { publicBookingSubmitPath, useSubmitPublicBooking, type PublicBookableSpace } from "./publicBookingsApi";
 
 type StandardErrors = Partial<Record<"starts_at" | "ends_at", string>>;
 
@@ -22,6 +24,7 @@ function apiFieldError(error: StructuredApiError | null, field: keyof StandardEr
 
 function failureMessage(error: StructuredApiError | null) {
   if (!error) return "The booking couldn't be submitted. Try again.";
+  if (error.code === "pending_booking_answers_conflict") return error.detail ?? "You already requested this slot with different answers. Contact staff to update your request.";
   if (error.status === 409) return "That time now overlaps a confirmed booking. Choose another slot and try again.";
   if (error.status === 429) return "Too many booking attempts were made. Wait a moment, then try again.";
   if (error.status === 401) return "Sign in to submit a booking.";
@@ -34,10 +37,17 @@ function failureMessage(error: StructuredApiError | null) {
   return error.detail ?? "The booking service is unavailable. Try again.";
 }
 
-export function PublicBookingForm({ makerspaceSlug, space }: {
+export function PublicBookingForm({ makerspaceSlug, space, memberHref, eligibilitySupported }: {
   makerspaceSlug: string;
   space: PublicBookableSpace;
+  memberHref?: string;
+  eligibilitySupported?: boolean;
 }) {
+  const session = usePublicSession(makerspaceSlug);
+  const submitPath = publicBookingSubmitPath(makerspaceSlug, space.public_token);
+  const eligibility = usePublicSubmissionEligibility(makerspaceSlug, `${submitPath}eligibility/`, submitPath,
+    session.authenticated && eligibilitySupported === true);
+  const canSubmit = session.authenticated && (!eligibilitySupported || eligibility.isSuccess);
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
   const [answers, setAnswers] = useState<CustomAnswers>({});
@@ -67,7 +77,7 @@ export function PublicBookingForm({ makerspaceSlug, space }: {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (booking.isPending) return;
+    if (booking.isPending || !canSubmit) return;
     const nextStandard: StandardErrors = {};
     if (!startsAt) nextStandard.starts_at = "Choose a start time.";
     if (!endsAt) nextStandard.ends_at = "Choose an end time.";
@@ -93,7 +103,9 @@ export function PublicBookingForm({ makerspaceSlug, space }: {
   return (
     <div className="grid gap-4">
       <AvailabilityCalendar makerspaceSlug={makerspaceSlug} publicToken={space.public_token} />
-      <form className="grid gap-4 rounded-lg border border-line bg-subtle p-4 sm:p-5" onSubmit={submit} noValidate>
+      {!canSubmit ? <PublicSubmissionEligibility session={session} eligibility={eligibility} memberHref={memberHref}
+        action="request a booking" /> : null}
+      {canSubmit ? <form className="grid gap-4 rounded-lg border border-line bg-subtle p-4 sm:p-5" onSubmit={submit} noValidate>
         <div>
           <h3 className="text-title text-ink">Request this space</h3>
           <p className="mt-1 text-caption text-ink-muted">Times are shown in your device timezone.</p>
@@ -110,7 +122,7 @@ export function PublicBookingForm({ makerspaceSlug, space }: {
         <Button variant="primary" type="submit" className="justify-self-start" loading={booking.isPending} loadingLabel="Sending…">
           {space.approval_mode === "approve" ? "Request booking" : "Book this slot"}
         </Button>
-      </form>
+      </form> : null}
     </div>
   );
 }

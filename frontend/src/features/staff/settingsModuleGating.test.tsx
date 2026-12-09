@@ -73,7 +73,7 @@ beforeEach(() => {
 
 // The settings page is tabbed and Radix unmounts inactive tab panels, so a gate is checked
 // by visiting every tab and collecting which card stubs (and inline cards) ever mounted.
-const INLINE_CARDS = ["Public print status recovery", "Staff email notifications"];
+const INLINE_CARDS = ["Public print status", "Staff email notifications"];
 async function mountedAcrossTabs() {
   await screen.findByText("card:branding");
   const seen = new Set<string>();

@@ -6,12 +6,15 @@ from rest_framework.views import APIView
 
 from apps.admin_api.permissions import active_user
 from apps.hardware_requests.exceptions import ErrorSerializer
+from apps.makerspaces.membership_activation import is_community_request
+from apps.makerspaces.membership_rejoin import staff_revoked
 from apps.makerspaces.membership_services import claim_invitation, normalized_email
 from apps.makerspaces.models import MakerspaceMembership, MembershipRequest
 from apps.makerspaces.serializers_memberships import (
     InvitationClaimOutcomeSerializer,
     InvitationListSerializer,
 )
+from apps.makerspaces.platform import module_enabled
 from apps.makerspaces.servability import servable_queryset
 
 
@@ -31,12 +34,24 @@ def _claimable_invitations(user):
     ), relation="makerspace").select_related("makerspace", "invited_by", "assigned_role")
 
 
-def _invitation_payload(invitation):
+def _invitation_payload(invitation, user):
+    can_claim = (
+        invitation.user_id in (None, user.pk)
+        and (
+            not is_community_request(invitation, invitation.assigned_role)
+            or module_enabled(invitation.makerspace, "membership")
+        )
+    )
     return {
         "id": invitation.id,
         "makerspace": {"slug": invitation.makerspace.slug, "name": invitation.makerspace.name},
         "inviter": invitation.invited_by.display_name if invitation.invited_by_id else None,
         "auto_activates": invitation.auto_activate_on_claim,
+        "can_claim": can_claim,
+        "activates_on_claim": (
+            can_claim and invitation.auto_activate_on_claim
+            and not staff_revoked(invitation.makerspace, user, lock=False)
+        ),
         "role": invitation.assigned_role.name if invitation.assigned_role_id else None,
     }
 
@@ -50,7 +65,7 @@ class InvitationDiscoveryView(APIView):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied()
         invitations = _claimable_invitations(request.user)
-        return Response({"invitations": [_invitation_payload(item) for item in invitations]})
+        return Response({"invitations": [_invitation_payload(item, request.user) for item in invitations]})
 
 
 class InvitationClaimView(APIView):

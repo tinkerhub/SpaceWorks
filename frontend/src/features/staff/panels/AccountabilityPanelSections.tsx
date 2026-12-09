@@ -48,8 +48,10 @@ export function AnonymousTotals({ anonymous }: { anonymous: AnonymousAccountabil
   );
 }
 
+type AccessCapability = { can_manage_access?: boolean };
+
 export function RepeatOffendersTable({ rows, truncated, isSuperadmin, hasAnonymous, restorePending, onRestrict, onRestore }: {
-  rows: Offender[];
+  rows: Array<Offender & AccessCapability>;
   truncated: boolean;
   isSuperadmin: boolean;
   hasAnonymous: boolean;
@@ -83,7 +85,7 @@ export function RepeatOffendersTable({ rows, truncated, isSuperadmin, hasAnonymo
               <TD><StatusWord status={row.access_status} tone={accessTone(row.access_status)} /></TD>
               {isSuperadmin ? (
                 <TD className="text-right">
-                  {row.access_status === "active" ? (
+                  {row.can_manage_access === false ? null : row.access_status === "active" ? (
                     <Button size="sm" variant="danger" onClick={() => onRestrict({ requester_id: row.requester_id, username: row.username })}>
                       Restrict…
                     </Button>
@@ -105,7 +107,7 @@ export function RepeatOffendersTable({ rows, truncated, isSuperadmin, hasAnonymo
 }
 
 export function RestrictionsList({ rows, isSuperadmin, restorePending, onRestore }: {
-  rows: Restriction[];
+  rows: Array<Restriction & AccessCapability>;
   isSuperadmin: boolean;
   restorePending: boolean;
   onRestore: (target: RestrictionTarget) => void;
@@ -122,7 +124,7 @@ export function RestrictionsList({ rows, isSuperadmin, restorePending, onRestore
             </p>
             {row.restriction_reason ? <p className="mt-1 text-body-ui text-ink-muted">{row.restriction_reason}</p> : null}
           </div>
-          {isSuperadmin ? (
+          {isSuperadmin && row.can_manage_access !== false ? (
             <Button size="sm" disabled={restorePending} onClick={() => onRestore({ requester_id: row.requester_id, username: row.username })}>
               Restore access
             </Button>

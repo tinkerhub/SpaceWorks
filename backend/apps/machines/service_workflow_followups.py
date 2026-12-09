@@ -2,27 +2,24 @@
 
 from django.db import transaction
 from django.utils import timezone
+from rest_framework.exceptions import NotFound
 
-from apps.makerspaces import limits
-from apps.makerspaces.guards import require_module_locked
+from apps.machines import role_scope
 from apps.machines.models import MachineServiceRequest
 from apps.machines.service_errors import ServiceInvalidTransition
 from apps.machines.service_workflow_helpers import (
-    _assert_request_write_allowed,
     _audit_transition,
-    _locked_request,
+    _locked_action_request,
     _notify_after_commit,
-    _require_module,
 )
+from apps.makerspaces import limits
 
 
-def record_manual_payment(service_request, actor):
+def record_manual_payment(service_request, actor, *, authorize=None):
     with transaction.atomic():
         from apps.payments.models import Payment
         from apps.payments.reconciliation import mark_offline
-        _assert_request_write_allowed(service_request)
-        locked = _locked_request(service_request)
-        _require_module(locked.makerspace)
+        locked = _locked_action_request(service_request, authorize, finishing=True)
         payment = Payment.objects.select_for_update().filter(
             makerspace_id=locked.makerspace_id, subject_type=Payment.SubjectType.MACHINE_SERVICE_REQUEST,
             subject_id=locked.pk, status=Payment.Status.PENDING).first()
@@ -33,16 +30,24 @@ def record_manual_payment(service_request, actor):
         return locked
 
 
-def create_reprint(service_request, actor):
+def can_reprint_service_request(row):
+    return row.status in {
+        MachineServiceRequest.Status.FAILED,
+        MachineServiceRequest.Status.COMPLETED,
+        MachineServiceRequest.Status.COLLECTED,
+    }
+
+
+def create_reprint(service_request, actor, *, retry=None, authorize=None):
     """Create an accepted child request that retains the original attachment root."""
     with transaction.atomic():
-        _assert_request_write_allowed(service_request)
-        makerspace_id = MachineServiceRequest.objects.values_list(
-            "makerspace_id", flat=True,
-        ).get(pk=service_request.pk)
-        makerspace = require_module_locked(makerspace_id, "machine_service", no_key=True)
-        original = _locked_request(service_request)
-        if original.status not in {MachineServiceRequest.Status.FAILED, MachineServiceRequest.Status.COMPLETED, MachineServiceRequest.Status.COLLECTED}:
+        original = _locked_action_request(service_request, authorize)
+        makerspace = original.makerspace
+        if retry is not None and (existing := retry.find()) is not None:
+            if authorize is not None and existing.assigned_machine_id and not role_scope.covers_service_request(actor, existing):
+                raise NotFound()
+            return existing
+        if not can_reprint_service_request(original):
             raise ServiceInvalidTransition("Only terminal service requests can be reprinted.")
         limits.check_quota(makerspace, "machine_service_open", adding=1, no_key=True)
         limits.check_quota(makerspace, "machine_service_submit", adding=1, no_key=True)
@@ -54,7 +59,8 @@ def create_reprint(service_request, actor):
             capability_payload=original.capability_payload, status=MachineServiceRequest.Status.ACCEPTED,
             assigned_machine=original.assigned_machine if original.bucket_id else None, accepted_by=actor,
             accepted_at=timezone.now(), estimated_minutes=original.estimated_minutes, planned_grams=original.planned_grams,
-            reprint_of=root,
+            accepted_copies=original.accepted_copies, reprint_of=root,
+            **(retry.fields() if retry is not None else {}),
         )
         _audit_transition(actor, child, "reprint_created", extra={"reprint_of_id": root.pk})
         _notify_after_commit(child, "reprinted")

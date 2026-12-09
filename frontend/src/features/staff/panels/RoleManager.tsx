@@ -20,7 +20,7 @@ import {
   useToast,
 } from "../../../components/ui";
 import { capabilitiesPath, deleteRole, liveActions, listCapabilities, type Capability, type StaffRole } from "./rolesApi";
-import { RoleEditor } from "./RoleEditor";
+import { isProtectedMemberRole, RoleEditor } from "./RoleEditor";
 import { errorText, useStaffGet } from "./shared";
 
 export function RoleManager({ msId, actorActions, isSuperadmin, membershipOn = true, onRolesChanged }: {
@@ -41,7 +41,7 @@ export function RoleManager({ msId, actorActions, isSuperadmin, membershipOn = t
   const [pendingDelete, setPendingDelete] = useState<StaffRole | null>(null);
   // Editing an existing role reads the role-scoped catalog, which still lists the grants it
   // holds for a switched-off module; the plain catalog would hide (and so drop) them.
-  const editingId = editing ? editing.id : null;
+  const editingId = editing && !isProtectedMemberRole(editing) ? editing.id : null;
   const roleCatalog = useQuery({
     queryKey: ["staff", "capabilities", msId, editingId],
     queryFn: () => listCapabilities(msId, editingId),
@@ -119,7 +119,7 @@ export function RoleManager({ msId, actorActions, isSuperadmin, membershipOn = t
                   </TD>
                   <TD>
                     <div className="flex flex-wrap justify-end gap-2">
-                      <Button size="sm" onClick={() => openEditor(role)}>Edit</Button>
+                      <Button size="sm" onClick={() => openEditor(role)}>{isProtectedMemberRole(role) ? "View Member role" : "Edit"}</Button>
                       <Button
                         size="sm"
                         variant="danger"

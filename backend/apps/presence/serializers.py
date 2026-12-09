@@ -2,11 +2,13 @@ from rest_framework import serializers
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 
-from apps.presence.models import PresenceSession
+from apps.presence.models import MAX_DURATION_MINUTES, MIN_DURATION_MINUTES, PresenceSession
 
 
 class PresenceStartSerializer(serializers.Serializer):
-    duration_minutes = serializers.IntegerField(min_value=15, max_value=480)
+    duration_minutes = serializers.IntegerField(
+        min_value=MIN_DURATION_MINUTES, max_value=MAX_DURATION_MINUTES,
+    )
     latitude = serializers.FloatField(required=False, min_value=-90, max_value=90)
     longitude = serializers.FloatField(required=False, min_value=-180, max_value=180)
     accuracy = serializers.FloatField(required=False, min_value=0)
@@ -27,6 +29,7 @@ class PresenceSessionSerializer(serializers.ModelSerializer):
 class PresenceCurrentSerializer(serializers.Serializer):
     active = serializers.BooleanField()
     session = PresenceSessionSerializer(allow_null=True)
+    can_return_tools = serializers.BooleanField(required=False)
 
 
 class PresenceRosterSerializer(serializers.ModelSerializer):

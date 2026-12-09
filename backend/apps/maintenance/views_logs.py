@@ -1,3 +1,4 @@
+from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -20,11 +21,17 @@ from apps.hardware_requests.view_helpers import (
     ERROR_400, ERROR_403, ERROR_404, ERROR_409,
 )
 from apps.maintenance import services
-from apps.maintenance.models import MaintenanceLog, MaintenanceSchedule
+from apps.maintenance.models import MaintenanceLog, MaintenanceLogDocument, MaintenanceSchedule
 
 
 SCOPED = {400: ERROR_400, 403: ERROR_403, 404: ERROR_404}
 MUTATION = {**SCOPED, 409: ERROR_409}
+
+
+def _with_documents():
+    return MaintenanceLog.objects.prefetch_related(Prefetch(
+        "documents", queryset=MaintenanceLogDocument.objects.filter(delete_requested=False),
+    ))
 
 
 class MaintenanceLogListCreateView(APIView):
@@ -40,9 +47,7 @@ class MaintenanceLogListCreateView(APIView):
         machine = resolve_collection(
             request.user, makerspace_id, machine_id, manage=False,
         )
-        queryset = MaintenanceLog.objects.filter(machine=machine).prefetch_related(
-            "documents",
-        ).order_by("-performed_at", "-id")
+        queryset = _with_documents().filter(machine=machine).order_by("-performed_at", "-id")
         paginator = MaintenancePagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         return page_response(paginator, page, MaintenanceLogSerializer)
@@ -74,7 +79,7 @@ class MaintenanceLogListCreateView(APIView):
             log = services.log_maintenance(
                 machine, actor=request.user, **data,
             )
-        log = MaintenanceLog.objects.prefetch_related("documents").get(pk=log.pk)
+        log = _with_documents().get(pk=log.pk)
         return Response(
             MaintenanceLogSerializer(log).data,
             status=status.HTTP_201_CREATED,

@@ -18,6 +18,7 @@ class MembershipRoleSummarySerializer(serializers.ModelSerializer):
 class MembershipListSerializer(PaymentSummaryMixin, serializers.ModelSerializer):
     user = UserSerializer(read_only=True)
     payment = serializers.SerializerMethodField()
+    can_reset_password = serializers.BooleanField(required=False, read_only=True)
     makerspace_id = serializers.IntegerField(source="makerspace.id", read_only=True)
     makerspace_slug = serializers.SlugField(source="makerspace.slug", read_only=True)
     assigned_role = MembershipRoleSummarySerializer(allow_null=True, read_only=True)
@@ -26,9 +27,17 @@ class MembershipListSerializer(PaymentSummaryMixin, serializers.ModelSerializer)
         model = MakerspaceMembership
         fields = (
             "id", "user", "makerspace_id", "makerspace_slug", "role",
-            "assigned_role", "created_at", "payment",
+            "assigned_role", "created_at", "payment", "can_reset_password",
         )
         read_only_fields = fields
+
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        eligibility = self.context.get("password_reset_eligibility")
+        if eligibility is not None:
+            data["can_reset_password"] = eligibility[instance.user_id]
+        return data
 
 
 class MembershipCreateSerializer(serializers.Serializer):

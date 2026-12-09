@@ -23,7 +23,7 @@ def build_payment_reconciliation(
     status=None,
 ):
     aggregate = makerspace_id is None
-    queryset = Payment.objects.filter(makerspace_id__in=scoped_ids(makerspace_id))
+    queryset = Payment.objects.filter(makerspace_id__in=scoped_ids(makerspace_id, "payments"))
     if subject_type:
         queryset = queryset.filter(subject_type=subject_type)
     if status:

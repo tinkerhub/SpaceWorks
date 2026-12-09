@@ -1,5 +1,6 @@
 from .service_workflow_actions import (
     accept,
+    cancel,
     collect,
     complete,
     create_reprint,
@@ -32,6 +33,7 @@ from .service_workflow_helpers import (
 
 __all__ = [
     "accept",
+    "cancel",
     "collect",
     "complete",
     "create_reprint",

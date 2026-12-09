@@ -171,9 +171,11 @@ def test_superadmin_aggregates_hide_disabled_space():
     ledger = client.get(reverse("ledger-aggregate"))
 
     assert summary.status_code == 200
-    assert summary.data["products"] == 1
-    assert summary.data["active_loans"] == 1
-    assert summary.data["issued_quantity"] == 1
+    visible, = summary.data["results"]
+    assert visible["makerspace_id"] == visible_space.pk
+    assert visible["products"] == 1
+    assert visible["active_loans"] == 1
+    assert visible["issued_quantity"] == 1
     assert ledger.status_code == 200
     assert ledger.data["count"] == 1
     assert {row["makerspace_id"] for row in ledger.data["results"]} == {visible_space.id}

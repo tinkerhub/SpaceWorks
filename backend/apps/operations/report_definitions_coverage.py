@@ -27,7 +27,7 @@ COVERAGE_REPORT_DEFINITIONS = (
     ),
     ReportDefinition(
         "procurement-performance", "apps.procurement.reports.build_procurement_performance",
-        ("period", "kind", "status", "items", "units", "estimated_total", "actual_total", "received_items", "inventoried_items", "average_order_hours", "average_receive_hours", "last_activity_at"),
+        ("period", "kind", "status", "items", "units", "received_units", "estimated_total", "actual_total", "received_items", "inventoried_items", "average_order_hours", "average_receive_hours", "last_activity_at"),
         ("procurement",), required_action=rbac.Action.EDIT_INVENTORY,
         title="Procurement performance", chart_hint="stacked_bar", grains=("day", "month"),
     ),

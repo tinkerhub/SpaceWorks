@@ -84,6 +84,11 @@ class PublicToolLoanItemSerializer(serializers.Serializer):
     quantity = serializers.IntegerField()
 
 
+class PublicToolReturnAccessSerializer(serializers.Serializer):
+    active = serializers.BooleanField()
+    can_return_tools = serializers.BooleanField()
+
+
 class PublicToolLoanSerializer(serializers.Serializer):
     public_token = serializers.UUIDField(source="request.public_token", read_only=True)
     status = serializers.CharField(read_only=True)

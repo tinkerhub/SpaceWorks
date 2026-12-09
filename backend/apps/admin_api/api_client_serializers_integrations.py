@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from apps.integrations.integration_settings_validation import (
+    SECRET_FIELDS,
     require_secret_storage,
     validate_telegram_bot_token,
     validate_telegram_chat_id,
@@ -95,23 +96,11 @@ class ApiIntegrationSettingsSerializer(serializers.ModelSerializer):
         return attrs
 
     def update(self, instance, validated_data):
-        missing = object()
-        telegram_bot_token = validated_data.pop("telegram_bot_token", missing)
-        smtp_password = validated_data.pop("smtp_password", missing)
-        slack_webhook_url = validated_data.pop("slack_webhook_url", missing)
-        mattermost_webhook_url = validated_data.pop("mattermost_webhook_url", missing)
-        discord_webhook_url = validated_data.pop("discord_webhook_url", missing)
         for field, value in validated_data.items():
-            setattr(instance, field, value)
-        if telegram_bot_token is not missing:
-            instance.set_telegram_bot_token(telegram_bot_token)
-        if smtp_password is not missing:
-            instance.set_smtp_password(smtp_password)
-        if slack_webhook_url is not missing:
-            instance.set_slack_webhook_url(slack_webhook_url)
-        if mattermost_webhook_url is not missing:
-            instance.set_mattermost_webhook_url(mattermost_webhook_url)
-        if discord_webhook_url is not missing:
-            instance.set_discord_webhook_url(discord_webhook_url)
-        instance.save()
+            if field in SECRET_FIELDS:
+                getattr(instance, f"set_{field}")(value)
+            else:
+                setattr(instance, field, value)
+        if validated_data:
+            instance.save(update_fields=[*validated_data, "updated_at"])
         return instance

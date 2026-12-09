@@ -144,11 +144,18 @@ class ChangePasswordView(APIView):
                 raise serializers.ValidationError(
                     {"current_password": "Current password is incorrect."}
                 )
+            required_change = locked.must_change_password
             locked.set_password(new_password)
             locked.must_change_password = False
             locked.save(update_fields=["password", "must_change_password"])
-        blacklist_outstanding_tokens(locked)
-        audit.record(locked, "user.password_changed", target=locked)
+            blacklist_outstanding_tokens(locked)
+            audit.record(
+                locked, "user.password_changed", target=locked,
+                meta={
+                    "before": {"must_change_password": required_change},
+                    "after": {"must_change_password": False},
+                },
+            )
         refresh = reissue_browser_session(request, locked)
         response = Response({"detail": "Password updated."})
         if refresh is not None:

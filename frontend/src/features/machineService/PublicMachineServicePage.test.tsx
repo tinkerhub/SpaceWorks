@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -7,22 +8,22 @@ import { accessToken } from "../../test/accessTokens";
 import { deferred, genericType, printerType, serviceStatus } from "./serviceTestFixtures";
 
 const { fetchServiceTypes, fetchServiceStatus, submitServiceRequest, presignServiceUpload, uploadToStorage,
-  getAccessToken, refreshAccessToken, state } = vi.hoisted(() => ({
+  getAccessToken, refreshAccessToken, tenantPublicRequest, state } = vi.hoisted(() => ({
   fetchServiceTypes: vi.fn(), fetchServiceStatus: vi.fn(), submitServiceRequest: vi.fn(),
-  presignServiceUpload: vi.fn(), uploadToStorage: vi.fn(), getAccessToken: vi.fn(), refreshAccessToken: vi.fn(),
+  presignServiceUpload: vi.fn(), uploadToStorage: vi.fn(), getAccessToken: vi.fn(), refreshAccessToken: vi.fn(), tenantPublicRequest: vi.fn(),
   state: { modules: ["machines", "machine_service", "printing", "member_accounts"], loading: false,
-    bootstrapLoading: false, bootstrapError: null as Error | null },
+    bootstrapLoading: false, bootstrapError: null as Error | null, eligibilitySupported: false },
 }));
 vi.mock("./publicApi", async () => ({ ...await vi.importActual<typeof import("./publicApi")>("./publicApi"),
   fetchServiceTypes, fetchServiceStatus, submitServiceRequest, presignServiceUpload }));
 vi.mock("../printing/publicApi", async () => ({ ...await vi.importActual<typeof import("../printing/publicApi")>("../printing/publicApi"), uploadToStorage }));
-vi.mock("../../lib/api", async () => ({ ...await vi.importActual<typeof import("../../lib/api")>("../../lib/api"), getAccessToken, refreshAccessToken }));
+vi.mock("../../lib/api", async () => ({ ...await vi.importActual<typeof import("../../lib/api")>("../../lib/api"), publicV1Request: vi.fn(async () => ({ access_status: "active" })), getAccessToken, refreshAccessToken, tenantPublicRequest }));
 vi.mock("../../lib/modules", () => ({ useModules: () => ({ loading: state.loading,
   modules: new Set(state.modules), moduleEnabled: (key: string) => state.modules.includes(key) }) }));
 vi.mock("../inventory/useMakerspacePublic", () => ({ useMakerspacePublic: () => ({
   makerspaceSlug: "forge", displayName: "Forge", header: { homePath: "/m/forge", name: "Forge" },
   tenantPath: (path = "") => `/m/forge${path ? `/${path}` : ""}`,
-  bootstrap: { makerspace: {} },
+  bootstrap: { makerspace: {}, public_api: { ...(state.eligibilitySupported ? { submission_eligibility_get: true } : {}) } },
   bootstrapQuery: { isLoading: state.bootstrapLoading, error: state.bootstrapError, refetch: vi.fn() },
 }) }));
 import { PublicMachineServicePage } from "./PublicMachineServicePage";
@@ -49,11 +50,13 @@ beforeEach(() => {
   state.modules = ["machines", "machine_service", "printing", "member_accounts"];
   state.loading = state.bootstrapLoading = false;
   state.bootstrapError = null;
+  state.eligibilitySupported = false;
   fetchServiceTypes.mockReset().mockResolvedValue([genericType, printerType]);
   fetchServiceStatus.mockReset().mockResolvedValue(serviceStatus);
   submitServiceRequest.mockReset().mockResolvedValue({ public_token: "private-token", status: "pending" });
   presignServiceUpload.mockReset().mockResolvedValue({ queue_id: 8, file_id: 17, upload: { url: "https://objects.example", fields: {} } });
   uploadToStorage.mockReset().mockResolvedValue(undefined);
+  tenantPublicRequest.mockReset().mockResolvedValue({ eligible: true });
   getAccessToken.mockReset().mockReturnValue("");
   refreshAccessToken.mockReset().mockImplementation(async () => {
     getAccessToken.mockReturnValue(accessToken("service-restored-member"));
@@ -74,6 +77,7 @@ describe("public machine service page", () => {
     renderPage();
     expect(screen.queryByLabelText(/^title$/i)).not.toBeInTheDocument();
     await choose("Laser cutter");
+    await screen.findByLabelText(/^title$/i);
     title();
     fireEvent.change(screen.getByLabelText(/^description/i), { target: { value: "Cut panels" } });
     fireEvent.change(screen.getByLabelText(/^source link/i), { target: { value: "https://example.test/design" } });
@@ -83,7 +87,7 @@ describe("public machine service page", () => {
     expect(await screen.findByText("Request submitted")).toBeVisible();
     expect(screen.getByRole("link", { name: "Your private status link" })).toHaveAttribute("href", "/m/forge/machine-service?token=private-token");
     expect(await screen.findByText("Project enclosure")).toBeVisible();
-    expect(fetchServiceStatus).toHaveBeenCalledWith("private-token");
+    expect(fetchServiceStatus).toHaveBeenCalledWith("forge", "private-token", expect.any(AbortSignal));
   });
 
   it("honors Machines type preselection and the /print wrapper defaults to the printer", async () => {
@@ -104,7 +108,7 @@ describe("public machine service page", () => {
     expect(await screen.findByText(/that machine type is unavailable/i)).toBeVisible();
     expect(screen.queryByLabelText(/^title$/i)).not.toBeInTheDocument();
     await choose("Laser cutter");
-    expect(screen.getByLabelText(/^title$/i)).toBeEnabled();
+    expect(await screen.findByLabelText(/^title$/i)).toBeEnabled();
   });
 
   it("resets printer fields, files and submission errors when the selected type changes", async () => {
@@ -161,8 +165,8 @@ describe("public machine service page", () => {
     fetchServiceStatus.mockResolvedValue({ ...serviceStatus, status: "in_progress", started_at: "2026-10-01T09:01:00Z", estimated_minutes: 20 });
     renderPage("/m/forge/print?token=legacy-token");
     expect(await screen.findByText("Project enclosure")).toBeVisible();
-    expect(screen.getByText("Current status:").parentElement).toHaveTextContent("in progress");
-    expect(fetchServiceStatus).toHaveBeenCalledWith("legacy-token");
+    expect(screen.getByText("Current status:").parentElement).toHaveTextContent("In progress");
+    expect(fetchServiceStatus).toHaveBeenCalledWith("forge", "legacy-token", expect.any(AbortSignal));
     expect(screen.queryByText("Printing", { exact: true })).not.toBeInTheDocument();
   });
 
@@ -170,7 +174,7 @@ describe("public machine service page", () => {
     fetchServiceStatus.mockRejectedValue(new Error("Request token was not found"));
     renderPage("/m/forge/machine-service?type=11&token=missing");
     expect(await screen.findByText("Request token was not found")).toBeVisible();
-    expect(screen.getByLabelText(/^title$/i)).toBeEnabled();
+    expect(await screen.findByLabelText(/^title$/i)).toBeEnabled();
   });
 
   it.each([new Error("Network unavailable"), new StructuredApiError(503, { detail: "Status temporarily unavailable" })])(
@@ -182,7 +186,7 @@ describe("public machine service page", () => {
       const view = renderPage("/m/forge/machine-service?token=private-token");
       try {
         await advanceStatusTime(1);
-        expect(screen.getByText("Current status:").parentElement).toHaveTextContent("pending");
+        expect(screen.getByText("Current status:").parentElement).toHaveTextContent("Requested");
         expect(fetchServiceStatus).toHaveBeenCalledTimes(1);
         await advanceStatusTime(89_000);
         expect(fetchServiceStatus).toHaveBeenCalledTimes(1);
@@ -196,15 +200,15 @@ describe("public machine service page", () => {
         fireEvent.click(screen.getByRole("button", { name: "Retry status" }));
         await advanceStatusTime(1);
         expect(fetchServiceStatus).toHaveBeenCalledTimes(3);
-        expect(fetchServiceStatus).toHaveBeenLastCalledWith("private-token");
+        expect(fetchServiceStatus).toHaveBeenLastCalledWith("forge", "private-token", expect.any(AbortSignal));
         expect(screen.queryByText(error.message)).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Retry status" })).not.toBeInTheDocument();
-        expect(screen.getByText("Current status:").parentElement).toHaveTextContent("in progress");
+        expect(screen.getByText("Current status:").parentElement).toHaveTextContent("In progress");
         await advanceStatusTime(29_000);
         expect(fetchServiceStatus).toHaveBeenCalledTimes(3);
         await advanceStatusTime(1_100);
         expect(fetchServiceStatus).toHaveBeenCalledTimes(4);
-        expect(screen.getByText("Current status:").parentElement).toHaveTextContent("completed");
+        expect(screen.getByText("Current status:").parentElement).toHaveTextContent("Ready to collect");
         await advanceStatusTime(180_000);
         expect(fetchServiceStatus).toHaveBeenCalledTimes(4);
       } finally { view.unmount(); view.client.clear(); }
@@ -262,4 +266,33 @@ describe("public machine service page", () => {
     expect(screen.queryByRole("option", { name: "3D Printer" })).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Laser cutter" })).toBeVisible();
   });
+});
+
+
+it("checks account standing on the print alias before opening the request form", async () => {
+  state.eligibilitySupported = true;
+  tenantPublicRequest.mockRejectedValueOnce(new StructuredApiError(403, {
+    code: "waiver_acceptance_required", detail: "Accept the current makerspace waiver first.",
+  })).mockResolvedValueOnce({ eligible: true });
+  renderPage("/m/forge/print");
+  expect(await screen.findByText("Accept the current waiver")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Send service request" })).not.toBeInTheDocument();
+  expect(presignServiceUpload).not.toHaveBeenCalled();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Check again" }));
+  expect(await screen.findByLabelText(/^title$/i)).toBeEnabled();
+  expect(tenantPublicRequest).toHaveBeenCalledWith("forge", "/public/forge/machine-service-requests/eligibility", {
+    method: "GET",
+  });
+});
+
+it("submits directly when 1.0.0 omits the eligibility capability", async () => {
+  renderPage();
+  await choose("Laser cutter");
+  await screen.findByLabelText(/^title$/i);
+  expect(tenantPublicRequest).not.toHaveBeenCalled();
+  title("Legacy request");
+  submit();
+  await screen.findByText("Request submitted");
+  expect(tenantPublicRequest).not.toHaveBeenCalled();
+  expect(submitServiceRequest).toHaveBeenCalledExactlyOnceWith("forge", expect.objectContaining({ title: "Legacy request" }));
 });

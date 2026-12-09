@@ -1,4 +1,8 @@
+from contextlib import contextmanager
+
+from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
+from django.db import DEFAULT_DB_ALIAS, connections
 from django.db.models import Q
 from django.core.exceptions import ValidationError
 from apps.tenant_migration.gate_runtime import (
@@ -9,6 +13,7 @@ from apps.backup.not_restored import TenantNotRestored
 from apps.makerspaces.module_purge_state import assert_no_inprogress
 
 from apps.bookings.models import BookableSpace
+from apps.audit import services as audit
 from apps.data_export import storage as export_storage
 from apps.data_export.models import DataExportJob
 from apps.events.models import Event, EventAttendanceCertificate, EventSeries
@@ -22,7 +27,8 @@ from apps.machines import storage as machine_storage
 from apps.machines.models import Machine, MachineDocument, ServiceRequestFile
 from apps.maintenance import storage as maintenance_storage
 from apps.maintenance.models import MaintenanceLogDocument
-from apps.makerspaces.models import MemberProfile, MemberProject
+from apps.makerspaces.models import Makerspace, MemberProfile, MemberProject
+from apps.makerspaces.recompute_imported_objects import retained_private_import_bytes
 from apps.makerspaces.servability import servable_queryset
 from apps.procurement import storage as procurement_storage
 from apps.procurement.models import ToBuyReceipt
@@ -35,14 +41,42 @@ class StorageReadError(Exception):
     pass
 
 
+@contextmanager
+def _borrow_counter_connection(raw):
+    """Give audit.record an ORM alias for the already-owned PostgreSQL transaction."""
+    alias = "storage_recompute_boundary"
+    wrapper = connections[DEFAULT_DB_ALIAS].copy(alias=alias)
+    wrapper.connection = raw
+    connections[alias] = wrapper
+    try:
+        yield alias
+    finally:
+        wrapper.connection = None
+        del connections[alias]
+
+
 class Command(BaseCommand):
     help = "Recompute per-makerspace managed object-storage usage from canonical records."
 
     def add_arguments(self, parser):
         parser.add_argument("makerspace", nargs="?", help="Optional makerspace slug or numeric ID.")
+        parser.add_argument(
+            "--actor",
+            help="Active superuser username for operator attribution. Defaults to system attribution.",
+        )
 
     def handle(self, *args, **options):
         selector = options["makerspace"]
+        username = options["actor"]
+        actor = None
+        if username is not None:
+            user_model = get_user_model()
+            actor = user_model.objects.filter(
+                username=username, is_superuser=True, is_active=True,
+                access_status=user_model.AccessStatus.ACTIVE, is_tenant_dump_stub=False,
+            ).first()
+            if actor is None:
+                raise CommandError(f"No active superuser named {username!r}.")
         makerspaces = servable_queryset()
         if selector:
             lookup = Q(slug=selector)
@@ -65,11 +99,11 @@ class Command(BaseCommand):
                     self.stdout.write(self.style.WARNING(f"{makerspace.slug}: module purge pending; usage unchanged."))
                     continue
                 try:
-                    self._recompute(makerspace)
+                    self._recompute(makerspace, actor=actor)
                 except (SourceMigrationGateClosed, TenantNotRestored, ValidationError) as exc:
                     self.stdout.write(self.style.WARNING(f"{makerspace.slug}: reconciliation refused; usage unchanged: {exc}"))
 
-    def _recompute(self, makerspace):
+    def _recompute(self, makerspace, *, actor=None):
         # Reload after draining writers: the loop's instance can hold old image keys.
         makerspace = self._admit(makerspace.pk)
         try:
@@ -87,6 +121,7 @@ class Command(BaseCommand):
                 # space's recorded usage. Reached through the log's machine; the rows carry
                 # `size_bytes`, so a HEAD that cannot see the object falls back to it.
                 "maintenance_documents": self._sum(MaintenanceLogDocument.objects.filter(log__machine__makerspace=makerspace).values_list("object_key", "size_bytes"), maintenance_storage.object_size, True),
+                "retained_private_import_objects": retained_private_import_bytes(makerspace),
                 "data_exports": self._sum(
                     DataExportJob.objects.filter(
                         makerspace=makerspace,
@@ -117,7 +152,7 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING(f"{makerspace.slug}: usage left unchanged due to storage read error for {exc}."))
             return
         total = sum(values.values())
-        self._commit(makerspace.pk, total)
+        self._commit(makerspace.pk, total, actor=actor, breakdown=values)
         self.stdout.write(self.style.SUCCESS(f"{makerspace.slug}: total={total} bytes"))
 
     @staticmethod
@@ -133,22 +168,38 @@ class Command(BaseCommand):
             raise SourceMigrationGateClosed("This makerspace is no longer servable.")
         return makerspace
 
-    def _commit(self, makerspace_id, total):
+    def _commit(self, makerspace_id, total, *, actor, breakdown):
         self._admit(makerspace_id)
         lock_connection = _exclusive_boundary_connection(makerspace_id)
         # The setter and transaction advisory lock MUST share this backend. An
         # ORM update on the application connection would reopen a lock-loss gap.
-        with lock_connection.cursor() as cursor:
-            cursor.execute(
-                """UPDATE makerspaces_makerspace SET storage_bytes_used = %s
-                   WHERE id = %s AND EXISTS (
-                       SELECT 1 FROM backup_deploymentrecoverystate
-                       WHERE id = 1 AND mode = 'normal'
-                   )""",
-                [total, makerspace_id],
-            )
-            if cursor.rowcount != 1:
-                raise CommandError("Storage counter admission changed; fresh rescan required.")
+        with _borrow_counter_connection(lock_connection) as using:
+            makerspace = Makerspace.objects.using(using).select_for_update(no_key=True).only(
+                "storage_bytes_used",
+            ).get(pk=makerspace_id)
+            assert_boundary_held(makerspace_id)
+            with lock_connection.cursor() as cursor:
+                cursor.execute(
+                    """UPDATE makerspaces_makerspace SET storage_bytes_used = %s
+                       WHERE id = %s AND EXISTS (
+                           SELECT 1 FROM backup_deploymentrecoverystate
+                           WHERE id = 1 AND mode = 'normal'
+                       )""",
+                    [total, makerspace_id],
+                )
+                if cursor.rowcount != 1:
+                    raise CommandError("Storage counter admission changed; fresh rescan required.")
+            if makerspace.storage_bytes_used != total:
+                audit.record(
+                    actor, "makerspace.storage_recomputed", makerspace=makerspace,
+                    target=makerspace, using=using,
+                    meta={
+                        "before": {"storage_bytes_used": makerspace.storage_bytes_used},
+                        "after": {"storage_bytes_used": total},
+                        "breakdown": breakdown,
+                        "initiator": "operator" if actor is not None else "system",
+                    },
+                )
         try:
             lock_connection.commit()
         except Exception as exc:

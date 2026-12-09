@@ -4,6 +4,7 @@ from django.db.models import Q
 
 from apps.boxes.models import QrCode
 from apps.hardware_requests.models import HardwareRequest, HardwareRequestItem, PublicToolLoan
+from apps.hardware_requests.self_checkout_admission import require_loan_checkin_identity
 from apps.hardware_requests.workflow_errors import (
     InvalidTransition,
     RequestValidationError,
@@ -12,7 +13,7 @@ from apps.hardware_requests.workflow_errors import (
 )
 
 
-def preflight_public_return(makerspace, requester, payload) -> None:
+def preflight_public_return(makerspace, requester, payload, *, principal=None) -> None:
     """Reject invalid returns before S3 I/O; these unlocked rows never authorize settlement."""
     qr = QrCode.objects.filter(
         payload=payload, makerspace=makerspace, status=QrCode.Status.ACTIVE
@@ -33,6 +34,7 @@ def preflight_public_return(makerspace, requester, payload) -> None:
         raise InvalidTransition("This QR code is not currently checked out.")
     if loan.requester_id != requester.id:
         raise RequesterBlocked("This tool was checked out by a different user.")
+    require_loan_checkin_identity(loan, principal)
     require_public_return_ledger(loan)
 
 

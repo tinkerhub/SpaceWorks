@@ -20,6 +20,7 @@ import {
   PAYMENT_STATUSES,
   PAYMENT_SUBJECTS,
   REFUND_OWED_FILTER,
+  canReconcilePayment,
   formatMoney,
   invalidatePaymentViews,
   markPaymentRefunded,
@@ -52,8 +53,12 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
     path: paymentListPath(makerspaceId, status, subject),
     resetKey: `${makerspaceId}:${status}:${subject}`,
   });
+  const pendingIds = new Set(payments.isPlaceholderData ? [] : payments.results
+    .filter((row) => row.status === "pending" && canReconcilePayment(row)).map((row) => row.id));
+  const eligibleSelection = selected.filter((id) => pendingIds.has(id));
   const refund = useMutation({
-    mutationFn: (paymentId: number) => markPaymentRefunded(makerspaceId, paymentId),
+    mutationFn: ({ row, receipt }: { row: PaymentRow; receipt: "regular" | "late" }) =>
+      markPaymentRefunded(makerspaceId, row.id, receipt),
     onSuccess: () => {
       invalidatePaymentViews(queryClient, makerspaceId);
       queryClient.invalidateQueries({ queryKey: ["event"] });
@@ -82,10 +87,23 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
     onSettled: () => setWaiving(null),
   });
   const run = (action: Action, ids: number[], bulk: boolean) => {
+    const eligibleIds = ids.filter((id) => pendingIds.has(id));
+    if (!eligibleIds.length) return;
     setConflict("");
-    mutation.mutate({ action, ids, bulk });
+    mutation.mutate({ action, ids: eligibleIds, bulk });
   };
   const columns: DataTableColumn<PaymentRow>[] = [
+    {
+      key: "selection", header: <span className="sr-only">Select payment</span>, phone: "lead",
+      render: (row) => (
+        <label className="-m-3.5 inline-flex p-3.5">
+          <input type="checkbox" className="size-4 accent-accent-ink" aria-label={`Select row ${row.id}`}
+            checked={eligibleSelection.includes(row.id)} disabled={!pendingIds.has(row.id) || mutation.isPending}
+            onChange={(event) => setSelected(event.target.checked
+              ? [...eligibleSelection, row.id] : eligibleSelection.filter((id) => id !== row.id))} />
+        </label>
+      ),
+    },
     { key: "subject_label", header: "Subject", sortable: true },
     { key: "subject_type", header: "Type", render: (row) => labelFor(PAYMENT_SUBJECTS, row.subject_type) },
     {
@@ -95,6 +113,7 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
       render: (row) => (
         <div className="flex flex-wrap gap-1">
           <StatusChip tone={paymentStatusTone(row.status)} size="sm">{paymentStatusLabel(row.status)}</StatusChip>
+          {lateRefundOwed(row) ? <StatusChip tone="warning" size="sm">Online refund owed</StatusChip> : null}
           {refundLabel(row) ? <StatusChip tone={row.refunded_at ? "neutral" : "warning"} size="sm">{refundLabel(row)}</StatusChip> : null}
         </div>
       ),
@@ -107,11 +126,13 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
       // Only a pending charge can be reconciled; the server answers 409 for every other
       // status, so a settled or canceled row offers no buttons that cannot succeed. A
       // settled charge whose booking/registration was cancelled offers "Mark refunded".
-      render: (row) => row.refund_due_at && !row.refunded_at ? (
+      render: (row) => !canReconcilePayment(row) || payments.isPlaceholderData ? null
+        : lateRefundOwed(row) || regularRefundOwed(row) ? (
         <div className="flex flex-wrap justify-end gap-2">
-          <Button size="sm" variant="secondary" disabled={refund.isPending} onClick={() => refund.mutate(row.id)}>
-            Mark refunded
-          </Button>
+          {regularRefundOwed(row) ? <Button size="sm" variant="secondary" disabled={refund.isPending}
+            onClick={() => refund.mutate({ row, receipt: "regular" })}>Mark refunded</Button> : null}
+          {lateRefundOwed(row) ? <Button size="sm" variant="secondary" disabled={refund.isPending}
+            onClick={() => refund.mutate({ row, receipt: "late" })}>Mark online receipt refunded</Button> : null}
         </div>
       ) : row.status !== "pending" ? null : (
         <div className="flex flex-wrap justify-end gap-2">
@@ -126,7 +147,6 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
     },
   ];
   const waiveCount = waiving?.ids.length ?? 0;
-  const pendingIds = new Set(payments.results.filter((row) => row.status === "pending").map((row) => row.id));
 
   return (
     <Panel title="Payments" description="Settle payments taken outside the app, waive what nobody needs to pay, and record refunds owed on cancelled bookings and registrations.">
@@ -146,13 +166,16 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
             </Dropdown>
           </Field>
         </div>
+        {pendingIds.size > 0 ? (
+          <div><Button variant="quiet" size="sm" disabled={mutation.isPending || eligibleSelection.length === pendingIds.size} onClick={() => setSelected([...pendingIds])}>Select all eligible payments</Button></div>
+        ) : null}
         <BulkActionToolbar
-          selectedCount={selected.length}
+          selectedCount={eligibleSelection.length}
           onClear={() => setSelected([])}
           actions={(
             <>
-              <Button size="sm" variant="secondary" disabled={mutation.isPending} onClick={() => run("mark-offline", selected, true)}>Mark offline</Button>
-              <Button size="sm" variant="secondary" disabled={mutation.isPending} onClick={() => setWaiving({ ids: selected, bulk: true })}>Waive…</Button>
+              <Button size="sm" variant="secondary" disabled={mutation.isPending} onClick={() => run("mark-offline", eligibleSelection, true)}>Mark offline</Button>
+              <Button size="sm" variant="secondary" disabled={mutation.isPending} onClick={() => setWaiving({ ids: eligibleSelection, bulk: true })}>Waive…</Button>
             </>
           )}
         />
@@ -163,16 +186,14 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
           columns={columns}
           data={payments.results}
           loading={payments.isLoading}
-          skeletonCols={6}
-          selectedIds={selected}
-          onSelectionChange={(ids) => setSelected(ids.map(Number).filter((id) => pendingIds.has(id)))}
+          skeletonCols={7}
           emptyTitle="No matching payments"
           emptyDescription={status || subject ? "Try another status or subject." : "Payments appear here when someone books, registers or pays dues."}
         />
         <Pagination page={payments.page} totalPages={payments.totalPages} onChange={(page) => { payments.setPage(page); setSelected([]); }} count={payments.count} pageSize={payments.pageSize} disabled={payments.isFetching} />
       </div>
       <ConfirmDialog
-        open={waiving !== null}
+        open={waiving !== null && (mutation.isPending || waiving.ids.every((id) => pendingIds.has(id)))}
         title={waiveCount === 1 ? "Waive this payment?" : `Waive ${waiveCount} payments?`}
         message="Waived payments close and nobody is asked to pay them."
         confirmLabel={waiveCount === 1 ? "Waive payment" : "Waive payments"}
@@ -182,6 +203,14 @@ export function PaymentsPanel({ makerspaceId }: { makerspaceId: number }) {
       />
     </Panel>
   );
+}
+
+function lateRefundOwed(row: PaymentRow) {
+  return Boolean(row.late_refund_due_at && !row.late_refunded_at);
+}
+
+function regularRefundOwed(row: PaymentRow) {
+  return Boolean(row.refund_due_at && !row.refunded_at);
 }
 
 function labelFor(options: readonly (readonly [string, string])[], value: string) {

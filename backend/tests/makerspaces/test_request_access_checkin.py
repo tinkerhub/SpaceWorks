@@ -1,7 +1,10 @@
 """The checked-in request policy stays tenant-bound and fail-closed."""
 
 import pytest
+from django.core.management import call_command
 
+from apps.audit.models import AuditLog
+from apps.checkin.verification import roster_binding
 from apps.makerspaces.models import Makerspace
 from apps.makerspaces.request_access import (
     ACCOUNTS,
@@ -185,3 +188,23 @@ def test_the_database_refuses_checked_in_without_a_space_binding():
             Makerspace.objects.filter(pk=space.pk).update(
                 public_request_mode=MODE_CHECKED_IN
             )
+
+
+def test_request_access_cli_records_the_same_roster_revision_as_console(settings, monkeypatch):
+    settings.CHECKIN_API_URL = "https://deployment.example.test/roster"
+    monkeypatch.setattr(
+        "apps.makerspaces.management.commands.set_request_access.tenant_url_error", lambda _: "",
+    )
+    space = _space("checkin-cli-roster-binding", mode=MODE_CHECKED_IN, checkin_space_id=17)
+    before = roster_binding(space)
+    url = "https://tenant.example.test/roster?key=private-token"
+    call_command(
+        "set_request_access", makerspace=space.slug, mode=CHECKED_IN, checkin_api_url=url,
+    )
+
+    space.refresh_from_db()
+    change = AuditLog.objects.get(action="checkin.settings_updated", makerspace=space)
+    assert change.meta["before"] == {"roster_binding": before}
+    assert change.meta["after"] == {"roster_binding": roster_binding(space)}
+    assert before != roster_binding(space)
+    assert "private-token" not in repr(change.meta)

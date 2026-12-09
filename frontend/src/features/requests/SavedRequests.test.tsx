@@ -2,14 +2,14 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSessionGeneration } from "../../lib/apiSession";
-import { hardware, json, machine, requestHistoryNetwork } from "../../test/requestHistoryHarness";
+import { deferred, hardware, json, machine, requestHistoryNetwork } from "../../test/requestHistoryHarness";
 import { MyRequestsPage } from "./MyRequestsPage";
 import { revealRequestCapabilities, saveRequestCapability } from "./requestCapabilities";
 import { savedRequestKey } from "./requestsApi";
 
 let net: ReturnType<typeof requestHistoryNetwork>;
 beforeEach(() => { net = requestHistoryNetwork(); });
-afterEach(() => { net.dispose(); vi.restoreAllMocks(); });
+afterEach(() => { net.dispose(); vi.useRealTimers(); vi.restoreAllMocks(); });
 const content = <Routes><Route path="/m/:slug/my-requests" element={<MyRequestsPage />} /><Route path="/elsewhere" element={<p>Elsewhere</p>} /></Routes>;
 const reveal = () => fireEvent.click(screen.getByRole("button", { name: "Show requests saved on this browser" }));
 const seed = (count = 7) => {
@@ -19,8 +19,16 @@ const seed = (count = 7) => {
 };
 
 describe("private browser history requires explicit visit consent", () => {
-  it("has no private HTTP, title or href before reveal, then fetches only six per page with bounded navigation", async () => {
-    seed(); net.mount(content);
+  it("reveals the newest three per status and expands only the selected group", async () => {
+    seed(8);
+    saveRequestCapability("a", "machine", "separate-job");
+    net.status.mockImplementation(async (url) => {
+      if (url.pathname.includes("machine-service")) return json(machine("separate-job"));
+      const index = Number(url.pathname.match(/saved-(\d+)/)?.[1]);
+      return json({ ...hardware(`saved-${index}`, index % 2 ? "returned" : "issued"),
+        created_at: `2026-10-0${index + 1}T09:00:00Z` });
+    });
+    net.mount(content);
     await screen.findByRole("button", { name: "Show requests saved on this browser" });
     expect(screen.getByText(/shared browser/)).toBeVisible();
     expect(screen.getByText(/A check-in name does not prove ownership/)).toBeVisible();
@@ -28,27 +36,87 @@ describe("private browser history requires explicit visit consent", () => {
     expect(screen.queryByRole("link", { name: "Open private status link" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Tool saved-/)).not.toBeInTheDocument();
     reveal();
-    await screen.findByText("Tool saved-5");
-    expect(net.status).toHaveBeenCalledTimes(6);
-    expect(screen.getAllByRole("link", { name: "Open private status link" })).toHaveLength(6);
-    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
-    expect(screen.getByText(/7 requests · Page 1 · Up to 6/)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    await screen.findByText("Tool saved-6");
-    expect(net.status).toHaveBeenCalledTimes(7);
-    expect(screen.queryByText("Tool saved-0")).not.toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "Open private status link" })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
-    await screen.findByText("Tool saved-0");
-    expect(net.status).toHaveBeenCalledTimes(7);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Show all (4)" })).toHaveLength(2));
+    const hardwareSection = within(screen.getByRole("heading", { name: "Hardware" }).closest("section")!);
+    const issued = within(hardwareSection.getByRole("heading", { name: "Issued" }).closest("section")!);
+    const returned = within(hardwareSection.getByRole("heading", { name: "Returned" }).closest("section")!);
+    const links = (group: typeof issued) => group.getAllByRole("link", { name: "Open private status link" })
+      .map((link) => link.getAttribute("href"));
+    expect(links(issued)).toEqual([6, 4, 2].map((index) => `/m/a/request?token=saved-${index}`));
+    expect(links(returned)).toEqual([7, 5, 3].map((index) => `/m/a/request?token=saved-${index}`));
+    const service = within(screen.getByRole("heading", { name: "Machine service" }).closest("section")!);
+    expect(service.getByRole("heading", { name: "Project separate-job" })).toBeVisible();
+    expect(service.getByRole("link", { name: "Open private status link" })).toHaveAttribute("href", "/m/a/machine-service?token=separate-job");
+    const expand = issued.getByRole("button", { name: "Show all (4)" });
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(expand);
+    expect(issued.getByRole("button", { name: "Show fewer" })).toHaveAttribute("aria-expanded", "true");
+    expect(issued.getByText("Tool saved-0")).toBeVisible();
+    expect(links(returned)).toHaveLength(3);
+    fireEvent.click(issued.getByRole("button", { name: "Show fewer" }));
+    expect(issued.queryByText("Tool saved-0")).not.toBeInTheDocument();
     await act(async () => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("online")); });
-    expect(net.status).toHaveBeenCalledTimes(7);
+    expect(net.status).toHaveBeenCalledTimes(9);
     for (const [url, init] of net.status.mock.calls) {
-      expect(url.pathname).toMatch(/\/public\/requests\/saved-\d\/status$/);
+      expect(url.pathname).toMatch(/\/public\/(?:requests\/saved-\d|machine-service\/requests\/separate-job)\/status$/);
       expect(init?.method ?? "GET").toBe("GET");
     }
     expect(net.other).not.toHaveBeenCalled();
+  });
+
+  it.each(["Retry-After", "throttle detail"])("pauses the six-wide queue on 429 using %s", async (source) => {
+    seed();
+    const limited = deferred<Response>();
+    const inFlight = deferred<void>();
+    net.status.mockImplementation(async (url) => {
+      if (url.pathname.endsWith("/saved-0/status")) return limited.promise;
+      await inFlight.promise;
+      return json(hardware(url.pathname.match(/saved-\d+/)?.[0]));
+    });
+    net.mount(content);
+    reveal();
+    await waitFor(() => expect(net.status).toHaveBeenCalledTimes(6));
+    expect(screen.getAllByRole("link", { name: "Open private status link" })).toHaveLength(7);
+    expect(net.status.mock.calls.some(([url]) => url.pathname.endsWith("/saved-6/status"))).toBe(false);
+
+    vi.useFakeTimers();
+    const pauseMessage = "Too many status checks. Queued checks will resume automatically.";
+    const delay = source === "Retry-After" ? 1 : 2;
+    await act(async () => {
+      limited.resolve(new Response(JSON.stringify({ detail: `Expected available in ${delay} seconds.` }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", ...(source === "Retry-After" ? { "Retry-After": "2" } : {}) },
+      }));
+    });
+    expect(screen.getByText(pauseMessage)).toBeVisible();
+    await act(async () => { inFlight.resolve(); await vi.advanceTimersByTimeAsync(1_999); });
+    expect(net.status).toHaveBeenCalledTimes(6);
+    expect(screen.getByText(pauseMessage)).toBeVisible();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(net.status).toHaveBeenCalledTimes(7);
+    expect(net.status.mock.lastCall?.[0].pathname).toMatch(/\/saved-6\/status$/);
+    expect(screen.queryByText(pauseMessage)).not.toBeInTheDocument();
+  });
+
+  it("aborts active checks on hide and never starts the queued checks", async () => {
+    seed(9);
+    const aborted = vi.fn();
+    net.status.mockImplementation((url, init) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => {
+        aborted(url.pathname);
+        reject(init.signal?.reason);
+      }, { once: true });
+    }));
+    const { client } = net.mount(content);
+    reveal();
+    await waitFor(() => expect(net.status).toHaveBeenCalledTimes(6));
+    expect(screen.getAllByRole("link", { name: "Open private status link" })).toHaveLength(9);
+    fireEvent.click(screen.getByRole("button", { name: "Hide saved requests" }));
+    await waitFor(() => expect(client.isFetching({ queryKey: ["saved-request-status", "a"] })).toBe(0));
+    expect(aborted).toHaveBeenCalledTimes(6);
+    expect(net.status).toHaveBeenCalledTimes(6);
+    expect(net.status.mock.calls.every(([, init]) => init?.signal?.aborted)).toBe(true);
+    expect(screen.queryByRole("link", { name: "Open private status link" })).not.toBeInTheDocument();
   });
 
   it("hides after Hide, a new route visit, tenant A→B→A and unmount, even with cached private results", async () => {
@@ -86,10 +154,11 @@ describe("private browser history requires explicit visit consent", () => {
     expect(localStorage.getItem("tinkerspace.printStatus.a")).toBe("old printer / &");
     reveal();
     await screen.findByText("Tool good");
-    expect(await screen.findByText("Requests couldn't be loaded. Try again.")).toBeVisible();
+    const failedGroup = within((await screen.findByRole("heading", { name: "Couldn't load" })).closest("section")!);
+    expect(failedGroup.getByText("Requests couldn't be loaded. Try again.")).toBeVisible();
     expect(net.status).toHaveBeenCalledTimes(2);
-    expect(screen.getAllByRole("link", { name: "Open private status link" }).map((link) => link.getAttribute("href")))
-      .toContain("/m/a/machine-service?token=old%20printer%20%2F%20%26");
+    expect(failedGroup.getByRole("link", { name: "Open private status link" }))
+      .toHaveAttribute("href", "/m/a/machine-service?token=old%20printer%20%2F%20%26");
     expect(localStorage.getItem("tinkerspace.printStatus.a")).toBeNull();
     failed = false;
     fireEvent.click(screen.getByRole("button", { name: "Retry status" }));

@@ -18,6 +18,24 @@ PORTABLE_DATASETS = {
     if dataset.fidelity is Fidelity.PORTABLE
 }
 
+# Only these known additions can be reconstructed in artifacts written by the
+# preceding registry. In particular, a legacy receipt's completion marker still
+# closes posting even when its posted quantity cannot be verified.
+LEGACY_REGISTRY_VERSION = "2026-08-16.phase4.f1"
+LEGACY_COLUMN_DEFAULTS = {
+    "boxes.BoxScan": {"capture_source": "unspecified"},
+    "boxes.QrScanEvent": {"capture_source": "unspecified"},
+    "machines.MachineServiceRequest": {"accepted_copies": "", "cancelled_at": ""},
+    "maintenance.MaintenanceLog": {"cost_currency": ""},
+    "maintenance.MaintenanceLogDocument": {"delete_requested": "false"},
+    "payments.Payment": {
+        "late_capture_fingerprint": "",
+        "late_refund_due_at": "",
+        "late_refunded_at": "",
+    },
+    "procurement.ToBuyItem": {"inventory_received_quantity": "0"},
+}
+
 
 class PortableArchive:
     def __init__(self, root):
@@ -36,12 +54,24 @@ class PortableArchive:
             reader = csv.DictReader(handle)
             expected = {column.name for column in dataset.columns}
             actual = set(reader.fieldnames or ())
-            if actual != expected:
+            if actual == expected:
+                yield from reader
+                return
+            defaults = LEGACY_COLUMN_DEFAULTS.get(model_label)
+            if not defaults or actual != expected - defaults.keys() or not self._uses_legacy_registry():
                 raise ArchiveFormatError(
                     f"Archive columns drifted for {model_label}; "
                     f"missing={sorted(expected - actual)}, extra={sorted(actual - expected)}."
                 )
-            yield from reader
+            for row in reader:
+                yield row | defaults
+
+    def _uses_legacy_registry(self):
+        manifest_path = "migration-manifest.json"
+        if not (self.root / manifest_path).is_file():
+            return False
+        manifest = self.json(manifest_path)
+        return isinstance(manifest, dict) and manifest.get("registry_version") == LEGACY_REGISTRY_VERSION
 
     def json(self, relative_path):
         path = self.root / relative_path

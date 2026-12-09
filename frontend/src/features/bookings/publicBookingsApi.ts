@@ -72,6 +72,10 @@ export function usePublicAvailability(slug: string, token: string, startsAt: str
   });
 }
 
+export function publicBookingSubmitPath(slug: string, token: string) {
+  return pathFor(BOOK_PATH, slug, token);
+}
+
 export function useSubmitPublicBooking(slug: string, token: string) {
   const queryClient = useQueryClient();
   return useMutation({

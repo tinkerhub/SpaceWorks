@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import pytest
 
+from apps.audit.models import AuditLog
 from apps.machines import role_scope
 from apps.machines.models import Machine, MachineConsumableAdjustment, MachineType, MakerspaceMachineTypePricing
 from apps.machines.service_pricing import compute_amount
@@ -66,3 +67,7 @@ def test_job_plans_and_completes_a_quantity_without_a_pool_and_prices_it():
     assert job.actual_consumed_quantity == Decimal("3.00")
     assert compute_amount(job) == Decimal("8.50")
     assert not MachineConsumableAdjustment.objects.exists()
+    events = AuditLog.objects.filter(makerspace=space, target_id=str(job.pk))
+    assert events.get(action="machine_service.started").meta["plan_after"]["planned_quantity"] == "4.00"
+    completed = events.get(action="machine_service.completed")
+    assert (completed.meta["actual_quantity"], completed.meta["metering_unit"]) == ("3.00", "count")

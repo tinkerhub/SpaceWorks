@@ -9,7 +9,7 @@ import { testMachine } from "./machineTestFixtures";
 import { poolPath, poolQueryKey } from "./servicePools";
 
 const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
-vi.mock("../../../../lib/api", () => ({ staffRequest }));
+vi.mock("../../../../lib/api", () => ({ staffRequest, getSessionGeneration: () => 1 }));
 vi.mock("./OverviewTab", () => ({ OverviewTab: () => null }));
 
 const stock: PrinterPool = {

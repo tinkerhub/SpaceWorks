@@ -4,9 +4,11 @@ from django.utils import timezone
 
 from apps.boxes.contents import box_requires_separate_contents
 from apps.boxes.models import Box, QrCode
+from apps.hardware_requests.box_holding import holding_requests
 from apps.hardware_requests.models import HardwareRequest, HardwareRequestItem, PublicToolLoan
 from apps.hardware_requests.workflow_errors import InvalidTransition, RequestValidationError
 from apps.inventory import availability
+from apps.inventory.stock_audit import stock_snapshot
 from apps.inventory.models import InventoryAsset, InventoryProduct, TrackingMode
 
 
@@ -55,7 +57,7 @@ def _reject_overlapping_checkout_targets(qrs):
         )
 
 
-def _checkout_target(qr, *, require_public=True):
+def _checkout_target(qr, *, require_public=True, stock_before=None):
     if qr.target_type == QrCode.TargetType.PRODUCT:
         product = _eligible_product(
             qr.target_id, qr.makerspace, require_public=require_public
@@ -64,20 +66,20 @@ def _checkout_target(qr, *, require_public=True):
             raise RequestValidationError(
                 "Individual-tracked products require a scanned asset QR."
             )
-        _issue_product(product, 1)
+        _issue_product(product, 1, stock_before=stock_before)
         return product.name, {product: 1}, [], None
     if qr.target_type == QrCode.TargetType.ASSET:
         asset = _eligible_asset(
             qr.target_id, qr.makerspace, require_public=require_public
         )
-        _issue_product(asset.product, 1)
+        _issue_product(asset.product, 1, stock_before=stock_before)
         asset.status = InventoryAsset.Status.ISSUED
         asset.save(update_fields=["status", "updated_at"])
         return asset.asset_tag, {asset.product: 1}, [asset.id], None
-    return _checkout_box(qr, require_public=require_public)
+    return _checkout_box(qr, require_public=require_public, stock_before=stock_before)
 
 
-def _checkout_box(qr, *, require_public=True):
+def _checkout_box(qr, *, require_public=True, stock_before=None):
     box = Box.objects.select_for_update().filter(pk=qr.target_id, makerspace=qr.makerspace).first()
     if box is None or not box.is_active:
         raise RequestValidationError("Box is not available for public self-checkout.")
@@ -116,21 +118,15 @@ def _checkout_box(qr, *, require_public=True):
         )
     issued_quantities = Counter()
     for product in products:
-        _issue_product(product, 1)
+        _issue_product(product, 1, stock_before=stock_before)
         issued_quantities[product] += 1
     return box.label, dict(issued_quantities), [], box
 
 
 def _reviewed_request_holds_box(box):
-    # The reverse of handover_workflow._active_public_container_loan_exists: a box
-    # issued on a reviewed request is out the door, so no handout may take it too.
-    return HardwareRequest.objects.filter(
-        assigned_box=box,
-        status__in=[
-            HardwareRequest.Status.ISSUED,
-            HardwareRequest.Status.PARTIALLY_RETURNED,
-        ],
-    ).exists()
+    # The reverse of handover_boxes.active_public_container_loan_exists: an accepted
+    # assignment or outstanding reviewed loan holds the box against other handouts.
+    return holding_requests(box).exists()
 
 
 def _eligible_product(pk, makerspace, *, require_public=True):
@@ -161,11 +157,13 @@ def _eligible_asset(pk, makerspace, *, require_public=True):
     return asset
 
 
-def _issue_product(product, quantity):
+def _issue_product(product, quantity, *, stock_before=None):
     # Friendly public-facing guard (-> 400) before delegating the actual count
     # mutation to the Inventory Availability module, which owns the math.
     if product.available_quantity < quantity:
         raise RequestValidationError("Tool is not currently available.")
+    if stock_before is not None:
+        stock_before.setdefault(product.pk, stock_snapshot(product))
     availability.issue_available(product, quantity)
 
 
@@ -252,7 +250,7 @@ def _return_request_items(request, *, quarantine=False, assets=()):
         if item.issued_quantity - item.returned_quantity > 0
     ]
     if not outstanding_items:
-        return
+        return []
 
     product_ids = {item.product_id for item, _outstanding in outstanding_items}
     locked_products = {
@@ -261,8 +259,10 @@ def _return_request_items(request, *, quarantine=False, assets=()):
         .filter(pk__in=product_ids)
         .order_by("pk")
     }
+    movement = []
     for item, outstanding in outstanding_items:
         product = locked_products[item.product_id]
+        before = stock_snapshot(product)
         if quarantine:
             product_assets = [asset for asset in assets if asset.product_id == product.pk]
             availability.quarantine_returned(product, outstanding, product_assets)
@@ -271,3 +271,11 @@ def _return_request_items(request, *, quarantine=False, assets=()):
             availability.return_to_available(product, outstanding)
         item.returned_quantity += outstanding
         item.save(update_fields=["returned_quantity", "needs_fix_quantity"])
+        movement.append({
+            "item_id": item.pk, "product_id": product.pk, "returned": outstanding,
+            "delta_issued": -outstanding,
+            "before": before, "after": stock_snapshot(product),
+            "delta_available": 0 if quarantine else outstanding,
+            "delta_needs_fix": outstanding if quarantine else 0,
+        })
+    return movement

@@ -1,9 +1,11 @@
 import { useState } from "react";
 
-import { Card, CardHeader, EmptyState, ErrorText, Pagination, SkeletonRows, StatusChip, Table, TBody, TD, TH, THead, TR } from "../../components/ui";
+import { Button, Card, CardHeader, EmptyState, ErrorText, Pagination, SkeletonRows, StatusChip, Table, TBody, TD, TH, THead, TR } from "../../components/ui";
 import { errorText } from "../staff/panels/shared";
 import { useOrganizedEvents } from "../staff/organizedEventsApi";
 import { formatDateTime } from "../../lib/format";
+
+import { OrganizedEventEditor } from "./OrganizedEventEditor";
 
 const PAGE_SIZE = 50;
 
@@ -21,6 +23,7 @@ function humanize(value: string) {
  */
 export function OrganizedEventsCard() {
   const [page, setPage] = useState(1);
+  const [eventId, setEventId] = useState<number | null>(null);
   const events = useOrganizedEvents(page, PAGE_SIZE);
   const rows = events.data?.results ?? [];
   const totalPages = Math.max(1, Math.ceil((events.data?.count ?? 0) / PAGE_SIZE));
@@ -40,7 +43,7 @@ export function OrganizedEventsCard() {
             {events.isLoading ? <SkeletonRows rows={3} cols={4} /> : rows.map((row) => (
               <TR key={row.id}>
                 <TD>
-                  <span className="block font-semibold">{row.title}</span>
+                  <Button variant="quiet" size="sm" onClick={() => setEventId(row.id)}>{row.title}</Button>
                   {row.location ? <span className="block text-caption text-ink-muted">{row.location}</span> : null}
                 </TD>
                 <TD>{formatDateTime(row.starts_at)}</TD>
@@ -52,6 +55,7 @@ export function OrganizedEventsCard() {
         </Table>
       )}
       <Pagination page={page} totalPages={totalPages} onChange={setPage} count={events.data?.count} pageSize={PAGE_SIZE} disabled={events.isFetching} />
+      {eventId !== null ? <OrganizedEventEditor eventId={eventId} onClose={() => setEventId(null)} /> : null}
     </Card>
   );
 }

@@ -7,9 +7,9 @@ keeps the installer from reporting a policy the database does not have.
 """
 
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
+from rest_framework.exceptions import ValidationError
 
-from apps.audit import services as audit
+from apps.checkin.settings_service import update_settings
 from apps.checkin.transport import tenant_url_error
 from apps.makerspaces.management.commands.list_modules import resolve_makerspace
 from apps.makerspaces.request_access import (
@@ -21,9 +21,7 @@ from apps.makerspaces.request_access import (
     MODE_CHECKED_IN,
     MODE_DISABLED,
     POLICY_LABELS,
-    RequestAccessConflict,
     effective_policy,
-    set_request_access,
 )
 
 # The operator asks for a POLICY; the column stores a MODE. `members` and `accounts`
@@ -89,23 +87,14 @@ class Command(BaseCommand):
         mode = options["mode"]
         updates = _roster_updates(options)
         try:
-            with transaction.atomic():
-                if updates:
-                    # The binding, roster and mode change commit together, so a refused
-                    # mode leaves the existing settings and live policy unchanged.
-                    for field, value in updates.items():
-                        setattr(makerspace, field, value)
-                    makerspace.save(update_fields=[*updates, "updated_at"])
-                    audit.record(
-                        None,
-                        "checkin.settings_updated",
-                        makerspace=makerspace,
-                        target=makerspace,
-                        meta={"fields": sorted(updates), "source": "set_request_access"},
-                    )
-                resulting = set_request_access(makerspace, STORED_MODE[mode])
-        except RequestAccessConflict as exc:
-            raise CommandError(str(exc)) from exc
+            # The binding, roster and mode commit together, so a refused mode
+            # leaves the existing settings and live policy unchanged.
+            makerspace = update_settings(
+                makerspace, {**updates, "public_request_mode": STORED_MODE[mode]}, actor=None,
+            )
+            resulting = effective_policy(makerspace)
+        except ValidationError as exc:
+            raise CommandError("; ".join(str(value) for value in exc.detail.values())) from exc
 
         self.stdout.write(
             self.style.SUCCESS(

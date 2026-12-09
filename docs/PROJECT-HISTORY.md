@@ -7,7 +7,7 @@
 ## Condensed changelog (newest first — full detail in `git log`)
 
 - **2026-11-27 — 1.0.0.** Inventory, request, check-in, events/bookings/payments, membership and machine
-  audits with fixes and decisions recorded in `DECISIONS.md`; the Space Works design system adopted as a
+  audit fixes and the Space Works design system adopted as a
   submodule (open-licence fonts only, favicon kept as the Tinker Space tile); phone layouts; `/control/`
   grouped by task; live-profile tests and an upgrade rehearsal from `main`. See `CHANGELOG.md` 1.0.0.
 

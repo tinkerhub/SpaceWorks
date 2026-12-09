@@ -31,6 +31,12 @@ AUDIT_META_REFERENCES = {
         ("machine.document_added", "document_id"),
         ("machine.document_removed", "document_id"),
     ),
+    **_reference(
+        S, "maintenance.MaintenanceLogDocument",
+        ("maintenance.document_deleted", "document_id"),
+        ("maintenance.document_quota_released", "document_id"),
+    ),
+    **_reference(S, "machines.MachineServiceRequest", ("machine_service.consumption_recorded", "request_id")),
     # Deployment-local retained cleanup authority never travels with a tenant.
     **_reference(S, "makerspaces.ModulePurgeReceipt",
                  ("makerspace.module_purge_started", "receipt_id"),
@@ -47,7 +53,6 @@ AUDIT_META_REFERENCES = {
         R, "hardware_requests.HardwareRequest",
         ("asset.issued", "request_id"), ("box.scanned", "request_id"),
         ("evidence.attached", "request_id"),
-        ("machine_service.consumption_recorded", "request_id"),
         ("problem_report.triaged", "request_id"),
         ("public_tool.problem_reported", "request_id"),
     ),
@@ -158,10 +163,6 @@ AUDIT_META_REFERENCES = {
         ("maintenance.schedule_completed", "log_id"),
     ),
     **_reference(
-        R, "maintenance.MaintenanceLogDocument",
-        ("maintenance.document_deleted", "document_id"),
-    ),
-    **_reference(
         R, "makerspaces.MakerspaceRole", ("membership.invited", "role_id"),
         ("membership.referred", "role_id"), ("membership.role_changed", "role_id"),
         ("role.created", "id"), ("staff.role_assigned", "new_role_id"),
@@ -175,10 +176,6 @@ AUDIT_META_REFERENCES = {
         ("staff.role_assigned", "membership_id"),
         ("membership.machine_scope_changed", "membership_id"),
         ("event.calendar_feed_revoked", "membership_id"),
-    ),
-    **_reference(
-        R, "integrations.NotificationDestination",
-        ("notification.destination_updated", "destination_id"),
     ),
     **_reference(
         R, "payments.Payment", ("payment.checkout_created", "payment_id"),
@@ -212,6 +209,7 @@ AUDIT_META_REFERENCES.update(
         S, "integrations.EmailLog",
         ("email.retried", "email_log_id"),
         ("email.test_sent", "email_log_id"),
+        ("email.quota_reserved", "email_log_id"),
     )
 )
 AUDIT_META_REFERENCES.update(

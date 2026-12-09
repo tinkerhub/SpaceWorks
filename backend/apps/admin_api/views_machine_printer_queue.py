@@ -13,6 +13,8 @@ from apps.makerspaces.models import Makerspace
 
 class PublicPrinterQueueStateSerializer(serializers.Serializer):
     enabled = serializers.BooleanField()
+    intake_ready = serializers.BooleanField(required=False)
+    intake_blocker = serializers.CharField(required=False, allow_null=True)
     queue_id = serializers.IntegerField(allow_null=True)
     name = serializers.CharField(allow_null=True)
 

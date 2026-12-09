@@ -3,11 +3,12 @@
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.audit import services as audit
 from apps.makerspaces import limits
 from apps.makerspaces.platform import module_enabled
+from apps.makerspaces.membership_rejoin import staff_revoked
 from apps.makerspaces.models import (
     Makerspace,
     MakerspaceMembership,
@@ -38,7 +39,7 @@ def require_membership_module(makerspace):
 def _activate_membership(actor, makerspace, user, role, *, request=None, source):
     """Activate or reactivate exactly one membership in the mandated lock order."""
     with transaction.atomic():
-        makerspace = Makerspace.objects.select_for_update().get(pk=makerspace.pk)
+        makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace.pk)
         driving_request = None
         if request is not None:
             driving_request = MembershipRequest.objects.select_for_update().get(pk=request.pk)
@@ -51,14 +52,28 @@ def _activate_membership(actor, makerspace, user, role, *, request=None, source)
                 raise ValidationError({"detail": "This membership request is no longer open."})
             if driving_request.user_id not in (None, user.pk):
                 raise ValidationError({"detail": "Membership request belongs to another account."})
-            if is_community_request(driving_request, role):
+            if (
+                is_community_request(driving_request, driving_request.assigned_role)
+                or is_community_request(driving_request, role)
+            ):
                 # Under the makerspace lock module_install also takes, so an uninstall
                 # cannot slip between the view's check and the activation. Staff
                 # invitations are core RBAC and are deliberately not gated (plan A7).
                 require_membership_module(makerspace)
+            if source == "claim" and (
+                not user.is_active or not user.email_verified_at
+                or driving_request.invite_email != (user.email or "").strip().lower()
+            ):
+                raise PermissionDenied()
             if driving_request.user_id is None:
                 driving_request.user = user
                 driving_request.save(update_fields=["user", "updated_at"])
+        # A peer referral must not undo a staff revocation: claimed, then waits for approval.
+        if source == "claim" and driving_request.auto_activate_on_claim and not staff_revoked(makerspace, user):
+            source = "referral"
+            role = MakerspaceRole.objects.get(
+                makerspace=makerspace, slug="member", is_default=True, is_protected=True,
+            )
         if source == "claim":
             # `requested_by` is the durable "the invitee accepted" marker: an invitation
             # row has no other way to tell a claimed invitation from one whose address
@@ -69,7 +84,8 @@ def _activate_membership(actor, makerspace, user, role, *, request=None, source)
             driving_request.requested_by = user
             driving_request.save(update_fields=["requested_by", "updated_at"])
             audit.record(actor, "membership.invitation_claimed", makerspace=makerspace,
-                         target=driving_request)
+                         target=driving_request,
+                         meta={"before": {"requested_by_id": None}, "after": {"requested_by_id": user.pk}})
             return driving_request
 
         membership = MakerspaceMembership.objects.select_for_update().filter(
@@ -79,6 +95,7 @@ def _activate_membership(actor, makerspace, user, role, *, request=None, source)
         if role.makerspace_id != makerspace.pk:
             raise ValidationError({"role_id": "Role must belong to this makerspace."})
 
+        before = _membership_state(membership)
         adding = membership is None or membership.status != "active"
         if adding:
             limits.check_quota(makerspace, "members", adding=1)
@@ -113,11 +130,17 @@ def _activate_membership(actor, makerspace, user, role, *, request=None, source)
             membership.role = role.legacy_role or MakerspaceMembership.Role.CUSTOM
             membership.save(update_fields=["assigned_role", "role"])
 
+        email = (user.email or "").strip().lower()
+        identity = Q(user=user)
+        if email:
+            identity |= Q(user__isnull=True, invite_email=email)
         open_requests = list(MembershipRequest.objects.select_for_update().filter(
-            makerspace=makerspace,
+            identity, makerspace=makerspace,
             state__in=[MembershipRequest.State.REQUESTED, MembershipRequest.State.INVITED],
-        ).filter(Q(user=user) | Q(invite_email=(user.email or "").strip().lower())))
+        ).order_by("pk"))
         for item in open_requests:
+            previous_state = item.state
+            previous_request_role_id = item.assigned_role_id
             item.state = MembershipRequest.State.ACTIVE
             item.decided_by = actor
             item.decided_at = now
@@ -126,16 +149,26 @@ def _activate_membership(actor, makerspace, user, role, *, request=None, source)
                 item.assigned_role = role
                 fields.insert(0, "assigned_role")
             item.save(update_fields=fields)
+            audit.record(
+                actor, "membership.request_activated", makerspace=makerspace, target=item,
+                meta={
+                    "membership_id": membership.pk,
+                    "before": {"state": previous_state, "role_id": previous_request_role_id},
+                    "after": {"state": item.state, "role_id": item.assigned_role_id},
+                },
+            )
 
         if adding or source == "approval" or open_requests:
             action = "membership.approved" if source == "approval" else "membership.joined"
-            meta = {"role_id": role.id, "source": source}
+            meta = {
+                "role_id": role.id,
+                "source": source,
+                "before": before,
+                "after": _membership_state(membership),
+            }
             if driving_request is not None:
                 meta["request_id"] = driving_request.pk
             audit.record(actor, action, makerspace=makerspace, target=membership, meta=meta)
-            if source == "approval":
-                audit.record(actor, "membership.role_changed", makerspace=makerspace,
-                             target=membership, meta={"role_id": role.id})
         if adding:
             from apps.makerspaces.membership_notifications import (
                 notify_member_joined,
@@ -149,3 +182,14 @@ def _activate_membership(actor, makerspace, user, role, *, request=None, source)
 
             create_for_active_membership(membership, actor)
         return membership
+
+
+def _membership_state(membership):
+    if membership is None:
+        return None
+    return {
+        "status": membership.status,
+        "role_id": membership.assigned_role_id,
+        "can_refer": membership.can_refer,
+        "can_verify": membership.can_verify,
+    }

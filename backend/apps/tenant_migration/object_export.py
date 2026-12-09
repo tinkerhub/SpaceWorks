@@ -23,6 +23,15 @@ class SourceMigrationObjectError(RuntimeError):
 
 
 def capture_tenant_objects(root, makerspace, storage_modes):
+    from apps.maintenance.models import MaintenanceLogDocument
+
+    pending_key = MaintenanceLogDocument.objects.filter(
+        log__machine__makerspace=makerspace, delete_requested=True,
+    ).values_list("object_key", flat=True).first()
+    if pending_key is not None:
+        raise SourceMigrationObjectError(
+            pending_key, "has a pending maintenance deletion; complete it before capturing the tenant",
+        )
     root = Path(root)
     closures = (
         (

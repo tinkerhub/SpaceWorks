@@ -20,6 +20,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.audit import services as audit
 from apps.checkin.errors import denied
 from apps.encryption.blind_index import active_generation, exact_hash
 
@@ -45,7 +46,10 @@ def mid_hash(mid, *, makerspace_id, generation):
     )
 
 
-def resolve_principal(makerspace, entry, *, allow_restricted=False):
+def resolve_principal(
+    makerspace, entry, *, allow_restricted=False, signed_in_user_id=None, verified_binding=None,
+    verification_started_at=None, require_roster_proof=False,
+):
     """The `CheckinIdentity` for this roster entry, creating it if needed.
 
     Returns the identity row. The caller reads `.user` for the principal.
@@ -60,23 +64,25 @@ def resolve_principal(makerspace, entry, *, allow_restricted=False):
 
     A conditional unique constraint covers each path, so neither is a race window.
     """
-    generation = _generation()
-    digest = (
-        mid_hash(entry.mid, makerspace_id=makerspace.id, generation=generation)
-        if generation is not None
-        else None
-    )
-
+    digest, generation = _lookup_key(makerspace, entry)
     existing = _find(makerspace, entry, digest, generation)
     if existing is not None:
-        _refuse_unusable(existing, allow_restricted=allow_restricted)
-        _refresh_display_name(existing, entry)
-        _touch_last_seen(existing)
-        return existing
+        return _refresh_existing(
+            existing, entry, allow_restricted=allow_restricted, signed_in_user_id=signed_in_user_id,
+            verified_binding=verified_binding, verification_started_at=verification_started_at,
+            require_roster_proof=require_roster_proof,
+        )
 
     try:
         with transaction.atomic():
-            return _create(makerspace, entry, digest, generation)
+            if verified_binding is not None:
+                from apps.encryption.write_fence import assert_mapped_write_allowed
+
+                assert_mapped_write_allowed(makerspace.pk)
+                makerspace = _lock_verified_roster(
+                    makerspace.pk, entry, verified_binding, verification_started_at,
+                )
+            return _create(makerspace, entry, digest, generation, verified_binding)
     except IntegrityError:
         # Two concurrent submissions from the same person race here. The unique
         # constraint is the arbiter rather than a lock, because the losing side has
@@ -84,10 +90,27 @@ def resolve_principal(makerspace, entry, *, allow_restricted=False):
         existing = _find(makerspace, entry, digest, generation)
         if existing is None:
             raise
-        _refuse_unusable(existing, allow_restricted=allow_restricted)
-        _refresh_display_name(existing, entry)
-        _touch_last_seen(existing)
-        return existing
+        return _refresh_existing(
+            existing, entry, allow_restricted=allow_restricted, signed_in_user_id=signed_in_user_id,
+            verified_binding=verified_binding, verification_started_at=verification_started_at,
+            require_roster_proof=require_roster_proof,
+        )
+
+
+def find_existing(makerspace, entry):
+    """Look up a verified roster identity without creating or refreshing it."""
+    digest, generation = _lookup_key(makerspace, entry)
+    return _find(makerspace, entry, digest, generation)
+
+
+def _lookup_key(makerspace, entry):
+    generation = _generation()
+    digest = (
+        mid_hash(entry.mid, makerspace_id=makerspace.id, generation=generation)
+        if generation is not None
+        else None
+    )
+    return digest, generation
 
 
 def _generation():
@@ -110,7 +133,7 @@ def _find(makerspace, entry, digest, generation):
     return queryset.first()
 
 
-def _create(makerspace, entry, digest, generation):
+def _create(makerspace, entry, digest, generation, verified_binding):
     from apps.checkin.models import CheckinIdentity
     from apps.makerspaces.walk_in_services import create_person_record
 
@@ -123,8 +146,13 @@ def _create(makerspace, entry, digest, generation):
         mid=str(entry.mid),
         mid_exact_hash=digest,
         mid_hash_generation=generation,
+        roster_binding=verified_binding or "",
     )
     identity.save()
+    audit.record(
+        user, "checkin.principal_created", makerspace=makerspace, target=identity,
+        meta={"before": {"exists": False}, "after": {"exists": True}},
+    )
     return identity
 
 
@@ -146,15 +174,92 @@ def _refuse_unusable(identity, *, allow_restricted=False):
         )
 
 
+@transaction.atomic
+def _refresh_existing(
+    identity, entry, *, allow_restricted, signed_in_user_id, verified_binding, verification_started_at,
+    require_roster_proof,
+):
+    if verified_binding is not None:
+        identity.makerspace = _lock_verified_roster(
+            identity.makerspace_id, entry, verified_binding, verification_started_at,
+        )
+    identity.user = User.objects.select_for_update(no_key=True).get(pk=identity.user_id)
+    _refuse_unusable(identity, allow_restricted=allow_restricted)
+    if allow_restricted:
+        from apps.hardware_requests.self_checkout_admission import has_outstanding_public_loan
+
+        if has_outstanding_public_loan(identity.makerspace, identity.user):
+            # A current roster match may settle an outstanding loan. Do not let
+            # return admission update the name or bind the person to the new roster.
+            return identity
+    if verified_binding is not None:
+        _require_compatible_history(identity, verified_binding, signed_in_user_id, require_roster_proof)
+    require_principal_account(identity.user, signed_in_user_id)
+    _refresh_display_name(identity, entry)
+    _touch_last_seen(identity)
+    return identity
+
+
+def _lock_verified_roster(makerspace_id, entry, binding, started_at):
+    from apps.checkin import verification
+    from apps.hardware_requests.workflow_errors import InvalidTransition
+    from apps.makerspaces.models import Makerspace
+    from apps.makerspaces.request_access import checkin_requests_allowed
+
+    makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace_id)
+    if not checkin_requests_allowed(makerspace) or binding != verification.roster_binding(makerspace):
+        raise InvalidTransition("Check-in settings changed. Reload the page and try again.")
+    verification.require_eligible_entry(makerspace, entry)
+    verification.require_current_roster_revision(makerspace, started_at)
+    return makerspace
+
+
+def _require_compatible_history(identity, binding, signed_in_user_id, require_roster_proof):
+    from apps.checkin.verification import latest_roster_change
+    from apps.hardware_requests.models import HardwareRequest
+
+    if signed_in_user_id == identity.user_id and not identity.user.is_walk_in:
+        return
+    revised_at = latest_roster_change(identity.makerspace)
+    if revised_at is not None and identity.first_seen_at <= revised_at:
+        mismatched = True
+    elif identity.roster_binding:
+        mismatched = identity.roster_binding != binding
+    elif require_roster_proof and identity.user.is_walk_in:
+        # Later hardware requests carry their own provenance, which cannot
+        # establish which roster originally minted this legacy principal.
+        mismatched = True
+    else:
+        recorded = HardwareRequest.objects.filter(
+            makerspace_id=identity.makerspace_id, checkin_identity=identity,
+        ).exclude(checkin_roster_binding="")
+        mismatched = recorded.exclude(checkin_roster_binding=binding).exists()
+    if mismatched:
+        raise denied(
+            "checkin_access_restricted",
+            "This check-in identity belongs to a different roster. Contact makerspace staff.",
+        )
+
+
+def require_principal_account(user, signed_in_user_id):
+    if not user.is_walk_in and user.pk != signed_in_user_id:
+        raise denied("checkin_account_required", "Sign in to your account to continue.")
+
+
 def _refresh_display_name(identity, entry):
     """Keep the principal recognisable when someone is renamed upstream.
 
-    Written only on an actual change so a repeat submission is a pure read.
+    Only a walk-in's name can be refreshed, and only on a substantive change.
     """
     name = (entry.name or "").strip()[:200]
-    if name and identity.user.display_name != name:
+    if identity.user.is_walk_in and name and identity.user.display_name != name:
         identity.user.display_name = name
         identity.user.save(update_fields=["display_name"])
+        audit.record(
+            identity.user, "checkin.principal_name_updated",
+            makerspace=identity.makerspace, target=identity,
+            meta={"display_name_changed": True},
+        )
 
 
 def _touch_last_seen(identity):

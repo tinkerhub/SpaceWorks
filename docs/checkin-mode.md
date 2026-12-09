@@ -48,12 +48,20 @@ server with no per-makerspace values behaves exactly as these settings say.
 | `CHECKIN_REQUIRED_PURPOSE` | `Working on a project` | Only rows with exactly this purpose (case-insensitive) may borrow. Must not be blank when `CHECKIN_API_URL` is set |
 | `CHECKIN_PROVIDER_NAME` | empty | Name of your check-in system in borrower copy (e.g. `Maker Gate`). Empty uses "TinkerHub" for a TinkerHub roster URL, otherwise neutral wording |
 | `CHECKIN_TIMEOUT` | `5.0` | Seconds before the roster counts as unavailable. Must be positive |
-| `CHECKIN_CACHE_SECONDS` | `30` | Cache for the name search only; every submit refetches the roster |
+| `CHECKIN_CACHE_SECONDS` | `30` | Name-search cache in seconds. Submission and recent history each fetch a fresh roster |
 | `CHECKIN_MAX_RESPONSE_BYTES` / `CHECKIN_MAX_ROWS` | `1048576` / `2000` | Larger rosters are refused as unavailable |
+| `THROTTLE_CHECKIN_HISTORY_IP_BURST` | `10/min` | Burst limit per IP for anonymous recent history requests |
+| `THROTTLE_CHECKIN_HISTORY_IP_HOUR` | `60/hour` | Hourly limit per IP for anonymous recent history requests |
+| `THROTTLE_CHECKIN_HISTORY_MEMBER` | `30/hour` | Recent history requests per signed-in member or API client |
+| `THROTTLE_CHECKIN_HISTORY_MID` | `20/hour` | Recent history requests per verified roster ID in a makerspace, charged after the name matches |
 
 A non-positive timeout, or a blank purpose while `CHECKIN_API_URL` is set, stops the backend from
 starting. The **upstream space ID** is not an environment variable; it is stored on the makerspace
 (step 3).
+
+The bundled, production, cloud and development Compose configurations forward all four
+history throttle settings. Set overrides in the environment used by Compose and recreate the
+backend. For a hand-managed deployment, set them in the backend process environment.
 
 ### Per-makerspace roster
 
@@ -177,6 +185,13 @@ mode. The same applies to public self-checkout and public machine-job requests.
 4. They get a reference token and a private status link. **My requests** keeps saved private
    status links in this browser, separately for each makerspace.
 
+After confirming their name, visitors can choose **Show my recent requests**. SpaceWorks fetches a
+fresh roster and checks the name and current eligibility again. The summary shows up to the three
+newest hardware requests per status from that makerspace with matching roster provenance. It shows
+statuses, dates, item names and request quantities. The owner accepted on 2026-11-28 that anyone
+who knows the name of an eligible person on the public roster can see that person's recent summary.
+The response omits private link tokens and totals per status. It uses `Cache-Control: private, no-store`.
+
 Saved hardware and machine-service status links still work after upstream checkout. Reading them
 does not require a SpaceWorks account, login, two-factor enrollment or another roster lookup.
 Hardware status shows the requested, accepted, issued and returned quantities for that request,
@@ -185,20 +200,24 @@ including partial approvals and returns; these are not inventory stock counts.
 Treat each saved link as private: anyone using the same browser can read its saved requests.
 Remove saved entries on a shared browser when finished. Removing an entry clears that browser's
 shortcut, not the request or the private link's read access. Keep the private link elsewhere if you
-need to return from another browser or after clearing browser storage. Without the saved entry or
-link, a typed name, roster identity, email or phone cannot recover a request history.
+need to return from another browser or after clearing browser storage. The private status link is
+the ongoing way back to a specific request. A typed name, roster identity, email or phone cannot
+recover that link.
 
-Signed-in personal accounts can also list their own account-owned requests in this makerspace,
-without current presence or community membership. Machine-service history uses the request's member
-owner, not a staff creator's historical attribution. A check-in principal is a stable walk-in record;
-it does not automatically become an account or confer access to an account history. The public roster
-and typed name remain a presence filter, never authentication or a historical credential.
+Signed-in personal accounts can also see their own requests in this makerspace without current
+presence or community membership. Recent hardware history groups the latest three per status and
+includes totals and private links, with the full list still available. Machine-service history uses
+the request's member owner. A check-in principal is a stable walk-in record and confers no access to
+an account's history.
 
 Limits: 20 requests per person per hour (`THROTTLE_CHECKIN_MID`), plus per-IP limits, and at most 50
 outstanding unreviewed account-less requests per makerspace (`ANONYMOUS_REQUEST_OUTSTANDING_LIMIT`). The
 per-person limit counts only submissions whose typed name matched that person on the roster, so someone
 who reads a person's roster entry cannot use up that person's limit with wrong names. Wrong guesses
 count against the per-IP limits instead, which are checked before the roster is read.
+
+Recent history has its own IP and member throttles before the roster fetch and its own per-person
+budget after the match. Those calls use no lookup, submission or return allowance.
 
 **Switching modes while someone has the form open.** If you change between *anyone* and *checked in*
 while a visitor's form is open, their submit is refused with *This makerspace changed how requests
@@ -226,3 +245,47 @@ its matching QR scan. Return requires a photo and remarks. Telegram alerts go ou
 
 If borrowers report errors, check in this order: **Test connection** succeeds (above), the row's
 `spaceId` matches the ID you set, and the purpose text matches exactly.
+
+### Check-out and return after a policy change
+
+Hardware submission, checkout and return fetch a fresh roster before writing and recheck
+the effective check-in policy, roster binding and match eligibility under the makerspace
+lock. Where the original walk-in record was converted to a full account, the person must
+sign in as that account. New self-checkout loans carry the same verified roster provenance
+as reviewed requests. Loans created without a roster binding lack cross-roster provenance.
+A roster that reassigns an existing MID to someone else can reuse the local principal.
+For that reason, keep MIDs unique to a person over time.
+
+### Existing machine jobs after a roster change
+
+Machine and printer submissions and uploads require a matching saved roster binding when
+reusing an existing walk-in. Hardware requests record their own roster binding. A later request
+cannot establish which roster created a legacy identity, and a deployment-default URL change
+leaves no per-space settings audit. If the walk-in is refused, ask the space's staff to verify the
+person's identity and help them sign in with their own account. Staff can use the normal walk-in
+conversion flow where appropriate. That account keeps ownership of the existing jobs and uploads.
+
+### Recent history after a roster change
+
+Each hardware request verified through check-in records a binding to the roster URL and upstream
+space ID used at verification. The summary shows only requests bound to the current roster. Imported
+requests start with no binding, even if the target is later configured with the source roster URL
+and space ID. A missing, suspended or inactive check-in record gives an empty summary, and opening
+the summary creates no walk-in record. Restricted visitors can still see their recent requests while
+eligible on the roster.
+
+During the 1.0.1 upgrade, `hardware_requests/0027_checkin_roster_binding` fills the binding only for
+legacy check-in requests with a makerspace-specific roster URL, a verification timestamp, and no
+recorded roster URL change, upstream space ID change or tenant import at or after that timestamp.
+A fresh upgrade skips legacy requests that used only the deployment-default `CHECKIN_API_URL`.
+If an earlier installation acquired bindings for the wrong roster, run the following for each
+affected makerspace before making history available to borrowers.
+
+```bash
+scripts/spaceworks-compose.sh bundled run --rm --no-deps -T backend --role management \
+  python manage.py clear_checkin_roster_binding --makerspace YOUR_SLUG
+```
+
+The command clears all saved roster bindings for that makerspace. The requests and their private
+links remain available. Requests verified after the cleanup record their current roster binding.
+A contention error rolls back the entire clear. Retry after the competing operation finishes.

@@ -41,20 +41,20 @@ function renderConsole(flag: boolean | undefined, canManage = true, printingEnab
 describe("Printer public queue authority", () => {
   it("offers setup only when the server explicitly grants queue management", async () => {
     renderConsole(true);
-    expect(await screen.findByRole("button", { name: "Enable public print requests" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Prepare public print queue" })).toBeEnabled();
     expect(staffRequest.mock.calls.some(([path]) => String(path).endsWith("/printer-queue"))).toBe(true);
   });
 
   it.each([undefined, false])("does not infer setup authority from general management (flag=%s)", async (flag) => {
     renderConsole(flag);
     await waitFor(() => expect(staffRequest).toHaveBeenCalled());
-    expect(screen.queryByRole("button", { name: "Enable public print requests" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Prepare public print queue" })).not.toBeInTheDocument();
     expect(staffRequest.mock.calls.some(([path]) => String(path).endsWith("/printer-queue"))).toBe(false);
   });
 
   it.each([[false, true], [true, false]])("gates setup when console management=%s, printing=%s", async (manage, printing) => {
     renderConsole(true, manage, printing);
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Enable public print requests" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Prepare public print queue" })).not.toBeInTheDocument());
     expect(staffRequest.mock.calls.some(([path]) => String(path).endsWith("/printer-queue"))).toBe(false);
   });
 });

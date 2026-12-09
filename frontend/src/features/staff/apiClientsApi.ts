@@ -1,3 +1,4 @@
+import { staffResponseHeaders } from "../../lib/apiRequests";
 import { staffRequest } from "../../lib/api";
 
 export type ApiKeyRequest = {
@@ -113,9 +114,20 @@ export function deleteApiClient(clientId: number) {
   });
 }
 
-export function rotateApiClient(clientId: number) {
+export async function apiClientRotationTag(clientId: number) {
+  const headers = await staffResponseHeaders(`/admin/api-clients/${clientId}`);
+  const tag = headers.get("ETag");
+  // The versioned detail response is explicitly no-store. Cache-Control remains readable
+  // cross-origin even if a proxy fails to expose ETag. 1.0.0 sends neither header.
+  const versioned = /(?:^|,)\s*no-store\s*(?:,|$)/i.test(headers.get("Cache-Control") ?? "");
+  if (versioned && !tag) throw new Error("Couldn't verify the API client version. Reload before rotating its secret.");
+  return tag ?? undefined;
+}
+
+export function rotateApiClient(clientId: number, tag?: string) {
   return staffRequest<ApiClientCreateResponse>(`/admin/api-clients/${clientId}/rotate-secret`, {
     method: "POST",
+    ...(tag ? { headers: { "If-Match": tag } } : {}),
   });
 }
 

@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { MemberPaymentRows, type MemberPayment } from "./MemberPayments";
@@ -22,4 +23,18 @@ describe("member payment refund markers", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.queryAllByText(/Refund/)).toHaveLength(2);
   });
+});
+
+it("offers web checkout only for eligible and legacy pending charges", async () => {
+  const user = userEvent.setup();
+  const checkout = vi.fn();
+  render(<MemberPaymentRows onCheckout={checkout} payments={[
+    payment(1, { status: "pending", checkout_eligible: false, checkout_url: "https://example.test/stale" }),
+    payment(2, { status: "pending" }),
+    payment(3, { status: "pending", checkout_url: "https://example.test/live" }),
+  ]} />);
+  expect(screen.getByText(/Open this charge in the app/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Pay now" })).toHaveAttribute("href", "https://example.test/live");
+  await user.click(screen.getByRole("button", { name: "Generate payment link" }));
+  expect(checkout).toHaveBeenCalledExactlyOnceWith(2);
 });

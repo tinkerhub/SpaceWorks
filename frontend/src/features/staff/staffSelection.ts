@@ -62,9 +62,9 @@ export function staffChoicePath(space: Makerspace, user: StaffAuthUser, guestOnl
   const membership = user.makerspaces.find((item) => item.id === space.id);
   const access = getStaffAccess(
     membership?.actions ?? [], hasOperationalOverride(user, space), false, membership?.is_machine_only,
-    membership?.source === "organization", membership?.can_see_machines ?? true,
+    membership?.source === "organization", membership?.can_see_machines,
   );
-  const tabs = filterTabsByEnabledModules(access.allowedTabs, space);
+  const tabs = filterTabsByEnabledModules(access.allowedTabs, space, access.canEditInventory, access.canReturnRequest);
   // Global settings are not a target-space preference. Enter the allowed default.
   const routeHint = tabFromStaffPath(pathname, guestOnly);
   const hint = routeHint === "platform" ? "" : routeHint;

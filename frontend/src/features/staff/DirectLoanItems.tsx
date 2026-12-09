@@ -3,6 +3,7 @@ import { Plus, QrCode, ScanLine, Trash2, X } from "lucide-react";
 
 import { Button, Dropdown, ErrorText, Field, IconButton, Input, SectionHeading, Textarea } from "../../components/ui";
 import QrScanner from "../../components/ui/QrScanner";
+import { MAX_HARDWARE_QR_BATCH } from "../../lib/hardwareQrBatch";
 import { staffRequest } from "../../lib/api";
 import {
   labelForTarget,
@@ -26,6 +27,7 @@ type DirectLoanItemsProps = {
   containerId: string;
   onContainerChange: (containerId: string) => void;
   lines: LineDraft[];
+  lineErrors?: Record<number, string>;
   setLines: Dispatch<SetStateAction<LineDraft[]>>;
   scanned: ScannedPayload[];
   setScanned: Dispatch<SetStateAction<ScannedPayload[]>>;
@@ -38,7 +40,7 @@ type DirectLoanItemsProps = {
  * The parent remounts this (key) after each issue, which also clears scanner state.
  */
 export function DirectLoanItems(props: DirectLoanItemsProps) {
-  const { disabled = false, canEdit = () => !disabled, products, productsLoading, containers, containersLoading, containerId, onContainerChange, lines, setLines, scanned, setScanned, qrPayloads, onQrPayloadsChange } = props;
+  const { disabled = false, canEdit = () => !disabled, products, productsLoading, containers, containersLoading, containerId, onContainerChange, lines, lineErrors = {}, setLines, scanned, setScanned, qrPayloads, onQrPayloadsChange } = props;
   const [scanner, setScanner] = useState<"items" | "container" | null>(null);
   const [containerScanError, setContainerScanError] = useState("");
   const [itemScanError, setItemScanError] = useState("");
@@ -52,6 +54,8 @@ export function DirectLoanItems(props: DirectLoanItemsProps) {
     if (!qr.canEdit()) return;
     qr.openCamera(); setScanner(kind);
   };
+  const pastedCodes = qrPayloads.split("\n").map((value) => value.trim()).filter(Boolean);
+  const atQrLimit = new Set([...scanned.map((item) => item.payload), ...pastedCodes]).size >= MAX_HARDWARE_QR_BATCH;
   const productById = new Map(products.map((product) => [product.id, product]));
 
   const addLine = () => qr.canEdit() && setLines((rows) => [...rows, { key: Math.max(0, ...rows.map((row) => row.key)) + 1, productId: "", quantity: "1" }]);
@@ -63,7 +67,7 @@ export function DirectLoanItems(props: DirectLoanItemsProps) {
     const scan = qr.capture(camera);
     if (!scan) return;
     const cleanPayload = payload.trim();
-    if (!cleanPayload || scanned.some((item) => item.payload === cleanPayload)) return;
+    if (!cleanPayload || atQrLimit || scanned.some((item) => item.payload === cleanPayload)) return;
     let label = cleanPayload;
     try {
       const result = await staffRequest<QrResolveResponse>("/admin/qr/resolve", { method: "POST", body: JSON.stringify({ payload: cleanPayload }) });
@@ -81,7 +85,7 @@ export function DirectLoanItems(props: DirectLoanItemsProps) {
     }
     if (!qr.current(scan)) return;
     setItemScanError("");
-    setScanned((items) => (items.some((item) => item.payload === cleanPayload) ? items : [...items, { payload: cleanPayload, label }]));
+    setScanned((items) => (new Set([...items.map((item) => item.payload), ...pastedCodes, cleanPayload]).size > MAX_HARDWARE_QR_BATCH || items.some((item) => item.payload === cleanPayload) ? items : [...items, { payload: cleanPayload, label }]));
   };
 
   const handleContainerScan = async (payload: string, camera: number) => {
@@ -127,10 +131,11 @@ export function DirectLoanItems(props: DirectLoanItemsProps) {
                   </option>
                 ))}
               </Dropdown>
-              <Input aria-label="Quantity" min={1} inputMode="numeric" type="number" value={line.quantity} disabled={disabled || individual} onChange={(event) => updateLine(line.key, { quantity: event.target.value })} />
+              <Input aria-label="Quantity" aria-invalid={Boolean(lineErrors[line.key]) || undefined} min={1} max={product?.available_quantity} inputMode="numeric" type="number" value={line.quantity} disabled={disabled || individual} onChange={(event) => updateLine(line.key, { quantity: event.target.value })} />
               <IconButton label="Remove item" variant="quiet" disabled={disabled} onClick={() => removeLine(line.key)}>
                 <Trash2 />
               </IconButton>
+              {lineErrors[line.key] ? <div className="sm:col-span-3"><ErrorText message={lineErrors[line.key]} /></div> : null}
               {product ? (
                 <p className="text-caption text-ink-muted sm:col-span-3">
                   {individual ? "Tracked per unit. Scan each unit's QR code below instead of entering a quantity." : "Counted by quantity."}
@@ -142,7 +147,7 @@ export function DirectLoanItems(props: DirectLoanItemsProps) {
       </div>
 
       <div className="grid gap-3">
-        <SectionHeading as="h3" title="QR codes" action={<Button size="sm" startIcon={<QrCode />} disabled={disabled} onClick={() => { if (qr.canEdit()) { setItemScanError(""); openScanner("items"); } }}>Scan QR</Button>} />
+        <SectionHeading as="h3" title="QR codes" action={<Button size="sm" startIcon={<QrCode />} disabled={disabled || atQrLimit} onClick={() => { if (qr.canEdit()) { setItemScanError(""); openScanner("items"); } }}>Scan QR</Button>} />
         <ErrorText message={itemScanError} />
         {scanned.length ? (
           <ul className="flex flex-wrap gap-2" aria-label="Scanned QR codes">
@@ -156,7 +161,7 @@ export function DirectLoanItems(props: DirectLoanItemsProps) {
             ))}
           </ul>
         ) : null}
-        <Field label="QR payloads" optional helperText="For codes you can't scan: paste one per line.">
+        <Field label="QR payloads" optional helperText={`Paste one code per line. Use up to ${MAX_HARDWARE_QR_BATCH} scanned and pasted codes per handout.`}>
           <Textarea className="font-mono text-sm" rows={3} placeholder="One QR payload per line" value={qrPayloads} disabled={disabled} onChange={(event) => { if (qr.canEdit()) onQrPayloadsChange(event.target.value); }} />
         </Field>
       </div>

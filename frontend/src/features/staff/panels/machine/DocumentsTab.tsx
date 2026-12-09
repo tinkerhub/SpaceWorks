@@ -1,3 +1,4 @@
+import type { AuthAction } from "../../../auth/useAuthActionOwner";
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
@@ -12,7 +13,7 @@ import {
   uploadMachineDocument,
 } from "../../machinesApi";
 import type { MachineDocument } from "../../machinesApi";
-import { formatBytes, useNotify, When } from "./machineUi";
+import { httpUrl, formatBytes, useNotify, When } from "./machineUi";
 
 import { useAuthActionOwner } from "../../../auth/useAuthActionOwner";
 import { getSessionGeneration } from "../../../../lib/apiSession";
@@ -35,6 +36,7 @@ function OwnedDocumentsTab({ machineId, canEdit }: Props) {
   const viewOwner = useAuthActionOwner(machineId);
   const removeOwner = useAuthActionOwner(machineId);
   const [uploading, setUploading] = useState(false);
+  const [ready, setReady] = useState<{ id: number; url: string; action: AuthAction } | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -81,10 +83,14 @@ function OwnedDocumentsTab({ machineId, canEdit }: Props) {
     const action = viewOwner.begin();
     if (!action) return;
     setViewing(documentId);
+    setReady(null);
     setError(null);
     try {
       const { url } = await getMachineDocumentUrl(documentId);
-      if (viewOwner.isCurrent(action)) window.open(url, "_blank", "noopener,noreferrer");
+      if (!viewOwner.isCurrent(action)) return;
+      const address = httpUrl(url);
+      if (!address) throw new Error("The file link is unavailable. Try again.");
+      setReady({ id: documentId, url: address, action });
     } catch (caught) {
       if (viewOwner.isCurrent(action)) {
         setError(caught instanceof Error ? caught : new Error("Couldn't open the document."));
@@ -145,7 +151,11 @@ function OwnedDocumentsTab({ machineId, canEdit }: Props) {
                   {formatBytes(document.size_bytes)} · <When value={document.created_at} />
                 </span>
               </span>
-              <Button size="sm" disabled={viewing === document.id} onClick={() => void view(document.id)}>View</Button>
+              <Button size="sm" disabled={viewing !== null} loading={viewing === document.id} onClick={() => void view(document.id)}>View</Button>
+              {ready?.id === document.id && viewOwner.isCurrent(ready.action) ? (
+                <Button asChild size="sm" variant="secondary"><a href={ready.url} target="_blank" rel="noopener noreferrer"
+                  onClick={(event) => { if (!viewOwner.isCurrent(ready.action)) event.preventDefault(); }}>Open file</a></Button>
+              ) : null}
               {canEdit ? <Button size="sm" variant="danger-quiet" disabled={removing} onClick={() => { if (removeOwner.isIntentCurrent() && !removeOwner.isPending()) setDeleting(document); }}>Delete…</Button> : null}
             </li>
           ))}

@@ -1,152 +1,24 @@
-from dataclasses import dataclass
-
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
 from apps.audit import services as audit
 from apps.hardware_requests import notifications
-from apps.hardware_requests.models import HardwareRequest, HardwareRequestItem
-from apps.hardware_requests.workflow_errors import (
-    AnonymousRequestIdempotencyConflict,
-    AnonymousRequestOutstandingLimit,
-    InvalidTransition,
-    RequestValidationError,
-    RequesterBlocked,
+from apps.hardware_requests.models import HardwareRequest
+from apps.hardware_requests.request_submission import (
+    RequesterSnapshot as RequesterSnapshot,
+    anonymous_idempotency_replay as anonymous_idempotency_replay,
+    signed_in_idempotency_replay as signed_in_idempotency_replay,
+    submit_request as submit_request,
 )
-from apps.hardware_requests.workflow_utils import locked_request
+from apps.hardware_requests.workflow_errors import InvalidTransition, RequestValidationError
+from apps.hardware_requests.workflow_utils import locked_request, locked_reviewed_request
 from apps.inventory import availability
 from apps.inventory.models import InventoryProduct
-from apps.makerspaces.models import Makerspace
-
-
-@dataclass(frozen=True)
-class RequesterSnapshot:
-    """Identity captured on a request independently from its durable principal."""
-
-    username: str
-    name: str
-    email: str
-    phone: str
-    contact_verified: bool
-    # Upstream check-in provenance, on the `checked_in` policy only. The identity is
-    # the durable principal; purpose and project are the operator-visible "what were
-    # they here to do", which the request review card and the reports show.
-    checkin_identity: object = None
-    checkin_purpose: str = ""
-    checkin_project_name: str = ""
-
-
-def submit_request(
-    makerspace,
-    items,
-    requested_for="",
-    *,
-    requester_principal,
-    contact_snapshot,
-    audit_actor,
-    idempotency_key_fingerprint="",
-    payload_fingerprint="",
-):
-    with transaction.atomic():
-        from apps.encryption.write_fence import assert_mapped_write_allowed
-
-        assert_mapped_write_allowed(makerspace.id)
-        if not contact_snapshot.contact_verified:
-            # Serialize the tenant ceiling with creation. A count followed by INSERT
-            # without this lock lets concurrent requests all observe spare capacity.
-            makerspace = Makerspace.objects.select_for_update().get(pk=makerspace.pk)
-            existing = anonymous_idempotency_replay(
-                makerspace,
-                idempotency_key_fingerprint,
-                payload_fingerprint,
-            )
-            if existing is not None:
-                return existing
-            _enforce_anonymous_outstanding_limit(makerspace)
-
-        request = HardwareRequest.objects.create(
-            makerspace=makerspace,
-            requester=requester_principal,
-            requester_username=contact_snapshot.username,
-            requester_name=contact_snapshot.name,
-            requester_contact_email=contact_snapshot.email,
-            requester_contact_phone=contact_snapshot.phone,
-            requester_contact_verified=contact_snapshot.contact_verified,
-            checkin_identity=contact_snapshot.checkin_identity,
-            checkin_purpose=contact_snapshot.checkin_purpose,
-            checkin_project_name=contact_snapshot.checkin_project_name,
-            checkin_verified_at=(
-                timezone.now() if contact_snapshot.checkin_identity is not None else None
-            ),
-            anonymous_idempotency_key_fingerprint=idempotency_key_fingerprint,
-            anonymous_payload_fingerprint=payload_fingerprint,
-            status=HardwareRequest.Status.PENDING_APPROVAL,
-            requested_for=requested_for,
-        )
-        HardwareRequestItem.objects.bulk_create(
-            [
-                HardwareRequestItem(
-                    request=request,
-                    product=item["product"],
-                    requested_quantity=item["quantity"],
-                )
-                for item in items
-            ]
-        )
-        # Audit meta carries the POLICY, never the project name and never the mid or
-        # a fingerprint of it. The sanitizer only recognises email/IP shapes, so
-        # anything else here would sit in an append-only log forever, and a stable
-        # per-person fingerprint would additionally make every request that person
-        # ever submits permanently linkable. The detail lives on the request row,
-        # which is purgeable. See `docs/INVARIANTS.md` on append-only PII.
-        audit.record(
-            audit_actor,
-            "request.submitted",
-            makerspace=makerspace,
-            target=request,
-            meta=(
-                {"request_access": "checked_in"}
-                if contact_snapshot.checkin_identity is not None
-                else None
-            ),
-        )
-        notifications.notify_request_submitted(request)
-        return request
-
-
-def anonymous_idempotency_replay(makerspace, key_fingerprint, payload_fingerprint):
-    if not key_fingerprint:
-        raise RequestValidationError("An Idempotency-Key header is required.")
-    existing = HardwareRequest.objects.filter(
-        makerspace=makerspace,
-        anonymous_idempotency_key_fingerprint=key_fingerprint,
-    ).first()
-    if existing is None:
-        return None
-    if existing.anonymous_payload_fingerprint != payload_fingerprint:
-        raise AnonymousRequestIdempotencyConflict(
-            "This idempotency key was already used for a different request."
-        )
-    return existing
-
-
-def _enforce_anonymous_outstanding_limit(makerspace):
-    limit = settings.ANONYMOUS_REQUEST_OUTSTANDING_LIMIT
-    outstanding = HardwareRequest.objects.filter(
-        makerspace=makerspace,
-        status=HardwareRequest.Status.PENDING_APPROVAL,
-    ).exclude(anonymous_idempotency_key_fingerprint="").count()
-    if outstanding >= limit:
-        raise AnonymousRequestOutstandingLimit(
-            "This makerspace is not accepting more anonymous requests until "
-            "pending requests are reviewed."
-        )
 
 
 def accept_request(actor, request, accepted=None):
     with transaction.atomic():
-        locked = locked_request(request)
+        locked = locked_reviewed_request(request)
         if locked.status != HardwareRequest.Status.PENDING_APPROVAL:
             raise InvalidTransition(
                 f"Cannot accept hardware request with status {locked.status}."
@@ -202,7 +74,10 @@ def accept_request(actor, request, accepted=None):
 
         # reserve_for_request now runs the individual-asset guard under its own
         # product row lock, so the check and the reservation can't race apart.
-        availability.reserve_for_request(locked)
+        stock = []
+        reported_stock = availability.reserve_for_request(locked, balance_deltas=stock)
+        if reported_stock is not None:
+            stock = reported_stock
 
         locked.status = HardwareRequest.Status.ACCEPTED
         locked.accepted_by = actor
@@ -215,7 +90,16 @@ def accept_request(actor, request, accepted=None):
             "request.accepted",
             makerspace=locked.makerspace,
             target=locked,
-            meta={"accepted": {item.pk: item.accepted_quantity for item in items}},
+            meta={
+                "accepted": {item.pk: item.accepted_quantity for item in items},
+                "items": [
+                    {"item_id": item.pk, "product_id": item.product_id, "reserved": item.accepted_quantity}
+                    for item in items
+                ],
+                "stock": stock,
+                "before": {"status": HardwareRequest.Status.PENDING_APPROVAL},
+                "after": {"status": locked.status},
+            },
         )
         notifications.notify_request_accepted(locked)
         return locked
@@ -241,7 +125,11 @@ def reject_request(actor, request, reason):
             "request.rejected",
             makerspace=locked.makerspace,
             target=locked,
-            meta={"reason": reason},
+            meta={
+                "reason_recorded": True,
+                "before": {"status": HardwareRequest.Status.PENDING_APPROVAL},
+                "after": {"status": locked.status},
+            },
         )
         notifications.notify_request_rejected(locked)
         return locked

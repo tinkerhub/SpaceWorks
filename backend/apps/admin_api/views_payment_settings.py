@@ -34,11 +34,11 @@ class MakerspacePaymentSettingsView(APIView):
             ),
             pk=makerspace_id,
         )
-        # View-level for the PATCH too, deliberately not under the makerspace lock:
-        # credential validation reaches Stripe, and external I/O must never run while a
-        # row lock is held. Settings are configuration, not charges -- with the module
-        # off they are retained and simply unreachable, and every new charge is
-        # re-checked under the lock in `payments.availability.new_charges_allowed_locked`.
+        # View-level for the PATCH too, deliberately not under the makerspace lock.
+        # The settings service serializes credential changes with checkout and holds its
+        # settings lock for provider validation and the audit. With the module off,
+        # settings are retained and unreachable. Every new charge is re-checked under
+        # the makerspace lock in `payments.availability.new_charges_allowed_locked`.
         require_module(makerspace, "payments")
         return makerspace
 
@@ -70,20 +70,12 @@ class MakerspacePaymentSettingsView(APIView):
     )
     def patch(self, request, makerspace_id):
         makerspace = self._makerspace(request, makerspace_id)
-        payment_settings, _ = MakerspacePaymentSettings.objects.get_or_create(
-            makerspace=makerspace
-        )
+        payment_settings = MakerspacePaymentSettings.for_makerspace(makerspace)
         serializer = MakerspacePaymentSettingsSerializer(
-            payment_settings, data=request.data, partial=True
+            payment_settings, data=request.data, partial=True, context={"request": request},
         )
         serializer.is_valid(raise_exception=True)
         updated = serializer.save()
-        audit.record(
-            request.user,
-            "payments.settings_updated",
-            makerspace=makerspace,
-            target=updated,
-        )
         return Response(MakerspacePaymentSettingsSerializer(updated).data)
 
 

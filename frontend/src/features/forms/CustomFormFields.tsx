@@ -9,13 +9,12 @@ import type { CustomAnswers, CustomFormQuestion, CustomFormSchema } from "./cust
 const choiceInput = "size-5 shrink-0 cursor-pointer accent-[rgb(var(--color-accent-ink))] disabled:cursor-not-allowed";
 const choiceRow = "flex min-h-11 min-w-0 cursor-pointer items-center gap-3 text-body-ui text-ink [overflow-wrap:anywhere]";
 
-export function CustomFormFields({ schema, answers, onChange, errors = {}, disabled = false, yesNoAsCheckbox = false }: {
+export function CustomFormFields({ schema, answers, onChange, errors = {}, disabled = false }: {
   schema: CustomFormSchema;
   answers: CustomAnswers;
   onChange: (answers: CustomAnswers) => void;
   errors?: Record<string, string>;
   disabled?: boolean;
-  yesNoAsCheckbox?: boolean;
 }) {
   const prefix = useId();
   if (!schema?.length) return null;
@@ -31,7 +30,6 @@ export function CustomFormFields({ schema, answers, onChange, errors = {}, disab
           inputId={prefix + "-" + question.id}
           value={answers[question.id]}
           error={errors[question.id]}
-          yesNoAsCheckbox={yesNoAsCheckbox}
           onChange={(value) => setAnswer(question.id, value)}
         />
       ))}
@@ -58,28 +56,15 @@ function GroupLabel({ question }: { question: CustomFormQuestion }) {
   );
 }
 
-function QuestionField({ question, inputId, value, error, yesNoAsCheckbox, onChange }: {
+function QuestionField({ question, inputId, value, error, onChange }: {
   question: CustomFormQuestion;
   inputId: string;
   value: CustomAnswers[string];
   error?: string;
-  yesNoAsCheckbox: boolean;
   onChange: (value: CustomAnswers[string]) => void;
 }) {
   const errorId = inputId + "-error";
   const fieldProps = { label: question.label, optional: !question.required, error, id: inputId };
-
-  if (question.type === "yes_no" && yesNoAsCheckbox) {
-    return (
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
-        <label className={choiceRow}>
-          <input id={inputId} className={choiceInput} type="checkbox" checked={value === true} required={question.required} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} onChange={(event) => onChange(event.target.checked)} />
-          <GroupLabel question={question} />
-        </label>
-        <Message id={errorId} error={error} />
-      </div>
-    );
-  }
 
   if (question.type === "paragraph") {
     return (

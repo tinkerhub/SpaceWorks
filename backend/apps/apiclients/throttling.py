@@ -43,3 +43,23 @@ class MemberPrincipalRateThrottle(ClientTierRateThrottle):
         if getattr(user, "is_authenticated", False) and user.pk:
             return self.cache_format % {"scope": self.scope, "ident": f"member:{user.pk}"}
         return super().get_cache_key(request, view)
+
+
+class SubmissionEligibilityScope:
+    """Keep older POST eligibility checks on the read budget."""
+
+    def allow_request(self, request, view):
+        if request.method == "POST" and request.query_params.get("eligibility") == "true":
+            view.throttle_scope = "public_read"
+            # Use the read scope with the same principal's cache key. The client
+            # tier would otherwise replace the scope for signed requests.
+            return ScopedRateThrottle.allow_request(self, request, view)
+        return super().allow_request(request, view)
+
+
+class BookingSubmissionThrottle(SubmissionEligibilityScope, ClientTierRateThrottle):
+    pass
+
+
+class MachineServiceSubmissionThrottle(SubmissionEligibilityScope, MemberPrincipalRateThrottle):
+    pass

@@ -45,7 +45,7 @@ export function RebindForm({ makerspaceName, products, productsLoading, productI
 }) {
   return (
     <form className={formClasses} onSubmit={submitWith(() => { if (productId) onSubmit(); })}>
-      <SectionHeading as="h3" title="Rename and rebind" description="Point this product QR at another product in its makerspace." />
+      <SectionHeading as="h3" title="Rename and rebind" description="Choose a quantity-tracked product. Products with another active QR are unavailable." />
       <Field label="QR makerspace"><Input value={makerspaceName} readOnly /></Field>
       <Field label="Target product">
         <Dropdown value={productId} disabled={productsLoading || !products.length} onChange={(event) => onProductChange(event.target.value)}>

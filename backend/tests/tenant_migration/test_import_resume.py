@@ -117,6 +117,9 @@ def test_redelivery_after_promotion_finishes_writes_report_once(
             assert first.status == second.status == TenantImportJob.Status.COMPLETED
             assert first.verification_report
             assert AuditLog.objects.filter(
+                action="tenant_migration.import_finalizing", target_id=str(case.job.pk),
+            ).count() == 1
+            assert AuditLog.objects.filter(
                 action="tenant_migration.import_completed",
                 target_id=str(case.job.pk),
             ).count() == 1

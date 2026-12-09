@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useParams } from "react-router-dom";
 const { apiGet, tenantPublicRequest, bootstrapTenant } = vi.hoisted(() => ({ apiGet: vi.fn(), tenantPublicRequest: vi.fn(), bootstrapTenant: vi.fn() }));
 vi.mock("../../lib/api", async () => ({
-  ...await vi.importActual<typeof import("../../lib/api")>("../../lib/api"), apiGet, tenantPublicRequest, bootstrapTenant,
+  ...await vi.importActual<typeof import("../../lib/api")>("../../lib/api"), publicV1Request: vi.fn(async () => ({ access_status: "active" })), apiGet, tenantPublicRequest, bootstrapTenant,
 }));
 import { setAccessToken } from "../../lib/apiSession";
 import { accessToken } from "../../test/accessTokens";
@@ -54,7 +54,7 @@ describe("public inventory route and selection ownership", () => {
     const paint = vi.fn();
     mountLending(<InventoryPaintProbe onPaint={paint} />, client);
     fireEvent.click(productCard().getByRole("button", { name: "Add Logic analyzer" }));
-    expect(requestDesk().getByRole("button", { name: "Clear selection" })).toBeInTheDocument();
+    expect(await requestDesk().findByRole("button", { name: "Clear selection" })).toBeInTheDocument();
     fireEvent.click(productCard().getByRole("button", { name: "Open details for Logic analyzer" }));
     expect(screen.getByRole("dialog", { name: "Logic analyzer" })).toBeInTheDocument();
     // Navigation is outside the modal; invoke the actual route without a keyed test wrapper.
@@ -70,7 +70,7 @@ describe("public inventory route and selection ownership", () => {
     expect(screen.queryByText("Logic analyzer")).not.toBeInTheDocument();
   });
 
-  it("same-maker sign-in preserves the public cart and open product", () => {
+  it("same-maker sign-in preserves the public cart and open product", async () => {
     const client = lendingClient();
     client.setQueryData(publicInventoryKey("a", 1, ""), inventory);
     mountLending(<SigningInventory />, client);
@@ -80,7 +80,7 @@ describe("public inventory route and selection ownership", () => {
     const dialog = screen.getByRole("dialog", { name: "Logic analyzer" });
     expect(dialog).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
-    expect(requestDesk().getByRole("button", { name: "Clear selection" })).toBeInTheDocument();
+    expect(await requestDesk().findByRole("button", { name: "Clear selection" })).toBeInTheDocument();
     expect(within(productCard().getByRole("group", { name: "Quantity of Logic analyzer" })).getByText("1")).toBeInTheDocument();
   });
 
@@ -98,7 +98,7 @@ describe("public inventory route and selection ownership", () => {
     await act(async () => { held.resolve({ public_token: "captured-cart-reference", status: "pending_approval" }); });
     expect(await screen.findByText("captured-cart-reference")).toBeInTheDocument();
     expect(within(productCard().getByRole("group", { name: "Quantity of Logic analyzer" })).getByText("2")).toBeInTheDocument();
-    expect(requestDesk().getByRole("button", { name: "Clear selection" })).toBeInTheDocument();
+    expect(await requestDesk().findByRole("button", { name: "Clear selection" })).toBeInTheDocument();
     expect(JSON.parse(tenantPublicRequest.mock.calls[0][2].body).items).toEqual([{ product_id: 7, quantity: 1 }]);
   });
 

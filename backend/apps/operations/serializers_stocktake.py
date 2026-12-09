@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from apps.inventory.models import TrackingMode
 from apps.operations.models import StocktakeLine, StocktakeSession
 from apps.operations.stocktake_authority import can_review_stocktake
 
@@ -30,7 +31,7 @@ class StocktakeScanInputSerializer(serializers.Serializer):
 
 class StocktakeScanResultSerializer(serializers.Serializer):
     type = serializers.ChoiceField(choices=["box", "asset", "product"])
-    container_id = serializers.IntegerField(required=False)
+    container_id = serializers.IntegerField(required=False, allow_null=True)
     asset_id = serializers.IntegerField(required=False)
     product_id = serializers.IntegerField(required=False)
     label = serializers.CharField(required=False)
@@ -39,6 +40,7 @@ class StocktakeScanResultSerializer(serializers.Serializer):
     product = serializers.CharField(required=False)
     name = serializers.CharField(required=False)
     status = serializers.CharField(required=False)
+    tracking_mode = serializers.ChoiceField(choices=TrackingMode.choices, required=False)
 
 
 class StocktakeLineSerializer(serializers.ModelSerializer):
@@ -103,9 +105,7 @@ class StocktakeSkippedLineSerializer(serializers.Serializer):
 
 
 class StocktakeApplyResultSerializer(StocktakeSerializer):
-    """The applied stocktake plus the lines apply skipped because they changed since the count.
-
-    Skipped lines are also kept in the `stocktake.adjustments_applied` audit entry."""
+    """The stocktake and its skipped lines, using the requested apply result version."""
 
     skipped_lines = StocktakeSkippedLineSerializer(many=True, read_only=True)
 

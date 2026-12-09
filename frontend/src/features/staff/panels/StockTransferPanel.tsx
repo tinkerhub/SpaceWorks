@@ -36,7 +36,9 @@ export function StockTransferPanel({
   // EDIT_INVENTORY holders can run INTRA-makerspace relocations; only a superadmin gets the
   // source/destination makerspace selectors (cross-makerspace moves are superadmin-only).
   const canCreate = isSuperadmin || canEditInventory;
-  const spaceOptions = useMemo(() => (makerspaces.length ? makerspaces : [makerspace]), [makerspaces, makerspace]);
+  const spaceOptions = useMemo(() => (makerspaces.length ? makerspaces : [makerspace]).filter(
+    (space) => space.enabled_modules?.includes("stock_transfers") ?? true,
+  ), [makerspaces, makerspace]);
   const [sourceMakerspaceId, setSourceMakerspaceId] = useState(makerspace.id);
   const [destinationMakerspaceId, setDestinationMakerspaceId] = useState(makerspace.id);
   const [formOpen, setFormOpen] = useState(false);
@@ -100,7 +102,7 @@ export function StockTransferPanel({
           open={formOpen}
           onClose={() => setFormOpen(false)}
           isSuperadmin={isSuperadmin}
-          spaceOptions={spaceOptions}
+          spaceOptions={isSuperadmin ? spaceOptions.filter((space) => space.superadmin_access_enabled !== false) : spaceOptions}
           sourceMakerspaceId={sourceMakerspaceId}
           destinationMakerspaceId={destinationMakerspaceId}
           onSourceChange={(nextId) => {

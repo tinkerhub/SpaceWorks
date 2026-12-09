@@ -47,6 +47,22 @@ def photo(lab, store, kind, *, uploaded=True):
     return evidence
 
 
+def assert_only_photo_finalized(before, after, evidence):
+    """A refused handover may publish its photo, with exactly one audit row."""
+    assert len(after["AuditLog"]) == len(before["AuditLog"]) + 1
+    entry = after["AuditLog"][-1]
+    assert (entry["action"], entry["actor_id"], entry["makerspace_id"],
+            entry["target_type"], entry["target_id"]) == (
+        "evidence.upload_finalized", None, evidence.makerspace_id,
+        EvidencePhoto._meta.label_lower, str(evidence.pk),
+    )
+    assert entry["meta"] == {
+        "before": {"status": "promoting"},
+        "after": {"status": "finalized", "bytes": len(png()), "content_type": "image/png"},
+    }
+    assert after == {**before, "AuditLog": [*before["AuditLog"], entry]}
+
+
 def domain_snapshot(lab):
     """Fixture preparation precedes snapshots; object promotion is not DB rollback."""
     models = (

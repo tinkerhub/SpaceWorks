@@ -2,9 +2,11 @@ import { useRef, useState } from "react";
 
 import { QrCode } from "lucide-react";
 
-import { Button, Callout, Card, CheckboxField, ErrorText, Field, Textarea } from "../../components/ui";
+import { Button, Callout, Card, ErrorText } from "../../components/ui";
 import QrScanner from "../../components/ui/QrScanner";
 import type { PublicToolLoan } from "../../types/inventory";
+import { addHardwareQr, MAX_HARDWARE_QR_BATCH } from "../../lib/hardwareQrBatch";
+import { PublicReturnCondition, usePublicReturnCondition } from "./PublicReturnCondition";
 import { getSessionGeneration } from "../../lib/apiSession";
 import { useAuthActionOwner, type AuthAction } from "../auth/useAuthActionOwner";
 import { usePublicToolOperation } from "./usePublicToolOperation";
@@ -67,9 +69,7 @@ function PublicToolScanContent({ makerspaceSlug, requiresCheckin, confirmedCheck
   const [scanner, setScanner] = useState<{ action: AuthAction; target: "both" | "checkout" } | null>(null);
   const [issueEvidenceId, setIssueEvidenceId] = useState<number | null>(null);
   const [returnEvidenceId, setReturnEvidenceId] = useState<number | null>(null);
-  const [returnRemark, setReturnRemark] = useState("");
-  const [reportProblem, setReportProblem] = useState(false);
-  const [problemNote, setProblemNote] = useState("");
+  const returnCondition = usePublicReturnCondition();
   const [uploadKey, setUploadKey] = useState(0);
   const effectiveReturnPayload = returnPayload.trim();
   const identityReady = !requiresCheckin || confirmedCheckin !== null;
@@ -83,14 +83,14 @@ function PublicToolScanContent({ makerspaceSlug, requiresCheckin, confirmedCheck
     } else {
       setReturnPayload("");
       setPendingPayloads((current) => current.filter((item) => item !== input.body.payload));
-      setReturnEvidenceId(null); setReturnRemark(""); setReportProblem(false); setProblemNote("");
+      setReturnEvidenceId(null); returnCondition.reset();
     }
     setIssueEvidenceId(null); setReturnEvidenceId(null);
     setUploadKey((key) => key + 1);
   });
   const canEdit = () => owner.isContextCurrent() && !owner.isPending();
   function openScanner(target: "both" | "checkout") {
-    if (!canEdit() || !identityReady) return;
+    if (!canEdit() || !identityReady || (target === "checkout" && pendingPayloads.length >= MAX_HARDWARE_QR_BATCH)) return;
     const action = owner.capture();
     if (action) { activeScanner.current = action; setScanner({ action, target }); }
   }
@@ -102,8 +102,7 @@ function PublicToolScanContent({ makerspaceSlug, requiresCheckin, confirmedCheck
     !identityReady || loan.pending ||
     !effectiveReturnPayload ||
     returnEvidenceId === null ||
-    !returnRemark.trim() ||
-    (reportProblem && !problemNote.trim());
+    !returnCondition.ready;
   const { error, result } = loan;
 
   return (
@@ -183,24 +182,11 @@ function PublicToolScanContent({ makerspaceSlug, requiresCheckin, confirmedCheck
             disabled={!identityReady || loan.pending}
             onUploaded={(id) => { if (canEdit()) setReturnEvidenceId(id); }}
           />
-          <Field label="Return condition notes">
-            <Textarea rows={3} className="min-h-20" disabled={loan.pending} value={returnRemark} onChange={(event) => { if (canEdit()) setReturnRemark(event.target.value); }} />
-          </Field>
-          <CheckboxField
-            label="Report a problem with this tool"
-            checked={reportProblem} disabled={loan.pending}
-            onCheckedChange={(checked) => { if (canEdit()) setReportProblem(checked === true); }}
-          />
-          {reportProblem ? (
-            <Field label="What's wrong?" helperText="Staff will review it.">
-              <Textarea rows={2} className="min-h-16" disabled={loan.pending} value={problemNote} onChange={(event) => { if (canEdit()) setProblemNote(event.target.value); }} />
-            </Field>
-          ) : null}
+          <PublicReturnCondition condition={returnCondition} disabled={loan.pending} canEdit={canEdit} />
           <Button fullWidth disabled={returnDisabled} loading={loan.pending} loadingLabel="Returning…" onClick={() => {
             if (returnDisabled) return;
             loan.submit({ operation: "return", body: {
-              payload: effectiveReturnPayload, evidence_id: returnEvidenceId as number, remark: returnRemark.trim(),
-              report_problem: reportProblem, problem_note: reportProblem ? problemNote.trim() : "", ...checkinPayload,
+              payload: effectiveReturnPayload, evidence_id: returnEvidenceId as number, ...returnCondition.body, ...checkinPayload,
             } });
           }}>
             Return
@@ -224,9 +210,7 @@ function PublicToolScanContent({ makerspaceSlug, requiresCheckin, confirmedCheck
             if (!owner.isCurrent(scanner.action) || activeScanner.current !== scanner.action || !canEdit()) return;
             const normalized = scanned.trim();
             if (!normalized) return;
-            setPendingPayloads((current) =>
-              current.includes(normalized) ? current : [...current, normalized],
-            );
+            setPendingPayloads((current) => addHardwareQr(current, normalized));
             if (scanner.target === "both") {
               setReturnPayload(normalized);
             }

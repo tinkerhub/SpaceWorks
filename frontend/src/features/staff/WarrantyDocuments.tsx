@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { Button, ConfirmDialog, ErrorText, useToast } from "../../components/ui";
-import { useAuthActionOwner } from "../auth/useAuthActionOwner";
+import { useAuthActionOwner, type AuthAction } from "../auth/useAuthActionOwner";
 import { admitUpload } from "../../lib/uploadProtocol";
+import { httpUrl } from "./panels/machine/machineUi";
 import { errorText } from "./panels/shared";
 import { deleteWarrantyDocument, getWarrantyDocumentUrl, uploadWarrantyDocument, type WarrantyDocument } from "./warrantyApi";
 
@@ -14,9 +15,12 @@ export function WarrantyDocuments({ warrantyId, documents, disabled, onChanged }
   const inputRef = useRef<HTMLInputElement>(null);
   const { showToast } = useToast();
   const [documentError, setDocumentError] = useState("");
+  const [documentLink, setDocumentLink] = useState<{ id: number; url: string; action: AuthAction } | null>(null);
+  const [viewing, setViewing] = useState<number | null>(null);
   const [removeTarget, setRemoveTarget] = useState<WarrantyDocument | null>(null);
   const [uploading, setUploading] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const currentViewing = viewOwner.isPending() ? viewing : null;
   const canSelect = () => !disabled && uploadOwner.isIntentCurrent() && !uploadOwner.isPending();
   const canRemove = () => !disabled && removeOwner.isIntentCurrent() && !removeOwner.isPending();
   async function upload(files: File[]) {
@@ -72,16 +76,22 @@ export function WarrantyDocuments({ warrantyId, documents, disabled, onChanged }
     if (!viewOwner.isIntentCurrent()) return;
     const action = viewOwner.begin();
     if (!action) return;
+    setViewing(documentId);
+    setDocumentLink(null);
     setDocumentError("");
     try {
-      const { url } = await getWarrantyDocumentUrl(documentId);
-      if (viewOwner.isCurrent(action)) window.open(url, "_blank", "noopener");
+      const response = await getWarrantyDocumentUrl(documentId);
+      if (!viewOwner.isCurrent(action)) return;
+      const address = response ? httpUrl(response.url) : null;
+      if (!address) throw new Error("The document link is unavailable. Try again.");
+      setDocumentLink({ id: documentId, url: address, action });
     } catch (err) {
       if (!viewOwner.isCurrent(action)) return;
       const message = errorText(err, "Couldn't open document.");
       setDocumentError(message);
       showToast(message, { tone: "error" });
     } finally {
+      if (viewOwner.isCurrent(action)) setViewing(null);
       viewOwner.finish(action);
     }
   }
@@ -94,7 +104,12 @@ export function WarrantyDocuments({ warrantyId, documents, disabled, onChanged }
               <li key={document.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-line bg-canvas px-3 py-2">
                 <span className="min-w-0 flex-1 break-words text-body-ui text-ink">{document.original_filename}</span>
                 <span className="text-caption tabular-nums text-ink-muted">{formatBytes(document.size_bytes)}</span>
-                <Button size="sm" variant="quiet" onClick={() => openDocument(document.id)}>View</Button>
+                <Button size="sm" variant="quiet" disabled={currentViewing !== null} loading={currentViewing === document.id}
+                  loadingLabel="Getting link…" onClick={() => void openDocument(document.id)}>View</Button>
+                {documentLink?.id === document.id && viewOwner.isCurrent(documentLink.action) ? (
+                  <a className="text-label underline" href={documentLink.url} target="_blank" rel="noopener noreferrer"
+                    onClick={(event) => { if (!viewOwner.isCurrent(documentLink.action)) event.preventDefault(); }}>Open document</a>
+                ) : null}
                 {!disabled ? (
                   <Button size="sm" variant="danger-quiet" disabled={removing} onClick={() => { if (canRemove()) setRemoveTarget(document); }}>
                     Remove…

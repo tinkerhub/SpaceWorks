@@ -43,7 +43,7 @@ export function MakerspaceBookingRulesSettings({ makerspace }: { makerspace: Mak
   // bookable spaces, so one page always covers the whole editable set.
   const spaces = useStaffGet<{ count: number; results: SpaceRules[] }>(
     ["booking-rule-spaces", makerspace.id],
-    `/admin/makerspaces/${makerspace.id}/spaces/?page_size=200`,
+    `/admin/makerspaces/${makerspace.id}/spaces/?purpose=booking-rules&page_size=200`,
   );
   const activeSpaces = spaces.data?.results.filter((space) => space.is_active) ?? [];
 

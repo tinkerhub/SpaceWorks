@@ -20,6 +20,7 @@ import {
 } from "../../components/ui";
 import { EventCheckInOperator } from "./EventCheckInOperator";
 import { EventBadgeActions } from "./EventBadgeActions";
+import { EVENT_BADGE_BATCH_LIMIT } from "./eventsBadgeApi";
 import { EventRegisterMember } from "./EventRegisterMember";
 import { PaymentReconcileActions } from "./PaymentReconcileActions";
 import { useCorrectAttendance } from "./eventFeedbackApi";
@@ -96,6 +97,8 @@ export function EventRegistrationRoster({ event, makerspaceId, offlineCheckInEna
   // that has not ended. Offering them on a cancelled, completed or past event rendered a
   // button whose request could only ever 409.
   const decisionOpen = event.status === "published" && Date.now() < Date.parse(event.ends_at);
+  const confirmed = event.registration_counts.registered + event.registration_counts.attended;
+  const hasSpace = event.capacity === 0 || confirmed < event.capacity;
   const results = rows.data?.results ?? [];
 
   return (
@@ -122,16 +125,21 @@ export function EventRegistrationRoster({ event, makerspaceId, offlineCheckInEna
               const pending = pendingFor(row.id);
               const rowError = errorFor(row.id);
               const canApprove = row.status === "pending_approval" && decisionOpen;
-              const canPromote = row.status === "waitlisted" && event.registration_requires_approval && decisionOpen;
+              const canPromote = row.status === "waitlisted" && event.registration_requires_approval && decisionOpen && hasSpace;
+              const selected = selectedIds.includes(row.id);
+              const canSelectBadge = row.status === "registered" || (includeAttended && row.status === "attended");
               const hasAction = CANCELLABLE.has(row.status) || row.status === "attended";
               return (
                 <TR key={row.id}>
                   <TD>
                     <Checkbox
                       aria-label={`Select ${row.name} for a badge`}
-                      disabled={row.status !== "registered" && !(includeAttended && row.status === "attended")}
-                      checked={selectedIds.includes(row.id)}
-                      onCheckedChange={(checked) => setSelectedIds((ids) => checked === true ? [...ids, row.id] : ids.filter((id) => id !== row.id))}
+                      disabled={!selected && (!canSelectBadge || selectedIds.length >= EVENT_BADGE_BATCH_LIMIT)}
+                      checked={selected}
+                      onCheckedChange={(checked) => setSelectedIds((ids) => {
+                        if (checked !== true) return ids.filter((id) => id !== row.id);
+                        return ids.length < EVENT_BADGE_BATCH_LIMIT && !ids.includes(row.id) ? [...ids, row.id] : ids;
+                      })}
                     />
                   </TD>
                   <TD>

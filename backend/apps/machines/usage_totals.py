@@ -14,6 +14,7 @@ TERMINAL_STATUSES = (
     MachineServiceRequest.Status.COMPLETED,
     MachineServiceRequest.Status.COLLECTED,
     MachineServiceRequest.Status.FAILED,
+    MachineServiceRequest.Status.CANCELLED,
 )
 
 
@@ -57,13 +58,14 @@ def annotate_machine_usage(queryset, *, date_range=None):
     failed = Q(status=MachineServiceRequest.Status.FAILED) & _period_q(
         "failed_at", date_range
     )
+    cancelled = Q(status=MachineServiceRequest.Status.CANCELLED) & _period_q("cancelled_at", date_range)
     service = (
         MachineServiceRequest.objects.filter(
             assigned_machine_id=OuterRef("pk"),
             makerspace_id=OuterRef("makerspace_id"),
             actual_minutes__gt=0,
         )
-        .filter(completed | failed)
+        .filter(completed | failed | cancelled)
         .order_by()
         .values("assigned_machine_id")
         .annotate(total=Sum("actual_minutes"))

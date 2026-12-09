@@ -56,6 +56,9 @@ class CheckinIdentity(ScopedPiiModelMixin, models.Model):
         null=True,
         editable=False,
     )
+    # Deployment-local proof of the roster that minted this identity. An old
+    # record without reliable historical provenance keeps the empty default.
+    roster_binding = models.CharField(max_length=64, blank=True, default="", db_default="")
     first_seen_at = models.DateTimeField(auto_now_add=True)
     last_seen_at = models.DateTimeField(auto_now=True)
 

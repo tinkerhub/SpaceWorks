@@ -1,23 +1,41 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { Button, Callout, Card, CardHeader, Dialog, ErrorText, Field, Skeleton, Textarea, useToast } from "../../../components/ui";
-import { staffRequest } from "../../../lib/api";
-import { invalidateInventoryViews } from "../queryInvalidation";
+import { Button, Callout, Card, CardHeader, Dialog, ErrorText, Field, Pagination, Skeleton, Textarea, useToast } from "../../../components/ui";
+import { moduleEnabled } from "../../../lib/modules";
+import { usePaginatedQuery } from "../../../lib/usePaginatedQuery";
+import { staffRequest, StructuredApiError } from "../../../lib/api";
+import { invalidateAuditViews, invalidateInventoryViews } from "../queryInvalidation";
 import { ProblemReportCard } from "./AccountabilityPanelProblemReport";
 import { AnonymousTotals, OverdueList, RepeatOffendersTable, RestrictionsList } from "./AccountabilityPanelSections";
-import type { AccountabilityResponse, RestrictionTarget } from "./AccountabilityPanelTypes";
+import type { AccountabilityResponse, ProblemReport, RestrictionTarget } from "./AccountabilityPanelTypes";
 import { errorText, Panel, type Makerspace, useStaffGet } from "./shared";
 
-// The tab needs VIEW_AUDIT; triaging a problem report needs EDIT_INVENTORY on the server.
-export function AccountabilityPanel({ makerspace, isSuperadmin, canTriage = true }: { makerspace: Makerspace; isSuperadmin: boolean; canTriage?: boolean }) {
+function problemListUnavailable(error: unknown) {
+  return error instanceof StructuredApiError && (error.status === 404 || error.status === 405);
+}
+
+// The analytics and operational triage endpoints each have their own scope.
+export function AccountabilityPanel({ makerspace, isSuperadmin, canViewAudit = true, canTriage = true, canUploadEvidence = false }: { makerspace: Makerspace; isSuperadmin: boolean; canViewAudit?: boolean; canTriage?: boolean; canUploadEvidence?: boolean }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const restrictionFormId = useId();
   const [restrictionTarget, setRestrictionTarget] = useState<RestrictionTarget | null>(null);
   const [restrictionReason, setRestrictionReason] = useState("");
-  const report = useStaffGet<AccountabilityResponse>(["accountability", makerspace.id], `/admin/makerspace/${makerspace.id}/accountability`);
-  const data = report.data;
+  const reportsEnabled = moduleEnabled(makerspace.enabled_modules, "reports");
+  const showAnalytics = canViewAudit && reportsEnabled;
+  const problems = usePaginatedQuery<ProblemReport>({
+    key: ["problem-reports", makerspace.id],
+    path: `/admin/makerspace/${makerspace.id}/problem-reports`,
+    enabled: canTriage,
+    retry: (count, error) => count < 3 && !problemListUnavailable(error),
+  });
+  const legacyProblems = problemListUnavailable(problems.error);
+  const report = useStaffGet<AccountabilityResponse>(["accountability", makerspace.id], `/admin/makerspace/${makerspace.id}/accountability`,
+    showAnalytics);
+  const useProblemList = canTriage && !legacyProblems;
+  const data = showAnalytics ? report.data : undefined;
+  const problemRows = useProblemList ? problems.results : data?.problem_reports ?? [];
   const anonymous = data?.anonymous_accountability;
   const hasAnonymous = Boolean(anonymous && anonymous.total_issues > 0);
 
@@ -26,8 +44,13 @@ export function AccountabilityPanel({ makerspace, isSuperadmin, canTriage = true
   };
   const refreshAfterTriage = () => {
     refresh();
+    if (problems.page > 1 && problems.results.length === 1) problems.setPage(problems.page - 1);
+    void queryClient.invalidateQueries({ queryKey: ["problem-reports", makerspace.id] });
     invalidateInventoryViews(queryClient, makerspace.id, makerspace.slug);
     queryClient.invalidateQueries({ queryKey: ["needs-fix-shelf", makerspace.id] });
+    void queryClient.invalidateQueries({ queryKey: ["request-timeline"] });
+    void queryClient.invalidateQueries({ queryKey: ["chain-of-custody"] });
+    void invalidateAuditViews(queryClient, makerspace.id);
   };
   const closeRestrictionDialog = () => {
     setRestrictionTarget(null);
@@ -72,24 +95,28 @@ export function AccountabilityPanel({ makerspace, isSuperadmin, canTriage = true
   return (
     <Panel title="Overdue & problems" description="Overdue loans, problem reports from returns, and who keeps damaging or losing hardware.">
       <div className="grid gap-5">
-        {report.error ? <Callout tone="danger" role="alert" title="Couldn't load accountability">{errorText(report.error, "Try again in a moment.")}</Callout> : null}
-        <Section title="Overdue loans" loading={report.isLoading}>
+        {showAnalytics && report.error ? <Callout tone="danger" role="alert" title="Couldn't load accountability">{errorText(report.error, "Try again in a moment.")}</Callout> : null}
+        {showAnalytics ? <Section title="Overdue loans" loading={report.isLoading}>
           {data ? <OverdueList rows={data.overdue} truncated={data.truncated.overdue} /> : null}
-        </Section>
+        </Section> : null}
 
-        <Section title="Reported problems" description="Open problem reports from public returns." loading={report.isLoading}>
-          {data && !data.problem_reports.length ? <p className="text-body-ui text-ink-muted">No open problem reports from public returns.</p> : null}
-          {data?.problem_reports.length ? (
+        <Section title="Reported problems" description="Open problem reports from public returns." loading={useProblemList ? problems.isLoading : report.isLoading}>
+          {useProblemList && problems.error ? <ErrorText message={errorText(problems.error, "Couldn't load problem reports.")} /> : null}
+          {legacyProblems && !data && (!showAnalytics || report.error) ? <p className="text-body-ui text-ink-muted">Problem reports are unavailable in this makerspace.</p> : null}
+          {(useProblemList ? problems.data : data) && !problemRows.length ? <p className="text-body-ui text-ink-muted">No open problem reports from public returns.</p> : null}
+          {problemRows.length ? (
             <div className="grid gap-3">
-              {data.problem_reports.map((row) => (
-                <ProblemReportCard key={row.id} row={row} makerspace={makerspace} canTriage={canTriage} onTriaged={refreshAfterTriage} />
+              {problemRows.map((row) => (
+                <ProblemReportCard key={row.id} row={row} makerspace={makerspace} canTriage={canTriage} canUploadEvidence={canUploadEvidence} onTriaged={refreshAfterTriage} />
               ))}
-              {data.truncated.problem_reports ? <p className="text-caption text-ink-muted">Showing the oldest open reports only.</p> : null}
+              {!useProblemList && data?.truncated.problem_reports ? <p className="text-caption text-ink-muted">Showing the oldest open reports only.</p> : null}
             </div>
           ) : null}
+          {useProblemList && problems.data ? <Pagination page={problems.page} totalPages={problems.totalPages} onChange={problems.setPage}
+            count={problems.count} pageSize={problems.pageSize} disabled={problems.isFetching} /> : null}
         </Section>
 
-        <Section title="Repeat offenders" loading={report.isLoading}>
+        {showAnalytics ? <><Section title="Repeat offenders" loading={report.isLoading}>
           {data ? (
             <div className="grid gap-3">
               {anonymous && hasAnonymous ? <AnonymousTotals anonymous={anonymous} /> : null}
@@ -111,7 +138,7 @@ export function AccountabilityPanel({ makerspace, isSuperadmin, canTriage = true
             <RestrictionsList rows={data.restrictions} isSuperadmin={isSuperadmin} restorePending={restore.isPending} onRestore={(target) => restore.mutate(target)} />
           ) : null}
           {restore.error ? <ErrorText message={errorText(restore.error, "Couldn't restore access.")} /> : null}
-        </Section>
+        </Section></> : null}
       </div>
       <Dialog
         open={restrictionTarget !== null}

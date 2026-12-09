@@ -74,6 +74,18 @@ def test_a_cancelled_registration_lets_the_member_register_again():
     assert statuses(member, host) == {event.pk: None}
 
 
+def test_a_rejected_registration_remains_visible_to_its_owner():
+    host = make_space("host")
+    event = make_event(host)
+    member = make_member(host, "visitor")
+    assert client_for(member).post(register_url(host, event), {}, format="json").status_code == 201
+    EventRegistration.objects.filter(event=event, member=member).update(
+        status=EventRegistration.Status.REJECTED,
+    )
+
+    assert statuses(member, host) == {event.pk: EventRegistration.Status.REJECTED}
+
+
 def test_the_status_costs_one_query_for_the_whole_list():
     host = make_space("host")
     events = [make_event(host, title=f"Event {n}") for n in range(3)]

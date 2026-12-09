@@ -122,7 +122,7 @@ def test_view_inventory_reader_cannot_explicitly_scan_and_denial_writes_nothing(
 
 @pytest.mark.parametrize("denial,status", [
     ("unknown", 404), ("revoked", 404), ("missing-target", 404), ("foreign-target", 404),
-    ("wrong-origin", 403), ("foreign-scope", 404), ("module-disabled", 400), ("suspended", 403),
+    ("wrong-origin", 403), ("foreign-scope", 404), ("module-disabled", 400), ("suspended", 401),
 ])
 def test_actual_resolve_denial_emits_neither_scan_nor_audit(closure_lab, denial, status):
     lab = closure_lab
@@ -150,4 +150,6 @@ def test_actual_resolve_denial_emits_neither_scan_nor_audit(closure_lab, denial,
     before = state()
     response = lab.api.post(reverse("qr-resolve"), {"payload": payload}, format="json")
     assert response.status_code == status, getattr(response, "data", response.content)
+    if denial == "suspended":
+        assert response.data == {"detail": "Account access is suspended."}
     assert state() == before

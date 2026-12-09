@@ -347,12 +347,20 @@ def test_cancelled_email_reregisters_and_active_duplicate_matches_generic_respon
     assert event.registrations.filter(email='guest@example.com').count() == 2
     fresh_row = event.registrations.exclude(pk=cancelled.pk).get(email='guest@example.com')
     assert fresh_row.status == EventRegistration.Status.REGISTERED
-    assert {
-        'registration_id': fresh_row.pk,
-        'status': EventRegistration.Status.REGISTERED,
-    } in AuditLog.objects.filter(
+    created = AuditLog.objects.get(
         action='event.registration_created',
-    ).values_list('meta', flat=True)
+        makerspace=space,
+        target_type='events.eventregistration',
+        target_id=str(fresh_row.pk),
+    )
+    assert created.actor == user
+    assert created.meta == {
+        'registration_id': fresh_row.pk,
+        'event_id': event.pk,
+        'status': EventRegistration.Status.REGISTERED,
+        'before': None,
+        'after': {'status': EventRegistration.Status.REGISTERED},
+    }
     assert duplicate.status_code == fresh.status_code == 201
     assert duplicate.data == fresh.data == {
         'status': EventRegistration.Status.REGISTERED,

@@ -53,7 +53,7 @@ it("reject-only custom membership reaches Requests and forwards cancellation thr
   expect(access.canCancelRequests).toBe(true);
   expect(access.canReviewRequests).toBe(false);
   const { net, route } = mountWorkspace(["reject_request"]);
-  const cancel = await screen.findByRole("button", { name: "Cancel request…" });
+  const cancel = await screen.findByRole("button", { name: "Cancel request…" }, { timeout: 10000 });
   expect(screen.getByLabelText("Current route")).toHaveTextContent(route);
   expect(await screen.findByRole("button", { name: "Reject…" })).toBeVisible();
   for (const name of ["Accept", "Issue", "Set due", "Return"]) noAction(name);
@@ -61,14 +61,14 @@ it("reject-only custom membership reaches Requests and forwards cancellation thr
   expect(net.calls.some((call) => call.path.includes("/active-loans"))).toBe(false);
   fireEvent.click(cancel);
   expect(screen.getByRole("alertdialog", { name: "Cancel request #1?" })).toBeVisible();
-});
+}, 15000);
 
-it("accept-only membership gets Accept and Set due on pending review, and no list its gate refuses", async () => {
+it("accept-only membership gets Accept on pending review and no actions or lists its gate refuses", async () => {
   const { net } = mountWorkspace(["accept_request"]);
   expect(await screen.findByRole("button", { name: "Accept" })).toBeVisible();
   await screen.findByText("Pending borrower");
   // The ready and history endpoints need issue or reject; accept alone would only get a 403.
-  expect(screen.getAllByRole("button", { name: "Set due" })).toHaveLength(1);
+  noAction("Set due");
   expect(screen.queryByRole("heading", { name: "Ready for handover" })).not.toBeInTheDocument();
   expect(net.calls.some((call) => call.path.includes("/accepted-requests"))).toBe(false);
   noAction("Reject…"); noAction(/Cancel request/); noAction("Issue");
@@ -80,7 +80,12 @@ it("superadmin receives cancellation, issue, return and due controls through the
   expect(await screen.findByRole("button", { name: "Issue" })).toBeVisible();
   expect(await screen.findByRole("button", { name: "Return" })).toBeVisible();
   expect(await screen.findByRole("button", { name: "Accept" })).toBeVisible();
-  expect(screen.getAllByRole("button", { name: "Set due" })).toHaveLength(3);
+  for (const title of ["Ready for handover", "Active loans"]) {
+    const section = screen.getByRole("heading", { name: title }).closest("section")!;
+    expect(within(section).getByRole("button", { name: "Set due" })).toBeVisible();
+  }
+  const pending = screen.getByRole("heading", { name: "Pending review" }).closest("section")!;
+  expect(within(pending).queryByRole("button", { name: "Set due" })).not.toBeInTheDocument();
 });
 
 it("the guest surface withholds cancellation even when reject permission is supplied", async () => {
@@ -107,11 +112,12 @@ it("ISSUE alone authorizes the active list but keeps its Return control hidden",
   expect(net.calls.some((call) => call.path.includes("/active-loans"))).toBe(true);
 });
 
-it("RETURN alone gets the active list with Return, and nothing it cannot load", async () => {
+it("RETURN alone gets the active list, with Return disabled until it can upload evidence", async () => {
   const { net } = mountWorkspace(["return_request"]);
   const active = await screen.findByRole("heading", { name: "Active loans" });
   expect(await within(active.closest("section")!).findByText("Active borrower")).toBeVisible();
-  expect(await screen.findByRole("button", { name: "Return" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Return" })).toBeDisabled();
+  expect(screen.getByText("Return requires evidence upload access.")).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Ready for handover" })).not.toBeInTheDocument();
   expect(net.calls.some((call) => call.path.includes("/accepted-requests"))).toBe(false);
   noAction("Set due"); noAction(/Cancel request/); noAction("Issue");

@@ -8,10 +8,11 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts import rbac
 from apps.admin_api.machine_access import resolve_machine
 from apps.admin_api.permissions import IsActiveStaff
 from apps.audit import services as audit
-from apps.machines import access
+from apps.machines import access, role_scope
 from apps.machines.models import Machine, MachineType
 from apps.machines.serializers import MachineListResponseSerializer, MachineSerializer
 from apps.machines.usage_totals import annotate_machine_usage
@@ -66,6 +67,9 @@ class MachineListCreateView(APIView):
         paginator = _MachinePagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         capabilities = access.capabilities_for_machines(request.user, page)
+        assignable_ids = set(Machine.objects.filter(
+            role_scope.scoped_q(request.user, [makerspace_id]), pk__in=capabilities,
+        ).values_list("pk", flat=True))
         return Response(
             {
                 'count': paginator.page.paginator.count,
@@ -77,6 +81,8 @@ class MachineListCreateView(APIView):
                     context={
                         'request': request,
                         'machine_capabilities': capabilities,
+                        'service_machine_ids': assignable_ids,
+                        'can_manage_machines': rbac.can(request.user, rbac.Action.MANAGE_MACHINES, makerspace_id),
                     },
                 ).data,
             }
@@ -116,13 +122,15 @@ class MachineListCreateView(APIView):
                 camera_feed_url=data.get('camera_feed_url', ''),
                 type_payload=data.get('type_payload', {}),
             )
-        audit.record(
-            request.user,
-            'machine.created',
-            makerspace=machine.makerspace,
-            target=machine,
-            target_type='machine',
-        )
+            audit.record(
+                request.user,
+                'machine.created',
+                makerspace=makerspace,
+                target=machine,
+                target_type='machine',
+                meta={'old': None, 'new': machine.status, 'is_active_before': None,
+                      'is_active_after': machine.is_active, 'machine_type_id': machine_type.pk},
+            )
         return Response(
             MachineSerializer(machine, context={'request': request}).data,
             status=status.HTTP_201_CREATED,

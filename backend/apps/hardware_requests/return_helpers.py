@@ -3,7 +3,7 @@ from collections import Counter
 from django.utils import timezone
 
 from apps.audit import services as audit
-from apps.boxes.models import QrCode, QrScanEvent
+from apps.boxes.models import CaptureSource, QrScanEvent
 from apps.hardware_requests.models import (
     HardwareRequest,
     HardwareRequestItemAsset,
@@ -116,7 +116,7 @@ def write_accountability(actor, locked, evidence, resolutions):
         )
 
 
-def flip_individual_asset_returns(actor, locked, resolutions, event):
+def flip_individual_asset_returns(actor, locked, resolutions, event, *, labels):
     now = timezone.now()
     for resolution in resolutions:
         item = resolution["item"]
@@ -124,7 +124,7 @@ def flip_individual_asset_returns(actor, locked, resolutions, event):
             continue
         if resolution.get("asset_outcomes"):
             _flip_exact_asset_links(
-                actor, locked, item, resolution["asset_outcomes"], event, now
+                actor, locked, item, resolution["asset_outcomes"], event, now, labels
             )
             continue
         _flip_asset_links(
@@ -139,7 +139,7 @@ def flip_individual_asset_returns(actor, locked, resolutions, event):
         )
 
 
-def _flip_exact_asset_links(actor, locked, item, asset_outcomes, event, now):
+def _flip_exact_asset_links(actor, locked, item, asset_outcomes, event, now, labels):
     requested_ids = [asset["asset_id"] for asset in asset_outcomes]
     links = {
         link.asset_id: link
@@ -148,18 +148,20 @@ def _flip_exact_asset_links(actor, locked, item, asset_outcomes, event, now):
         .filter(
             request_item=item,
             asset_id__in=requested_ids,
+            asset__makerspace_id=locked.makerspace_id,
+            asset__product_id=item.product_id,
             outcome=HardwareRequestItemAsset.Outcome.ISSUED,
         )
     }
     if len(links) != len(requested_ids):
         raise ReturnValidationError("Return asset does not belong to this issued item.")
-    qr_by_asset = _active_asset_qrs(locked, requested_ids)
     for asset in asset_outcomes:
         link = links[asset["asset_id"]]
         outcome, asset_status = OUTCOME_MAP[asset["outcome"]]
         _set_link_outcome(link, outcome, asset_status, event, now)
-        qr = qr_by_asset.get(link.asset_id)
-        audit_asset_return(actor, locked, item, link.asset, event, qr)
+        qr = labels.get(asset.get("qr_payload"))
+        capture_source = asset.get("capture_source", CaptureSource.LIST)
+        audit_asset_return(actor, locked, item, link.asset, event, qr, capture_source=capture_source)
         if qr is not None:
             QrScanEvent.objects.create(
                 makerspace=locked.makerspace,
@@ -167,19 +169,8 @@ def _flip_exact_asset_links(actor, locked, item, asset_outcomes, event, now):
                 request=locked,
                 actor=actor,
                 context=QrScanEvent.Context.RETURN,
+                capture_source=capture_source,
             )
-
-
-def _active_asset_qrs(locked, asset_ids):
-    return {
-        qr.target_id: qr
-        for qr in QrCode.objects.filter(
-            makerspace=locked.makerspace,
-            target_type=QrCode.TargetType.ASSET,
-            target_id__in=asset_ids,
-            status=QrCode.Status.ACTIVE,
-        )
-    }
 
 
 def _flip_asset_links(actor, locked, item, quantity, outcome, asset_status, event, now):
@@ -188,7 +179,10 @@ def _flip_asset_links(actor, locked, item, quantity, outcome, asset_status, even
     links = list(
         HardwareRequestItemAsset.objects.select_for_update()
         .select_related("asset")
-        .filter(request_item=item, outcome=HardwareRequestItemAsset.Outcome.ISSUED)
+        .filter(
+            request_item=item, outcome=HardwareRequestItemAsset.Outcome.ISSUED,
+            asset__makerspace_id=locked.makerspace_id, asset__product_id=item.product_id,
+        )
         .order_by("asset_id")[:quantity]
     )
     if len(links) != quantity:
@@ -198,7 +192,7 @@ def _flip_asset_links(actor, locked, item, quantity, outcome, asset_status, even
         audit_asset_return(actor, locked, item, link.asset, event, None)
 
 
-def audit_asset_return(actor, locked, item, asset, event, qr):
+def audit_asset_return(actor, locked, item, asset, event, qr, *, capture_source=CaptureSource.UNSPECIFIED):
     """Audit one unit's return outcome (reviewed and direct-loan returns)."""
     audit.record(
         actor,
@@ -210,6 +204,7 @@ def audit_asset_return(actor, locked, item, asset, event, qr):
             "request_item_id": item.pk,
             "return_event_id": event.pk if event is not None else None,
             "qr_id": qr.pk if qr is not None else None,
+            "capture_source": capture_source,
             "status": asset.status,
         },
     )

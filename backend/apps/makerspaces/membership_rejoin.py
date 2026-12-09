@@ -4,12 +4,13 @@ Split out of `membership_services.py`, which sits at the ~300-line ceiling. Both
 are read under the makerspace row lock by the services that act on them.
 """
 
+from django.db.models import Q
 from rest_framework.exceptions import ValidationError
 
 from apps.makerspaces.models import MakerspaceMembership, MembershipRequest
 
 
-def staff_revoked(makerspace, user):
+def staff_revoked(makerspace, user, *, lock=True):
     """Whether staff (not the member) ended this person's membership here.
 
     There is no self-leave path today, so every revoked row is a staff decision; the
@@ -17,9 +18,15 @@ def staff_revoked(makerspace, user):
     out of their own space. A revoked row whose revoker was since deleted (`SET_NULL`)
     still counts as staff-revoked: the decision stands even if its author is gone.
     """
-    return MakerspaceMembership.objects.filter(
-        makerspace=makerspace, user=user, status="revoked",
-    ).exclude(revoked_by_id=user.pk).exists()
+    memberships = MakerspaceMembership.objects
+    if lock:
+        memberships = memberships.select_for_update()
+    membership = memberships.filter(
+        makerspace=makerspace, user=user,
+    ).only("status", "revoked_by").first()
+    return bool(
+        membership and membership.status == "revoked" and membership.revoked_by_id != user.pk
+    )
 
 
 def invitation_claimed(request):
@@ -38,6 +45,7 @@ def invitation_claimed(request):
 
     return AuditLog.objects.filter(
         action="membership.invitation_claimed",
+        makerspace_id=request.makerspace_id,
         target_type=MembershipRequest._meta.label_lower,
         target_id=str(request.pk),
     ).exists()
@@ -68,14 +76,15 @@ def refuse_join_while_invited(makerspace, user, email):
     spaces) or silently consumed it as plain Member, dropping the role it carried (open
     spaces). Either way the right action is the invitation's own Accept.
     """
-    if MembershipRequest.objects.filter(
+    request = MembershipRequest.objects.filter(
         makerspace=makerspace,
         kind=MembershipRequest.Kind.INVITE,
         state=MembershipRequest.State.INVITED,
-        invite_email=email,
-        requested_by__isnull=True,
-    ).exists():
-        raise ValidationError(
-            {"detail": "You have an invitation to this makerspace. Accept the invitation instead."},
-            code="invitation_pending",
+    ).filter(Q(user=user) | Q(invite_email=email)).first()
+    if request is not None:
+        detail = (
+            "Your accepted invitation is waiting for staff approval."
+            if invitation_claimed(request)
+            else "You have an invitation to this makerspace. Accept the invitation instead."
         )
+        raise ValidationError({"detail": detail}, code="invitation_pending")

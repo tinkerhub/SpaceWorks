@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Button, Chip, ConfirmDialog, ErrorText, SectionHeading, useToast } from "../../../components/ui";
 import { staffRequest } from "../../../lib/api";
+import { invalidateAuditViews } from "../queryInvalidation";
 import { errorText } from "./shared";
 import type { AdminProduct } from "./inventoryForm";
 
@@ -32,8 +33,8 @@ export function TrackingModeChip({ product }: { product: AdminProduct }) {
 // applies at once rather than on Save details. The server refuses (409) while stock is
 // held, and its message says exactly what to wait for. View-only roles get nothing here:
 // the chip in the details grid already shows the mode.
-export function TrackingModeSection({ product, canEdit, assetUnitsEnabled, onConverted }: {
-  product: AdminProduct; canEdit: boolean; assetUnitsEnabled: boolean; onConverted: () => void;
+export function TrackingModeSection({ product, makerspaceId, canEdit, assetUnitsEnabled, onConverted }: {
+  product: AdminProduct; makerspaceId: number; canEdit: boolean; assetUnitsEnabled: boolean; onConverted: () => void;
 }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -49,6 +50,9 @@ export function TrackingModeSection({ product, canEdit, assetUnitsEnabled, onCon
       setConfirming(false);
       showToast(copy.done(product), { tone: "success" });
       queryClient.invalidateQueries({ queryKey: ["inventory-assets", product.id] });
+      queryClient.invalidateQueries({ queryKey: ["chain-of-custody", product.id] });
+      void invalidateAuditViews(queryClient, makerspaceId);
+      if (individual) queryClient.invalidateQueries({ queryKey: ["qr-batch"] });
       onConverted();
     },
   });

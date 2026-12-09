@@ -23,6 +23,8 @@ import {
   type SegmentedOption,
 } from "../../../components/ui";
 import { downloadStaffFile } from "../../../lib/api";
+import { useTenant } from "../../../lib/tenant";
+import { useStaffIdentity } from "../paymentsApi";
 import { useDebouncedValue } from "../../../lib/useDebouncedValue";
 import {
   formatDate,
@@ -62,7 +64,10 @@ export function Ledger({ makerspace, isSuperadmin }: { makerspace: Makerspace; i
     direction: "asc",
   });
   const debouncedFilter = useDebouncedValue(filter);
-  const aggregate = isSuperadmin && allMakerspaces;
+  const { mode } = useTenant();
+  const identity = useStaffIdentity();
+  const canAggregate = isSuperadmin && mode !== "single" && identity?.staff_context?.scope_kind !== "makerspace";
+  const aggregate = canAggregate && allMakerspaces;
   const ledgerPath = aggregate ? "/admin/ledger" : `/admin/makerspace/${makerspace.id}/ledger`;
   const sortParam = `${sort.direction === "desc" ? "-" : ""}${sort.key}`;
   const ledgerQuery = useMemo(() => {
@@ -140,7 +145,7 @@ export function Ledger({ makerspace, isSuperadmin }: { makerspace: Makerspace; i
               {ledger.data ? ` · ${ledger.data.count} ${ledger.data.count === 1 ? "record" : "records"}` : ""}
             </p>
           </div>
-          {isSuperadmin ? (
+          {canAggregate ? (
             <SwitchRow
               label="All makerspaces"
               checked={allMakerspaces}

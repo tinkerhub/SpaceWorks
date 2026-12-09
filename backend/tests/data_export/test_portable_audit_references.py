@@ -1,7 +1,9 @@
 import json
+from copy import deepcopy
 from datetime import timedelta
 
 import pytest
+from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models_claim import MemberClaimCode
@@ -11,6 +13,8 @@ from apps.hardware_requests.models import HardwareRequest, HardwareRequestItem
 from apps.hardware_requests.request_workflow import accept_request
 from apps.inventory.models import InventoryProduct
 from apps.makerspaces.models import MakerspaceMembership
+from apps.tenant_migration.pk_maps import TransactionPkMap
+from apps.tenant_migration.semantic_remap import remap_semantic_references
 from tests.encryption.conftest import enabled_encryption
 from tests.data_export.portable_helpers import (
     archive_files,
@@ -129,8 +133,25 @@ def test_workflow_dictionary_key_ids_follow_the_declared_pk_map():
         for row in csv_rows(files, "audit/audit_log.csv")
         if row["action"] == "request.accepted"
     )
-    assert json.loads(row["meta"])["accepted"] == {str(item.pk): 1}
-    assert "source:" not in row["meta"]
+    meta = json.loads(row["meta"])
+    assert meta["accepted"] == {str(item.pk): 1}
+    assert meta["items"] == [{
+        "item_id": f"source:{item.pk}", "product_id": f"source:{product.pk}", "reserved": 1,
+    }]
+    assert [stock["product_id"] for stock in meta["stock"]] == [f"source:{product.pk}"]
+
+    projected = {**row, "meta": deepcopy(meta)}
+    with transaction.atomic():
+        pk_map = TransactionPkMap()
+        pk_map.reserve(HardwareRequest, [request.pk])
+        pk_map.reserve(HardwareRequestItem, [item.pk])
+        target_request = pk_map.lookup(HardwareRequest, request.pk)
+        target_item = pk_map.lookup(HardwareRequestItem, item.pk)
+        assert remap_semantic_references("audit.AuditLog", row, projected, pk_map, None)
+
+    assert target_item != item.pk
+    assert projected["target_id"] == str(target_request)
+    assert projected["meta"] == {**meta, "accepted": {str(target_item): 1}}
 
 
 def test_undeclared_id_bearing_meta_is_source_namespaced_at_export():

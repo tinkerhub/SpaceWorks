@@ -6,7 +6,7 @@ import type { PrinterPool } from "../../../../generated/api";
 import { staffRequest } from "../../../../lib/api";
 import { isBuiltinPrinterType, type Machine, type MachineType } from "../../machinesApi";
 import { PoolColourSelector } from "./PoolColourSelector";
-import { poolPath, poolQueryKey, type PoolUnit } from "./servicePools";
+import { poolPath, refreshPoolViews, type PoolUnit } from "./servicePools";
 import { useNotify } from "./machineUi";
 import { typePoolUnit } from "./typeConfig";
 
@@ -82,7 +82,7 @@ export function ConsumablePoolCreateForm({ makerspaceId, machineType, existingPo
     onSuccess: async () => {
       notify.success(`${[pool.brand.trim(), pool.material.trim(), pool.color.trim()].filter(Boolean).join(" ")} added`);
       setPool(blankPool());
-      await queryClient.invalidateQueries({ queryKey: poolQueryKey(makerspaceId) });
+      await refreshPoolViews(queryClient, makerspaceId);
     },
     onError: (error) => notify.failure(printerType ? "Couldn't add the filament." : "Couldn't add the pool.", error),
   });

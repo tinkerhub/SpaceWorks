@@ -7,13 +7,17 @@ import { useModules } from "../../lib/modules";
 import { useAuthActionOwner, type AuthAction } from "../auth/useAuthActionOwner";
 import { CheckinIdentityStep } from "../inventory/CheckinIdentityStep";
 import type { CheckinMatch } from "../inventory/api";
-import { PublicSignInCallout, memberSignInHref } from "../inventory/PublicSignInCallout";
+import { memberSignInHref } from "../inventory/PublicSignInCallout";
 import { useMakerspacePublic } from "../inventory/useMakerspacePublic";
 import { usePublicSession } from "../inventory/usePublicSession";
-import { serviceRequestPath } from "./publicApi";
+import { RequestAccountNotice } from "../requests/RequestAccountNotice";
+import { useRequestAccount } from "../requests/useRequestAccount";
+import { serviceRequestPath, serviceSubmitEndpoint } from "./publicApi";
 import { ServiceRequestForm } from "./ServiceRequestForm";
 import { ServiceStatusPanel, useServiceStatus } from "./ServiceStatusPanel";
 import { useServiceTypes } from "./useServiceTypes";
+
+import { PublicSubmissionEligibility, usePublicSubmissionEligibility } from "./PublicSubmissionEligibility";
 
 export function PublicMachineServicePage({ defaultPrinter = false }: { defaultPrinter?: boolean }) {
   const space = useMakerspacePublic();
@@ -52,9 +56,15 @@ function ServiceVisit({ space, modules, session, enabled, defaultPrinter, isPage
   const tracker = useServiceStatus(slug, enabled, defaultPrinter, person);
   const loading = modules.loading || space.bootstrapQuery.isLoading || (enabled && catalog.isLoading);
   const error = space.bootstrapQuery.error || catalog.error;
-  const identityReady = checkedIn ? confirmed !== null : session.authenticated;
+  const account = useRequestAccount(enabled && session.authenticated, bootstrap?.makerspace.id);
+  const accountUnavailable = account.loading || account.blocked || account.restricted;
+  const eligibilitySupported = bootstrap?.public_api?.submission_eligibility_get === true;
+  const submitPath = serviceSubmitEndpoint(slug);
+  const eligibility = usePublicSubmissionEligibility(slug, `${submitPath}/eligibility`, submitPath,
+    eligibilitySupported && enabled && Boolean(selected) && session.authenticated && !checkedIn && !accountUnavailable);
+  const identityReady = checkedIn ? confirmed !== null : session.authenticated && (!eligibilitySupported || eligibility.isSuccess);
   const formVisible = !loading && !error && enabled && Boolean(selected)
-    && (checkedIn || session.authenticated);
+    && !accountUnavailable && (checkedIn || identityReady);
   const admissionOwner = useAuthActionOwner(JSON.stringify([selected?.id, person, formVisible]));
   const [admission, setAdmission] = useState<{ context: typeof admissionOwner.context; action: AuthAction } | null>(null);
   const pending = formVisible && admission?.context === admissionOwner.context;
@@ -84,6 +94,7 @@ function ServiceVisit({ space, modules, session, enabled, defaultPrinter, isPage
             action={<Button onClick={() => { space.bootstrapQuery.refetch(); catalog.refetch(); }}>Try again</Button>} /> : null}
           {!loading && !error && (!enabled || !types.length) ? <EmptyState title="No service types available"
             description="This makerspace has no published machines accepting service requests right now. Check back later." /> : null}
+          {!loading && !error && enabled && accountUnavailable ? <RequestAccountNotice account={account} /> : null}
           {!loading && !error && enabled && types.length > 0 ? <>
             <Card>
               <Field label="Machine type" helperText="Request a type of machine; staff will choose the equipment.">
@@ -99,11 +110,11 @@ function ServiceVisit({ space, modules, session, enabled, defaultPrinter, isPage
               </Field>
               {requestedType && !selected ? <p className="mt-3 text-body-ui text-ink-muted">That machine type is unavailable. Choose another type.</p> : null}
             </Card>
-            {selected ? (!checkedIn && !session.settled && !session.authenticated ?
-              <Card aria-busy="true" aria-label="Checking sign-in"><Skeleton className="h-11 w-full" /></Card> :
-              !checkedIn && session.signedOut ? <PublicSignInCallout href={memberSignInHref(space.header.homePath, modules.moduleEnabled("member_accounts"))}>
-                Service requests are filed under your account.
-              </PublicSignInCallout> : <>
+            {selected && !accountUnavailable ? (!checkedIn && !identityReady
+              ? <PublicSubmissionEligibility session={session} eligibility={eligibility}
+                memberHref={memberSignInHref(space.header.homePath, modules.moduleEnabled("member_accounts"))}
+                action="send a service request" />
+              : <>
               {checkedIn ? <Card><CheckinIdentityStep makerspaceSlug={slug} confirmed={confirmed}
                 onConfirm={changePerson} disabled={pending} /></Card> : null}
               <ServiceRequestForm

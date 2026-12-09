@@ -1,39 +1,34 @@
-import { Button, Callout, Card, Field, Textarea } from "../../components/ui";
+import { Link } from "react-router-dom";
+import { Button, Callout, Card } from "../../components/ui";
 import type { MigrationConfirm } from "./TenantMigrationConfirm";
 import type { MigrationExportJob, Pairing } from "./tenantMigrationApi";
-import { ErrorText, lifecycleWord, parseReceipt, StatusPill } from "./tenantMigrationUi";
+import { ErrorText, lifecycleWord, StatusPill } from "./tenantMigrationUi";
+import { sourceCutoverPath } from "./TenantMigrationSourceCutover";
 
 /** One source export: digest, status, download, and the guarded cutover actions. */
 export function TenantMigrationExportCard({
+  makerspaceId,
   job,
   detailError,
   pairing,
   tenantName,
   quiesced,
-  abortReceiptText,
-  onAbortReceiptChange,
   downloadPending,
   quiescePending,
-  archivePending,
-  recoverPending,
   onDownload,
   onConfirm,
 }: {
+  makerspaceId: number;
   job: MigrationExportJob;
   detailError: unknown;
   pairing?: Pairing;
   tenantName: string;
   quiesced: boolean;
-  abortReceiptText: string;
-  onAbortReceiptChange: (pairingId: string, value: string) => void;
   downloadPending: boolean;
   quiescePending: boolean;
-  archivePending: boolean;
-  recoverPending: boolean;
   onDownload: () => void;
   onConfirm: (confirm: MigrationConfirm) => void;
 }) {
-  const abortReceipt = parseReceipt(abortReceiptText);
   const status = job.status ?? "pending";
   return (
     <Card as="article">
@@ -54,27 +49,14 @@ export function TenantMigrationExportCard({
           <Button size="sm" variant="danger" disabled={quiescePending} onClick={() => onConfirm({ kind: "quiesce", jobId: job.id })}>
             Quiesce {tenantName}…
           </Button>
-          {pairing ? (
-            <Button size="sm" variant="danger" disabled={archivePending} onClick={() => onConfirm({ kind: "archive", pairingId: pairing.id })}>
-              Archive source {tenantName}…
-            </Button>
-          ) : null}
         </div>
       ) : null}
       {pairing ? (
         <div className="mt-4 grid gap-3 rounded-md bg-subtle p-4">
           <p className="text-caption text-ink-muted">Pinned pairing <span className="font-mono">{pairing.id}</span></p>
-          <Field label="Target aborted receipt" helperText="Only for recovery after the target was aborted.">
-            <Textarea className="min-h-24 font-mono text-xs" value={abortReceiptText} onChange={(event) => onAbortReceiptChange(pairing.id, event.target.value)} />
-          </Field>
           <div>
-            <Button
-              size="sm"
-              variant="danger"
-              disabled={!abortReceipt || recoverPending}
-              onClick={() => abortReceipt && onConfirm({ kind: "recover", pairingId: pairing.id, receipt: abortReceipt })}
-            >
-              Recover source {tenantName}…
+            <Button asChild size="sm" variant="secondary">
+              <Link to={sourceCutoverPath(makerspaceId, pairing.id)}>Open source cutover for {tenantName}</Link>
             </Button>
           </div>
         </div>

@@ -5,6 +5,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.serializers import user_payload
+from apps.accounts.services_social_identity import SocialResolutionError
+from apps.accounts.services_social_login import assert_staff_authority
 from apps.hardware_requests.exceptions import ErrorSerializer
 from apps.organizations import services_invitations
 from apps.organizations.serializers_admin import (
@@ -36,10 +38,17 @@ class OrganizationInvitationRedeemView(APIView):
         membership = services_invitations.redeem_invitation(
             serializer.validated_data["token"], actor=request.user
         )
+        try:
+            assert_staff_authority(request.user, request)
+        except SocialResolutionError:
+            staff_sign_in_available = False
+        else:
+            staff_sign_in_available = True
         return Response(
             {
                 "membership": OrganizationMembershipSerializer(membership).data,
                 "user": user_payload(request.user, request=request),
+                "staff_sign_in_available": staff_sign_in_available,
             },
             status=status.HTTP_200_OK,
         )

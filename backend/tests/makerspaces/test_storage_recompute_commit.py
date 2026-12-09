@@ -58,6 +58,7 @@ def test_setter_backend_equals_holder_and_exclusion_survives_update_until_commit
     holder = await_lock(case.space.pk, "ExclusiveLock", granted=True)
     assert observed == [("update", holder)]
     assert counter(case.space) == 999, "Setter became visible before retained-backend commit"
+    assert list(AuditLog.objects.order_by("pk").values_list("pk", flat=True)) == audit_ids
     assert "total=" not in output.getvalue()
     release.set()
     assert f"total={size} bytes" in command.result()
@@ -65,7 +66,14 @@ def test_setter_backend_equals_holder_and_exclusion_survives_update_until_commit
     assert len(opened) == 1 and opened[0].commits == 1
     assert opened[0].raw.closed and len(updates(opened[0])) == 1
     assert counter(case.space) == size and locks(case.space.pk) == []
-    assert list(AuditLog.objects.order_by("pk").values_list("pk", flat=True)) == audit_ids
+    audits = list(AuditLog.objects.order_by("pk"))
+    assert [row.pk for row in audits[:-1]] == audit_ids
+    event = audits[-1]
+    assert event.action == "makerspace.storage_recomputed" and event.actor_id is None
+    assert event.makerspace_id == case.space.pk
+    assert (event.target_type, event.target_id) == ("makerspaces.makerspace", str(case.space.pk))
+    assert event.meta["before"] == {"storage_bytes_used": 999}
+    assert event.meta["after"] == {"storage_bytes_used": size}
 
 
 @pytest.mark.parametrize("gap", ["scan", "after-final-verification"])

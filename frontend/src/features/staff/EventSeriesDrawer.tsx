@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { Button, Callout, ConfirmDialog, DetailDrawer, EmptyState, ErrorText, SectionHeading, Skeleton, useToast } from "../../components/ui";
 import { EventSeriesCollaborators } from "./EventSeriesCollaborators";
+import { EventPagination } from "./EventPagination";
 import { EventStatusChip } from "./EventStatusChip";
 import { ImageUploader } from "./ImageUploader";
 import { EventSeriesFields, emptySeriesForm, seriesPayload, valuesForSeries } from "./EventSeriesForm";
@@ -26,13 +27,20 @@ const CONFIRM: Record<Action, { title: string; message: string; label: string; d
   cancel: { title: "Cancel series?", message: "The series and its upcoming dates are cancelled. This can't be undone.", label: "Cancel series", done: "Series cancelled" },
 };
 
-export function EventSeriesDrawer({ seriesId, makerspaceId, onClose, onSelectOccurrence }: {
+type DrawerProps = {
   seriesId: number; makerspaceId: number; onClose: () => void;
   onSelectOccurrence: (eventId: number) => void;
-}) {
+};
+
+export function EventSeriesDrawer(props: DrawerProps) {
+  return <SeriesDetail key={props.seriesId} {...props} />;
+}
+
+function SeriesDetail({ seriesId, makerspaceId, onClose, onSelectOccurrence }: DrawerProps) {
   const { showToast } = useToast();
   const query = useEventSeries(seriesId);
-  const occurrences = useEventSeriesOccurrences(seriesId);
+  const [page, setPage] = useState(1);
+  const occurrences = useEventSeriesOccurrences(seriesId, page);
   const update = useUpdateEventSeries(makerspaceId, seriesId);
   // Occurrences inherit the series photo, so their drawers and the public list change too.
   const invalidateSeries = useEventSeriesInvalidation(makerspaceId);
@@ -113,6 +121,7 @@ export function EventSeriesDrawer({ seriesId, makerspaceId, onClose, onSelectOcc
         <ErrorText message={update.error || action.error ? eventErrorText(update.error || action.error) : null} />
         <section className="grid gap-3">
           <SectionHeading as="h3" title="Dates" description="Choose one date to edit or cancel only that date." />
+          {occurrences.error ? <ErrorText message={eventErrorText(occurrences.error)} /> : null}
           {occurrences.isLoading ? <Skeleton className="h-24 w-full" /> : null}
           {occurrences.data && !occurrences.data.results.length ? <EmptyState title="No dates yet" description="Publish the series to create its upcoming dates." /> : null}
           {occurrences.data?.results.length ? (
@@ -131,6 +140,7 @@ export function EventSeriesDrawer({ seriesId, makerspaceId, onClose, onSelectOcc
               ))}
             </ul>
           ) : null}
+          <EventPagination label="Date pages" page={page} query={occurrences} onPage={setPage} />
         </section>
         <EventSeriesCollaborators seriesId={seriesId} makerspaceId={makerspaceId} />
       </div> : null}

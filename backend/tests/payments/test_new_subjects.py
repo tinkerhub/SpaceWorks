@@ -110,6 +110,9 @@ def test_webhook_is_idempotent_for_each_new_subject(subject_type):
             "object": {
                 "id": session_id,
                 "payment_status": "paid",
+                "payment_intent": f"pi_{subject_type}",
+                "amount_total": 800,
+                "currency": "usd",
             }
         },
     }
@@ -147,7 +150,7 @@ def test_webhook_corrects_waived_new_subject_after_payment(subject_type):
         {
             "id": event_id,
             "type": "checkout.session.completed",
-            "data": {"object": {"id": session_id, "payment_status": "paid"}},
+            "data": {"object": {"id": session_id, "payment_status": "paid", "payment_intent": f"pi_terminal_{subject_type}", "amount_total": 800, "currency": "usd"}},
         },
     )
 

@@ -22,6 +22,8 @@ class ClaimableInvitationSerializer(serializers.Serializer):
     makerspace = serializers.DictField()
     inviter = serializers.CharField(allow_blank=True, allow_null=True)
     auto_activates = serializers.BooleanField()
+    can_claim = serializers.BooleanField(required=False)
+    activates_on_claim = serializers.BooleanField(required=False)
     role = serializers.CharField(allow_blank=True, allow_null=True)
 
 
@@ -49,6 +51,7 @@ class MyMembershipRowSerializer(serializers.Serializer):
     actions = serializers.ListField(child=serializers.CharField())
     can_refer = serializers.BooleanField()
     can_verify = serializers.BooleanField()
+    can_verify_members = serializers.BooleanField(required=False)
     verified_at = serializers.DateTimeField(allow_null=True)
     referrals_enabled = serializers.BooleanField()
     waiver_accepted = serializers.BooleanField()

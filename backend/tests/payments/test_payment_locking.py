@@ -170,7 +170,7 @@ def test_connect_checkout_waits_for_platform_credential_commit(settings, monkeyp
         paused_validation,
     )
     monkeypatch.setattr(
-        "apps.payments.services.refresh_connected_account", lambda _merchant: merchant
+        "apps.payments.services.refresh_connected_account", lambda _merchant, **_kwargs: merchant
     )
     monkeypatch.setattr(
         "apps.payments.services.stripe_client.create_checkout_session", create_session

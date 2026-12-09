@@ -5,6 +5,7 @@ from enum import Enum
 from django.db.models import QuerySet
 
 from apps.makerspaces.models import Makerspace
+from apps.makerspaces.module_registry import module_available
 from apps.makerspaces.servability import servable_queryset
 
 
@@ -106,9 +107,9 @@ def eligible_makerspaces(*source_modules):
         superadmin_access_enabled=True,
         enabled_modules__contains=["reports"],
     ))
-    for module in source_modules:
-        queryset = queryset.filter(enabled_modules__contains=[module])
-    return queryset
+    if not all(module_available(module) for module in ("reports", *source_modules)):
+        return queryset.none()
+    return queryset.filter(enabled_modules__contains=list(source_modules)) if source_modules else queryset
 
 
 def eligible_makerspace_ids(*source_modules):

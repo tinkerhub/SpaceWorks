@@ -14,7 +14,7 @@ from apps.evidence.models import (
     EvidenceObjectRetentionState, EvidencePhoto, EvidenceRetentionPolicy,
     EvidenceUploadFinalization,
 )
-from apps.hardware_requests import problem_report_workflow, self_checkout_workflow
+from apps.hardware_requests import problem_report_workflow, self_checkout_admission, self_checkout_workflow
 from apps.hardware_requests.models import (
     HardwareRequest, PublicToolLoan, RequesterAccountability, ReturnEvent,
 )
@@ -61,12 +61,12 @@ def test_triage_report_self_lock_then_shared_evidence_does_not_invert_maker(
         "triage": triaging,
     }
     loser = "triage" if winner == "checkout" else "checkout"
-    first_module = self_checkout_workflow if winner == "checkout" else problem_report_workflow
-    second_module = problem_report_workflow if winner == "checkout" else self_checkout_workflow
+    attachment_module = self_checkout_admission if winner == "checkout" else problem_report_workflow
+    validation_module = problem_report_workflow if winner == "checkout" else self_checkout_workflow
     prepared, resume = prepare_validation(
-        monkeypatch, second_module, label="Triage" if loser == "triage" else "Issue",
+        monkeypatch, validation_module, label="Triage" if loser == "triage" else "Issue",
     )
-    reached, release = pause_attachment(monkeypatch, first_module, shared.pk)
+    reached, release = pause_attachment(monkeypatch, attachment_module, shared.pk)
 
     first, second, pids, query = prepared_race(
         operations[winner], operations[loser], reached, release, prepared, resume,
@@ -95,6 +95,11 @@ def test_triage_report_self_lock_then_shared_evidence_does_not_invert_maker(
     assert report.resolved_by_id == lab.actor.pk and report.triage_note == "Inspected; no defect"
     entry = AuditLog.objects.get(makerspace=lab.space, action="problem_report.triaged")
     assert entry.actor_id == lab.actor.pk and entry.target_id == str(report.pk)
+    already_issued = 1 if winner == "checkout" else 0
+    before_triage = {
+        "total_quantity": 2, "available_quantity": 1 - already_issued, "reserved_quantity": 0,
+        "issued_quantity": already_issued, "damaged_quantity": 0, "lost_quantity": 0, "needs_fix_quantity": 1,
+    }
     assert entry.meta == {
         "outcome": "no_issue", "quantities": [], "loan_id": old_loan.pk,
         "request_id": old_request.pk, "evidence_id": shared.pk,
@@ -102,6 +107,9 @@ def test_triage_report_self_lock_then_shared_evidence_does_not_invert_maker(
         "movements": [{
             "item_id": old_request.items.get().pk, "product_id": lab.product.pk, "triaged": 0,
             "from_quarantine": 0, "from_available": 0, "released_to_available": 1,
+            "before": before_triage,
+            "after": before_triage | {"available_quantity": 2 - already_issued, "needs_fix_quantity": 0},
+            "assets": [],
         }],
     }
     assert not RequesterAccountability.objects.filter(makerspace=lab.space).exists()

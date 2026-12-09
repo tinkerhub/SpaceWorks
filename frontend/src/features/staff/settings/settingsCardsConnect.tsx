@@ -1,3 +1,4 @@
+import { featureEnabled } from "../../../lib/features";
 import { SectionHeading } from "../../../components/ui";
 import { ApiClientsTelegramSettings } from "../ApiClientsTelegramSettings";
 import { IntegrationHealthPanel } from "../IntegrationHealthPanel";
@@ -15,9 +16,9 @@ import type { SettingsCardEntry, SettingsContext } from "./settingsTypes";
 
 const always = () => true;
 const shared = (ctx: SettingsContext) => ({ makerspace: ctx.makerspace, settings: ctx.settings, loading: ctx.loading });
-// The notification channel cards existed whenever the old Notifications tab did: with no
-// email and no chat module there is nothing to deliver through.
 const notifying = (ctx: SettingsContext) => ctx.on("email") || ctx.chatOn;
+const canDeliverNotifications = (ctx: SettingsContext) => notifying(ctx) ||
+  (ctx.on("mobile") && featureEnabled(ctx.settings?.enabled_features ?? ctx.makerspace.enabled_features ?? [], "mobile.push"));
 
 /** Cards about how the space talks to people and systems, and where it lives on the web. */
 export const CONNECT_CARDS: SettingsCardEntry[] = [
@@ -39,7 +40,7 @@ export const CONNECT_CARDS: SettingsCardEntry[] = [
     kind: "card", id: "mute-matrix", group: "notifications", title: "Notification channels and mutes",
     description: "Which events reach which people, per channel.",
     keywords: ["mute", "channel", "notifications", "email", "chat", "events", "preferences", "alerts", "silence"],
-    gate: notifying,
+    gate: canDeliverNotifications,
     render: (ctx) => (
       <section className="grid min-w-0 gap-4">
         <SectionHeading title="Notification channels" description="Which events reach which people, and where they are delivered." />

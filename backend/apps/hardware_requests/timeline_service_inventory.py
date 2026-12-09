@@ -88,10 +88,10 @@ def _product_public_loans(product, requests, limit):
 
 def _product_qr_scan_events(product):
     asset_ids = list(product.assets.values_list("id", flat=True))
-    qrs = QrCode.objects.filter(makerspace_id=product.makerspace_id, target_type=QrCode.TargetType.PRODUCT, target_id=product.pk)
+    targets = Q(target_type_at_scan=QrCode.TargetType.PRODUCT, target_id_at_scan=product.pk)
     if asset_ids:
-        qrs = qrs | QrCode.objects.filter(makerspace_id=product.makerspace_id, target_type=QrCode.TargetType.ASSET, target_id__in=asset_ids)
-    return _qr_scan_events(QrScanEvent.objects.filter(qr_code__in=qrs))
+        targets |= Q(target_type_at_scan=QrCode.TargetType.ASSET, target_id_at_scan__in=asset_ids)
+    return _qr_scan_events(QrScanEvent.objects.filter(targets, makerspace_id=product.makerspace_id))
 
 
 def _evidence_events_for_requests(requests):

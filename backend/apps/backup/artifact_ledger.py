@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils.dateparse import parse_datetime
 from django.utils import timezone
 
+from apps.audit import services as audit
 from apps.backup.models import (
     BackupArtifactComponent,
     BackupArtifactLedger,
@@ -191,10 +192,16 @@ def mark_managed_bytes_deleted(artifact_id):
     BackupComponentRecipient.objects.filter(
         component__artifact=row, tombstoned_at__isnull=True
     ).update(tombstoned_at=now)
+    previous = row.state
     row.state = BackupArtifactLedger.State.BYTES_DELETED
     row.bytes_deleted_at = now
     row.cleanup_pending = False
     row.save(update_fields=("state", "bytes_deleted_at", "cleanup_pending"))
+    audit.record(
+        None, "backup.artifact_bytes_deleted", target=row,
+        makerspace=row.archive.makerspace if row.archive_id else None,
+        meta={"before": previous, "after": row.state, "size_bytes": row.expected_size_bytes},
+    )
     return row
 
 

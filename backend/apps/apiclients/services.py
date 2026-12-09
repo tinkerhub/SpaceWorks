@@ -1,3 +1,15 @@
+def client_audit_state(client):
+    return {
+        "label": client.label,
+        "makerspace_id": client.makerspace_id,
+        "allowed_origins": list(client.allowed_origins),
+        "scopes": list(client.scopes),
+        "client_type": client.client_type,
+        "rate_limit_tier": client.rate_limit_tier,
+        "is_active": client.is_active,
+    }
+
+
 def sync_makerspace_origins(makerspace):
     # Global clients (makerspace=None) have no makerspace CORS list to sync; the
     # admin update/delete paths pass None for them, so no-op instead of crashing.

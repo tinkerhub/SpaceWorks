@@ -6,7 +6,7 @@ from django.db import connection
 
 from apps.audit import services as audit
 from apps.audit.models import AuditLog
-from apps.machines import public_service_intake, public_service_legacy, role_scope, service_workflow_actions
+from apps.machines import public_service_intake, public_service_legacy, role_scope, service_workflow_actions, service_workflow_start
 from apps.machines.models import Machine, MachineConsumablePool, MachineServiceRequest, ServiceBucket, ServiceQueue, ServiceRequestFile
 from apps.machines.public_service_intake import stage_typed_upload, submit_typed_request
 from apps.machines.service_workflow import accept, start, submit
@@ -49,7 +49,7 @@ def test_typed_printer_submit_with_managed_quota_and_storage_coexists_with_staff
         assert release.wait(15), "Timed out releasing first workflow"
 
     if first == "start":
-        real_audit = service_workflow_actions._audit_transition
+        real_audit = service_workflow_start._audit_transition
 
         def paused_audit(actor, row, event, extra=None):
             if row.pk == job.pk and event == "assigned":
@@ -57,7 +57,7 @@ def test_typed_printer_submit_with_managed_quota_and_storage_coexists_with_staff
                 pause()
             return real_audit(actor, row, event, extra=extra)
 
-        monkeypatch.setattr(service_workflow_actions, "_audit_transition", paused_audit)
+        monkeypatch.setattr(service_workflow_start, "_audit_transition", paused_audit)
     else:
         real_lock = public_service_intake.lock_attachments
 
@@ -132,9 +132,7 @@ def test_concurrent_first_typed_posts_create_one_queue_and_two_jobs(service_lab,
 def test_legacy_and_direct_staff_submissions_share_lock_order(service_lab, monkeypatch, first, staff_target):
     space, actor, _, generic, _ = service_lab
     machine = Machine.objects.get(makerspace=space, machine_type=generic)
-    # Legacy machine-id callers may still request private machines.
-    machine.is_public = False
-    machine.save(update_fields=["is_public"])
+    # Keep the machine published so legacy intake reaches the shared row locks.
     bucket = ServiceBucket.objects.create(machine=machine, name="Service Requests")
     reached, release = threading.Event(), threading.Event()
 

@@ -3,8 +3,9 @@ from unittest.mock import Mock
 import pytest
 
 from apps.boxes.models import BoxScan
-from apps.evidence.storage import StorageUnavailable
+from apps.evidence.storage import StorageUnavailable, staging_key
 from apps.hardware_requests.models import HardwareRequest, ReturnEvent
+from tests.inventory_lending_evidence_helpers import uploaded_images
 from tests.return_helpers import (
     authenticated_client,
     make_accepted_request,
@@ -39,14 +40,13 @@ def test_return_requires_non_blank_remark():
     assert ReturnEvent.objects.count() == 0
 
 
-def test_return_without_uploaded_photo_returns_409(monkeypatch):
+def test_return_without_uploaded_photo_returns_409(monkeypatch, settings):
+    uploaded_images(monkeypatch, settings)
     makerspace = make_space("return-no-upload")
     admin = make_member("return-no-upload-admin", makerspace)
     product = make_product(makerspace)
     hardware_request = make_issued_request(makerspace, admin, [(product, 1)])
     evidence = make_return_evidence(makerspace, admin)
-    monkeypatch.setattr("apps.evidence.storage.object_exists", Mock(return_value=False))
-
     response = authenticated_client(admin).post(
         return_url(hardware_request),
         return_payload(hardware_request, evidence),
@@ -81,6 +81,7 @@ def test_return_storage_unavailable_returns_503(monkeypatch):
 
 @pytest.mark.parametrize("size", [0, 101])
 def test_return_put_mode_rejects_invalid_evidence_size(monkeypatch, settings, size):
+    store = uploaded_images(monkeypatch, settings)
     settings.STORAGE_PRESIGN_METHOD = "put"
     settings.EVIDENCE_MAX_BYTES = 100
     makerspace = make_space(f"return-put-size-{size}")
@@ -88,14 +89,7 @@ def test_return_put_mode_rejects_invalid_evidence_size(monkeypatch, settings, si
     product = make_product(makerspace)
     hardware_request = make_issued_request(makerspace, admin, [(product, 1)])
     evidence = make_return_evidence(makerspace, admin)
-    from apps.evidence.storage import EvidenceObjectValidationError, EvidenceValidationResult
-
-    def validate(key):
-        if key == evidence.object_key:
-            raise EvidenceObjectValidationError("missing", "missing")
-        return EvidenceValidationResult(size=size, content_type="image/png")
-
-    monkeypatch.setattr("apps.evidence.storage.validate_evidence_object", validate)
+    store.seed(staging_key(evidence.object_key), bytes(size), "image/png")
 
     response = authenticated_client(admin).post(
         return_url(hardware_request),
@@ -106,6 +100,7 @@ def test_return_put_mode_rejects_invalid_evidence_size(monkeypatch, settings, si
     assert response.status_code == 400
     assert response.data["code"] == "return_validation_error"
     assert response.data["detail"] == "Return evidence is invalid or exceeds the size limit."
+    assert ReturnEvent.objects.count() == 0
 
 
 def test_return_with_cross_tenant_evidence_returns_400_without_storage_call(monkeypatch):

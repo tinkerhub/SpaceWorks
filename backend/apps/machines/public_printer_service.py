@@ -1,12 +1,9 @@
 """Kernel-only public printer-service contract."""
 
-from decimal import Decimal
 import json
+from decimal import Decimal
 
 from django.db import transaction
-from apps.object_storage_lifecycle import storage_lifecycle
-from apps.tenant_migration.gate_runtime import boundary_tenant_write
-from apps.machines.service_file_lifecycle import prepare_files
 from rest_framework.exceptions import NotFound, ValidationError
 
 from apps.machines.models import (
@@ -16,14 +13,20 @@ from apps.machines.models import (
     ServiceRequestFile,
 )
 from apps.machines.print_uploads import validate_print_upload
-
 from apps.machines.printer_capabilities import resolve_global_printer_type
+from apps.machines.public_service_catalog import resolve_public_service_type
+from apps.machines.public_service_checkin import lock_public_service_admission
+from apps.machines.service_file_lifecycle import prepare_files
+from apps.machines.service_idempotency import replay_attached_submission
 from apps.machines.service_queue_position import queue_counts_for
 from apps.machines.service_storage import create_staged_queue_file, finalize_file
 from apps.machines.service_workflow import submit
 from apps.makerspaces import limits
+from apps.makerspaces.guards import require_module
 from apps.makerspaces.platform import module_enabled
 from apps.makerspaces.servability import servable_queryset
+from apps.object_storage_lifecycle import storage_lifecycle
+from apps.tenant_migration.gate_runtime import boundary_tenant_write
 
 
 def _kernel_queues(makerspace):
@@ -69,8 +72,17 @@ def resolve_queue(makerspace, queue_id, *, compatibility=False):
     return row
 
 
-def stage_upload(makerspace, data, actor, *, compatibility=False, legacy_presigner=None):
+@transaction.atomic
+def stage_upload(makerspace, data, actor, *, compatibility=False, legacy_presigner=None, authorize=None):
+    makerspace = lock_public_service_admission(makerspace, actor, authorize)
+    require_module(makerspace, "printing")
     queue = resolve_queue(makerspace, data.get("queue_id"), compatibility=compatibility)
+    resolve_public_service_type(makerspace, queue.machine_type_id)
+    queue = ServiceQueue.objects.select_for_update(of=("self",)).select_related(
+        "makerspace", "machine_type",
+    ).filter(pk=queue.pk, makerspace=makerspace, machine_type_id=queue.machine_type_id, is_active=True).first()
+    if queue is None:
+        raise ValidationError({"queue_id": "Select an active public printer queue."})
     try:
         content_type = validate_print_upload(data["kind"], data["filename"], data.get("content_type", ""))
     except ValueError as exc:
@@ -120,28 +132,36 @@ def _kernel_payload(queue, data):
     return payload
 
 
-def submit_request(makerspace, data, actor, *, compatibility=False):
+def printer_retry_input(data, *, compatibility=False, **_options):
+    return {"printer_endpoint": True, "compatibility": compatibility, **data}
+
+
+@replay_attached_submission(printer_retry_input)
+def submit_request(makerspace, data, actor, *, compatibility=False, retry=None, authorize=None):
+    if retry is not None and (existing := retry.find()) is not None:
+        return existing
     ids = tuple(data.get("file_ids") or ())
     context = storage_lifecycle(makerspace.pk) if ids else boundary_tenant_write(makerspace.pk)
     with context as guard:
         queue = resolve_queue(makerspace, data.get("queue_id"), compatibility=compatibility)
+        resolve_public_service_type(makerspace, queue.machine_type_id)
         prepared = {}
         if ids:
             prepared = prepare_files(makerspace.pk, ids, actor, guard)
             guard.verify()
         with transaction.atomic():
-            from apps.encryption.write_fence import assert_mapped_write_allowed
-            from apps.makerspaces.models import Makerspace
-            from apps.makerspaces.guards import require_module
-
-            assert_mapped_write_allowed(makerspace.pk)
-            makerspace = Makerspace.objects.select_for_update(no_key=True).get(pk=makerspace.pk)
+            makerspace = lock_public_service_admission(makerspace, actor, authorize)
             require_module(makerspace, "printing")
-            queue = ServiceQueue.objects.select_for_update(of=("self",)).select_related("makerspace", "machine_type").get(pk=queue.pk)
-            if not queue.is_active:
+            if retry is not None and (existing := retry.find(locked_actor=actor)) is not None:
+                return existing
+            machine_type = resolve_public_service_type(makerspace, queue.machine_type_id)
+            queue = ServiceQueue.objects.select_for_update(of=("self",)).select_related("makerspace", "machine_type").filter(
+                pk=queue.pk, makerspace=makerspace, machine_type=machine_type, is_active=True,
+            ).first()
+            if queue is None:
                 raise ValidationError({"queue_id": "Select an active public printer queue."})
             limits.check_quota(makerspace, "print", adding=1, no_key=True)
-            row = submit(queue, actor, member=actor, actor=actor, requester_name=actor.display_name or "", contact_email=actor.email or "", contact_phone=actor.phone or "", title=data["title"], description=data.get("description", ""), source_link=data.get("source_link", ""), capability_payload=_kernel_payload(queue, data))
+            row = submit(queue, actor, member=actor, actor=actor, requester_name=actor.display_name or "", contact_email=actor.email or "", contact_phone=actor.phone or "", title=data["title"], description=data.get("description", ""), source_link=data.get("source_link", ""), capability_payload=_kernel_payload(queue, data), retry=retry)
             files = list(ServiceRequestFile.objects.select_for_update().filter(id__in=ids, makerspace=makerspace, queue=queue, owner_user_id=actor.pk, service_request__isnull=True, attached_at__isnull=True))
             if len(files) != len(set(ids)):
                 raise ValidationError({"file_ids": "One or more uploads are invalid, already used, or not yours."})

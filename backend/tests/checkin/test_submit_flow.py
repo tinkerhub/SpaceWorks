@@ -17,6 +17,7 @@ from apps.accounts.models import User
 from apps.checkin.client import CheckinEntry, CheckinUnavailable
 from apps.checkin.identity import resolve_principal
 from apps.checkin.throttles import CheckinLookupMemberThrottle
+from apps.hardware_requests.throttles import AnonymousRequestIpBurstThrottle
 from apps.inventory.models import InventoryProduct
 from apps.makerspaces.models import Makerspace, MakerspaceMembership
 from apps.makerspaces.request_access import MODE_ANYONE, MODE_CHECKED_IN
@@ -434,3 +435,24 @@ def test_two_people_sharing_a_name_cannot_replay_each_others_request():
     # returning the first person's request.
     assert first.status_code == 201
     assert second.status_code == 409, second.content
+
+
+def test_checkin_replay_requires_original_normalized_name(monkeypatch):
+    # Allow all three requests from the same IP to reach the replay check.
+    monkeypatch.setitem(
+        AnonymousRequestIpBurstThrottle.THROTTLE_RATES,
+        AnonymousRequestIpBurstThrottle.scope,
+        "3/min",
+    )
+    space = _space("cs-replay-name")
+    product = _product(space)
+    with _roster(_entry()):
+        first = _submit(space, product, mid=443, name="Ada Example", key="name-bound")
+
+    with patch("apps.checkin.client.fetch_roster", side_effect=AssertionError("Replay fetched roster")):
+        wrong = _submit(space, product, mid=443, name="Another Person", key="name-bound")
+        same = _submit(space, product, mid=443, name="  ADA  example ", key="name-bound")
+
+    assert wrong.status_code == 409
+    assert same.status_code == first.status_code == 201
+    assert same.json()["public_token"] == first.json()["public_token"]

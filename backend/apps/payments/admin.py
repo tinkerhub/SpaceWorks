@@ -4,7 +4,6 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from unfold.admin import ModelAdmin
 
-from apps.audit import services as audit
 from apps.payments.credential_validation import (
     RAW_CREDENTIAL_FIELDS,
     raw_credential_is_unreadable,
@@ -122,7 +121,7 @@ class MakerspacePaymentSettingsAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
     def save_model(self, request, obj, form, change):
         old_currency = form.initial.get("default_currency") if change else None
         changes = form.payment_setting_changes()
-        updated = update_payment_settings(obj, changes)
+        updated = update_payment_settings(obj, changes, actor=request.user, audit_settings=False)
         # Key fields are write-only (blank keeps), so they appear in `changes` only when
         # written; names are recorded, never values.
         record_admin_save(
@@ -236,13 +235,7 @@ class PlatformStripeConnectSettingsAdmin(SuperuserOnlyModelAdmin, ModelAdmin):
 
     def save_model(self, request, obj, form, change):
         changes = form.payment_setting_changes()
-        updated = update_platform_payment_settings(obj, changes)
-        audit.record(
-            request.user,
-            "platform.stripe_connect_settings_updated",
-            target=updated,
-            meta={"changed_fields": sorted(set(form.changed_data) & set(changes))},
-        )
+        updated = update_platform_payment_settings(obj, changes, actor=request.user)
         for field in obj._meta.concrete_fields:
             setattr(obj, field.attname, getattr(updated, field.attname))
 

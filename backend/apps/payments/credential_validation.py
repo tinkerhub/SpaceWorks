@@ -1,22 +1,24 @@
 from cryptography.fernet import InvalidToken
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
+from apps.audit import services as audit
 from apps.payments import stripe_client
 
 
 RAW_CREDENTIAL_FIELDS = ("stripe_secret_key", "stripe_webhook_secret")
 PENDING_RAW_CREDENTIAL_ERROR = (
-    "Cannot change raw Stripe credentials while raw Stripe sessions are pending."
+    "Cannot change raw Stripe credentials while raw Stripe payments are pending or may still settle."
 )
 PENDING_CONNECT_CREDENTIAL_ERROR = (
-    "Cannot change platform Stripe credentials while Connect sessions are pending."
+    "Cannot change platform Stripe credentials while Connect payments are pending or may still settle."
 )
 
 
 def validate_raw_credential_changes(
-    payment_settings, changes, *, persist_closed=False
+    payment_settings, changes, *, persist_closed=False, actor=None
 ):
     """Reject supplied raw credential mutations that would strand pending sessions."""
     if payment_settings is None or not payment_settings.pk:
@@ -41,7 +43,7 @@ def validate_raw_credential_changes(
         possibly_live_sessions_exist = _potentially_live_sessions_exist(
             provider=Payment.StripeProvider.RAW,
             makerspace=payment_settings.makerspace,
-            persist_closed=True,
+            persist_closed=True, actor=actor,
         )
     else:
         # Boundary validation must stay local and fast. The locked update path
@@ -50,9 +52,7 @@ def validate_raw_credential_changes(
             makerspace=payment_settings.makerspace,
             stripe_provider=Payment.StripeProvider.RAW,
             status=Payment.Status.PENDING,
-            stripe_checkout_session_id__isnull=False,
-            stripe_checkout_session_expired_at__isnull=True,
-        ).exists()
+        ).filter(_open_stripe_rail()).exists()
     if possibly_live_sessions_exist:
         raise ValidationError(
             {field: PENDING_RAW_CREDENTIAL_ERROR for field in changed_fields}
@@ -69,27 +69,25 @@ def raw_credential_is_unreadable(payment_settings, field):
     return False
 
 
-def update_payment_settings(payment_settings, changes):
+def update_payment_settings(payment_settings, changes, *, actor=None, audit_settings=True):
     """Validate and persist settings while holding the checkout coordination lock."""
     from apps.payments.models import MakerspacePaymentSettings
 
     with transaction.atomic():
-        if payment_settings.pk:
-            # Lock order matches checkout: settings first, then any Payment query.
-            # Holding this row through validation and save closes the gap where a
-            # checkout session could otherwise appear before credential commit.
-            locked = (
-                MakerspacePaymentSettings.objects.select_for_update()
-                .select_related("makerspace")
-                .get(pk=payment_settings.pk)
+        if not payment_settings.pk:
+            payment_settings, _ = MakerspacePaymentSettings.objects.get_or_create(
+                makerspace=payment_settings.makerspace,
             )
-        else:
-            locked = payment_settings
+        # Lock order matches checkout: settings first, then any Payment query.
+        # Holding this row through validation and save closes the gap where a
+        # checkout session could otherwise appear before credential commit.
+        locked = MakerspacePaymentSettings.objects.select_for_update().get(pk=payment_settings.pk)
+        before = _safe_settings(locked)
         credential_changes = {
             field: changes[field] for field in RAW_CREDENTIAL_FIELDS if field in changes
         }
         validate_raw_credential_changes(
-            locked, credential_changes, persist_closed=True
+            locked, credential_changes, persist_closed=True, **({"actor": actor} if actor else {})
         )
         for field, value in changes.items():
             setter = getattr(locked, f"set_{field}", None)
@@ -98,22 +96,35 @@ def update_payment_settings(payment_settings, changes):
             else:
                 setattr(locked, field, value)
         locked.save()
+        if actor is not None and audit_settings:
+            _audit_settings(actor, locked, before, changes)
         return locked
 
 
+def _open_stripe_rail():
+    return Q(
+        stripe_checkout_session_id__isnull=False,
+        stripe_checkout_session_expired_at__isnull=True,
+    ) | Q(
+        online_rail="native_payment_intent", stripe_payment_intent_id__isnull=False,
+    )
+
+
 def _potentially_live_sessions_exist(
-    *, provider, makerspace=None, persist_closed=False
+    *, provider, makerspace=None, account_id=None, persist_closed=False, actor=None
 ):
     from apps.payments.models import Payment
     from apps.payments.resolution import source_for_payment
 
     sessions = Payment.objects.filter(
         stripe_provider=provider,
-        stripe_checkout_session_id__isnull=False,
-        stripe_checkout_session_expired_at__isnull=True,
-    ).exclude(status=Payment.Status.PAID_ONLINE)
+    ).filter(_open_stripe_rail()).exclude(status=Payment.Status.PAID_ONLINE).filter(
+        late_refunded_at__isnull=True,
+    ).order_by("pk")
     if makerspace is not None:
         sessions = sessions.filter(makerspace=makerspace)
+    if account_id is not None:
+        sessions = sessions.filter(stripe_connected_account_id=account_id)
     if persist_closed:
         sessions = sessions.select_for_update()
 
@@ -122,6 +133,16 @@ def _potentially_live_sessions_exist(
         source = source_for_payment(payment)
         if source is None:
             return True
+        if payment.online_rail == Payment.OnlineRail.NATIVE_PAYMENT_INTENT:
+            try:
+                intent = stripe_client.retrieve_payment_intent(source, payment.stripe_payment_intent_id)
+                status = intent.get("status") if isinstance(intent, dict) else intent.status
+            except Exception:
+                return True
+            # A succeeded intent may still be awaiting its signed settlement callback.
+            if payment.status == Payment.Status.PENDING or status != "canceled":
+                return True
+            continue
         try:
             is_closed = stripe_client.checkout_session_is_closed(
                 source, payment.stripe_checkout_session_id
@@ -134,6 +155,7 @@ def _potentially_live_sessions_exist(
 
     if persist_closed:
         for payment in confirmed_closed:
+            session_id = payment.stripe_checkout_session_id
             payment.stripe_checkout_session_expired_at = timezone.now()
             payment.stripe_checkout_session_id = None
             payment.stripe_checkout_url = ""
@@ -151,10 +173,18 @@ def _potentially_live_sessions_exist(
                     "updated_at",
                 ]
             )
+            audit.record(
+                actor, "payment.checkout_expired", makerspace=payment.makerspace, target=payment,
+                meta={
+                    "reason": "credential_rotation",
+                    "before": {"session_id": session_id, "closed_at": None},
+                    "after": {"session_id": None, "closed_at": payment.stripe_checkout_session_expired_at.isoformat()},
+                },
+            )
     return False
 
 def validate_platform_credential_changes(
-    platform_settings, changes, *, persist_closed=False
+    platform_settings, changes, *, persist_closed=False, actor=None
 ):
     """Reject platform credential mutations that would strand Connect sessions."""
     changed_fields = []
@@ -175,33 +205,32 @@ def validate_platform_credential_changes(
     if persist_closed:
         possibly_live_sessions_exist = _potentially_live_sessions_exist(
             provider=Payment.StripeProvider.CONNECT,
-            persist_closed=True,
+            persist_closed=True, actor=actor,
         )
     else:
         possibly_live_sessions_exist = Payment.objects.filter(
             stripe_provider=Payment.StripeProvider.CONNECT,
             status=Payment.Status.PENDING,
-            stripe_checkout_session_id__isnull=False,
-            stripe_checkout_session_expired_at__isnull=True,
-        ).exists()
+        ).filter(_open_stripe_rail()).exists()
     if possibly_live_sessions_exist:
         raise ValidationError(
             {field: PENDING_CONNECT_CREDENTIAL_ERROR for field in changed_fields}
         )
 
 
-def update_platform_payment_settings(platform_settings, changes):
+def update_platform_payment_settings(platform_settings, changes, *, actor=None, audit_settings=True):
     """Lock, validate, encrypt, and persist the singleton platform settings row."""
     from apps.payments.models import PlatformStripeConnectSettings
 
     with transaction.atomic():
         PlatformStripeConnectSettings.objects.get_or_create(pk=1)
         locked = PlatformStripeConnectSettings.objects.select_for_update().get(pk=1)
+        before = _safe_settings(locked)
         credential_changes = {
             field: changes[field] for field in RAW_CREDENTIAL_FIELDS if field in changes
         }
         validate_platform_credential_changes(
-            locked, credential_changes, persist_closed=True
+            locked, credential_changes, persist_closed=True, **({"actor": actor} if actor else {})
         )
         for field, value in changes.items():
             setter = getattr(locked, f"set_{field}", None)
@@ -210,4 +239,29 @@ def update_platform_payment_settings(platform_settings, changes):
             else:
                 setattr(locked, field, value)
         locked.save()
+        if actor is not None and audit_settings:
+            _audit_settings(actor, locked, before, changes)
         return locked
+
+
+def _safe_settings(row):
+    fields = (
+        "provider", "default_currency", "application_fee_bps", "connect_status",
+        "stripe_connect_client_id",
+    )
+    values = {field: getattr(row, field) for field in fields if hasattr(row, field)}
+    credential_fields = (*RAW_CREDENTIAL_FIELDS, "stripe_publishable_key", "razorpay_key_id",
+                         "razorpay_key_secret", "razorpay_webhook_secret")
+    values.update({f"{field}_set": bool(getattr(row, field)) for field in credential_fields if hasattr(row, field)})
+    return values
+
+
+def _audit_settings(actor, row, before, changes):
+    makerspace = getattr(row, "makerspace", None)
+    action = "payments.settings_updated" if makerspace else "platform.stripe_connect_settings_updated"
+    audit.record(
+        actor, action, makerspace=makerspace, target=row,
+        meta={
+            "changed_fields": sorted(changes), "before": before, "after": _safe_settings(row),
+        },
+    )

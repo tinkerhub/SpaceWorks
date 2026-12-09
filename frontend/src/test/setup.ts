@@ -1,8 +1,15 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
 
 afterEach(cleanup);
+// Lazy console panels can take longer to import while other integration suites run.
+configure({ asyncUtilTimeout: 5000 });
+
+// jsdom reflects inert without enforcing native hit testing. Mirror it for user-event's pointer checks.
+const inertStyle = document.createElement("style");
+inertStyle.textContent = "[inert], [inert] * { pointer-events: none !important; }";
+document.head.append(inertStyle);
 
 // jsdom lacks the pointer-capture, scrollIntoView and ResizeObserver APIs that the Radix
 // primitives (Select, Menu, Tabs overflow hints) call. No-op stand-ins are enough: the

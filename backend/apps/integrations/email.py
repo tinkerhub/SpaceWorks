@@ -14,11 +14,16 @@ def makerspace_mail_connection(makerspace):
         return platform_mail_connection()
     # use_ssl (implicit SSL, port 465) and use_tls (STARTTLS, port 587) are
     # mutually exclusive in Django's SMTP backend; prefer SSL when both are set.
-    validate_smtp_endpoint(smtp_host, makerspace.smtp_port)
+    backend = settings.EMAIL_BACKEND
+    if backend == "django.core.mail.backends.smtp.EmailBackend":
+        backend = "apps.integrations.smtp_backend.PinnedSMTPEmailBackend"
+    else:
+        validate_smtp_endpoint(smtp_host, makerspace.smtp_port)
     use_ssl = makerspace.smtp_use_ssl
     use_tls = makerspace.smtp_use_tls and not use_ssl
     return (
         get_connection(
+            backend=backend,
             host=smtp_host,
             port=makerspace.smtp_port,
             username=makerspace.smtp_username or None,

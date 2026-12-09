@@ -2,8 +2,10 @@
 
 from django.conf import settings
 from django.db import transaction
+from rest_framework.exceptions import NotFound
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.encryption.write_fence import assert_mapped_write_allowed
 from apps.events.capacity import (
     effective_registration_cutoff,
@@ -19,13 +21,15 @@ from apps.events.exceptions import (
 from apps.events.models import EventRegistration
 from apps.forms_schema.validation import validate_answers
 from apps.makerspaces.guards import require_module_locked
+from apps.makerspaces.models import MakerspaceMembership
+from apps.presence.guard import MemberPresenceRequired, require_active_member
 
 
 @transaction.atomic
 def register(
     event, *, member=None, name=None, email=None, phone=None,
     custom_answers=None, actor=None, staff_registration=False,
-    via_makerspace=None, collaborative=False,
+    via_makerspace=None, collaborative=False, require_member_eligibility=False,
 ):
     """Register someone for an event.
 
@@ -70,7 +74,18 @@ def register(
     # register() previously lacked this locked module check. Keep event-then-makerspace
     # ordering: publish() takes the event lock first, so taking the makerspace first
     # here would create a deadlock pair with it.
-    require_module_locked(locked.makerspace, "events")
+    require_module_locked(locked.makerspace, "events", no_key=True)
+    if require_member_eligibility:
+        if staff_registration:
+            if not MakerspaceMembership.objects.filter(
+                makerspace=locked.makerspace, user=member, status="active",
+                user__is_active=True, user__access_status=User.AccessStatus.ACTIVE,
+            ).exists():
+                raise NotFound("Active member not found.")
+        else:
+            require_active_member(member, locked.makerspace)
+            if not User.objects.filter(pk=member.pk, is_active=True, access_status=User.AccessStatus.ACTIVE).exists():
+                raise MemberPresenceRequired()
     now = timezone.now()
     if not locked.is_public and not staff_registration and not collaborative:
         raise EventInvalidTransition("This event is not open for registration.")
@@ -93,6 +108,9 @@ def register(
         locked, member, normalized_email, generation, event_hash
     )
     if existing:
+        owned = member is not None and existing.member_id == member.pk
+        if require_member_eligibility and not staff_registration and not owned:
+            raise DuplicateRegistration("A registration already exists for this email.", fresh_status=status)
         if existing.status == EventRegistration.Status.REJECTED:
             raise RegistrationRejected(
                 "This registration application was rejected."
@@ -145,7 +163,7 @@ def _record_registration(event, actor, registration, status):
         actor,
         "event.registration_created",
         registration,
-        {"registration_id": registration.pk, "status": status},
+        {"registration_id": registration.pk, "event_id": event.pk, "status": status, "before": None, "after": {"status": status}},
     )
     lifecycle_event = "registration_created"
     if status == EventRegistration.Status.PENDING_APPROVAL:

@@ -15,7 +15,7 @@ describe.each<ConsoleKind>(["generic", "printer"])("%s service payload controls"
   it.each(["accept", "start"] as const)("%s preserves immutable job/action identity and quantity/grams contract", async (name) => {
     const draft = filledServiceDraft();
     draft.action = { id: 4, name };
-    draft.actionValues = { ...draft.actionValues, consumable_pool_id: "31", estimated_minutes: "45", planned_quantity: "9.75" };
+    draft.actionValues = { ...draft.actionValues, consumable_pool_id: "31", estimated_minutes: "45", accepted_copies: "1", planned_quantity: "9.75" };
     const net = http((call) => call.path.includes("/requests?") ? json([{ ...serviceJob(4, kind), status: name === "accept" ? "pending" : "accepted" }]) : serviceRead(call));
     const view = mountStaff(<ServiceConsoleHarness kind={kind} initial={draft} />);
     await screen.findByText("Job A");
@@ -31,13 +31,14 @@ describe.each<ConsoleKind>(["generic", "printer"])("%s service payload controls"
     expect(net.writes()[0].path).toBe(`/admin/machine-service/requests/4/${name}`);
     expect(net.writes()[0].body).toEqual({ estimated_minutes: 45,
       ...(name === "start" ? { machine_id: 11, ...(kind === "printer" ? { consumable_pool_id: 31 } : {}) } : {}),
+      ...(kind === "printer" && name === "accept" ? { accepted_copies: 1 } : {}),
       ...(kind === "printer" ? { planned_grams: "9.75" } : name === "start" ? { planned_quantity: "9.75" } : {}),
     });
   });
 
   it.each(["collect", "record-manual-payment"] as const)("current %s retains collection/payment/report/fleet invalidations", async (name) => {
     const draft = filledServiceDraft(); draft.action = { id: 4, name };
-    const job = { ...serviceJob(4, kind), status: "completed", payment: name === "record-manual-payment" ? {
+    const job = { ...serviceJob(4, kind), status: "completed", can_collect: true, payment: name === "record-manual-payment" ? {
       id: 51, subject_type: "machine_service_request", subject_label: "Job A", status: "pending", checkout_url: "", created_at: "", amount: "14.50", currency: "inr",
     } : null };
     const net = http((call) => call.path.includes("/requests?") ? json([job]) : serviceRead(call));

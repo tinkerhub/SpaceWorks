@@ -108,6 +108,7 @@ def revoke(certificate, *, actor, reason):
     event, _, locked = _locked_certificate(certificate.pk)
     if locked.status == EventAttendanceCertificate.Status.REVOKED:
         raise EventInvalidTransition("Certificate is already revoked.")
+    previous_status = locked.status
     locked.status = EventAttendanceCertificate.Status.REVOKED
     locked.revoked_at = timezone.now()
     locked.revoked_by = actor
@@ -118,7 +119,11 @@ def revoke(certificate, *, actor, reason):
         "event.certificate_revoked",
         makerspace=event.makerspace,
         target=locked,
-        meta={"reason": reason, "revision": locked.revision},
+        meta={
+            "reason": reason, "revision": locked.revision,
+            "before": {"status": previous_status},
+            "after": {"status": locked.status, "revoked_at": locked.revoked_at.isoformat()},
+        },
     )
     cleanup_abandoned_certificate_on_commit(locked.pk)
     return locked

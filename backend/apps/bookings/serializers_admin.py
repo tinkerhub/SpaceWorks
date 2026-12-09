@@ -120,6 +120,18 @@ class BookableSpaceBookingRulesSerializer(serializers.ModelSerializer):
         )
 
 
+class BookableSpaceRulesListItemSerializer(BookableSpaceBookingRulesSerializer):
+    class Meta(BookableSpaceBookingRulesSerializer.Meta):
+        fields = ('id', 'name', 'is_active', *BookableSpaceBookingRulesSerializer.Meta.fields)
+
+
+class BookableSpaceRulesListResponseSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = BookableSpaceRulesListItemSerializer(many=True)
+
+
 class BookingAdminSerializer(PaymentSummaryMixin, serializers.ModelSerializer):
     space_id = serializers.IntegerField(read_only=True)
     payment = serializers.SerializerMethodField()

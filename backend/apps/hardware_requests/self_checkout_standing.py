@@ -9,8 +9,7 @@ start of the request. Locking the user row orders the checkout against a concurr
 restriction (a single UPDATE of that row): either the restriction commits first and this
 refuses, or the loan commits first and the restriction then applies to it.
 
-Returns deliberately do not call this -- restriction stops new borrowing, not giving
-hardware back.
+Returns use the same lock with restricted standing admitted.
 """
 
 from django.db import connection
@@ -26,10 +25,17 @@ def require_borrowing_standing(requester, *, refusal=None):
     `refusal` is the exception class to raise instead of `RequesterBlocked`, so a caller
     whose pre-check already answers with another error (the desk handout's
     `MemberPresenceRequired`) refuses the same way from inside its transaction.
-    Callers take this lock FIRST in their transaction, before evidence, makerspace,
-    container, QR or product locks: self-checkout and the desk handout contend on those
-    same rows for the same borrower, so one shared order keeps them deadlock-free.
+    When callers also lock the makerspace, they take that lock before this one,
+    matching member checkout and presence.
     """
+    return _require_standing(requester, refusal=refusal)
+
+
+def require_return_standing(requester):
+    return _require_standing(requester, allow_restricted=True)
+
+
+def _require_standing(requester, *, refusal=None, allow_restricted=False):
     # FOR SHARE: conflicts with the restriction's UPDATE but not with another checkout's
     # FOR SHARE or with FK inserts (KEY SHARE), so two checkouts by the same borrower
     # still serialize on the makerspace row as before. Django's select_for_update has no
@@ -40,8 +46,12 @@ def require_borrowing_standing(requester, *, refusal=None):
             f'SELECT 1 FROM "{User._meta.db_table}" WHERE id = %s FOR SHARE', [requester.pk],
         )
     current = User.objects.filter(pk=requester.pk).first()
-    if not has_account_standing(current):
+    if not has_account_standing(current, allow_restricted=allow_restricted):
         if refusal is not None:
             raise refusal()
-        raise RequesterBlocked("This account is restricted from borrowing.")
+        message = (
+            "This account cannot return hardware." if allow_restricted
+            else "This account is restricted from borrowing."
+        )
+        raise RequesterBlocked(message)
     return current

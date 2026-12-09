@@ -9,7 +9,7 @@ import { testMachine } from "./machineTestFixtures";
 const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
 vi.mock("../../../../lib/api", () => ({ staffRequest }));
 vi.mock("../../ImageUploader", () => ({ ImageUploader: () => null }));
-vi.mock("../MachinePublicSettings", () => ({ MachinePublicSettings: () => null }));
+vi.mock("../MachinePublicSettings", () => ({ MachinePublicSettings: () => <button>Show publicly</button> }));
 
 function overview(machine: Machine) {
   return <OverviewTab machine={machine} makerspaceId={1} canManageMachines canEdit canOperate canRetire={false} canUnretire={false} />;
@@ -88,4 +88,15 @@ describe("OverviewTab separate status and details saves", () => {
       method: "PATCH", body: JSON.stringify({ name: "Renamed printer", location: "Bench", notes: "", firmware_version: "", camera_feed_url: "" }),
     }));
   });
+});
+
+
+it("mounts publicity only for machines the caller can publish", () => {
+  const view = renderOverview();
+  const operatorOnly = { ...testMachine, can_publish: false };
+  const managed = { ...testMachine, can_publish: true };
+  view.refresh(operatorOnly);
+  expect(screen.queryByRole("button", { name: "Show publicly" })).not.toBeInTheDocument();
+  view.refresh(managed);
+  expect(screen.getByRole("button", { name: "Show publicly" })).toBeEnabled();
 });

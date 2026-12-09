@@ -5,10 +5,10 @@ import { Download, Plus, QrCode } from "lucide-react";
 
 import { BulkActionToolbar, Button, ConfirmDialog, DataTable, EmptyState, ErrorText, FilterBar, FilterChip, Modal, SegmentedControl, useToast } from "../../../components/ui";
 import { HeaderActions } from "../../../components/chrome/HeaderActions";
-import { downloadStaffFile, staffRequest } from "../../../lib/api";
+import { downloadStaffFile, staffRequest, StructuredApiError } from "../../../lib/api";
 import { useDebouncedValue } from "../../../lib/useDebouncedValue";
 import { moduleEnabled } from "../../../lib/modules";
-import { readStorage, writeStorage } from "../../../lib/safeStorage";
+import { readStorage } from "../../../lib/safeStorage";
 import { invalidateInventoryViews } from "../queryInvalidation";
 import { categoryResults, errorText, Panel, type CategoryListResponse, type Makerspace, useStaffGet } from "./shared";
 import { AssetUnitsSection } from "./InventoryAssets";
@@ -18,6 +18,7 @@ import { InventoryEditModal } from "./InventoryEditModal";
 import { ItemModal } from "./InventoryItemModal";
 import { defaultToBuyQuantity, emptyForm, formFromProduct, payloadFromForm, type AdminProduct, type ItemForm } from "./inventoryForm";
 import { archiveConfirmMessage } from "./inventoryArchiveMessage";
+import { needsFixPayload } from "./inventoryAdjust";
 
 const VIEW_OPTIONS = [{ value: "active", label: "Active" }, { value: "archived", label: "Archived" }] as const;
 
@@ -28,7 +29,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const fail = (fallback: string) => (error: Error) => showToast(errorText(error, fallback), { tone: "error" });
-  const showToBuy = canUseToBuy && moduleEnabled(makerspace.enabled_modules, "procurement");
+  const showToBuy = canUseToBuy && canEditInventory && moduleEnabled(makerspace.enabled_modules, "procurement");
   const containersEnabled = moduleEnabled(makerspace.enabled_modules, "containers");
   const assetUnitsEnabled = moduleEnabled(makerspace.enabled_modules, "asset_units");
   const storageKey = `inventory.view.${makerspace.id}`;
@@ -112,7 +113,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
       if (!fixTarget) return Promise.reject(new Error("Select an item first."));
       return staffRequest(`/admin/inventory/${fixTarget.id}/needs-fix`, {
         method: "POST",
-        body: JSON.stringify({ action: "shelve", quantity: Number(fixQty) || 1 }),
+        body: JSON.stringify(needsFixPayload("shelve", Number(fixQty) || 1, fixTarget)),
       });
     },
     onSuccess: () => {
@@ -121,7 +122,14 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
       setFixQty("1");
       invalidate();
     },
-    onError: fail("Couldn't move units to the fix shelf."),
+    onError: (error) => {
+      if (error instanceof StructuredApiError && error.status === 409 && error.code === "stale_count") {
+        setFixTarget(null);
+        setFixQty("1");
+        invalidate();
+      }
+      fail("Couldn't move units to the fix shelf.")(error);
+    },
   });
   const bulkQr = useMutation({
     mutationFn: async (enabled: boolean) => {
@@ -137,17 +145,19 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
       return {
         total: ids.length,
         succeeded: results.filter((result) => result.status === "fulfilled").length,
-        failed: results.filter((result) => result.status === "rejected").length,
+        failures: results.flatMap((result, index) => result.status === "rejected"
+          ? [`${rows.find((row) => row.id === Number(ids[index]))?.name ?? `Item #${ids[index]}`}: ${errorText(result.reason, "Couldn't update eligibility.")}`]
+          : []),
       };
     },
     onSuccess: (result) => {
-      const message = `${result.succeeded} of ${result.total} items updated. ${result.failed} failed.`;
+      const message = `${result.succeeded} of ${result.total} items updated. ${result.failures.length} failed.`;
       setQrConfirm(null);
-      setBulkQrMessage(message);
-      showToast(message, { tone: result.failed ? "warning" : "success" });
+      setBulkQrMessage([message, ...result.failures].join(" "));
+      showToast(message, { tone: result.failures.length ? "warning" : "success" });
       invalidate();
     },
-    onError: fail("Couldn't update public QR."),
+    onError: fail("Couldn't update self-checkout eligibility."),
   });
   // Export the current view: selected rows when any are checked, else every row
   // matching the active filters (archived/search/low-stock).
@@ -228,7 +238,14 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
           onChange={(value) => changeFilter(() => setSearch(value))}
           placeholder="Search inventory"
           searchLabel="Search inventory"
-          actions={<Button variant="quiet" size="sm" onClick={() => { writeStorage(storageKey, search); showToast("View saved. This search opens by default next time.", { tone: "success" }); }}>Save view</Button>}
+          actions={<Button variant="quiet" size="sm" onClick={() => {
+            try {
+              window.localStorage.setItem(storageKey, search);
+              showToast("Default search saved.", { tone: "success" });
+            } catch {
+              showToast("Couldn't save the default search. Browser storage is unavailable.", { tone: "error" });
+            }
+          }}>Save default search</Button>}
         >
           <SegmentedControl ariaLabel="Inventory view" size="sm" options={VIEW_OPTIONS} value={showArchived ? "archived" : "active"} onValueChange={(value) => changeFilter(() => setShowArchived(value === "archived"))} />
           <FilterChip selected={showLowStock} onClick={() => changeFilter(() => setShowLowStock((value) => !value))}>Low stock</FilterChip>
@@ -239,8 +256,8 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
             onClear={() => setSelectedIds([])}
             actions={(
               <>
-                <Button size="sm" startIcon={<QrCode />} disabled={bulkQr.isPending} onClick={() => { setBulkQrMessage(""); setQrConfirm(true); }}>Enable QR</Button>
-                <Button size="sm" disabled={bulkQr.isPending} onClick={() => { setBulkQrMessage(""); setQrConfirm(false); }}>Disable QR</Button>
+                <Button size="sm" startIcon={<QrCode />} disabled={bulkQr.isPending} onClick={() => { setBulkQrMessage(""); setQrConfirm(true); }}>Enable self-checkout eligibility</Button>
+                <Button size="sm" disabled={bulkQr.isPending} onClick={() => { setBulkQrMessage(""); setQrConfirm(false); }}>Disable self-checkout eligibility</Button>
               </>
             )}
           />
@@ -264,7 +281,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
         {bulkQrMessage ? <p role="status" className="text-body-ui text-ink-secondary">{bulkQrMessage}</p> : null}
         {exportInventory.error ? <ErrorText message={errorText(exportInventory.error, "Couldn't export inventory.")} /> : null}
       </div>
-      <ItemModal title="Add item" open={addOpen} onClose={() => setAddOpen(false)} form={form} setForm={setForm} categories={categoryRows} includeQuantities pending={create.isPending} error={create.error?.message} onSubmit={() => create.mutate()} />
+      <ItemModal title="Add item" open={addOpen} onClose={() => setAddOpen(false)} form={form} setForm={setForm} categories={categoryRows} includeQuantities allowIndividual={assetUnitsEnabled} pending={create.isPending} error={create.error?.message} onSubmit={() => create.mutate()} />
       {liveEditing ? <InventoryEditModal key={liveEditing.id} makerspace={makerspace} product={liveEditing} onClose={() => setEditing(null)} form={form} setForm={setForm} categories={categoryRows} canEditInventory={canEditInventory} canManageQr={canManageQr} canViewAudit={canViewAudit} pending={update.isPending} error={update.error?.message} onSubmit={() => update.mutate()} refresh={invalidate} /> : null}
       {showToBuy ? <ToBuyDialog target={toBuyTarget} quantity={toBuyQty} setQuantity={setToBuyQty} pending={toBuy.isPending} error={toBuy.error?.message} onClose={() => setToBuyTarget(null)} onSubmit={() => toBuy.mutate()} /> : null}
       <FixShelfDialog target={fixTarget} quantity={fixQty} setQuantity={setFixQty} pending={moveToFix.isPending} error={moveToFix.error?.message} onClose={() => setFixTarget(null)} onSubmit={() => moveToFix.mutate()} />
@@ -272,7 +289,7 @@ export function Inventory({ makerspace, canViewAudit = false, canUseToBuy = fals
         {assetFixTarget ? <AssetUnitsSection assetUnitsEnabled={assetUnitsEnabled} productId={assetFixTarget.id} makerspaceId={makerspace.id} refreshInventory={invalidate} canEdit={canEditInventory} containersEnabled={containersEnabled} /> : null}
       </Modal>
       <ConfirmDialog open={Boolean(archiveTarget)} title={archiveTarget ? `Archive ${archiveTarget.name}?` : "Archive item?"} message={archiveTarget ? archiveConfirmMessage(archiveTarget) : ""} confirmLabel="Archive" tone="danger" pending={archive.isPending} onCancel={() => setArchiveTarget(null)} onConfirm={() => { if (archiveTarget) archive.mutate(archiveTarget); }} />
-      <ConfirmDialog open={qrConfirm !== null} title={qrConfirm ? "Turn on public QR?" : "Turn off public QR?"} message={`${qrConfirm ? "Enable" : "Disable"} public self-checkout QR for ${selectedIds.length} selected items?`} confirmLabel={qrConfirm ? "Enable" : "Disable"} pending={bulkQr.isPending} onCancel={() => setQrConfirm(null)} onConfirm={() => { if (qrConfirm !== null) bulkQr.mutate(qrConfirm); }} />
+      <ConfirmDialog open={qrConfirm !== null} title={qrConfirm ? "Enable self-checkout eligibility?" : "Disable self-checkout eligibility?"} message={`${qrConfirm ? "Enable" : "Disable"} eligibility for ${selectedIds.length} selected items. Self-checkout still requires a public item, an active QR, and the makerspace setting.`} confirmLabel={qrConfirm ? "Enable" : "Disable"} pending={bulkQr.isPending} onCancel={() => setQrConfirm(null)} onConfirm={() => { if (qrConfirm !== null) bulkQr.mutate(qrConfirm); }} />
     </Panel>
   );
 }

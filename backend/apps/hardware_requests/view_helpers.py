@@ -1,6 +1,9 @@
+from django.db.models import OuterRef, Subquery
+
 from drf_spectacular.utils import OpenApiResponse
 
 from apps.hardware_requests.exceptions import ErrorSerializer
+from apps.hardware_requests.handover_boxes import assignment_scans
 from apps.hardware_requests.models import HardwareRequest
 
 ERROR_400 = OpenApiResponse(ErrorSerializer, description="Invalid request.")
@@ -33,7 +36,11 @@ ACTION_ERROR_RESPONSES = {
 
 
 def request_queryset():
-    return HardwareRequest.objects.select_related(
+    revisions = assignment_scans(request_id=OuterRef("pk"), box_id=OuterRef("assigned_box_id"))
+    return HardwareRequest.objects.annotate(
+        _assignment_revision=Subquery(revisions.values("pk")[:1]),
+        _assignment_capture_source=Subquery(revisions.values("capture_source")[:1]),
+    ).select_related(
         "makerspace",
         "requester",
         "accepted_by",

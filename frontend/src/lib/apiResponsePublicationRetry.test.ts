@@ -57,13 +57,24 @@ describe.each(retryCases)("$name refresh publication", ({ request, kind }) => {
     await body.entered;
     expect(getSessionGeneration()).toBe(generation);
     body.resolve(value);
-    await expect(pending).resolves.toBe(value);
+    if (kind === "blob") await expect(pending).resolves.toBe(value);
+    else await expect(pending).resolves.toEqual(value);
     expectUnchangedCredentials(accessToken("rotated-A"), expired, 3);
     expect(requestHeaders(2).get("Authorization")).toBe(`Bearer ${accessToken("rotated-A")}`);
   });
 });
 
 describe.each(tenantCases)("$name unauthorized body retry guard", ({ request }) => {
+  it("keeps the account session when the gateway refuses the API client", async () => {
+    const token = getAccessToken();
+    const generation = getSessionGeneration();
+    fetchMock.mockResolvedValueOnce(jsonResponse(401, { detail: "Invalid client signature." }));
+
+    await expect(request()).rejects.toMatchObject({ status: 401, detail: "Invalid client signature." });
+    expect(getSessionGeneration()).toBe(generation);
+    expectUnchangedCredentials(token, expired, 1);
+  });
+
   it.each(sessionChanges)("does not even start refresh after a stale 401 decode and $name", async (transition) => {
     const body = heldBody(401);
     fetchMock.mockResolvedValueOnce(body.response);
@@ -90,7 +101,8 @@ describe.each(tenantCases)("$name anonymous fallback ownership", ({ request, kin
     expect(requestHeaders(2).get("Authorization")).toBeNull();
     expect(requestHeaders(2).get("X-Publishable-Key")).toBe("pk_forge");
     body.resolve(value);
-    await expect(pending).resolves.toBe(value);
+    if (kind === "blob") await expect(pending).resolves.toBe(value);
+    else await expect(pending).resolves.toEqual(value);
     expectUnchangedCredentials("", expired, 3);
   });
 

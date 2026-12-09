@@ -79,6 +79,10 @@ HTTP_ANONYMOUS_EXEMPTIONS = {
 
 
 HTTP_ANONYMOUS_PARTICIPANTS = {
+    "apps.events.views_checkin_station.EventStationSessionView.delete": (
+        "The station_revocation.revoke_session service asserts the tenant gate in "
+        "its transaction before changing the credential and appending revocation history."
+    ),
     "apps.hardware_requests.cron_views.ReturnReminderCronView.post": (
         "The fan-out reminder service takes the skip-and-count gate once per request."
     ),

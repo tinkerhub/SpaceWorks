@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ConfirmDialog } from "./ConfirmDialog";
 import { Modal } from "./Modal";
 import QrScanner from "./QrScanner";
 
@@ -71,6 +72,24 @@ async function openScanner() {
 }
 
 describe("dialog stack", () => {
+  it("puts an initially open child above its initially open parent", () => {
+    render(
+      <StrictMode>
+        <Modal open title="Parent" onClose={() => {}}>
+          <ConfirmDialog open title="Child" onCancel={() => {}} onConfirm={() => {}} />
+        </Modal>
+      </StrictMode>,
+    );
+    const parent = screen.getByText("Parent").closest('[role="dialog"]');
+    const child = screen.getByRole("alertdialog", { name: "Child" });
+    expect(parent?.parentElement?.nextElementSibling).toBe(child.parentElement);
+    expect(getComputedStyle(parent!).pointerEvents).toBe("none");
+    expect(getComputedStyle(child).pointerEvents).not.toBe("none");
+    expect(child.closest("[inert]")).toBeNull();
+    expect(child).toHaveAttribute("aria-modal", "true");
+    expect(within(child).getByRole("button", { name: "Cancel" })).toHaveFocus();
+  });
+
   it("DS01 focuses an always-mounted modal on opening and reopening and restores its exact opener", async () => {
     render(<StrictMode><AlwaysMountedModalHarness /></StrictMode>);
     const opener = screen.getByRole("button", { name: "Open persistent modal" });

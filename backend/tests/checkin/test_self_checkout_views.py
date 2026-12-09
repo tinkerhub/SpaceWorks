@@ -7,13 +7,16 @@ from django.test import override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from apps.accounts.models import User
+from apps.accounts.transition_services import transition_walk_in_to_account
 from apps.boxes.models import QrCode, QrScanEvent
 from apps.checkin.client import CheckinEntry
 from apps.checkin.models import CheckinIdentity
+from apps.checkin.settings_service import update_settings
 from apps.checkin.throttles import CheckinMidThrottle
 from apps.evidence.models import EvidencePhoto
 from apps.evidence.storage import EvidenceValidationResult
-from apps.hardware_requests.models import PublicToolLoan
+from apps.hardware_requests.models import HardwareRequest, PublicToolLoan
 from apps.inventory.models import InventoryProduct
 from apps.makerspaces.models import Makerspace, MakerspaceMembership
 from apps.makerspaces.request_access import MODE_CHECKED_IN
@@ -249,3 +252,75 @@ def test_different_checked_in_person_cannot_return_the_first_persons_tool(monkey
     assert loan.status == PublicToolLoan.Status.CHECKED_OUT
     assert loan.return_evidence_id is None
     assert not QrScanEvent.objects.filter(context=QrScanEvent.Context.RETURN).exists()
+
+
+@override_settings(API_CLIENT_AUTH_REQUIRED=False, CHECKIN_API_URL="https://roster.example.test/active")
+@pytest.mark.parametrize(
+    "change, refusal",
+    [("roster", "checkin_access_restricted"), ("converted", "checkin_account_required")],
+)
+@pytest.mark.parametrize("legacy_loan", [True, False], ids=["1.0.0-loan", "bound-loan"])
+def test_checked_in_return_preserves_legacy_loans_and_checks_recorded_roster(monkeypatch, change, refusal, legacy_loan):
+    space = _space("history-self-checkout")
+    space.enabled_modules = ["request_workflow", "public_inventory", "evidence_uploads"]
+    space.save(update_fields=["enabled_modules"])
+    product, qr = _tool(space)
+    client = APIClient(REMOTE_ADDR="10.20.31.40")
+    monkeypatch.setattr("apps.checkin.client.fetch_roster", lambda maker, *, cached: [_entry()])
+    _stub_storage(monkeypatch)
+
+    upload = _evidence(client, space, 443, "Ada Example", "issue")
+    assert upload.status_code == 201, upload.data
+    issued = client.post(
+        reverse("hardware_requests:public-tool-checkout", args=[space.slug]),
+        _identity_payload(443, "Ada Example", payload=qr.payload, evidence_id=upload.data["evidence_id"]),
+        format="json",
+    )
+    assert issued.status_code == 201, issued.data
+    history = client.post(
+        reverse("checkin:history", args=[space.slug]), _identity_payload(443, "Ada Example"),
+        format="json",
+    )
+    assert history.status_code == 200, history.data
+    assert [group["status"] for group in history.data["groups"]] == ["issued"]
+    assert history.data["groups"][0]["results"][0]["items"][0]["issued_quantity"] == 1
+
+    loan = PublicToolLoan.objects.get(makerspace=space)
+    identity = CheckinIdentity.objects.get(makerspace=space)
+    if legacy_loan:
+        HardwareRequest.objects.filter(pk=loan.request_id).update(
+            checkin_identity=None, checkin_roster_binding="", checkin_verified_at=None,
+        )
+    if change == "roster":
+        update_settings(space, {"checkin_api_url": "https://other.example.test/active"}, actor=None)
+    else:
+        transition_walk_in_to_account(identity.user, actor=None)
+
+    new_issue = _evidence(client, space, 443, "Ada Example", "issue")
+    assert new_issue.status_code == 403 and new_issue.data["code"] == refusal
+    receipt = _evidence(client, space, 443, "Ada Example", "return")
+    assert receipt.status_code == 201, receipt.data
+    returned = client.post(
+        reverse("hardware_requests:public-tool-return", args=[space.slug]),
+        _identity_payload(
+            443, "Ada Example", payload=qr.payload, evidence_id=receipt.data["evidence_id"],
+            remark="Returned the original tool.",
+        ),
+        format="json",
+    )
+    if change == "roster" and not legacy_loan:
+        assert returned.status_code == 403, returned.data
+        assert returned.data["code"] == "requester_blocked"
+        loan.refresh_from_db()
+        product.refresh_from_db()
+        assert loan.status == PublicToolLoan.Status.CHECKED_OUT
+        assert loan.return_evidence_id is None
+        assert (product.available_quantity, product.issued_quantity) == (0, 1)
+        return
+    assert returned.status_code == 200, returned.data
+    assert returned.data["public_token"] == issued.data["public_token"]
+    assert returned.data["status"] == "returned"
+    loan.refresh_from_db()
+    assert loan.return_evidence.uploaded_by_id == identity.user_id
+    product.refresh_from_db()
+    assert (product.available_quantity, product.issued_quantity) == (1, 0)

@@ -60,6 +60,7 @@ export function serviceNetwork() {
     const path = parsed.pathname;
     if (path.endsWith("/bootstrap")) return json(bootstraps.get(parsed.searchParams.get("slug") ?? "a"));
     if (path.endsWith("/categories")) return json([]);
+    if (path.endsWith("/auth/me")) return json({ username: "service-member", access_status: "active" });
     if (path.endsWith("/auth/refresh")) return refresh(url, init);
     if (path.endsWith("/machine-service/types")) return types(url, init);
     if (path.endsWith("/machine-service/uploads")) return presign(url, init);

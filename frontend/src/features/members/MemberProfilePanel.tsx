@@ -136,7 +136,10 @@ export function MemberProfilePanel({ makerspaceId }: { makerspaceId: number }) {
     setDirty(true);
     setProjects(next);
   };
-  const refreshImages = () => client.invalidateQueries({ queryKey: ["member", "profile-page", makerspaceId] });
+  const refreshImages = () => Promise.all([
+    client.invalidateQueries({ queryKey: ["member", "profile-page", makerspaceId] }),
+    client.invalidateQueries({ queryKey: ["member", "directory", makerspaceId] }),
+  ]);
 
   return (
     <AccountCard

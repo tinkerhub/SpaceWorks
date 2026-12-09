@@ -3,6 +3,7 @@
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 
+from apps.makerspaces.module_install import ModuleInstallError, assert_modules_can_be_removed
 from apps.makerspaces.module_purge_plans import BY_KEY, NOT_SEPARABLE, PLANS
 from apps.makerspaces.module_registry import BY_KEY as MODULE_BY_KEY
 from apps.makerspaces.models import Makerspace, ModulePurgeReceipt
@@ -38,6 +39,10 @@ def purge_module(makerspace, key, actor):
             raise ValidationError("The makerspace incarnation changed; module purge refused.")
         plan = _resolve(space, key, actor)
         require_source(space)
+        try:
+            assert_modules_can_be_removed(space, {key})
+        except ModuleInstallError as exc:
+            raise ValidationError(str(exc)) from exc
         receipt = ModulePurgeReceipt.objects.filter(
             source_makerspace_id=space.pk, module_key=key, invalidated_at__isnull=True,
         ).first()

@@ -52,7 +52,7 @@ describe("Telegram alerts card", () => {
     fireEvent.click(test);
 
     // Once in the toast, once in the result callout.
-    expect(await screen.findAllByText("Telegram didn't accept the bot token.")).toHaveLength(2);
+    await waitFor(() => expect(screen.getAllByText("Telegram didn't accept the bot token.")).toHaveLength(2));
     expect(screen.getByText("Telegram delivered: no")).toBeInTheDocument();
     expect(staffRequest).toHaveBeenCalledWith(
       "/integrations/telegram/test-alert",

@@ -96,7 +96,7 @@ export const SPACE_CARDS: SettingsCardEntry[] = [
     description: "Who outside this makerspace can see it.",
     keywords: ["superadmin", "platform", "support", "access", "visibility", "privacy", "directory"],
     gate: always,
-    render: (ctx) => <MakerspaceSuperadminAccessSettings {...shared(ctx)} isSuperadmin={ctx.isSuperadmin} />,
+    render: (ctx) => <MakerspaceSuperadminAccessSettings {...shared(ctx)} isSuperadmin={ctx.isGlobalSuperadmin ?? ctx.isSuperadmin} />,
   },
   {
     kind: "card", id: "booking-emails", group: "bookings", title: "Booking emails",

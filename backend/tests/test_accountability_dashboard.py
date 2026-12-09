@@ -120,6 +120,7 @@ def test_accountability_dashboard_aggregates_repeat_offenders_overdue_and_restri
             "missing": 1,
             "total_issues": 2,
             "total_quantity": 3,
+            "can_manage_access": False,
         }
     ]
     overdue = {(row["type"], row["reference_id"]): row for row in response.data["overdue"]}
@@ -136,6 +137,7 @@ def test_accountability_dashboard_aggregates_repeat_offenders_overdue_and_restri
             "username": requester.username,
             "access_status": User.AccessStatus.RESTRICTED,
             "restriction_reason": "Lost tools pending review.",
+            "can_manage_access": False,
         }
     ]
     assert response.data["truncated"] == {"repeat_offenders": False, "overdue": False, "problem_reports": False}

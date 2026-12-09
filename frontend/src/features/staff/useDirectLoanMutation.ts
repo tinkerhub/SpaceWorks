@@ -3,6 +3,7 @@ import { useToast } from "../../components/ui";
 import { staffRequest } from "../../lib/api";
 import { useAuthActionOwner, type AuthAction } from "../auth/useAuthActionOwner";
 import { errorText, type Makerspace } from "./panels/shared";
+import { invalidateLoanHistory } from "./panels/QueuesInvalidation";
 import { invalidateContainerViews, invalidateInventoryViews } from "./queryInvalidation";
 
 type LoanCommand = { owner: AuthAction; path: string; body: string; makerId: number; slug: string };
@@ -24,6 +25,7 @@ export function useDirectLoanMutation(scope: string, makerspace: Makerspace, don
       }
       invalidateInventoryViews(queryClient, request.makerId, request.slug);
       invalidateContainerViews(queryClient, request.makerId);
+      invalidateLoanHistory(queryClient, request.makerId);
       owner.cancel();
       reset();
       showToast(done, { tone: "success" });

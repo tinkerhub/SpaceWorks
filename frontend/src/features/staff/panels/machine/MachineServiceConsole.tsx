@@ -1,3 +1,4 @@
+import { serviceConsumptionsBody, serializeServiceAction } from "./serviceActionValidation";
 import { useServiceOperation } from "./useServiceOperation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -7,7 +8,7 @@ import { staffRequest } from "../../../../lib/api";
 import { machineKeys } from "../../machinesApi";
 import type { Machine, MachineType } from "../../machinesApi";
 import { invalidatePaymentViews } from "../../paymentsApi";
-import { invalidateMachineServiceViews } from "../../queryInvalidation";
+import { invalidateInventoryViews, invalidateMachineServiceViews } from "../../queryInvalidation";
 import { useStaffGet } from "../shared";
 import { ManualUsage, blankManualUsage } from "./ManualUsage";
 import { invalidateMachineDetails } from "./invalidateMachineDetails";
@@ -53,12 +54,13 @@ export function MachineServiceConsole({ makerspaceId, canManage, machineType, ma
     `/admin/makerspaces/${makerspaceId}/machine-service/typed-manual-usage?${machineTypeFilter}`,
     canManage,
   );
+  const serviceMachines = machines.filter((machine) => (machine as Machine & { can_assign_service?: boolean }).can_assign_service ?? true);
   const activeRequest = requests.data?.find((request) => request.id === draft.action?.id);
   const automaticTypeId = draft.action?.name === "start" &&
     activeRequest?.allocation_policy === "first_idle" && !draft.actionValues.machine_id
     ? machineType.id : undefined;
-  const actionPools = usablePools(pools, poolUnit, draft.actionValues.machine_id, machines, makerspaceId, automaticTypeId);
-  const manualPools = usablePools(pools, poolUnit, draft.manual.machine_id, machines, makerspaceId);
+  const actionPools = usablePools(pools, poolUnit, draft.actionValues.machine_id, serviceMachines, makerspaceId, automaticTypeId);
+  const manualPools = usablePools(pools, poolUnit, draft.manual.machine_id, serviceMachines, makerspaceId);
 
   // One helper owns what a service transition makes stale: queues, handover, pools and
   // To Buy, reports, machine rows, the dashboard's print tiles and debited product stock.
@@ -79,7 +81,7 @@ export function MachineServiceConsole({ makerspaceId, canManage, machineType, ma
     },
     failure: (error) => notify.failure("Couldn't log usage.", error),
   });
-  const runAction = useServiceOperation<{ id: number; name: ServiceActionName; body: string; composition: string }>(`${scope}:queue:${draft.action?.id}:${draft.action?.name}:${draft.actionValues.machine_id}`, {
+  const runAction = useServiceOperation<{ id: number; name: ServiceActionName; body: string; composition: string; consumptionMachineId?: number }>(`${scope}:queue:${draft.action?.id}:${draft.action?.name}:${draft.actionValues.machine_id}`, {
     dispatch: (action) =>
       staffRequest(`/admin/machine-service/requests/${action.id}/${action.name}`, {
         method: "POST",
@@ -91,7 +93,11 @@ export function MachineServiceConsole({ makerspaceId, canManage, machineType, ma
       notify.success(SERVICE_ACTION_COPY[action.name].done);
       setDraft((current) => isCurrent() && JSON.stringify([current.action, current.actionValues]) === action.composition ? clearedActionDraft(current) : current);
       invalidate();
-      if (action.name === "record-manual-payment") invalidatePaymentViews(queryClient, makerspaceId);
+      if (action.name === "record-manual-payment" || action.name === "cancel" || action.name === "complete") invalidatePaymentViews(queryClient, makerspaceId);
+      if (action.consumptionMachineId) {
+        queryClient.invalidateQueries({ queryKey: machineKeys.consumables(action.consumptionMachineId) });
+        invalidateInventoryViews(queryClient, makerspaceId);
+      }
     },
     failure: (error, action) => notify.failure(SERVICE_ACTION_COPY[action.name].failed, error),
   });
@@ -112,12 +118,13 @@ export function MachineServiceConsole({ makerspaceId, canManage, machineType, ma
           fetching={requests.isFetching}
           onRefresh={() => {
             void requests.refetch();
+            if (activeRequest?.assigned_machine) void queryClient.invalidateQueries({ queryKey: machineKeys.consumables(activeRequest.assigned_machine.id) });
             void queryClient.invalidateQueries({ queryKey: machineKeys.list(makerspaceId) });
             void queryClient.invalidateQueries({ queryKey: poolQueryKey(makerspaceId) });
           }}
           draft={draft}
           setDraft={setDraft}
-          machines={machines}
+          machines={serviceMachines}
           pools={actionPools}
           machineNoun="Machine"
           unitLabel={quantityLabel}
@@ -129,7 +136,14 @@ export function MachineServiceConsole({ makerspaceId, canManage, machineType, ma
           }}
           pending={runAction.pending}
           canEdit={runAction.canEdit}
-          onSubmit={(action) => runAction.submit({ ...action, body: JSON.stringify(actionBody(action.name, draft.actionValues, !!poolUnit, !!quantityLabel)), composition: JSON.stringify([draft.action, draft.actionValues]) })}
+          onSubmit={(action) => runAction.submit({
+            ...action,
+            consumptionMachineId: (action.name === "complete" || action.name === "fail" || action.runningCancellation) &&
+              Object.values(draft.actionValues.consumptions ?? {}).some((value) => value.trim())
+              ? requests.data?.find((row) => row.id === action.id)?.assigned_machine?.id : undefined,
+            body: serializeServiceAction(action, actionBody(action, draft.actionValues, !!poolUnit, !!quantityLabel)),
+            composition: JSON.stringify([draft.action, draft.actionValues]),
+          })}
         />
       </section>
       <section className="grid gap-4">
@@ -137,7 +151,7 @@ export function MachineServiceConsole({ makerspaceId, canManage, machineType, ma
         <ManualUsage
           draft={draft}
           setDraft={setDraft}
-          machines={machines}
+          machines={serviceMachines.filter((machine) => machine.is_active)}
           pools={manualPools}
           machineNoun="Machine"
           unitLabel={quantityLabel}
@@ -175,11 +189,11 @@ export function MachineServiceConsole({ makerspaceId, canManage, machineType, ma
   );
 }
 
-function actionBody(action: ServiceActionName, values: ServiceDraft["actionValues"], hasPool: boolean, measured: boolean) {
+function actionBody({ name: action, runningCancellation }: NonNullable<ServiceDraft["action"]>, values: ServiceDraft["actionValues"], hasPool: boolean, measured: boolean) {
   const quantity = (value: string) => (measured && value ? value : undefined);
   if (action === "accept") return { estimated_minutes: Number(values.estimated_minutes) };
   if (action === "start") return { machine_id: values.machine_id ? Number(values.machine_id) : null, consumable_pool_id: hasPool && values.consumable_pool_id ? Number(values.consumable_pool_id) : undefined, estimated_minutes: Number(values.estimated_minutes), planned_quantity: quantity(values.planned_quantity) };
-  if (action === "complete") return { actual_minutes: Number(values.actual_minutes), actual_quantity: quantity(values.actual_quantity) };
-  if (action === "fail") return { actual_minutes: Number(values.actual_minutes), actual_quantity: quantity(values.actual_quantity), percent_complete: Number(values.percent_complete), reason: values.reason };
-  return action === "reject" ? { reason: values.reason } : {};
+  if (action === "complete") return { actual_minutes: Number(values.actual_minutes), ...serviceConsumptionsBody(values), actual_quantity: quantity(values.actual_quantity) };
+  if (action === "fail" || runningCancellation) return { actual_minutes: Number(values.actual_minutes), ...serviceConsumptionsBody(values), actual_quantity: quantity(values.actual_quantity), percent_complete: Number(values.percent_complete), reason: values.reason };
+  return action === "reject" || action === "cancel" ? { reason: values.reason } : {};
 }

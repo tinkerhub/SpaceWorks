@@ -53,7 +53,7 @@ def validate_smtp_settings(attrs, instance=None):
 def validate_smtp_endpoint(host, port):
     host = (host or "").strip()
     if not host:
-        return
+        return ()
     try:
         port = int(port)
     except (TypeError, ValueError) as exc:
@@ -69,7 +69,7 @@ def validate_smtp_endpoint(host, port):
     literal = _ip_literal(host)
     if literal is not None:
         if _private_smtp_allowed() and _is_dev_address(literal):
-            return
+            return (literal,)
         raise ValidationError({"smtp_host": "SMTP host must be a public DNS hostname."})
 
     resolved = _resolve_host(host, port)
@@ -78,6 +78,7 @@ def validate_smtp_endpoint(host, port):
             if _private_smtp_allowed() and _is_dev_address(address):
                 continue
             raise ValidationError({"smtp_host": "SMTP host resolves to a blocked address."})
+    return tuple(sorted(resolved, key=lambda address: (address.version, int(address))))
 
 
 def sanitize_email_error(exc) -> str:

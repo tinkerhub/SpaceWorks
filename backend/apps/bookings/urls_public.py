@@ -2,6 +2,7 @@ from django.urls import path
 
 from apps.bookings.views_public import (
     PublicBookableSpaceListView,
+    PublicBookingEligibilityView,
     PublicBookingSubmissionView,
     PublicSpaceAvailabilityView,
 )
@@ -22,5 +23,10 @@ urlpatterns = [
         '<slug:makerspace_slug>/spaces/<uuid:public_token>/book/',
         PublicBookingSubmissionView.as_view(),
         name='public-booking-submit',
+    ),
+    path(
+        '<slug:makerspace_slug>/spaces/<uuid:public_token>/book/eligibility/',
+        PublicBookingEligibilityView.as_view(),
+        name='public-booking-eligibility',
     ),
 ]

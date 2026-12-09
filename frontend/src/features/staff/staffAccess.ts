@@ -79,7 +79,7 @@ export const TAB_GROUPS: { label: string; tabs: string[] }[] = [
  *
  * `canSeeMachines` is the auth payload's `can_see_machines`, also server-derived: a machine
  * role whose scope reaches nothing is refused the machine list, so its tab would only 403.
- * It only ever narrows the Machines tab; absent (no membership row) it narrows nothing.
+ * It can also admit an assigned operator. Older auth payloads fall back to the machine grants.
  */
 export function getStaffAccess(
   actions: readonly string[],
@@ -87,7 +87,7 @@ export function getStaffAccess(
   singleTenantLocked: boolean,
   isMachineOnly = false,
   organizationOnly = false,
-  canSeeMachines = true,
+  canSeeMachines?: boolean,
 ) {
   // Expanded through the backend's implications so a tab never depends on whether the list
   // came pre-expanded: edit_inventory, manage_qr and issue_direct_loan each carry
@@ -105,6 +105,7 @@ export function getStaffAccess(
   const canManageQr = has("manage_qr");
   const canManageMakerspace = has("manage_makerspace");
   const canIssueDirectLoan = has("issue_direct_loan");
+  const canAssignBox = has("assign_box");
   const canIssueRequest = has("issue_request");
   const canReturnRequest = has("return_request");
   // Opening a stored issue/return photo needs UPLOAD_EVIDENCE (the evidence endpoint's gate,
@@ -112,7 +113,7 @@ export function getStaffAccess(
   const canViewEvidence = has("upload_evidence");
   const canReviewRequests = has("accept_request");
   const canCancelRequests = has("reject_request");
-  const canSeeHardware = isSuperadmin || ["accept_request", "reject_request", "assign_box", "issue_request", "issue_direct_loan", "return_request"].some((action) => actions.includes(action));
+  const canSeeHardware = canReviewRequests || canCancelRequests || canAssignBox || canIssueRequest || canReturnRequest;
   const canUseToBuy = has("edit_inventory") || has("manage_printing") || has("manage_machines") || has("manage_makerspace");
   const canChooseToBuyKind = has("manage_makerspace");
   const canSeeDashboard = has("view_inventory") || has("manage_printing") || has("manage_machines") || has("manage_makerspace");
@@ -126,7 +127,10 @@ export function getStaffAccess(
   // finished work over, so a manager needs no separate grant.
   const canCollectServiceRequests = has("collect_service_request") || canManageMachines;
   const printingOnly = canSeePrinting && !canEditInventory && !canManageMakerspace;
-  const baseTabs = handoutOnly ? (["requests", "direct", "handover"] as const) : ALL_TABS;
+  const machinesVisible = localMembership && (canSeeMachines ?? canSeePrinting);
+  const baseTabs = handoutOnly
+    ? ["requests", "direct", "handover", "machines", "api"]
+    : ALL_TABS;
   const allowedTabs: readonly string[] = baseTabs.filter((tabName) => {
     // Dashboard and inbox resolve the space through `rbac.scope_by_makerspace`, which only
     // a local membership widens -- an organization grant alone is a 404 there.
@@ -140,21 +144,21 @@ export function getStaffAccess(
       return !handoutOnly && !isMachineOnly && localMembership && (canViewInventory || canSeePrinting || canManageMakerspace);
     }
     if (tabName === "tobuy") return canUseToBuy;
-    if (tabName === "needsfix") return canEditInventory;
-    if (tabName === "categories") return canEditInventory;
+    if (tabName === "needsfix") return canViewInventory;
+    if (tabName === "categories") return canViewInventory;
     if (tabName === "bulk") return canEditInventory;
-    if (tabName === "stocktake") return canEditInventory;
+    if (tabName === "stocktake") return canViewInventory;
     // A return-only role lists the handouts it may take back (no new-handout form).
     if (tabName === "direct") return canIssueDirectLoan || canReturnRequest;
     if (tabName === "handover") return canCollectServiceRequests;
     if (tabName === "inventory") return canViewInventory;
     if (tabName === "ledger") return canViewInventory;
-    if (tabName === "transfers") return canEditInventory || isSuperadmin;
-    if (tabName === "containers") return canManageQr;
+    if (tabName === "transfers") return canViewInventory;
+    if (tabName === "containers") return canViewInventory;
     if (tabName === "qr") return canManageQr;
-    if (tabName === "scanner") return canManageQr;
+    if (tabName === "scanner") return canViewInventory;
     if (tabName === "audit") return canViewAudit;
-    if (tabName === "accountability") return canViewAudit;
+    if (tabName === "accountability") return canViewAudit || canEditInventory;
     // `_makerspace_for_catalog` resolves the space through the union of the reports'
     // `required_action`s -- VIEW_AUDIT (the default), EDIT_INVENTORY (coverage reports) and
     // MANAGE_MAKERSPACE. VIEW_INVENTORY alone is in none of them, so an inventory viewer
@@ -170,7 +174,7 @@ export function getStaffAccess(
       return canEditInventory || has("manage_printing") || canManageEvents || canManageBookings || canManageMakerspace;
     }
     if (tabName === "email-logs") return canManageMakerspace;
-    if (tabName === "api") return canManageMakerspace;
+    if (tabName === "api") return canManageMakerspace || (localMembership && actions.length > 0);
     if (tabName === "platform") return isSuperadmin && !singleTenantLocked;
     // Superadmin-only, matching the backend: `enabled_modules` is superadmin-owned and a
     // staff PATCH carrying it is a hard 403. Unlike `platform` this IS available in a
@@ -178,7 +182,7 @@ export function getStaffAccess(
     if (tabName === "modules") return isSuperadmin;
     // `machines.access.can_see_machines` also admits a role that holds a machine type's
     // `managing_action` (manage_printing for the built-in 3D printer type) outright.
-    if (tabName === "machines") return canSeePrinting && canSeeMachines;
+    if (tabName === "machines") return machinesVisible;
     if (tabName === "events") return canManageEvents;
     if (tabName === "bookings") return canManageBookings;
     if (tabName === "members") return canManageMakerspace;
@@ -201,6 +205,7 @@ export function getStaffAccess(
     canViewInventory,
     canIssueDirectLoan,
     canIssueRequest,
+    canAssignBox,
     canReturnRequest,
     canViewEvidence,
     canReviewRequests,

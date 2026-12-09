@@ -10,7 +10,7 @@ export const attachment: ServiceFile = {
   size_bytes: 123, created_at: "2026-11-01", attached_at: "2026-11-01",
 };
 export const detailedJob: MachineServiceRequest = {
-  ...serviceJob(), files: [attachment], description: "Cut two tabs.\nKeep the offcuts.",
+  ...serviceJob(), can_access_files: true, files: [attachment], description: "Cut two tabs.\nKeep the offcuts.",
   source_link: "https://design.test/project", requester_name: "Ada", assigned_machine: { id: 12, name: "Assigned press", status: "idle" },
   machine: { id: 11, name: "Legacy bucket", status: "idle" },
 };

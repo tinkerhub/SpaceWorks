@@ -1,5 +1,5 @@
 from django.db import transaction
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import generics, serializers
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import get_object_or_404
@@ -7,15 +7,19 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts import rbac
-from apps.admin_api.permissions import IsActiveStaff, require_action
+from apps.admin_api.permissions import IsActiveStaff, require_action, staff_list_makerspace_filter
 from apps.admin_api.serializers_inventory import InventoryProductAdminSerializer
 from apps.admin_api.views_inventory import InventoryPagination
-from apps.audit import services as audit
+from apps.hardware_requests.exceptions import ErrorSerializer
 from apps.inventory import availability
 from apps.inventory.models import InventoryProduct
 from apps.makerspaces.guards import require_module
 
 
+@extend_schema(parameters=[
+    OpenApiParameter("makerspace", int, OpenApiParameter.QUERY),
+    OpenApiParameter("makerspace_id", int, OpenApiParameter.QUERY),
+])
 class NeedsFixShelfListView(generics.ListAPIView):
     """The to-be-fixed shelf: products that currently have units awaiting repair."""
 
@@ -29,7 +33,7 @@ class NeedsFixShelfListView(generics.ListAPIView):
             rbac.Action.VIEW_INVENTORY,
             InventoryProduct.objects.select_related("makerspace", "box", "category"),
         ).filter(needs_fix_quantity__gt=0)
-        makerspace_id = self.request.query_params.get("makerspace")
+        makerspace_id = staff_list_makerspace_filter(self.request)
         if makerspace_id:
             qs = qs.filter(makerspace_id=makerspace_id)
         else:
@@ -40,6 +44,17 @@ class NeedsFixShelfListView(generics.ListAPIView):
 class NeedsFixActionSerializer(serializers.Serializer):
     action = serializers.ChoiceField(choices=["repair", "scrap", "shelve"])
     quantity = serializers.IntegerField(min_value=1)
+    expected_needs_fix = serializers.IntegerField(min_value=0, required=False)
+    expected_available = serializers.IntegerField(min_value=0, required=False)
+
+    def validate(self, attrs):
+        for field, other in (
+            ("expected_needs_fix", "expected_available"),
+            ("expected_available", "expected_needs_fix"),
+        ):
+            if field not in attrs and other in attrs:
+                raise serializers.ValidationError({field: "Supply both expected counts together."})
+        return attrs
 
 
 class NeedsFixActionView(APIView):
@@ -50,8 +65,18 @@ class NeedsFixActionView(APIView):
     @extend_schema(
         tags=["Admin inventory"],
         summary="Move inventory units to, from, or out of the to-be-fixed shelf",
+        description="Expected counts are optional. Supply both to require the displayed counts to match.",
         request=NeedsFixActionSerializer,
-        responses={200: InventoryProductAdminSerializer},
+        responses={
+            200: InventoryProductAdminSerializer,
+            400: OpenApiResponse(description="Invalid action, counts, or quantity-tracked stock."),
+            403: OpenApiResponse(description="Edit inventory permission required."),
+            404: OpenApiResponse(description="Product outside accessible inventory."),
+            409: OpenApiResponse(
+                ErrorSerializer,
+                description="stale_count: a displayed quantity changed before the move.",
+            ),
+        },
     )
     def post(self, request, pk, *args, **kwargs):
         product = get_object_or_404(
@@ -67,20 +92,17 @@ class NeedsFixActionView(APIView):
         serializer = NeedsFixActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        move = {
+            "repair": availability.repair_from_needs_fix,
+            "shelve": availability.move_available_to_needs_fix,
+            "scrap": availability.scrap_from_needs_fix,
+        }[data["action"]]
         try:
             with transaction.atomic():
-                if data["action"] == "repair":
-                    locked = availability.repair_from_needs_fix(product, data["quantity"])
-                elif data["action"] == "shelve":
-                    locked = availability.move_available_to_needs_fix(product, data["quantity"])
-                else:
-                    locked = availability.scrap_from_needs_fix(product, data["quantity"])
-                audit.record(
-                    request.user,
-                    f"inventory.needs_fix_{data['action']}",
-                    makerspace=locked.makerspace,
-                    target=locked,
-                    meta={"quantity": data["quantity"]},
+                locked = move(
+                    product, data["quantity"], actor=request.user,
+                    expected_needs_fix=data.get("expected_needs_fix"),
+                    expected_available=data.get("expected_available"),
                 )
         except availability.InsufficientStock as exc:
             raise ValidationError(str(exc)) from exc

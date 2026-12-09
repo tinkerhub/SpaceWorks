@@ -70,9 +70,16 @@ def test_unresolved_target_from_tenant_origin_keeps_standard_403(lab, endpoint):
     assert_no_effects(lab, before, calls)
 
 
-@pytest.mark.parametrize("restriction,status", [("suspended", 403), ("inactive", 401), ("rotation", 403)])
+@pytest.mark.parametrize(
+    "restriction,status,body",
+    [
+        ("suspended", 401, {"detail": "Account access is suspended."}),
+        ("inactive", 401, {"detail": "User is inactive", "code": "user_inactive"}),
+        ("rotation", 403, DENIED),
+    ],
+)
 @pytest.mark.parametrize("endpoint", ["upload", "detail"])
-def test_active_user_checks_survive_real_staff_jwt(lab, restriction, status, endpoint):
+def test_active_user_checks_survive_real_staff_jwt(lab, restriction, status, body, endpoint):
     evidence = photo(lab)
     if restriction == "suspended":
         lab.user.access_status = User.AccessStatus.SUSPENDED
@@ -87,10 +94,7 @@ def test_active_user_checks_survive_real_staff_jwt(lab, restriction, status, end
                 else lab.client.get(detail_url(evidence), **origin(lab.home)))
 
     assert response.status_code == status, response.data
-    if status == 403:
-        assert response.data == DENIED
-    else:
-        assert response.data == {"detail": "User is inactive", "code": "user_inactive"}
+    assert response.data == body
     assert_no_effects(lab, before, calls)
 
 

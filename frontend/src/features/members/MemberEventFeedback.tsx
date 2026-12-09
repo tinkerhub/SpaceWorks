@@ -66,7 +66,7 @@ export function MemberEventFeedback({ makerspaceId, makerspaceSlug, registration
     {open && form.isLoading ? <p className="inline-flex items-center gap-2 text-body-ui text-ink-muted"><Spinner decorative className="size-4" />Loading feedback form…</p> : null}
     {open && form.data ? <form className="flex flex-col gap-4 rounded-lg border border-line bg-canvas p-4" onSubmit={(event) => { event.preventDefault(); const next = validateCustomAnswers(form.data!.survey.questions, answers); setErrors(next); if (!Object.keys(next).length) submit.mutate(); }}>
       <h3 className="text-label text-ink">{form.data.survey.title}</h3>
-      <CustomFormFields schema={form.data.survey.questions} answers={answers} onChange={setAnswers} errors={errors} yesNoAsCheckbox />
+      <CustomFormFields schema={form.data.survey.questions} answers={answers} onChange={setAnswers} errors={errors} />
       {form.data.requires_auth ? <Field label="Registration email"><Input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></Field> : null}
       <Button variant="primary" type="submit" className="self-start" loading={submit.isPending} loadingLabel="Sending…">Send feedback</Button>
       {submit.isSuccess ? <Callout className={arrive} tone="success" role="status">Feedback recorded.</Callout> : null}

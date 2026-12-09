@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from apps.accounts.transition_services import transition_walk_in_to_account
 from apps.checkin.client import CheckinEntry
 from apps.checkin.identity import resolve_principal
 from apps.checkin.models import CheckinIdentity
@@ -199,3 +200,53 @@ def test_a_checked_in_principal_can_be_restricted():
 
     # Must NOT raise -- this is the guard that protects the sentinel.
     refuse_anonymous_requester_access_mutation(identity.user)
+
+
+def test_principal_create_and_walk_in_rename_audits_are_redacted():
+    from apps.audit.models import AuditLog
+
+    space = _space("ci-audit")
+    first = resolve_principal(space, _entry())
+    resolve_principal(space, _entry(name="Renamed Person"))
+    resolve_principal(space, _entry(name="Renamed Person"))
+    created = AuditLog.objects.get(makerspace=space, action="checkin.principal_created")
+    renamed = AuditLog.objects.get(makerspace=space, action="checkin.principal_name_updated")
+    assert created.target_id == renamed.target_id == str(first.pk)
+    assert created.actor_id == renamed.actor_id == first.user_id
+    assert renamed.meta == {"display_name_changed": True}
+
+
+def test_roster_cannot_resume_a_converted_account_without_its_signed_in_owner():
+    from rest_framework.exceptions import PermissionDenied
+
+    space = _space("ci-converted")
+    identity = resolve_principal(space, _entry())
+    transition_walk_in_to_account(identity.user, actor=None)
+    with pytest.raises(PermissionDenied) as exc:
+        resolve_principal(space, _entry(name="Untrusted Roster Name"))
+
+    assert exc.value.detail["code"] == "checkin_account_required"
+    current = resolve_principal(
+        space, _entry(name="Untrusted Roster Name"), signed_in_user_id=identity.user_id,
+    )
+    assert current.user.display_name == "Ada Example"
+
+
+@pytest.mark.django_db
+def test_walk_in_conversion_audit_is_attributed_to_each_joined_makerspace():
+    from apps.audit.models import AuditLog
+    from apps.makerspaces.models import MakerspaceMembership
+    from apps.makerspaces.walk_in_services import create_person_record
+    from tests.test_issue import make_member, make_space
+
+    first, second = make_space("transition-audit-first"), make_space("transition-audit-second")
+    actor = make_member("transition-auditor", first)
+    person = create_person_record(display_name="Walk-in audit", email="", phone="")
+    for space in (first, second):
+        MakerspaceMembership.objects.create(user=person, makerspace=space, role="custom", status="active")
+
+    transition_walk_in_to_account(person, actor=actor)
+
+    entries = AuditLog.objects.filter(action="member.walk_in_transitioned", actor=actor, target_id=str(person.pk))
+    assert set(entries.values_list("makerspace_id", flat=True)) == {first.pk, second.pk}
+    assert all(entry.meta == {"before": {"is_walk_in": True}, "after": {"is_walk_in": False}} for entry in entries)

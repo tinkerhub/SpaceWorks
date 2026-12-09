@@ -103,8 +103,13 @@ def test_logging_use_never_spends_stock_reserved_for_an_accepted_request():
 
 def test_archiving_or_converting_the_item_stops_logging_until_it_is_restored():
     space, manager, machine, product, row_id = _linked("cons-stale")
+    client = authenticated_client(manager)
+    consumables = f"{API}/machines/{machine.pk}/consumables"
+
+    assert client.get(consumables).data[0]["available"] == 6
 
     assert patch_product(manager, product, {"is_archived": True}).status_code == 200
+    assert client.get(consumables).data[0]["available"] is None
     before = state(product)
     archived = _log(manager, machine, row_id, 1)
     assert archived.status_code == 400 and "archived" in str(archived.data)
@@ -112,6 +117,7 @@ def test_archiving_or_converting_the_item_stops_logging_until_it_is_restored():
     assert patch_product(manager, product, {"is_archived": False}).status_code == 200
 
     assert convert_to_units(manager, product).status_code == 200
+    assert client.get(consumables).data[0]["available"] is None
     before = state(product)
     converted = _log(manager, machine, row_id, 1)
     assert converted.status_code == 400 and "quantity-tracked" in str(converted.data)
@@ -119,6 +125,7 @@ def test_archiving_or_converting_the_item_stops_logging_until_it_is_restored():
     assert_invariant(product)
 
     assert convert_to_quantity(manager, product).status_code == 200
+    assert client.get(consumables).data[0]["available"] == 6
     assert _log(manager, machine, row_id, 1).status_code == 200
     assert assert_invariant(product)["total_quantity"] == 5
 

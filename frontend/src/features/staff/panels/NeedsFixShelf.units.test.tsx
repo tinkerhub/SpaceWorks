@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 
 import {
   individualItem, maintenanceAsset, paths, quantityItem, renderShelf, space,
@@ -12,6 +13,22 @@ vi.mock("../../../lib/api", async () => {
 });
 
 describe("NeedsFixShelf individual units", () => {
+  it("retires a unit from the Fix shelf confirmation and refetches the shelf", async () => {
+    const user = userEvent.setup();
+    const { request, reads } = renderShelf({ items: [individualItem] });
+    const original = request.getMockImplementation()!;
+    const retirePath = `/admin/assets/${maintenanceAsset.id}/retire`;
+    request.mockImplementation(async (path, init) => path === retirePath ? { ...maintenanceAsset, status: "retired" } : original(path, init));
+    await user.click(await screen.findByRole("button", { name: "Manage units" }));
+    const parent = within(await screen.findByRole("dialog", { name: "Manage units · Tagged drill" }));
+    await user.click(await parent.findByRole("button", { name: "Retire unit" }));
+    const modal = within(await screen.findByRole("alertdialog", { name: "Retire DRILL-901?" }));
+    const confirm = modal.getByRole("button", { name: "Retire unit" });
+    expect(confirm.closest("[inert]")).toBeNull();
+    await user.click(confirm);
+    await waitFor(() => expect(reads[paths.shelf]).toBeGreaterThan(1));
+    expect(request).toHaveBeenCalledWith(retirePath, { method: "POST" });
+  });
   it("keeps aggregate controls on quantity rows and never offers them on individual rows", async () => {
     const { reads, writes } = renderShelf({ items: [individualItem, quantityItem] });
     const individual = within(await screen.findByRole("row", { name: /Tagged drill/ }));
@@ -73,7 +90,7 @@ describe("NeedsFixShelf individual units", () => {
     fireEvent.click(manage);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Individual assets" })).not.toBeInTheDocument();
-    expect(client.getQueryState(["inventory-assets", individualItem.id])).toBeUndefined();
+    expect(client.getQueryState(["inventory-assets", individualItem.id, "page", 1])).toBeUndefined();
     expect(client.getQueryState(["containers-all", space.id])).toBeUndefined();
     expect(reads).toEqual({ [paths.shelf]: 1 });
     expect(writes).toEqual([]);
@@ -87,12 +104,14 @@ describe("NeedsFixShelf individual units", () => {
     const pane = within(await screen.findByRole("dialog", { name: "Manage units · Tagged drill" }));
     await pane.findByText(maintenanceAsset.asset_tag);
     expect(reads[paths.containers]).toBeUndefined();
+    const assetQuery = client.getQueryCache().find({ queryKey: ["inventory-assets", individualItem.id, "page", 1] });
+    expect(assetQuery?.getObserversCount()).toBe(1);
     const before = { ...reads };
     setModules([]);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Individual assets" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Manage units" })).toBeDisabled();
-    expect(client.getQueryCache().find({ queryKey: ["inventory-assets", individualItem.id] })?.getObserversCount()).toBe(0);
+    expect(assetQuery?.getObserversCount()).toBe(0);
     expect(reads).toEqual(before);
     expect(writes).toEqual([]);
   });

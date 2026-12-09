@@ -103,6 +103,8 @@ def test_invitation_portal_contract_hides_unverified_or_other_space_invitations_
         "makerspace": {"slug": first.slug, "name": first.name},
         "inviter": referrer.display_name,
         "auto_activates": True,
+        "can_claim": True,
+        "activates_on_claim": True,
         "role": "Member",
     }]}
     assert client_for(invitee).post(

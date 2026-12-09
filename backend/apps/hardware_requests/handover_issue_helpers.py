@@ -29,48 +29,59 @@ def split_broken_rejects(rejects):
         if payload:
             asset_rejects.append((payload, disposition))
         elif int(entry.get("broken", 0)) > 0:
-            rejects_by_item[int(entry["item_id"])] = (int(entry["broken"]), disposition)
+            item_id = int(entry["item_id"])
+            if item_id in rejects_by_item:
+                raise RequestValidationError("Duplicate item in broken rejects.")
+            rejects_by_item[item_id] = (int(entry["broken"]), disposition)
     return rejects_by_item, asset_rejects
 
 
-def validate_broken_rejects(locked, rejects_by_item, rejected_assets_by_item=None):
-    """Quantity rejects name an item and a count; an individual-tracked item rejects the
-    specific broken unit by its QR instead (see `issue_individual_assets`), so the asset
-    row and the product buckets move together."""
-    rejected_assets_by_item = rejected_assets_by_item or {}
-    items = {item.id: item for item in locked.items.select_related("product")}
-    for item_id, (broken, _disposition) in rejects_by_item.items():
-        item = items.get(item_id)
-        if item is None:
-            raise RequestValidationError("Unknown item in broken rejects.")
-        if broken > item.accepted_quantity:
-            raise RequestValidationError(
-                "Cannot reject more units as broken than were accepted."
-            )
-        if item.product.tracking_mode == TrackingMode.INDIVIDUAL:
+def validate_issue_quantities(locked, issue_quantities, short_reason, rejects_by_item, rejected_assets):
+    """Validate the final handover against locked approval lines and broken units."""
+    items = {item.pk: item for item in locked.items.select_related("product").order_by("pk")}
+    if issue_quantities.keys() - items.keys():
+        raise RequestValidationError("Unknown item in issue_quantities.")
+    if rejects_by_item.keys() - items.keys():
+        raise RequestValidationError("Unknown item in broken rejects.")
+
+    lines = []
+    for item_id, item in items.items():
+        counted_broken = rejects_by_item.get(item_id, (0, None))[0]
+        if counted_broken and item.product.tracking_mode == TrackingMode.INDIVIDUAL:
             raise RequestValidationError(
                 "Individual-tracked items are rejected per unit: scan the broken "
                 "unit's QR and mark it broken instead of entering a count."
             )
+        broken = counted_broken + len(rejected_assets.get(item_id, ()))
+        accepted = item.accepted_quantity
+        if broken > accepted:
+            raise RequestValidationError("Cannot reject more units as broken than were accepted.")
+        issued = issue_quantities.get(item_id, accepted - broken)
+        if type(issued) is not int or not 0 <= issued <= accepted - broken:
+            raise RequestValidationError(
+                f"Issue quantity for item {item_id} must be between 0 and {accepted - broken}."
+            )
+        lines.append({
+            "item_id": item_id, "product_id": item.product_id, "accepted": accepted,
+            "issued": issued, "broken": broken, "released": accepted - broken - issued,
+        })
+
     # An "issue" that hands over nothing would leave an ISSUED request with no unit
     # outstanding, which no return can ever close.
-    issued_total = sum(
-        item.accepted_quantity
-        - rejects_by_item.get(item.id, (0, None))[0]
-        - len(rejected_assets_by_item.get(item.id, ()))
-        for item in items.values()
-    )
-    if issued_total <= 0:
-        raise RequestValidationError(
-            "Every accepted unit was rejected as broken, so nothing would be issued."
-        )
+    if not any(line["issued"] for line in lines):
+        raise RequestValidationError("Nothing would be issued. Cancel the accepted request instead.")
+    if any(line["released"] for line in lines) and (
+        not isinstance(short_reason, str) or not 1 <= len(short_reason.strip()) <= 500
+    ):
+        raise RequestValidationError("A short handover requires a reason of 1 to 500 characters.")
+    return lines
 
 
-def issue_individual_assets(actor, locked, asset_qr_payloads, asset_rejects=()):
+def issue_individual_assets(actor, locked, asset_qr_payloads, asset_rejects, issue_quantities):
     """Flip scanned units to ISSUED; resolve broken-unit rejects for the same lines.
 
-    Every accepted individual unit is scanned exactly once: to issue it, or (via
-    `asset_rejects`, [(payload, disposition)]) to reject it as broken. Returns
+    Scan each individual unit issued, or (via `asset_rejects`, [(payload, disposition)])
+    rejected as broken. Released units stay available and require no scan. Returns
     {item_id: [(asset, disposition, qr)]} for the rejected units, which
     `availability.issue_items` takes off the reservation. Locks QR -> asset.
     """
@@ -80,13 +91,12 @@ def issue_individual_assets(actor, locked, asset_qr_payloads, asset_rejects=()):
         .order_by("product_id", "pk")
     )
     reject_payloads = [payload for payload, _disposition in asset_rejects]
-    expected_count = sum(item.accepted_quantity for item in individual_items)
-    if expected_count == 0:
+    if not individual_items:
         if reject_payloads:
             raise RequestValidationError(REJECT_UNIT_ERROR)
+        if asset_qr_payloads:
+            raise RequestValidationError(INDIVIDUAL_HANDOUT_ERROR)
         return {}
-    if len(asset_qr_payloads) + len(reject_payloads) != expected_count:
-        raise RequestValidationError(INDIVIDUAL_HANDOUT_ERROR)
 
     qrs = _locked_unique_qrs(locked, [*asset_qr_payloads, *reject_payloads])
     assets_by_id = {
@@ -117,11 +127,19 @@ def issue_individual_assets(actor, locked, asset_qr_payloads, asset_rejects=()):
     rejected_by_item = {}
     for item in individual_items:
         pending_rejects = rejected_by_product.get(item.product_id, [])
-        item_rejects = pending_rejects[: item.accepted_quantity]
-        del pending_rejects[: item.accepted_quantity]
+        explicit_count = issue_quantities.get(item.pk)
+        if explicit_count is not None and (
+            type(explicit_count) is not int or not 0 <= explicit_count <= item.accepted_quantity
+        ):
+            raise RequestValidationError(f"Invalid issue quantity for item {item.pk}.")
+        reject_capacity = item.accepted_quantity - (explicit_count or 0)
+        item_rejects = pending_rejects[:reject_capacity]
+        del pending_rejects[:reject_capacity]
         if item_rejects:
             rejected_by_item[item.pk] = item_rejects
-        issue_count = item.accepted_quantity - len(item_rejects)
+        issue_count = (
+            explicit_count if explicit_count is not None else item.accepted_quantity - len(item_rejects)
+        )
         assets = assets_by_product.get(item.product_id, [])
         if len(assets) < issue_count:
             raise RequestValidationError(INDIVIDUAL_HANDOUT_ERROR)

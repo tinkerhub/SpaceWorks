@@ -155,7 +155,7 @@ export function OverviewTab({ machine, makerspaceId, canManageMachines, canEdit,
         </section>
       ) : null}
 
-      {canManageMachines ? (
+      {((machine as Machine & { can_publish?: boolean }).can_publish ?? (canManageMachines && canUnretire)) ? (
         <MachinePublicSettings machine={machine} makerspaceId={makerspaceId} />
       ) : null}
 

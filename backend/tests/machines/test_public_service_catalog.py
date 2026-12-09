@@ -34,9 +34,16 @@ def test_catalog_paginates_stable_type_ids_without_initializing_queues(service_l
     assert [row["id"] for row in first.data["results"]] == [row["id"] for row in repeated]
     assert all(set(row) == TYPE_KEYS for row in rows)
     for row in rows:
-        assert set(row["file_policy"]) == {"allowed_extensions", "allowed_mimes", "max_bytes"}
+        expected_keys = {"allowed_extensions", "allowed_mimes", "max_bytes"}
+        if row["is_printer"]:
+            expected_keys.add("screenshot_mimes")
+        assert set(row["file_policy"]) == expected_keys
     by_id = {row["id"]: row for row in rows}
     assert by_id[printer.pk]["is_printer"] is True
+    assert by_id[printer.pk]["file_policy"]["screenshot_mimes"] == {
+        "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+        "webp": "image/webp", "pdf": "application/pdf",
+    }
     assert by_id[printer.pk]["materials"] == printer.capability_config["accepted_materials"]
     assert by_id[printer.pk]["colors"] == printer.capability_config["accepted_colours"]
     assert by_id[generic.pk]["materials"] == by_id[generic.pk]["colors"] == []

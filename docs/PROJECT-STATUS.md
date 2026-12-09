@@ -104,11 +104,10 @@ must never be written into the marker. In-app update controls are retired.
 No shared-integration entity exists — makerspaces sharing SMTP/Telegram enter the same credentials per space
 (stored/encrypted independently).
 
-**Implementation status.** The multi-frontend platform and open operations/reporting PRDs are implemented
-end-to-end (public browse, auth/RBAC, API-client HMAC, QR/box, audit/evidence, 3D Printing Manager, Hardware
+**Implementation status.** The multi-frontend platform includes end-to-end operations and reporting
+(public browse, auth/RBAC, API-client HMAC, QR/box, audit/evidence, 3D Printing Manager, Hardware
 Request Workflow, procurement "To Buy", stock transfers incl. true cross-makerspace movement, stocktake,
-analytics/ledger/exports, Users CRUD, and the FabLab modules). The detailed PRDs (`docs/prd-*.md`) are
-**internal planning docs kept local only** (gitignored); "PRD §N" references point to those. Google Sheets
+analytics/ledger/exports, Users CRUD, and the FabLab modules). Google Sheets
 OAuth publishing, native apps, and physical label-printer control remain out of scope.
 
 Stack (in use):

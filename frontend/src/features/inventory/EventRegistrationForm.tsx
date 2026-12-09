@@ -56,8 +56,8 @@ export function EventRegistrationForm({ makerspaceSlug, signInHref, publicToken,
         method: "POST", body: JSON.stringify(rawTransportBody),
       });
     },
-    onSuccess: async (result) => {
-      showToast(result.status === "pending_approval" ? "Application sent" : result.status === "waitlisted" ? "Added to the waitlist" : "You're registered", { tone: "success" });
+    onSuccess: async () => {
+      showToast("Registration request received", { tone: "success" });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["public-events", makerspaceSlug] }),
         queryClient.invalidateQueries({ queryKey: ["member", makerspaceSlug, "activity"] }),
@@ -71,15 +71,14 @@ export function EventRegistrationForm({ makerspaceSlug, signInHref, publicToken,
   useEffect(() => { if (registration.data) successRef.current?.focus(); }, [registration.data]);
 
   if (registration.data) {
-    const status = registration.data.status;
     return (
       <div ref={successRef} className="rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" role="status" tabIndex={-1}>
         <Callout
           className={arrive}
-          tone={status === "registered" ? "success" : "info"}
-          title={status === "pending_approval" ? "Application awaiting approval" : status === "waitlisted" ? "You’re on the waitlist" : "Registration received"}
+          tone="info"
+          title="Registration received"
         >
-          {status === "pending_approval" ? "You will only be charged if a place is confirmed." : status === "waitlisted" ? "The makerspace has recorded your waitlist request." : "The makerspace has recorded your registration."}
+          Check your event activity to see whether a place has been confirmed.
         </Callout>
       </div>
     );

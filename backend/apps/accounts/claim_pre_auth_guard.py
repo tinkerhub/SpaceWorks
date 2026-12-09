@@ -44,6 +44,12 @@ POLICY_OVERRIDE_ALLOWLIST = {
     "apps.apiclients.throttling.MemberPrincipalRateThrottle": {
         "_tier", "allow_request", "get_cache_key"
     },
+    "apps.apiclients.throttling.BookingSubmissionThrottle": {
+        "_tier", "allow_request", "get_cache_key"
+    },
+    "apps.apiclients.throttling.MachineServiceSubmissionThrottle": {
+        "_tier", "allow_request", "get_cache_key"
+    },
     "apps.events.throttles.CollaborativeRegistrationThrottle": {
         "_tier", "allow_request", "get_cache_key"
     },
@@ -65,6 +71,11 @@ POLICY_OVERRIDE_ALLOWLIST = {
     "apps.checkin.throttles.CheckinLookupIpBurstThrottle": {"get_cache_key"},
     "apps.checkin.throttles.CheckinLookupIpHourThrottle": {"get_cache_key"},
     "apps.checkin.throttles.CheckinLookupMemberThrottle": {
+        "_tier", "allow_request", "get_cache_key"
+    },
+    "apps.checkin.throttles.CheckinHistoryIpBurstThrottle": {"get_cache_key"},
+    "apps.checkin.throttles.CheckinHistoryIpHourThrottle": {"get_cache_key"},
+    "apps.checkin.throttles.CheckinHistoryMemberThrottle": {
         "_tier", "allow_request", "get_cache_key"
     },
     "apps.checkin.throttles.CheckinMidThrottle": {"get_cache_key"},

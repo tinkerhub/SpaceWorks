@@ -8,12 +8,14 @@ from apps.machines.models_service_requests import machine_accepts_queued_request
 from apps.machines.service_emails import notify_service_status
 from apps.machines.service_errors import ServiceConsumptionInvalid, ServiceInvalidTransition, ServiceMachineUnavailable
 from apps.machines.printer_capabilities import is_printer_type, validate_service_payload
+from apps.machines.service_request_policy import require_type_service, request_machine_type
+from apps.makerspaces.guards import require_module_locked
 
 
 _ALLOWED = {
     MachineServiceRequest.Status.PENDING: {MachineServiceRequest.Status.ACCEPTED, MachineServiceRequest.Status.REJECTED},
-    MachineServiceRequest.Status.ACCEPTED: {MachineServiceRequest.Status.IN_PROGRESS},
-    MachineServiceRequest.Status.IN_PROGRESS: {MachineServiceRequest.Status.COMPLETED, MachineServiceRequest.Status.FAILED},
+    MachineServiceRequest.Status.ACCEPTED: {MachineServiceRequest.Status.IN_PROGRESS, MachineServiceRequest.Status.CANCELLED},
+    MachineServiceRequest.Status.IN_PROGRESS: {MachineServiceRequest.Status.COMPLETED, MachineServiceRequest.Status.FAILED, MachineServiceRequest.Status.CANCELLED},
     MachineServiceRequest.Status.COMPLETED: {MachineServiceRequest.Status.COLLECTED},
 }
 
@@ -66,24 +68,44 @@ def _assert_request_write_allowed(service_request):
     from apps.encryption.write_fence import assert_mapped_write_allowed
     makerspace_id = MachineServiceRequest.objects.filter(pk=service_request.pk).values_list("makerspace_id", flat=True).get()
     assert_mapped_write_allowed(makerspace_id)
+    return makerspace_id
 
 
 def _locked_request(service_request):
-    return MachineServiceRequest.objects.select_for_update(of=("self",)).select_related("bucket__machine__makerspace", "queue__makerspace", "queue__machine_type", "requester", "assigned_machine", "run_consumable_pool").get(pk=service_request.pk)
+    return MachineServiceRequest.objects.select_for_update(of=("self",)).select_related(
+        "bucket__machine__machine_type", "queue__machine_type", "requester",
+        "assigned_machine__machine_type", "run_consumable_pool",
+    ).get(pk=service_request.pk)
+
+
+def _locked_action_request(service_request, authorize, *, finishing=False):
+    makerspace_id = _assert_request_write_allowed(service_request)
+    makerspace = require_module_locked(makerspace_id, "machine_service", no_key=True)
+    locked = _locked_request(service_request)
+    if locked.makerspace_id != makerspace_id:
+        raise ServiceMachineUnavailable("Service request changed makerspaces.")
+    locked.makerspace = makerspace
+    if authorize is not None:
+        authorize()
+    if not finishing and authorize is not None:
+        require_type_service(makerspace, request_machine_type(locked))
+    return locked
 
 
 def _lock_assigned_machine(service_request):
-    if not service_request.assigned_machine_id:
+    machine = Machine.objects.select_for_update().filter(
+        pk=service_request.assigned_machine_id, makerspace_id=service_request.makerspace_id,
+    ).first()
+    if machine is None:
         raise ServiceMachineUnavailable("No machine is assigned to this service request.")
-    return Machine.objects.select_for_update().get(pk=service_request.assigned_machine_id)
+    return machine
 
 
-def _release_queue_machine(service_request):
-    if service_request.assigned_machine_id:
-        machine = Machine.objects.select_for_update().get(pk=service_request.assigned_machine_id)
-        if machine.status == Machine.Status.RUNNING:
-            machine.status = Machine.Status.IDLE
-            machine.save(update_fields=["status", "updated_at"])
+def _release_queue_machine(machine, actor, request_id):
+    from apps.machines.services import write_machine_lifecycle
+
+    if machine.status == Machine.Status.RUNNING:
+        write_machine_lifecycle(machine, actor, status=Machine.Status.IDLE, request_id=request_id)
 
 
 def _require_available(machine):
@@ -123,10 +145,12 @@ def _minutes(value, field):
         raise ServiceConsumptionInvalid(f"{field} must be a non-negative whole number.")
     try:
         parsed = int(value)
-    except (TypeError, ValueError) as exc:
+    except (OverflowError, TypeError, ValueError) as exc:
         raise ServiceConsumptionInvalid(f"{field} must be a non-negative whole number.") from exc
     if parsed < 0 or str(value).strip() not in {str(parsed), f"{parsed}.0"}:
         raise ServiceConsumptionInvalid(f"{field} must be a non-negative whole number.")
+    if parsed > 2_147_483_647:
+        raise ServiceConsumptionInvalid(f"{field} exceeds the supported range.")
     return parsed
 
 
@@ -170,6 +194,16 @@ def _audit_transition(actor, service_request, event, extra=None):
     if extra:
         meta.update(extra)
     audit.record(actor, f"machine_service.{event}", makerspace=service_request.makerspace, target=service_request, meta=meta)
+
+
+def _plan_meta(row):
+    return {
+        "estimated_minutes": row.estimated_minutes,
+        "planned_grams": str(row.planned_grams),
+        "planned_quantity": None if row.planned_quantity is None else str(row.planned_quantity),
+        "metering_unit": row.metering_unit,
+        "accepted_copies": row.accepted_copies,
+    }
 
 
 def _notify_after_commit(service_request, event):

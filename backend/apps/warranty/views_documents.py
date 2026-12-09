@@ -143,9 +143,12 @@ class WarrantyDocumentCreateView(APIView):
                         "warranty.document_added",
                         makerspace=warranty.makerspace,
                         target=document,
-                        meta=(charge_metadata(
-                            document, makerspace_id=makerspace.pk, size_bytes=result.size,
-                        ) if charged is True else None),
+                        meta={
+                            "warranty_id": warranty.pk, "size_bytes": result.size,
+                            **(charge_metadata(
+                                document, makerspace_id=makerspace.pk, size_bytes=result.size,
+                            ) if charged is True else {}),
+                        },
                     )
                     return Response(
                         WarrantyDocumentSerializer(document).data,
@@ -202,6 +205,7 @@ class WarrantyDocumentDeleteView(APIView):
                     "warranty.document_removed",
                     makerspace=warranty.makerspace,
                     target=document,
+                    meta={"warranty_id": warranty.pk, "size_bytes": document.size_bytes},
                 )
                 # The signal reuses this ownership after commit. Unguarded
                 # cascading deletes are refused rather than locking underneath SQL.

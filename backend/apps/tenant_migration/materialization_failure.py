@@ -1,9 +1,8 @@
 """Failure classification and cleanup for tenant materialization."""
 
-from django.utils import timezone
-
 from apps.encryption.cache import dek_cache
 
+from .import_execution import record_import_failure
 from .insertion_errors import (
     ImportCompletionAuditError,
     ImportPromotionClaimLost,
@@ -27,19 +26,12 @@ def handle_materialization_failure(*, job, target, error):
     if isinstance(error, _NON_CLEANUP_FAILURES):
         return
 
-    now = timezone.now()
-    failed_active = TenantImportJob.objects.filter(
-        pk=job.pk,
-        status__in=(
-            TenantImportJob.Status.MATERIALIZING,
-            TenantImportJob.Status.FINALIZING,
-        ),
-    ).update(
-        status=TenantImportJob.Status.FAILED,
-        terminal_at=now,
-        updated_at=now,
+    failed = record_import_failure(
+        job.pk, actor=job.actor, code="materialization_failed",
+        detail=str(error).strip()[:500] or type(error).__name__,
+        states={TenantImportJob.Status.MATERIALIZING, TenantImportJob.Status.FINALIZING},
     )
-    if not failed_active:
+    if failed is None:
         # A replacement that completed the import owns its objects. Other states
         # represent an ordinary failure and must preserve the original error.
         if TenantImportJob.objects.filter(
@@ -52,7 +44,4 @@ def handle_materialization_failure(*, job, target, error):
 
     if target is not None:
         dek_cache.invalidate(target.pk)
-    rollback_job = TenantImportJob.objects.select_related(
-        "target_makerspace", "actor"
-    ).get(pk=job.pk)
-    rollback_import_objects(rollback_job)
+    rollback_import_objects(failed)

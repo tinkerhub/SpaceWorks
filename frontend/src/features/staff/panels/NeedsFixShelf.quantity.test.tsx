@@ -1,7 +1,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { paths, renderShelf } from "../../../test/needsFixShelfHarness";
+import { StructuredApiError } from "../../../lib/apiErrors";
+import { paths, quantityItem, renderShelf } from "../../../test/needsFixShelfHarness";
+import { needsFixPayload } from "./inventoryAdjust";
 
 const { staffRequest } = vi.hoisted(() => ({ staffRequest: vi.fn() }));
 vi.mock("../../../lib/api", async () => {
@@ -10,6 +12,13 @@ vi.mock("../../../lib/api", async () => {
 });
 
 describe("NeedsFixShelf quantity actions", () => {
+  it("sends the two-field legacy action when either expected count is unavailable", () => {
+    expect(needsFixPayload("repair", 2, { needs_fix_quantity: 5 })).toEqual({ action: "repair", quantity: 2 });
+    expect(needsFixPayload("shelve", 1, { available_quantity: 3 })).toEqual({ action: "shelve", quantity: 1 });
+    expect(needsFixPayload("shelve", 1, { available_quantity: 3, needs_fix_quantity: 0 })).toEqual({
+      action: "shelve", quantity: 1, expected_available: 3, expected_needs_fix: 0,
+    });
+  });
   it("uses the full shelf count only for an untouched input and enables both actions", async () => {
     const { writes } = renderShelf();
     const input = await screen.findByRole("spinbutton", { name: "Quantity for Clamps" });
@@ -28,7 +37,7 @@ describe("NeedsFixShelf quantity actions", () => {
     expect(input).toHaveValue(2);
     fireEvent.click(screen.getByRole("button", { name: "Move back to inventory" }));
     await waitFor(() => expect(writes).toEqual([{
-      path: paths.quantityAction, method: "POST", body: JSON.stringify({ action: "repair", quantity: 2 }),
+      path: paths.quantityAction, method: "POST", body: JSON.stringify({ action: "repair", quantity: 2, expected_needs_fix: 5, expected_available: 3 }),
     }]));
     await waitFor(() => {
       expect(reads[paths.shelf]).toBeGreaterThanOrEqual(2);
@@ -89,7 +98,7 @@ describe("NeedsFixShelf quantity actions", () => {
     expect(screen.getByRole("button", { name: "Scrap…" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Move back to inventory" }));
     await waitFor(() => expect(writes).toEqual([{
-      path: paths.quantityAction, method: "POST", body: JSON.stringify({ action: "repair", quantity: 1 }),
+      path: paths.quantityAction, method: "POST", body: JSON.stringify({ action: "repair", quantity: 1, expected_needs_fix: 5, expected_available: 3 }),
     }]));
     await waitFor(() => expect(input).toHaveValue(4));
     expect(screen.getByRole("status")).toHaveTextContent("1 Clamps back in stock");
@@ -105,7 +114,7 @@ describe("NeedsFixShelf quantity actions", () => {
     expect(writes).toEqual([]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Scrap" }));
     await waitFor(() => expect(writes).toEqual([{
-      path: paths.quantityAction, method: "POST", body: JSON.stringify({ action: "scrap", quantity: 3 }),
+      path: paths.quantityAction, method: "POST", body: JSON.stringify({ action: "scrap", quantity: 3, expected_needs_fix: 5, expected_available: 3 }),
     }]));
     await waitFor(() => {
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -116,4 +125,21 @@ describe("NeedsFixShelf quantity actions", () => {
     expect(screen.getByRole("status")).toHaveTextContent("3 Clamps scrapped");
     expect(screen.getByRole("button", { name: "Move back to inventory" })).toBeEnabled();
   });
+});
+
+
+it("refreshes a stale count and requires a new review before resubmitting", async () => {
+  const { writes } = renderShelf();
+  const input = await screen.findByRole("spinbutton", { name: "Quantity for Clamps" });
+  const request = staffRequest.getMockImplementation()!;
+  staffRequest.mockImplementation(async (path, options) => {
+    if (path === paths.quantityAction) throw new StructuredApiError(409, { code: "stale_count" });
+    if (path === paths.shelf) return { results: [{ ...quantityItem, needs_fix_quantity: 2 }] };
+    return request(path, options);
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Move back to inventory" }));
+  expect(await screen.findByText("Stock counts changed. Review the refreshed shelf before trying again.")).toBeVisible();
+  await waitFor(() => expect(input).toHaveValue(2));
+  expect(staffRequest.mock.calls.filter(([path]) => path === paths.quantityAction)).toHaveLength(1);
+  expect(writes).toHaveLength(0);
 });

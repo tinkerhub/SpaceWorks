@@ -112,9 +112,11 @@
   in `admin_api/views_checkin_settings.py`, UI in `features/staff/MakerspaceCheckinSettings.tsx`),
   `matching.py` (normalised-exact name matching), `eligibility.py` (the purpose/project
   gate), `identity.py` + `models.py` (`CheckinIdentity`, one walk-in principal per upstream mid),
-  `verification.py` (submit-time re-verification), `views.py` (the public name lookup),
+  `verification.py` (fresh verification and roster binding), `views.py` (public name lookup),
+  `history_views.py` (public recent hardware history, with a locked policy and roster-binding recheck
+  and read-only identity resolution),
   `errors.py` (the shared `denied()`/503 shapes both `verification` and `identity` raise),
-  `throttles.py` (the mid-keyed and lookup budgets).
+  `throttles.py` (lookup, mid-keyed and dedicated history budgets).
   **Reinstated** after the M7 retirement; see **Check-in gated requests** in `docs/INVARIANTS.md`.
 - `backend/apps/boxes/` — `contents.py` shares tenant-scoped container traversal and unsupported nested/
   individual-stock eligibility between lending and scanner previews; containers remain optional.
@@ -150,7 +152,8 @@
   `asset_units` the same way, so both gates also bind `/control/`.
 - `backend/apps/accounts/request_history.py` — shared real-account and browser-origin admission for
   private request lists. `hardware_requests/own_request_history.py` and
-  `machines/own_request_history.py` own paginated public-allowlist projections; machine ownership
+  `machines/own_request_history.py` own paginated public-allowlist projections. Hardware also serves
+  `?view=recent` with owned private tokens and per-status counts. Machine ownership
   uses `member`, never legacy staff `requester`. `machines/service_notifications.py` owns generic
   machine channel fan-out; printer routing stays exclusive in `service_emails.py`.
 - `backend/apps/integrations/` — Telegram/email/Slack/Mattermost/native-push delivery, encrypted FCM/APNs
@@ -284,6 +287,18 @@
   ledger before stock settlement; reviewed returns reject requests backed by public/direct loans.
   `permissions.py`, `exceptions.py` (workflow→HTTP map + `ErrorSerializer._EXCEPTION_MAP`),
   `notifications.py` (Telegram seam), public submit/verify/status views, `send_return_reminders` command.
+  `handover_issue_helpers.py` validates actual issue quantities, releases and broken dispositions;
+  `handover_boxes.py` owns assignment revisions and the locked container check. Both reviewed issue
+  URLs route through `handover_workflow.py`. `self_checkout_admission.py` contains locked policy and
+  roster checks, with check-in principal resolution in `checkin/principal.py`.
+  `request_submission.py` owns locked admission and replay for reviewed submissions.
+  `return_workflow.py` and `return_helpers.py` validate container and asset return capture sources.
+  Inventory operations in `operations/views_problem_reports.py` expose open reports and settlement
+  under `EDIT_INVENTORY`. Reporting analytics keep their own gates.
+  `recent_by_status.py` selects the newest requests per status for check-in and signed-in history,
+  with optional totals. `migrations/0027_checkin_roster_binding.py` adds and backfills recorded
+  roster bindings, and `management/commands/clear_checkin_roster_binding.py` clears bindings for a
+  makerspace after an unaudited deployment roster change.
   `serializers.py` is a thin re-export **barrel** over `serializers_public.py` (the public submit/status
   surface) and `serializers_admin.py` (staff review/issue/return) — add a public-facing field to the former
   only, since everything in it is reachable without staff authority.
@@ -375,7 +390,9 @@
 - `backend/tests/` — pytest behavior tests (external behavior, not implementation).
 - `frontend/src/features/inventory/` — public catalog/detail/self-checkout + `ProductCard`/
   `AvailabilityBadge`. `PublicBorrowRequest`/`PublicBorrowRequestForm` own the scoped request draft,
-  body-bound retry key and completion. `usePublicToolOperation` shares checkout/return admission;
+  body-bound retry key and completion. `CheckinRequestHistory.tsx` fetches recent requests on demand
+  after name confirmation and discards the summary when the visit context changes.
+  `usePublicToolOperation` shares checkout/return admission;
   `PublicSelfCheckoutView` owns a scoped scan/evidence view. `PublicEvidenceUpload` fences all upload
   stages and callbacks by the current identity/action. `frontend/src/features/staff/` — staff console panels (`panels/UsersInvitations.tsx` for staff invitations
   when membership is off, `MakerspaceEmailTestSettings.tsx`, `panels/machine/useConsoleModule.ts` for module
@@ -395,8 +412,10 @@
   and the member area's `MemberAccountSection`; it stores the re-issued access token the endpoint returns.
   Role-assignment ceiling for role selects: `staff/panels/rolesApi.ts` `assignableRolesFor`.
   `frontend/src/features/requests/` owns account and saved-capability history, with bounded verified
-  browser storage, explicit shared-browser reveal, independent hardware/machine pagination and
-  request-specific quantities. `members/MemberAreaTabs.tsx` mounts Requests only while selected;
+  browser storage, explicit shared-browser reveal and request-specific quantities.
+  `RecentRequestGroups.tsx` renders check-in and signed-in hardware summaries. `OwnRequests.tsx`
+  offers the full paginated hardware list, and `SavedRequests.tsx` groups saved links after reveal.
+  `members/MemberAreaTabs.tsx` mounts Requests only while selected;
   member accounts can remain off for the dedicated public page. `apiSession.ts` publishes a
   nonsecret observable revision so logout immediately removes stale private views.
   `frontend/src/features/machineService/` owns the shared public type selector, job form, uploads
