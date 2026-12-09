@@ -3,12 +3,14 @@ import pytest
 from django.db import transaction
 
 from apps.accounts import rbac
+from apps.accounts.models import User
+from apps.admin_api import views_inventory_conversion
 from apps.audit.models import AuditLog
 from apps.boxes.models import QrCode
 from apps.hardware_requests.models import HardwareRequest, HardwareRequestItem
 from apps.inventory import availability
 from apps.inventory.models import InventoryAsset, TrackingMode
-from apps.makerspaces.models import Makerspace
+from apps.makerspaces.models import Makerspace, MakerspaceRole
 from apps.makerspaces.module_registry import core_module_keys
 from tests.handout_roles import make_handout_member
 from tests.return_helpers import authenticated_client, make_box, make_member, make_product, make_space, make_user
@@ -145,6 +147,55 @@ def test_convert_needs_edit_inventory_and_the_asset_units_module():
         item.refresh_from_db()
         assert item.tracking_mode == TrackingMode.QUANTITY
         assert not InventoryAsset.objects.filter(product=item).exists()
+
+
+@pytest.mark.parametrize("operation", ["convert-to-units", "convert-to-quantity", "retire"])
+@pytest.mark.parametrize(("change", "status"), [
+    ("edit_revoked", 403), ("scope_revoked", 404), ("actor_deactivated", 403), ("staff_disabled", 400),
+])
+def test_tracking_writes_recheck_authority_at_the_makerspace_lock(monkeypatch, operation, change, status):
+    space = make_space("conv-recheck")
+    manager = make_member("conv-recheck-sm", space)
+    grants = (rbac.Action.VIEW_INVENTORY, rbac.Action.EDIT_INVENTORY)
+    editor = make_handout_member("conv-recheck-editor", space, slug="editor", actions=grants)
+    role_id = editor.makerspace_memberships.get(makerspace=space).assigned_role_id
+    product = (
+        make_product(space, total_quantity=2, available_quantity=2)
+        if operation == "convert-to-units" else unit_product(manager, space, 2)
+    )
+    initial_mode = product.tracking_mode
+    initial_counts = counts(product)
+    initial_assets = statuses(product)
+    qrs = QrCode.objects.filter(makerspace=space, target_type=QrCode.TargetType.ASSET).order_by("pk")
+    initial_qrs = list(qrs.values_list("pk", "status", "revoked_at"))
+    if operation == "retire":
+        asset_id = InventoryAsset.objects.filter(product=product).values_list("pk", flat=True).first()
+        path = f"/api/v1/admin/assets/{asset_id}/retire"
+    else:
+        path = f"/api/v1/admin/inventory/{product.pk}/{operation}"
+
+    lock = views_inventory_conversion.require_module_locked
+
+    def commit_intervening_change(*args, **kwargs):
+        if change == "staff_disabled":
+            Makerspace.objects.filter(pk=space.pk).update(
+                enabled_modules=[key for key in space.enabled_modules if key != "staff_admin"],
+            )
+        elif change == "actor_deactivated":
+            User.objects.filter(pk=editor.pk).update(is_active=False)
+        else:
+            grants = [rbac.Action.VIEW_INVENTORY] if change == "edit_revoked" else []
+            MakerspaceRole.objects.filter(pk=role_id).update(granted_actions=grants)
+        return lock(*args, **kwargs)
+
+    monkeypatch.setattr(views_inventory_conversion, "require_module_locked", commit_intervening_change)
+    response = authenticated_client(editor).post(path)
+
+    assert response.status_code == status, response.data
+    assert counts(product) == initial_counts and product.tracking_mode == initial_mode
+    assert statuses(product) == initial_assets
+    assert list(qrs.values_list("pk", "status", "revoked_at")) == initial_qrs
+    assert not AuditLog.objects.filter(actor=editor, makerspace=space).exists()
 
 
 def test_convert_to_units_skips_tags_already_taken_in_the_makerspace():

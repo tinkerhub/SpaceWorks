@@ -125,7 +125,8 @@ def convert_to_individual(product, actor):
             f"{name} has {unit_count} units; converting creates one record per unit and "
             f"is limited to {MAX_CONVERT_UNITS}. Keep it quantity-tracked."
         )
-    limits.check_quota(locked.makerspace, "assets", adding=unit_count)
+    # Match the caller's lock mode so an in-flight workflow can still write its audit FK.
+    limits.check_quota(locked.makerspace, "assets", adding=unit_count, no_key=True)
 
     before = _counts(locked)
     statuses = [status for status, count in plan for _ in range(count)]
